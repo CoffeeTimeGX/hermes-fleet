@@ -91,12 +91,30 @@ answer questions during the run, so make reasonable decisions and note them. End
 plain-text summary of what you produced and where; it is saved as ./output/SUMMARY.txt, so do \
 not create a file with that name yourself."
 
-# Name the fleet's skills that this VPS has (vps/skills/skills.json, `fleet skills install`).
+# skill_off <name>: the job's settings turn this skill off. The lab on the home
+# machine does that with skillOverrides in .claude/settings.local.json, which
+# Claude Code reads before .claude/settings.json.
+skill_off() {
+  local f v
+  for f in .claude/settings.local.json .claude/settings.json; do
+    [[ -f "$f" ]] || continue
+    v="$(jq -r --arg n "$1" '(.skillOverrides? // {}) | if type == "object" then .[$n] // empty else empty end' \
+           "$f" 2>/dev/null || true)"
+    if [[ -n "$v" ]]; then
+      [[ "$v" == "off" ]] && return 0
+      return 1
+    fi
+  done
+  return 1
+}
+
+# Name the fleet's skills that this VPS has (vps/skills/skills.json, `fleet skills install`),
+# leaving out the ones this job turns off.
 SKILLS_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/skills/skills.json"
 skills=""
 if [[ -f "$SKILLS_LIST" ]]; then
   while IFS=$'\t' read -r sname sabout; do
-    if [[ -f "$HOME/.claude/skills/$sname/.fleet-skill.json" ]]; then
+    if [[ -f "$HOME/.claude/skills/$sname/.fleet-skill.json" ]] && ! skill_off "$sname"; then
       skills+="${skills:+; }$sname (${sabout:-see its SKILL.md})"
     fi
   done < <(jq -r '.skills[]? | [.name, (.about // "")] | @tsv' "$SKILLS_LIST" 2>/dev/null || true)

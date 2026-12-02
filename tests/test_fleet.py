@@ -23,6 +23,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -1415,10 +1416,24 @@ class StudioTest(TempDirTest):
         pixel = (fleet.STUDIO_DIR / "pixel.html").read_text(encoding="utf-8")
         self.assertTrue(pixel.lower().startswith("<!doctype html>"))
         shared = (fleet.STUDIO_DIR / "studio-data.js").read_text(encoding="utf-8")
+        lab = (fleet.STUDIO_DIR / "lab.html").read_text(encoding="utf-8")
+        airlock = (fleet.STUDIO_DIR / "airlock.js").read_text(encoding="utf-8")
+        self.assertTrue(lab.lower().startswith("<!doctype html>"))
         for page in (board, pixel):  # the shared script comes first, and the views link to each other
             self.assertLess(page.index('<script src="studio-data.js"></script>'), page.index("FleetStudio"))
         self.assertIn('href="pixel.html"', board)
         self.assertIn('href="index.html"', pixel)
+        for page in (board, pixel, lab):  # every view reaches the lab, through the airlock
+            self.assertIn('<script src="airlock.js"></script>', page)
+            self.assertIn("FleetAirlock", page)
+        for page in (board, pixel):
+            self.assertIn('href="lab.html"', page)
+        self.assertIn('href="pixel.html"', lab)
+        self.assertIn('href="index.html"', lab)
+        self.assertIn("window.FleetAirlock = {", airlock)
+        for part in ('fetch("api/lab"', '"api/hermes/events?after="', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")',
+                     'id="h-mic"', "speechSynthesis", "processLocally"):
+            self.assertIn(part, lab)  # the lab reads and writes with its key, and talks with Hermes by voice too
         for control in ('id="t-auto"', 'id="t-slider"', 'id="t-lapse"', 'id="t-full"', "requestFullscreen", "wakeLock", 'id="z-in"',
                         'id="z-out"', 'id="w-season"', 'id="w-pick"', 'id="s-sound"', 'id="r-open"', 'id="r-strip"', 'id="d-watch"'):
             self.assertIn(control, pixel)  # time all day, zoom, full screen, weather, sound, replay, the screen
@@ -1427,14 +1442,15 @@ class StudioTest(TempDirTest):
         for part in ("function at(", "function spans(", "function strip(", "function play("):
             self.assertIn(part, shared)
         self.assertIn('fetch("api/studio"', shared)
-        for text in (board, pixel, shared):
+        for text in (board, pixel, shared, lab, airlock):
             self.assertLessEqual(set(re.findall(r"https?://([^/\"'\s?)]+)", text)),
                                  {"fonts.googleapis.com", "fonts.gstatic.com"})
         files = fleet.studio_files()
         sounds = {f"/sounds/lot-{n}.mp3" for n in re.findall(r'"([a-z0-9-]+)"', re.search(
             r"const SOUND_FILES = \[([^\]]*)\]", pixel).group(1))}
         self.assertEqual(len(sounds), 13)  # every sound the lot asks for is served
-        self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js"} | sounds)
+        self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/airlock.js"}
+                         | sounds)
         for path in sounds:
             body, ctype = files[path]
             self.assertEqual(ctype, "audio/mpeg")
@@ -1447,6 +1463,8 @@ class StudioTest(TempDirTest):
         js, ctype = files["/studio-data.js"]
         self.assertTrue(js.startswith(b"window.FLEET_STUDIO_LIVE = true;\n") and ctype.startswith("text/javascript"))
         self.assertEqual(files["/pixel.html"][0], pixel.encode("utf-8"))
+        self.assertEqual(files["/lab.html"], (lab.encode("utf-8"), "text/html; charset=utf-8"))
+        self.assertEqual(files["/airlock.js"], (airlock.encode("utf-8"), "text/javascript; charset=utf-8"))
 
     def args(self, **kw):
         return argparse.Namespace(**dict(dict(port=8740, tailnet=False, every=20, no_browser=True, json=False), **kw))
@@ -1483,8 +1501,11 @@ class StudioTest(TempDirTest):
     def test_serves_this_computer_only_by_default(self):
         rc, out, srv, allowed, browser = self.run_studio(make_cfg(self.tmp, "vps1", "vps2"))
         self.assertEqual((rc, srv.server_address, allowed), (0, ("127.0.0.1", 8740), fleet.LOOPBACK_NAMES))
-        self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html)", out)
-        self.assertIn("only watches", out)
+        self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
+                      "the lab: http://127.0.0.1:8740/lab.html)", out)
+        self.assertIn("It changes nothing on them: only the lab\nchanges what the next jobs get, and only from this computer.",
+                      out)
+        self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
         browser.assert_not_called()
@@ -1497,6 +1518,7 @@ class StudioTest(TempDirTest):
         self.assertEqual((rc, srv.server_address), (0, ("100.101.102.103", 9000)))
         self.assertEqual(allowed, {"100.101.102.103", "my-pc.tailnet-name.ts.net", "my-pc"})
         self.assertIn("Fleet studio: http://my-pc.tailnet-name.ts.net:9000/", out)
+        self.assertRegex(out, r"open http://my-pc\.tailnet-name\.ts\.net:9000/lab\.html#key=[A-Za-z0-9_-]{20,}\n")
         browser.assert_called_once_with("http://my-pc.tailnet-name.ts.net:9000/")
 
     def test_tailscale_self(self):
@@ -1511,6 +1533,661 @@ class StudioTest(TempDirTest):
         with mock.patch.object(fleet, "tailscale_binary", return_value=None):
             with self.assertRaisesRegex(fleet.FleetError, "not installed"):
                 fleet.tailscale_self()
+
+
+# --------------------------------------------------------------------------- the lab
+
+class LabTest(TempDirTest):
+    """The lab's file, what it gives each channel's jobs, proposals and `fleet lab`."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.nodes["vps2"].channels = "Cooking, History"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.sfx = fleet.skills_listed()[0]["name"]  # a skill every VPS has
+
+    def lab(self, *argv) -> str:
+        """`fleet lab ARGV` as typed: what it printed."""
+        rc, out, _ = quietly(fleet.cmd_lab, self.cfg, fleet.parse_cli(["lab", *argv]))
+        self.assertEqual(rc, 0)
+        return out
+
+    def test_switches(self):
+        on = {"on": True, "only": [], "except": []}
+        off = {"on": False, "only": [], "except": []}
+        sw = fleet.flip(on, False, "Cooking")
+        self.assertEqual(sw, {"on": True, "only": [], "except": ["Cooking"]})
+        self.assertFalse(fleet.switch_applies(sw, "cooking"))  # channel names match loosely
+        self.assertTrue(fleet.switch_applies(sw, "History"))
+        self.assertEqual(fleet.flip(sw, True, "COOKING"), on)
+        self.assertEqual(fleet.flip(sw, False), off)  # without a channel: everywhere
+        sw = fleet.flip(off, True, "History")
+        self.assertEqual(sw, {"on": True, "only": ["History"], "except": []})
+        self.assertTrue(fleet.switch_applies(sw, "history") and not fleet.switch_applies(sw, "Cooking"))
+        sw = fleet.flip(sw, True, "Cooking")
+        self.assertEqual(sw["only"], ["History", "Cooking"])
+        self.assertEqual(fleet.flip(fleet.flip(sw, False, "History"), False, "Cooking"), off)  # the last one: off
+        self.assertEqual(fleet.flip(off, False, "Cooking"), off)
+        self.assertEqual([fleet.switch_words(x) for x in (on, off, {"only": ["History"]}, {"except": ["Cooking", "History"]})],
+                         ["on", "off", "on for History", "on except for Cooking, History"])
+        self.assertEqual(fleet.clean_switch("junk"), on)
+
+    def test_kit_and_stamp(self):
+        hook = self.tmp / "hook.md"
+        hook.write_text("---\nname: hook-writer\ndescription: Writes the first 3 seconds\n---\n\nOpen with a question.\n",
+                        encoding="utf-8")
+        self.assertIn("added the skill hook-writer\nIt goes into each job of its channels from the next one sent",
+                      self.lab("add", "skill", "hook-writer", "--file", str(hook)))
+        self.assertIn("added the subagent fact-checker for History",
+                      self.lab("add", "agent", "fact-checker", "--about", "Checks each fact", "--body", "Check every number.",
+                               "--tools", "Read, WebSearch", "--model", "haiku", "--channel", "History"))
+        self.lab("add", "rule", "short", "--body", "Keep videos under 60 seconds.")
+        self.lab("add", "mcp", "brave-search", "--command", "npx", "--args=-y @brave/brave-search-mcp-server", "--env",
+                 "BRAVE_API_KEY=${BRAVE_API_KEY}", "--channel", "Cooking")
+        self.assertEqual(self.lab("off", "tool", "WebSearch", "--channel", "cooking"),
+                         "tool WebSearch: on except for Cooking\n")
+        self.assertEqual(self.lab("off", "vps-skill", self.sfx), f"VPS skill {self.sfx}: off\n")
+        self.assertEqual(self.lab("set", "model=sonnet", "budget=4"),
+                         "harness for every channel: model sonnet, budget $4.00 a video\n")
+        self.assertEqual(self.lab("set", "--channel", "history", "effort=high", "turns=300"),
+                         "harness for History: effort high, 300 turns\n")
+        d = fleet.load_lab(self.cfg)
+        kit = fleet.lab_kit(d, "Cooking")
+        self.assertEqual([f["path"] for f in kit["files"]], [".claude/skills/hook-writer/SKILL.md", ".claude/rules/lab-short.md"])
+        self.assertEqual(kit["files"][0]["content"], hook.read_text(encoding="utf-8"))  # a whole SKILL.md goes as it is
+        self.assertEqual(kit["files"][1]["content"], "Keep videos under 60 seconds.\n")
+        brave = {"type": "stdio", "command": "npx", "args": ["-y", "@brave/brave-search-mcp-server"], "env": {"BRAVE_API_KEY": "${BRAVE_API_KEY}"}}
+        self.assertEqual(kit["servers"], {"brave-search": brave})
+        self.assertEqual(kit["settings"], {"permissions": {"deny": ["WebSearch"]}, "skillOverrides": {self.sfx: "off"},
+                                           "enabledMcpjsonServers": ["brave-search"]})
+        self.assertEqual(kit["harness"], {"model": "sonnet", "max_budget_usd": 4.0})
+        history = fleet.lab_kit(d, "History")
+        self.assertEqual([f["path"] for f in history["files"]], [".claude/skills/hook-writer/SKILL.md",
+                                                                 ".claude/agents/fact-checker.md", ".claude/rules/lab-short.md"])
+        self.assertEqual(history["files"][1]["content"], '---\nname: fact-checker\ndescription: "Checks each fact"\n'
+                                                         'tools: "Read, WebSearch"\nmodel: haiku\n---\n\nCheck every number.\n')
+        self.assertEqual((history["servers"], history["denied"], history["hidden"]), ({}, [], [self.sfx]))
+        self.assertEqual(history["harness"], {"model": "sonnet", "max_budget_usd": 4.0, "effort": "high", "max_turns": 300})
+
+        own_settings = {"permissions": {"allow": ["Bash(ffmpeg *)"], "deny": ["Bash(rm *)"]}}
+        own_mcp = {"mcpServers": {"mine": {"type": "http", "url": "https://203.0.113.5/mcp"}}}
+        job = fleet.validate_job({"prompt": "make it", "channel": "Cooking", "model": "opus", "max_turns": 50, "files": [
+            {"path": ".claude/settings.local.json", "content": json.dumps(own_settings)},
+            {"path": ".mcp.json", "content": json.dumps(own_mcp)}, {"path": "brief.md", "content": "hi"}]})
+        stamped = fleet.validate_job(fleet.lab_stamp(self.cfg, json.loads(json.dumps(job))))
+        self.assertEqual((stamped["model"], stamped["max_budget_usd"], stamped["max_turns"]), ("sonnet", 4.0, 50))
+        self.assertEqual(stamped["lab"]["was"], {"model": "opus", "max_budget_usd": None})
+        self.assertEqual(stamped["lab"]["gave"], ["skill:hook-writer", "rule:short", "mcp:brave-search", "tool-off:WebSearch",
+                                                  f"vps-skill-off:{self.sfx}", "max_budget_usd=4.0", "model=sonnet"])
+        self.assertEqual(stamped["files"][:3], job["files"])  # the job's own files come first
+        files = {f["path"]: f for f in stamped["files"][3:]}  # the worker writes them in order: the lab's last
+        self.assertTrue(all(f["lab"] for f in files.values()))
+        self.assertEqual(json.loads(files[".claude/settings.local.json"]["content"]), {
+            "permissions": {"allow": ["Bash(ffmpeg *)"], "deny": ["Bash(rm *)", "WebSearch"]},
+            "skillOverrides": {self.sfx: "off"}, "enabledMcpjsonServers": ["brave-search"]})  # with the job's own
+        self.assertEqual(json.loads(files[".mcp.json"]["content"]), {"mcpServers": {**own_mcp["mcpServers"], "brave-search": brave}})
+
+        self.lab("set", "model=")  # the lab no longer picks the model: a retry gets the job's own back
+        again = fleet.validate_job(fleet.lab_stamp(self.cfg, json.loads(json.dumps(stamped))))
+        self.assertEqual((again["model"], again["max_budget_usd"]), ("opus", 4.0))
+        self.assertEqual(again["lab"]["was"], {"max_budget_usd": None})
+        self.assertEqual(len(again["files"]), len(stamped["files"]))  # the lab's files are replaced, not added again
+        self.assertEqual(again["files"][0], job["files"][0])
+        self.assertEqual(fleet.lab_stamp(self.cfg, {"prompt": "x", "channel": "Cooking", "lab": False}),
+                         {"prompt": "x", "channel": "Cooking", "lab": False})  # a job may keep the lab out
+        self.assertEqual(fleet.lab_stamp(self.cfg, {"prompt": "x", "channel": "Cooking"}, fleet.new_lab()),
+                         {"prompt": "x", "channel": "Cooking"})  # an empty lab gives nothing
+
+    def test_dispatch_gives_each_job_the_lab(self):
+        self.lab("add", "rule", "short", "--body", "Under 60 seconds.", "--channel", "Cooking")
+        rc, out, _ = quietly(fleet.dispatch_jobs, self.cfg, [{"prompt": "x", "channel": "Cooking"}], "auto", True, False)
+        job = json.loads(out)
+        self.assertEqual((rc, job["node"], job["files"][0]["path"]), (0, "vps2", ".claude/rules/lab-short.md"))
+        rc, out, _ = quietly(fleet.dispatch_jobs, self.cfg, [{"prompt": "x", "channel": "History"}], "auto", True, False)
+        self.assertNotIn("files", json.loads(out))
+        fleet.lab_file(self.cfg).write_text("{oops", encoding="utf-8")
+        with self.assertRaisesRegex(fleet.FleetError, "lab.json cannot be read"):  # its switches must hold
+            fleet.dispatch_jobs(self.cfg, [{"prompt": "x", "channel": "Cooking"}], "auto", True, False)
+        self.assertIn("cannot be read", fleet.lab_summary(self.cfg)["error"])
+
+    def test_changes_are_checked(self):
+        bad = [
+            ("a name in the lab is lowercase letters", dict(op="add", kind="skill", name="Hook Writer", fields={"about": "a", "body": "b"})),
+            ("needs a description", dict(op="add", kind="skill", name="x", fields={"body": "b"})),
+            ("the description has 301 characters; 300 at most",
+             dict(op="add", kind="skill", name="x", fields={"about": "x" * 301, "body": "b"})),
+            ("standing orders need their text", dict(op="add", kind="rule", name="x", fields={})),
+            ("is not a tool name", dict(op="add", kind="agent", name="x", fields={"about": "a", "body": "b", "tools": "Read; rm"})),
+            ("invalid model", dict(op="add", kind="agent", name="x", fields={"about": "a", "body": "b", "model": "x y"})),
+            ("environment variable API_KEY: write a variable such as \\$\\{API_KEY\\}, not the value itself.*fleet secrets push",
+             dict(op="add", kind="mcp", name="x", fields={"command": "npx", "env": {"API_KEY": "sk-live-123"}})),
+            ("header Authorization: write a variable", dict(op="add", kind="mcp", name="x", fields={
+                "type": "http", "url": "https://203.0.113.5/mcp", "headers": {"Authorization": "Bearer abc"}})),
+            ("needs its address", dict(op="add", kind="mcp", name="x", fields={"type": "http", "url": "ftp://x"})),
+            ("needs the command that starts it", dict(op="add", kind="mcp", name="x", fields={})),
+            ("stdio, http or sse, not 'ws'", dict(op="add", kind="mcp", name="x", fields={"type": "ws"})),
+            ("no channel 'Gardening': the fleet knows Cooking, History, Space Facts",
+             dict(op="off", kind="tool", name="WebSearch", channel="Gardening")),
+            ("is not a tool, like WebSearch", dict(op="off", kind="tool", name="Web Search!")),
+            ("no VPS skill 'nope'", dict(op="off", kind="vps-skill", name="nope")),
+            ("belongs to Hermes, not to a channel", dict(op="off", kind="routine", name="x", channel="Cooking")),
+            ("turns Hermes routines on or off", dict(op="add", kind="routine", name="x")),
+            ("only a Hermes routine runs now", dict(op="run", kind="skill", name="x")),
+            ("a tool is switched on or off", dict(op="add", kind="tool", name="WebSearch")),
+            ("unknown kind 'plugin'", dict(op="add", kind="plugin", name="x")),
+            ("unknown change 'explode'", dict(op="explode", kind="skill", name="x")),
+            ("the lab has no skill ghost", dict(op="edit", kind="skill", name="ghost", fields={"about": "a"})),
+            ("effort is one of", dict(op="set", fields={"effort": "turbo"})),
+            ("the budget is dollars", dict(op="set", fields={"budget": "-1"})),
+            ("turns is a whole number from 1 to 10000", dict(op="set", fields={"turns": "0"})),
+            ("no setting 'speed'", dict(op="set", fields={"speed": "9"})),
+            ("say what to set", dict(op="set", fields={})),
+        ]
+        d = fleet.new_lab()
+        for pattern, ch in bad:
+            with self.assertRaisesRegex(fleet.FleetError, pattern, msg=ch):
+                fleet.lab_apply(self.cfg, d, ch)
+        self.assertEqual(d, fleet.new_lab())  # nothing was half made
+        said = fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="stock", fields={
+            "type": "http", "url": "https://203.0.113.5/mcp", "headers": ["Authorization=Bearer ${STOCK_TOKEN}"]}))
+        self.assertEqual(said, "added the MCP server stock")
+        fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="local", fields={
+            "command": "node", "args": "server.js --mode fast", "env": {"MODE": "${MODE:-fast}"}}))
+        self.assertEqual(fleet.lab_kit(d, "Cooking")["servers"], {
+            "stock": {"type": "http", "url": "https://203.0.113.5/mcp", "headers": {"Authorization": "Bearer ${STOCK_TOKEN}"}},
+            "local": {"type": "stdio", "command": "node", "args": ["server.js", "--mode", "fast"], "env": {"MODE": "${MODE:-fast}"}}})
+        with self.assertRaisesRegex(fleet.FleetError, "already has the MCP server stock: change it with fleet lab edit mcp stock"):
+            fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="stock", fields={"type": "http", "url": "https://x.y"}))
+
+    def test_proposals_wait_for_the_owner(self):
+        out = self.lab("propose", "off", "tool", "WebSearch", "--channel", "Cooking", "--why", "The recipes are in the brief")
+        self.assertEqual(out, "proposal 1 waits for the owner: turn off the tool WebSearch for Cooking. They answer in the lab, "
+                              "or with fleet lab approve 1 / fleet lab reject 1\n")
+        self.assertEqual(fleet.load_lab(self.cfg)["switches"]["tool"], {})  # nothing changes before the owner says so
+        self.assertEqual(fleet.lab_summary(self.cfg)["waiting"], [{"n": 1, "line": "turn off the tool WebSearch for Cooking",
+                                                                   "why": "The recipes are in the brief", "by": "Hermes"}])
+        with self.assertRaisesRegex(fleet.FleetError, "no channel 'Gardening'"):  # one that could never be made
+            self.lab("propose", "off", "tool", "WebSearch", "--channel", "Gardening")
+        with self.assertRaisesRegex(fleet.FleetError, "usage: fleet lab propose"):
+            self.lab("propose", "explode")
+        self.lab("propose", "set", "budget=3", "--why", "Cheaper")
+        self.lab("propose", "add", "skill", "hook-writer", "--about", "Hooks", "--body", "Open with a question.", "--by", "Mira")
+        self.assertIn("Proposals waiting for you\n  1. Hermes: turn off the tool WebSearch for Cooking. Why: The recipes "
+                      "are in the brief\n  2. Hermes: set the harness for every channel: budget=3. Why: Cheaper\n"
+                      "  3. Mira: add the skill hook-writer\n  Answer: fleet lab approve 1, or fleet lab reject 1", self.lab())
+        self.assertEqual(self.lab("approve", "1"), "approved proposal 1: tool WebSearch: on except for Cooking\n")
+        self.assertEqual(fleet.lab_kit(fleet.load_lab(self.cfg), "Cooking")["denied"], ["WebSearch"])
+        self.assertEqual(self.lab("reject", "#2"), "rejected proposal 2: set the harness for every channel: budget=3\n")
+        for argv, pattern in ((("approve", "1"), "proposal 1 is already approved"), (("approve", "9"), "no proposal 9"),
+                              (("approve", "x"), "usage: fleet lab approve NUMBER")):
+            with self.assertRaisesRegex(fleet.FleetError, pattern):
+                self.lab(*argv)
+        self.lab("add", "skill", "hook-writer", "--about", "Hooks", "--body", "Mine")  # the owner made it already
+        with self.assertRaisesRegex(fleet.FleetError, "proposal 3 could not be made: the lab already has the skill hook-writer"):
+            self.lab("approve", "3")
+        d = fleet.load_lab(self.cfg)
+        self.assertEqual([x["status"] for x in d["proposals"]], ["approved", "rejected", "failed"])
+        self.assertEqual([(x["by"], x["what"]) for x in d["history"]], [
+            ("Hermes", "Hermes proposed 1: turn off the tool WebSearch for Cooking"),
+            ("Hermes", "Hermes proposed 2: set the harness for every channel: budget=3"),
+            ("Mira", "Mira proposed 3: add the skill hook-writer"),
+            ("command", "approved proposal 1 from Hermes: tool WebSearch: on except for Cooking"),
+            ("command", "rejected proposal 2: set the harness for every channel: budget=3"),
+            ("command", "added the skill hook-writer"),
+            ("command", "proposal 3 could not be made: the lab already has the skill hook-writer: change it with fleet lab "
+                        "edit skill hook-writer")])
+        self.lab("propose", "on", "tool", "WebSearch", "--channel", "Cooking")
+        raw = json.loads(fleet.lab_file(self.cfg).read_text(encoding="utf-8"))
+        raw["proposals"][-1]["at"] = "2020-01-01T00:00:00Z"
+        fleet.lab_file(self.cfg).write_text(json.dumps(raw), encoding="utf-8")
+        self.assertEqual(fleet.load_lab(self.cfg)["proposals"][-1]["status"], "expired")  # after 14 days
+        self.assertEqual(fleet.lab_summary(self.cfg)["waiting"], [])
+
+    def test_command_line(self):
+        for argv, want in ((["lab", "set", "--channel", "History", "turns=300", "mode="], (["turns=300", "mode="], ["History"])),
+                           (["--config", "x.ini", "lab", "add", "--channel", "Cooking", "skill", "x", "--off", "--about", "a b"],
+                            (["skill", "x"], ["Cooking"])),
+                           (["lab", "add", "mcp", "p", "--args=-y @scope/server", "--command", "npx"], (["mcp", "p"], None))):
+            a = fleet.parse_cli(argv)  # words after an option work on Python 3.9 too
+            self.assertEqual((a.args, a.channel), want, argv)
+        self.assertEqual((a.args_, a.command), ("-y @scope/server", "npx"))
+        self.assertIn("Nothing yet: every job runs as its job file says", self.lab())
+        self.lab("add", "skill", "hook-writer", "--about", "Writes the first 3 seconds", "--body", "Open with a question.", "--off")
+        self.assertRegex(self.lab("show"), r"\n  hook-writer +off +Writes the first 3 seconds\n")
+        self.assertEqual(self.lab("kit", "cooking"), "A Cooking job gets nothing from the lab: it runs as its job file says.\n")
+        self.assertEqual(self.lab("on", "skill", "hook-writer", "--channel", "Cooking"), "skill hook-writer: on for Cooking\n")
+        self.assertEqual(self.lab("kit", "Cooking"), "A Cooking job gets from the lab:\n  .claude/skills/hook-writer/SKILL.md\n")
+        self.assertIn("gets nothing", self.lab("kit", "History"))
+        self.lab("edit", "skill", "hook-writer", "--body", "Open with a surprising number.")
+        self.assertIn("Open with a surprising number.", fleet.lab_kit(fleet.load_lab(self.cfg), "Cooking")["files"][0]["content"])
+        self.lab("off", "tool", "WebFetch")
+        self.lab("on", "tool", "WebFetch")  # on everywhere again: no switch is left
+        self.assertEqual(fleet.load_lab(self.cfg)["switches"]["tool"], {})
+        shown = json.loads(self.lab("show", "--json"))
+        self.assertEqual(sorted(shown["kits"]), ["Cooking", "History", "Space Facts"])
+        self.assertEqual(json.loads(self.lab("kit", "Cooking", "--json"))["files"][0]["part"], "skill:hook-writer")
+        self.assertEqual(len(self.lab("history").splitlines()), 5)
+        self.assertEqual(self.lab("remove", "skill", "hook-writer"), "removed the skill hook-writer\n")
+        for argv, pattern in ((("kit",), "usage: fleet lab kit CHANNEL"),
+                              (("off", "tool", "WebSearch", "--channel", "Cooking,History"), "one channel at a time"),
+                              (("set", "model"), "NAME=VALUE"), (("add", "skill"), "usage: fleet lab add KIND NAME"),
+                              (("add", "skill", "x", "--file", str(self.tmp / "none.md")), "none.md")):
+            with self.assertRaisesRegex(fleet.FleetError, pattern):
+                self.lab(*argv)
+        self.assertEqual(fleet.lab_summary(self.cfg), {"skills": 0, "agents": 0, "rules": 0, "mcp": 0, "tools_off": 0,
+                                                       "harness": False, "waiting": []})
+
+    def test_summary_and_report(self):
+        self.lab("add", "skill", "a", "--about", "A", "--body", "a", "--off")
+        self.lab("add", "rule", "b", "--body", "b")
+        self.lab("off", "tool", "WebSearch", "--channel", "Cooking")
+        self.lab("set", "--channel", "History", "turns=10")
+        self.lab("propose", "off", "tool", "WebFetch", "--channel", "Cooking", "--why", "The recipes are in the brief")
+        s = fleet.lab_summary(self.cfg)
+        self.assertEqual((s["skills"], s["rules"], s["mcp"], s["tools_off"], s["harness"], len(s["waiting"])),
+                         (1, 1, 0, 1, True, 1))
+        with mock.patch.object(fleet, "parallel", return_value={"vps1": healthy(), "vps2": healthy()}), \
+                mock.patch.object(fleet, "fetch_jobs", return_value=([], [])):
+            out = fleet.report_text(fleet.report_data(self.cfg, 24))
+        self.assertIn('- Lab: proposal 1 from Hermes waits for your answer: turn off the tool WebFetch for Cooking (why: The '
+                      'recipes are in the brief). Say "lab approve 1" or "lab reject 1", or answer in the lab', out)
+
+
+class LabHermes(ProfileHermes):
+    """ProfileHermes whose director has routines: `cron pause|resume|run ID` change its cron/jobs.json."""
+
+    def __call__(self, exe, *args, profile=fleet.HERMES_PROFILE, timeout=120):
+        if args[:1] == ("cron",) and args[1] in ("pause", "resume", "run"):
+            self.calls.append((profile, args))
+            f = self.root / "profiles" / "director" / "cron" / "jobs.json"
+            data = json.loads(f.read_text(encoding="utf-8"))
+            for j in data["jobs"]:
+                if isinstance(j, dict) and j.get("id") == args[2]:
+                    if args[1] != "run":
+                        j["enabled"] = args[1] == "resume"
+                    f.write_text(json.dumps(data), encoding="utf-8")
+                    return subprocess.CompletedProcess(args, 0, b"", b"")
+            return subprocess.CompletedProcess(args, 1, b"", b"no such job")
+        return super().__call__(exe, *args, profile=profile, timeout=timeout)
+
+
+class LabHermesTest(TempDirTest):
+    """The lab's Hermes side: the skills it makes for the director, and the director's routines."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.home = self.tmp / "hermes" / "profiles" / "director"
+        self.home.mkdir(parents=True)
+        self.hermes = LabHermes(self.tmp / "hermes", {
+            "model.default": "my-model", "model.provider": "my-provider",
+            "skills.external_dirs": [str(REPO / "home" / "hermes" / "skills")]})
+        for p in (mock.patch.object(fleet, "find_hermes", return_value="hermes"),
+                  mock.patch.object(fleet, "hermes_cmd", side_effect=self.hermes)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def lab(self, *argv) -> str:
+        rc, out, _ = quietly(fleet.cmd_lab, self.cfg, fleet.parse_cli(["lab", *argv]))
+        self.assertEqual(rc, 0)
+        return out
+
+    def test_hermes_skills_the_lab_makes(self):
+        folder = self.home / "skills" / "fleet-lab" / "channel-notes"
+        self.lab("add", "hermes-skill", "channel-notes", "--about", "What each channel is about", "--body", "Space Facts: bright.")
+        self.assertEqual((folder / "SKILL.md").read_text(encoding="utf-8"),
+                         '---\nname: channel-notes\ndescription: "What each channel is about"\n---\n\nSpace Facts: bright.\n')
+        self.assertTrue((folder / fleet.LAB_MARK).is_file())
+        self.assertEqual(fleet.lab_kit(fleet.load_lab(self.cfg), "Space Facts")["files"], [])  # Hermes', not the jobs'
+        self.assertEqual(self.lab("off", "hermes-skill", "channel-notes"), "Hermes skill channel-notes: off\n")
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), [fleet.LAB_MARK, "SKILL.md.off"])  # Hermes skips it
+        mine = self.home / "skills" / "my-notes"
+        mine.mkdir(parents=True)
+        (mine / "SKILL.md").write_text("---\nname: my-notes\ndescription: The owner's notes\nversion: 2.0.0\n---\nx\n",
+                                       encoding="utf-8")
+        info = fleet.hermes_lab_info("hermes")
+        self.assertEqual((info["model"], info["profile"]), ("my-provider / my-model", True))
+        skills = {s["name"]: s for s in info["skills"]}
+        self.assertEqual((skills["channel-notes"]["from"], skills["channel-notes"]["on"]), ("lab", False))
+        self.assertEqual((skills["my-notes"]["from"], skills["my-notes"]["version"]), ("hermes", "2.0.0"))
+        self.assertEqual((skills["fleet-ops"]["from"], skills["fleet-ops"]["on"]), ("fleet", True))
+        with self.assertRaisesRegex(fleet.FleetError, "not one of the lab's Hermes skills"):
+            self.lab("off", "hermes-skill", "my-notes")
+        with self.assertRaisesRegex(fleet.FleetError, "belongs to Hermes, not to a channel"):
+            self.lab("on", "hermes-skill", "channel-notes", "--channel", "Space Facts")
+        theirs = self.home / "skills" / "fleet-lab" / "theirs"
+        theirs.mkdir()
+        (theirs / "SKILL.md").write_text("not the lab's", encoding="utf-8")
+        with self.assertRaisesRegex(fleet.FleetError, "holds a skill the lab did not make, so the lab leaves it alone"):
+            self.lab("add", "hermes-skill", "theirs", "--about", "x", "--body", "y")
+        self.assertEqual((theirs / "SKILL.md").read_text(encoding="utf-8"), "not the lab's")
+        self.lab("remove", "hermes-skill", "channel-notes")
+        self.assertFalse(folder.exists())
+        self.assertEqual(fleet.hermes_lab_info(None), {"found": False, "why": "Hermes is not installed on this computer"})
+
+    def test_routines(self):
+        cron = self.home / "cron"
+        cron.mkdir()
+        (cron / "jobs.json").write_text(json.dumps({"jobs": [
+            {"id": "a1b2c3d4e5f6", "name": "Morning report", "enabled": True, "last_status": "ok",
+             "schedule": {"kind": "cron", "expr": "0 8 * * *", "display": "every day at 08:00"}},
+            {"id": "0a1b2c3d4e5f", "name": "Weekly plan", "schedule_display": "Sundays at 18:00", "enabled": False},
+            {"id": "bad id!", "name": "skipped"}, "junk"]}), encoding="utf-8")
+        self.assertEqual([(r["id"], r["name"], r["on"], r["schedule"]) for r in fleet.hermes_routines(self.home)],
+                         [("a1b2c3d4e5f6", "Morning report", True, "every day at 08:00"),
+                          ("0a1b2c3d4e5f", "Weekly plan", False, "Sundays at 18:00")])
+        self.assertEqual(self.lab("off", "routine", "Morning report"), "paused the routine Morning report\n")
+        self.assertEqual(self.lab("on", "routine", "0a1b2c3d4e5f"), "turned on the routine Weekly plan\n")
+        self.assertEqual(self.lab("run", "routine", "morning report"), "started the routine Morning report now\n")
+        self.assertEqual([r["on"] for r in fleet.hermes_routines(self.home)], [False, True])
+        self.assertEqual([c for c in self.hermes.calls if c[1][0] == "cron"], [
+            ("director", ("cron", "pause", "a1b2c3d4e5f6")), ("director", ("cron", "resume", "0a1b2c3d4e5f")),
+            ("director", ("cron", "run", "a1b2c3d4e5f6"))])
+        with self.assertRaisesRegex(fleet.FleetError, "no routine 'Nightly'"):
+            self.lab("run", "routine", "Nightly")
+        self.assertEqual(fleet.hermes_routines(None), [])
+
+
+def lab_call(port, path, body=None, headers=None):
+    """A GET, or a POST when there is a body, to the studio: (status, JSON or bytes)."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+        c.request("GET" if data is None else "POST", path, body=data, headers=headers or {})
+        r = c.getresponse()
+        raw = r.read()
+        return r.status, json.loads(raw) if r.getheader("Content-Type") == "application/json" else raw
+    finally:
+        c.close()
+
+
+class LabStudioTest(TempDirTest):
+    """The lab in fleet studio: what its page reads, and the changes it may send."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.nodes["vps2"].channels = "Cooking, History"
+        self.cfg.path.write_text("", encoding="utf-8")
+        with mock.patch.object(fleet, "find_hermes", return_value=None):
+            self.desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"})
+
+    def serve(self, desk=None) -> int:
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None,
+                                       desk or self.desk, self.cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return srv.server_address[1]
+
+    def post(self, port, path, body, desk=None, **over):
+        """A post as the lab's own page sends it, with some headers changed (None: left out)."""
+        h = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+             "X-Fleet-Lab": (desk or self.desk).key}
+        h.update(over)
+        return lab_call(port, path, body, {k: v for k, v in h.items() if v is not None})
+
+    def test_the_page_reads_the_lab_and_only_this_computer_gets_the_key(self):
+        port = self.serve()
+        code, snap = lab_call(port, "/api/lab")
+        self.assertEqual((code, snap["key"], snap["writable"]), (200, self.desk.key, True))
+        self.assertEqual(snap["channels"], ["Cooking", "History", "Space Facts"])
+        self.assertEqual(snap["homes"], {"Cooking": "vps2", "History": "vps2", "Space Facts": "vps1"})
+        self.assertEqual(snap["kits"]["Cooking"], {"files": [], "servers": [], "denied": [], "hidden": [], "harness": {}})
+        self.assertEqual((snap["hermes"], snap["link"]), ({"found": False, "why": "Hermes is not installed on this computer"},
+                                                          None))
+        self.assertIn("WebSearch", [t["name"] for t in snap["tools"]])
+        self.assertEqual([s["name"] for s in snap["vps_skills"]], [s["name"] for s in fleet.skills_listed()])
+        self.desk.local = {"::1"}  # as if the page were on another device: it reads, but gets no key
+        code, snap = lab_call(port, "/api/lab")
+        self.assertEqual((code, "key" in snap, snap["writable"]), (200, False, False))
+        code, snap = lab_call(port, "/api/lab", headers={"X-Fleet-Lab": self.desk.key})  # lab.html#key=...
+        self.assertEqual((code, "key" in snap, snap["writable"]), (200, False, True))
+        code, _ = lab_call(port, "/api/lab", headers={"Host": "evil.example"})
+        self.assertEqual(code, 403)
+
+    def test_changes_come_only_from_the_lab_page_with_its_key(self):
+        port = self.serve()
+        change = {"op": "off", "kind": "tool", "name": "WebSearch", "channel": "Cooking"}
+        for over, code, why in (({"Origin": None}, 403, "only from its own page"),
+                                ({"Origin": "http://evil.example"}, 403, "only from its own page"),
+                                ({"Origin": "null"}, 403, "only from its own page"),
+                                ({"Content-Type": "text/plain"}, 415, "send JSON"),
+                                ({"X-Fleet-Lab": None}, 403, "needs the lab's key"),
+                                ({"X-Fleet-Lab": "not-the-key"}, 403, "needs the lab's key"),
+                                ({"Host": "evil.example", "Origin": "http://evil.example"}, 403, None),
+                                ({"Content-Length": str(fleet.LAB_POST_MAX + 1)}, 413, "too much at once")):
+            got = self.post(port, "/api/lab", change, **over)
+            self.assertEqual(got[0], code, over)
+            if why:
+                self.assertIn(why, got[1]["error"], over)
+        self.assertEqual(fleet.load_lab(self.cfg)["switches"]["tool"], {})  # none of those changed anything
+        self.assertEqual(self.post(port, "/api/lab", change), (200, {"ok": True, "said": "tool WebSearch: on except for Cooking"}))
+        self.assertEqual(fleet.load_lab(self.cfg)["history"][-1]["by"], "the lab")
+        self.assertEqual(self.post(port, "/api/lab", b"{nope"), (400, {"error": "not JSON"}))
+        self.assertEqual(self.post(port, "/api/lab", [1, 2]), (400, {"error": "send one JSON object"}))
+        code, doc = self.post(port, "/api/lab", dict(change, channel="Gardening"))
+        self.assertEqual(code, 409)
+        self.assertIn("no channel 'Gardening'", doc["error"])
+        self.assertEqual(self.post(port, "/api/hermes/say", {"text": "hi"}),
+                         (409, {"error": "Hermes is not installed on this computer"}))
+        self.assertEqual(lab_call(port, "/api/hermes/events")[0], 404)
+        quietly(fleet.cmd_lab, self.cfg, fleet.parse_cli(["lab", "propose", "set", "budget=3"]))
+        self.assertEqual(self.post(port, "/api/lab", {"op": "reject", "id": "1"}), (409, {"error": "which proposal?"}))
+        self.assertEqual(self.post(port, "/api/lab", {"op": "approve", "id": 1}),
+                         (200, {"ok": True, "said": "approved proposal 1: harness for every channel: budget $3.00 a video"}))
+        self.assertEqual(self.post(port, "/api/lab", {"op": "reject", "id": 1}),
+                         (409, {"error": "proposal 1 is already approved"}))
+        self.desk.local = {"::1"}  # another device sends the key it was given: it may change the lab
+        self.assertEqual(self.post(port, "/api/lab", dict(change, op="on"))[0], 200)
+        self.assertEqual(self.post(port, "/api/lab", change, **{"X-Fleet-Lab": None})[0], 403)
+
+    def test_a_page_that_leaves_while_it_waits_leaves_no_error(self):
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None,
+                                       self.desk, self.cfg)
+
+        class Gone:
+            def write(self, body):
+                raise BrokenPipeError(32, "Broken pipe")
+
+        h = handler.__new__(handler)  # one answer, without a server: the page closed before it came
+        h.wfile, h.command, h.request_version, h.requestline = Gone(), "GET", "HTTP/1.1", "GET /api/hermes/events HTTP/1.1"
+        h.send(200, b"{}", "application/json")
+        self.assertTrue(h.close_connection)
+
+
+STUB = REPO / "tests" / "lib" / "hermes-stub.py"
+
+
+def popen_py(real):
+    """subprocess.Popen that starts a .py file with this Python: Windows cannot run one by itself."""
+    def popen(argv, *args, **kw):
+        if isinstance(argv, (list, tuple)) and str(argv[0]).endswith(".py"):
+            argv = [sys.executable, *argv]
+        return real(argv, *args, **kw)
+    return popen
+
+
+class HermesLinkTest(TempDirTest):
+    """The lab's line to Hermes, against tests/lib/hermes-stub.py: live over ACP, or basic with hermes chat."""
+
+    def setUp(self):
+        super().setUp()
+        (self.tmp / "hermes" / "profiles" / "director").mkdir(parents=True)
+        self.log = self.tmp / "acp.log"
+        self.links = []
+        for p in (mock.patch.dict(os.environ, {"HERMES_HOME": str(self.tmp / "hermes"), "HERMES_STUB_LOG": str(self.log)}),
+                  mock.patch.object(fleet.subprocess, "Popen", side_effect=popen_py(subprocess.Popen)),
+                  mock.patch.object(fleet, "hermes_acp_ok", return_value=(True, "ACP: OK"))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        for link in self.links:  # before the folder goes: Windows keeps a running program's files
+            procs = [p for p in (link.proc, link.chat) if p]
+            link.close()
+            for p in procs:
+                with contextlib.suppress(Exception):
+                    p.wait(10)
+        super().tearDown()
+
+    def link(self, saved=""):
+        if saved:
+            (self.tmp / "hermes.json").write_text(json.dumps({"session": saved}), encoding="utf-8")
+        link = fleet.HermesLink(str(STUB), self.tmp / "hermes.json", str(REPO))
+        self.links.append(link)
+        return link
+
+    def until(self, link, kind, after=0, timeout=30) -> list:
+        """The events after number `after`, up to the first of this kind."""
+        got, n, end = [], after, time.time() + timeout
+        while time.time() < end:
+            r = link.after(n, 1)
+            for e in r["events"]:
+                got.append(e)
+                if e["kind"] == kind:
+                    return got
+            n = r["n"]
+        self.fail(f"no {kind} event in {timeout} s: {got}")
+
+    def test_the_note_before_each_message(self):
+        p = fleet.lab_prompt("Turn off web search", "the tool WebSearch")
+        self.assertTrue(p.startswith("[The owner is talking to you from the lab in the fleet studio, maybe by voice."))
+        self.assertTrue(p.endswith(" They are looking at: the tool WebSearch.]\n\nTurn off web search"))
+        self.assertEqual(fleet.unprompt(p), "Turn off web search")
+        self.assertEqual(fleet.unprompt(fleet.lab_prompt("hi")), "hi")
+        self.assertEqual(fleet.unprompt("[A note of their own]\n\nhi"), "[A note of their own]\n\nhi")
+        with self.assertRaisesRegex(fleet.FleetError, "600 at most"):
+            fleet.lab_prompt("hi", "x" * 601)
+
+    def test_live_line(self):
+        link = self.link()
+        for words, pattern in (("", "say something first"), ("x" * 8001, "too long")):
+            with self.assertRaisesRegex(fleet.FleetError, pattern):
+                link.say(words)
+        link.say("What does Cooking get?", "the tool WebSearch")
+        ev = self.until(link, "idle")
+        self.assertEqual((ev[0]["kind"], ev[0]["text"]), ("you", "What does Cooking get?"))
+        self.assertEqual([e["kind"] for e in ev].count("you"), 1)  # Hermes' echo of the words is not shown again
+        self.assertEqual([(e["mode"], e["text"]) for e in ev if e["kind"] == "status"], [("live", "Live line to Hermes")])
+        self.assertEqual([e["text"] for e in ev if e["kind"] == "thought"], ["Looking at the lab first."])
+        self.assertEqual([(e["id"], e["title"], e["status"]) for e in ev if e["kind"] == "tool"],
+                         [("tc-1", "fleet lab show", "in_progress"), ("tc-1", "", "completed")])
+        self.assertEqual("".join(e["text"] for e in ev if e["kind"] == "chunk"),
+                         "The lab has what every job needs. **Nothing** to change today.")
+        self.assertEqual([e["stop"] for e in ev if e["kind"] == "done"], ["end_turn"])
+        self.assertEqual(link.state()["session"], "stub-1")
+        self.assertEqual(json.loads((self.tmp / "hermes.json").read_text(encoding="utf-8"))["session"], "stub-1")
+        sent = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([m.get("method") for m in sent], ["initialize", "session/new", "session/prompt"])
+        words = sent[2]["params"]["prompt"][0]["text"]
+        self.assertTrue(words.startswith("[The owner is talking to you from the lab"))
+        self.assertTrue(words.endswith("They are looking at: the tool WebSearch.]\n\nWhat does Cooking get?"))
+
+    def test_hermes_asks_before_a_risky_step(self):
+        link = self.link()
+        link.say("Clean up the renders ASK")
+        card = self.until(link, "ask")[-1]
+        self.assertEqual((card["title"], card["tool"], card["text"], card["diff"]),
+                         ("Remove the old renders", "execute", "rm -rf ./old-renders", None))
+        self.assertEqual(link.state()["asks"], [card["id"]])
+        self.assertTrue(100 < card["until"] - time.time() < 118.2)  # as long as Hermes waits: its approvals.timeout
+        with self.assertRaisesRegex(fleet.FleetError, "still answering"):
+            link.say("And another thing")
+        link.answer(card["id"], allow=False)
+        ev = self.until(link, "idle", after=card["n"])
+        self.assertEqual([(e["id"], e["answer"]) for e in ev if e["kind"] == "asked"], [(card["id"], "denied")])
+        self.assertEqual(ev[0]["kind"], "asked")  # the card closes before Hermes goes on
+        self.assertTrue("".join(e["text"] for e in ev if e["kind"] == "chunk").startswith("You answered deny. "))
+        with self.assertRaisesRegex(fleet.FleetError, "that question is closed"):
+            link.answer(card["id"], allow=True)
+        link.say("Once more ASK")
+        card = self.until(link, "ask", after=ev[-1]["n"])[-1]
+        link.answer(card["id"], allow=True)
+        ev = self.until(link, "idle", after=card["n"])
+        self.assertTrue("".join(e["text"] for e in ev if e["kind"] == "chunk").startswith("You answered allow_once. "))
+
+    def test_stop(self):
+        link = self.link()
+        link.say("A long one SLOW")
+        self.until(link, "tool")
+        link.cancel()
+        ev = self.until(link, "idle")
+        self.assertEqual([e["stop"] for e in ev if e["kind"] == "done"], ["cancelled"])
+        self.assertFalse(link.state()["busy"])
+
+    def test_the_conversation_comes_back(self):
+        link = self.link(saved="stub-7")
+        link.ensure()
+        ev = self.until(link, "status")
+        self.assertEqual([(e["kind"], e.get("text"), e.get("replay")) for e in ev],
+                         [("you", "An earlier question", True), ("chunk", "An earlier answer.", True),
+                          ("status", "Live line to Hermes", None)])
+        self.assertEqual(link.state()["session"], "stub-7")
+        link.fresh()
+        self.assertEqual(link.state()["session"], "stub-2")
+        self.assertEqual(self.until(link, "status", after=ev[-1]["n"])[-1]["clear"], True)
+        gone = self.link(saved="stub-gone")  # Hermes no longer has it: a new conversation starts
+        gone.ensure()
+        self.until(gone, "status")
+        self.assertEqual(gone.state()["session"], "stub-1")
+
+    def test_basic_mode_without_acp(self):
+        with mock.patch.object(fleet, "hermes_acp_ok", return_value=(False, "ACP support is not installed")):
+            link = self.link()
+            link.say("First question")
+            one = self.until(link, "idle")
+            link.say("Second question")
+            two = self.until(link, "idle", after=one[-1]["n"])
+        status = [e for e in one if e["kind"] == "status"]
+        self.assertEqual(status[0]["mode"], "basic")
+        self.assertIn("ACP support is not installed", status[0]["why"])
+        self.assertEqual([e["text"] for e in one if e["kind"] == "chunk"], ["A whole answer to: First question"])
+        self.assertEqual([e["text"] for e in two if e["kind"] == "chunk"],
+                         ["A whole answer to: Second question (resumed stub-basic-1)"])
+        self.assertEqual(link.state()["session"], "stub-basic-1")
+        steps = [(e["id"], e["status"]) for e in one + two if e["kind"] == "tool"]
+        self.assertEqual([s for _, s in steps], ["in_progress", "completed"] * 2)
+        self.assertEqual(len({i for i, _ in steps}), 2)  # each turn is its own step on the page
+
+    def test_the_page_talks_through_the_studio(self):
+        cfg = make_cfg(self.tmp, "vps1")
+        cfg.path.write_text("", encoding="utf-8")
+        with mock.patch.object(fleet, "find_hermes", return_value=str(STUB)):
+            desk = fleet.LabDesk(cfg, {"127.0.0.1", "::1"})
+        self.links.append(desk.link)
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+        page = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+                "X-Fleet-Lab": desk.key}
+        code, doc = lab_call(port, "/api/hermes/say", {"text": "Hello", "context": "the skill hook-writer"}, page)
+        self.assertEqual((code, doc["ok"], doc["state"]["busy"]), (200, True, True))
+        n, seen = 0, []
+        for _ in range(60):
+            code, got = lab_call(port, f"/api/hermes/events?after={n}&wait=1")
+            self.assertEqual(code, 200)
+            seen += got["events"]
+            n = got["n"]
+            if any(e["kind"] == "idle" for e in seen):
+                break
+        self.assertIn("The lab has what every job needs.", "".join(e.get("text", "") for e in seen if e["kind"] == "chunk"))
+        self.assertEqual(lab_call(port, "/api/hermes/answer", {"id": "nope", "allow": True}, page),
+                         (409, {"error": "that question is closed: Hermes stopped waiting for the answer"}))
+        code, doc = lab_call(port, "/api/hermes/new", {}, page)
+        self.assertEqual((code, doc["state"]["session"]), (200, "stub-2"))
+        desk.local = {"::1"}  # another device: it follows the line only with the key
+        self.assertEqual(lab_call(port, "/api/hermes/events?wait=0"), (403, {"error": "this device needs the lab's key"}))
+        self.assertEqual(lab_call(port, "/api/hermes/events?wait=0", headers={"X-Fleet-Lab": desk.key})[0], 200)
 
 
 # --------------------------------------------------------------------------- video check and report

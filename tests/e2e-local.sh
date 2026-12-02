@@ -65,7 +65,7 @@ start_worker() {
 
 echo "== inventory, code and credentials"
 check "list shows the inventory" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' list | grep -q vps3"
-[[ "$(F sync | grep -c 'synced worker 1.11.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
+[[ "$(F sync | grep -c 'synced worker 1.12.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
 for n in vps1 vps2 vps3; do printf 'ANTHROPIC_API_KEY=sk-test\n# CLAUDE_CODE_OAUTH_TOKEN=\n' >"$T/secrets/$n/claude.env"; done
 chmod 600 "$T"/secrets/*/claude.env
 chmod 644 "$T/secrets/vps1/claude.env"
@@ -144,6 +144,37 @@ check "pull writes an index" bash -c "[[ \$(wc -l <'$T/results/index.jsonl') -ge
 [[ -z "$(F pull --quiet)" ]] && pass "a second pull is silent" || fail "second pull not silent"
 check "jobs are marked as pulled" J --arg id "$id1" '.[] | select(.id == $id) | .pulled'
 check "logs shows the provider log" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' logs vps1 '$id1' | grep -q 'claude: finished'"
+
+echo "== the lab"
+mkdir -p "$T/channels"
+echo '{"channel": "Lab Demo"}' >"$T/channels/lab-demo.json"
+printf -- '---\nname: hook-writer\ndescription: Writes the first 3 seconds\n---\n\nOpen with a question.\n' >"$T/hook.md"
+has "added the skill hook-writer for Lab Demo" F lab add skill hook-writer --file "$T/hook.md" --channel "Lab Demo" \
+  && pass "lab add takes a whole SKILL.md, for one channel" || fail "lab add"
+has "tool WebSearch: on except for Lab Demo" F lab off tool WebSearch --channel "lab demo" \
+  && pass "lab off switches a tool off for one channel" || fail "lab off tool"
+has "VPS skill lumina-sfx: on except for Lab Demo" F lab off vps-skill lumina-sfx --channel "Lab Demo" \
+  && pass "lab off switches a VPS skill off for one channel" || fail "lab off vps-skill"
+has "harness for Lab Demo: budget .2.50 a video, 42 turns" F lab set --channel "Lab Demo" budget=2.5 turns=42 \
+  && pass "lab set changes one channel's harness" || fail "lab set"
+has "proposal 1 waits for the owner" F lab propose off tool WebFetch --channel "Lab Demo" --why "the brief has the facts" \
+  && [[ "$(F lab kit "Lab Demo")" != *"no WebFetch"* ]] && pass "a proposal changes nothing before the owner answers" \
+  || fail "lab propose"
+has "approved proposal 1" F lab approve 1 && has "no WebFetch" F lab kit "Lab Demo" \
+  && pass "the owner approves it, and the next jobs get it" || fail "lab approve"
+lab_id="$(F dispatch --prompt "LIST what the lab gave" --channel "Lab Demo" --to vps2 --json | jq -r '.[0].id')"
+other_id="$(F dispatch --prompt "LIST another channel" --channel "Other" --to vps2 --json | jq -r '.[0].id')"
+wait_for 30 J --arg a "$lab_id" --arg b "$other_id" '[.[] | select((.id == $a or .id == $b) and .state == "done")] | length == 2' \
+  || { F jobs; fail "the lab's jobs did not finish"; }
+LW="$T/nodes/vps2/work/$lab_id"
+check "the lab's skill reaches the job's workspace" grep -q "Open with a question" "$LW/.claude/skills/hook-writer/SKILL.md"
+check "switched-off tools and VPS skills go into the job's settings" jq -e \
+  '.permissions.deny == ["WebFetch", "WebSearch"] and .skillOverrides["lumina-sfx"] == "off"' "$LW/.claude/settings.local.json"
+check "the lab's harness reaches Claude Code" bash -c "grep -qx 42 '$LW/logs/stub-args.txt' && grep -qx 2.5 '$LW/logs/stub-args.txt'"
+check "a VPS skill switched off is not named to the session" bash -c "! grep -q lumina-sfx '$LW/logs/stub-args.txt'"
+check "the job keeps a note of what the lab gave" jq -e '.lab.gave | index("tool-off:WebSearch") != null' \
+  "$T/nodes/vps2/jobs/done/$lab_id.json"
+check "another channel's job gets nothing from the lab" test ! -e "$T/nodes/vps2/work/$other_id/.claude"
 
 echo "== cancel and retry"
 wait_for 20 J --arg id "$slow_id" '.[] | select(.id == $id) | .state == "running"' || fail "slow job never started"

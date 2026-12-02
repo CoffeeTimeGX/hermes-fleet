@@ -21,6 +21,10 @@ Everyday
   fleet plan show|slots|import|approve|reject|edit|remove|run
                                            the week plan: topics you approve, queued on time
   fleet ideas [add|edit|move|remove]       the ideas list: notes and features for later, best first
+  fleet lab [show|kit|add|edit|remove|on|off|set|approve|reject]
+                                           the lab: skills, subagents, standing orders, MCP servers,
+                                           tools and harness settings for each channel's jobs, and
+                                           Hermes' skills and routines; Hermes proposes, you approve
   fleet trends [look|go N|shift N|drop N|watch|key]
                                            the trend looker: what is rising on YouTube in each
                                            channel's niche; "go N" makes a pitch next on its VPS,
@@ -32,7 +36,7 @@ Everyday
   fleet schedule [show|set|open|close] [TARGETS] [24/7] [--hours 08:00-23:00] [--days mon-fri]
            [--off DAYS] [--cycle 3h/1h] [--gap 45m] [--random 4/day] [--cap 3] [--for 2h]
                                            when each VPS may start jobs; it trumps everything
-  fleet studio [--tailnet]                 watch every VPS at work in your browser
+  fleet studio [--tailnet]                 watch every VPS at work in your browser, and the lab
 
 Setup and maintenance
   fleet init [--no-hermes]                 set up this home machine (installers call it)
@@ -64,6 +68,7 @@ import configparser
 import contextlib
 import glob
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -84,7 +89,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -729,9 +734,13 @@ def dispatch_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bo
     VPS names goes to the least busy ready VPS with `channels = all`. all: a copy on
     every VPS. A node list: the least busy ready node in the list (or, if none is
     ready, it still queues there and warns, because you asked for those nodes). first: each
-    job starts before the others in its VPS's queue."""
+    job starts before the others in its VPS's queue. Each job first gets what the lab has
+    for its channel (lab_stamp)."""
     explicit = spec not in ("auto", "all")
     pool = resolve_targets(cfg, spec if explicit else None)
+    lab = load_lab(cfg)  # a lab file that cannot be read stops the dispatch: its switches must hold
+    jobs = [validate_job(lab_stamp(cfg, job, lab), str(job.get("id") or job.get("title") or job["channel"]))
+            for job in jobs]
     status = {} if dry_run else parallel(pool, lambda n: fetch_status(cfg, n))
     loads = {}
     for n in pool:
@@ -1538,6 +1547,13 @@ def report_data(cfg: Config, hours: float) -> dict:
                f"it) or \"drop {x['n']}\"" if can_shift(x) else f"Say \"go {x['n']}\" or \"drop {x['n']}\"")
         needs.append(f"Trend looker: pitch {x['n']} for {x['channel']} waits for your answer: \"{x['title']}\". {say}")
     needs += [f"Trend looker: {e}" for e in trends.get("problems", [])]
+    lab = lab_summary(cfg)
+    if lab.get("error"):
+        needs.append(f"Lab: {lab['error']}")
+    for x in lab.get("waiting", [])[:5]:
+        needs.append(f"Lab: proposal {x['n']} from {x.get('by') or 'Hermes'} waits for your answer: {x['line']}"
+                     + (f" (why: {x['why']})" if x.get("why") else "")
+                     + f". Say \"lab approve {x['n']}\" or \"lab reject {x['n']}\", or answer in the lab")
     return {"hours": hours, "nodes": per_node, "problems": with_problems, "failed": failed, "needs": needs,
             "plan": {k: len(v) for k, v in plan.items() if isinstance(v, list)},
             "published": publish_summary(cfg, since),
@@ -2318,6 +2334,810 @@ def studio_ideas(cfg: Config) -> dict:
         return {"ideas": [], "ideas_error": str(e)[:300]}
     return {"ideas": [{"title": i["title"], "note": i["note"], "status": i["status"]} for i in d["ideas"]],
             "ideas_starter": bool(d.get("starter"))}
+
+
+# --------------------------------------------------------------------------- the lab
+
+# The lab is where the owner keeps what the fleet's agents work with, in lab/lab.json next to
+# fleet.ini. Its parts go into each job of their channels when the job is sent (lab_stamp), so
+# nothing on a VPS changes: skills, subagents, standing orders and MCP servers become files in
+# the job's workspace, switched-off tools become deny rules, and the harness settings (model,
+# effort, budget, turns, timeout, permission mode) go over the job file's own.
+LAB_PARTS = ("skill", "agent", "rule", "mcp")
+LAB_KINDS = LAB_PARTS + ("tool", "vps-skill", "hermes-skill", "routine")
+LAB_WORDS = {"skill": "skill", "agent": "subagent", "rule": "standing orders", "mcp": "MCP server", "tool": "tool",
+             "vps-skill": "VPS skill", "hermes-skill": "Hermes skill", "routine": "Hermes routine"}
+LAB_ABOUT_MAX, LAB_BODY_MAX, LAB_HISTORY_KEEP, LAB_PROPOSAL_DAYS = 300, 100_000, 300, 14
+LAB_SETTINGS, LAB_MCP = ".claude/settings.local.json", ".mcp.json"
+LAB_MARK = ".fleet-lab.json"  # in a Hermes skill folder that the lab made: the lab may change only those
+TOOL_RULE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,80}(\([^()\r\n]{1,200}\))?$")
+ENV_REF_RE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*(:-[^}]*)?\}")
+HEADER_RE = re.compile(r"^[A-Za-z0-9-]{1,100}$")
+ROUTINE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+MCP_TYPES = ("stdio", "http", "sse")
+HARNESS_FIELDS = ("model", "effort", "max_budget_usd", "max_turns", "timeout_minutes", "permission_mode")
+HARNESS_KEYS = {"model": "model", "effort": "effort", "budget": "max_budget_usd", "max_budget_usd": "max_budget_usd",
+                "turns": "max_turns", "max_turns": "max_turns", "timeout": "timeout_minutes",
+                "timeout_minutes": "timeout_minutes", "mode": "permission_mode", "permission_mode": "permission_mode"}
+CLAUDE_TOOLS = (  # Claude Code's tools that matter in a video job (code.claude.com/docs/en/tools-reference)
+    ("Bash", "runs commands: ffmpeg, Python, the skills' scripts"), ("Read", "reads files and pictures"),
+    ("Edit", "changes files"), ("Write", "writes new files"), ("WebSearch", "searches the web"),
+    ("WebFetch", "opens web pages"), ("Agent", "hands work to a subagent"), ("Skill", "uses skills"),
+    ("Monitor", "follows a long command as it runs"), ("Workflow", "runs many subagents at once"),
+    ("NotebookEdit", "edits Jupyter notebooks"))
+
+
+def lab_dir(cfg: Config) -> Path:
+    return cfg.path.parent / "lab"
+
+
+def lab_file(cfg: Config) -> Path:
+    return lab_dir(cfg) / "lab.json"
+
+
+def lab_locked(cfg: Config):
+    """Hold the lab's lock: the studio, Hermes and the owner can change it at once."""
+    return file_lock(lab_dir(cfg) / "lab.lock", "the lab")
+
+
+def new_lab() -> dict:
+    return {"version": 1, "parts": [], "switches": {"tool": {}, "vps-skill": {}},
+            "harness": {"all": {}, "channels": {}}, "proposals": [], "next_proposal": 1, "history": []}
+
+
+def clean_switch(sw) -> dict:
+    """A switch: on, and only for some channels or for all but some. Channels go by channel_key."""
+    sw = sw if isinstance(sw, dict) else {}
+    names = lambda v: [str(c).strip() for c in v if str(c).strip()] if isinstance(v, list) else []  # noqa: E731
+    return {"on": sw.get("on", True) is not False, "only": names(sw.get("only")), "except": names(sw.get("except"))}
+
+
+def load_lab(cfg: Config) -> dict:
+    p, d = lab_file(cfg), new_lab()
+    if not p.exists():
+        return d
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise FleetError(f"{p} cannot be read ({e}); fix it or move it away") from None
+    if not isinstance(raw, dict) or not isinstance(raw.get("parts", []), list):
+        raise FleetError(f"{p} is not the lab's file")
+    d["parts"] = [dict(x, **clean_switch(x)) for x in raw.get("parts", [])
+                  if isinstance(x, dict) and x.get("kind") in LAB_PARTS + ("hermes-skill",)
+                  and NAME_RE.match(str(x.get("name", "")))]
+    sw = raw.get("switches") if isinstance(raw.get("switches"), dict) else {}
+    for kind in ("tool", "vps-skill"):
+        got = sw.get(kind) if isinstance(sw.get(kind), dict) else {}
+        d["switches"][kind] = {str(k): clean_switch(v) for k, v in got.items()}
+    h = raw.get("harness") if isinstance(raw.get("harness"), dict) else {}
+    every = h.get("all") if isinstance(h.get("all"), dict) else {}
+    d["harness"]["all"] = {k: v for k, v in every.items() if k in HARNESS_FIELDS}
+    chans = h.get("channels") if isinstance(h.get("channels"), dict) else {}
+    d["harness"]["channels"] = {str(c): {k: v for k, v in f.items() if k in HARNESS_FIELDS}
+                                for c, f in chans.items() if isinstance(f, dict)}
+    d["proposals"] = [x for x in raw.get("proposals", []) if isinstance(x, dict) and isinstance(x.get("id"), int)]
+    d["next_proposal"] = max([int(number(raw.get("next_proposal"), 1))] + [x["id"] + 1 for x in d["proposals"]])
+    d["history"] = [x for x in raw.get("history", []) if isinstance(x, dict)][-LAB_HISTORY_KEEP:]
+    old = (datetime.now(timezone.utc) - timedelta(days=LAB_PROPOSAL_DAYS)).isoformat()
+    for x in d["proposals"]:
+        if x.get("status") == "waiting" and str(x.get("at", "")) < old:
+            x["status"] = "expired"
+    return d
+
+
+def save_lab(cfg: Config, d: dict) -> None:
+    d["history"] = d["history"][-LAB_HISTORY_KEEP:]
+    d["proposals"] = [x for x in d["proposals"] if x.get("status") == "waiting"] + \
+        [x for x in d["proposals"] if x.get("status") != "waiting"][-50:]
+    d["proposals"].sort(key=lambda x: x["id"])
+    p = lab_file(cfg)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, p)
+
+
+def switch_applies(sw: dict, channel: str) -> bool:
+    key = channel_key(channel)
+    if sw.get("on", True) is False:
+        return False
+    if sw.get("only") and key not in {channel_key(c) for c in sw["only"]}:
+        return False
+    return key not in {channel_key(c) for c in sw.get("except") or []}
+
+
+def flip(sw: dict, on: bool, channel: str = "") -> dict:
+    """The switch turned on or off everywhere, or for one channel only."""
+    sw = clean_switch(sw)
+    if not channel:
+        return {"on": on, "only": [], "except": []}
+    key = channel_key(channel)
+    drop = lambda names: [c for c in names if channel_key(c) != key]  # noqa: E731
+    if on:
+        if not sw["on"]:
+            return {"on": True, "only": [channel], "except": []}
+        if sw["only"]:
+            return dict(sw, only=drop(sw["only"]) + [channel])
+        return dict(sw, **{"except": drop(sw["except"])})
+    if not sw["on"]:
+        return sw
+    if sw["only"]:
+        left = drop(sw["only"])
+        return dict(sw, only=left) if left else {"on": False, "only": [], "except": []}
+    return dict(sw, **{"except": drop(sw["except"]) + [channel]})
+
+
+def switch_words(sw: dict) -> str:
+    sw = clean_switch(sw)
+    if not sw["on"]:
+        return "off"
+    if sw["only"]:
+        return "on for " + ", ".join(sw["only"])
+    return "on" + (" except for " + ", ".join(sw["except"]) if sw["except"] else "")
+
+
+def lab_part(d: dict, kind: str, name: str):
+    return next((p for p in d["parts"] if p["kind"] == kind and p["name"] == name), None)
+
+
+def lab_text(v, what: str, most: int, one_line: bool = False) -> str:
+    s = str(v if v is not None else "")
+    s = " ".join(s.split()) if one_line else s.replace("\r\n", "\n").strip("\n")
+    if len(s) > most:
+        raise FleetError(f"{what} has {len(s)} characters; {most} at most")
+    return s
+
+
+def split_front(doc: str) -> tuple:
+    """The simple "key: value" lines of a SKILL.md's or an agent file's frontmatter, and the rest."""
+    m = re.match(r"^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", doc, re.S)
+    if not m:
+        return {}, doc
+    front = {}
+    for row in m.group(1).splitlines():
+        k, sep, v = row.partition(":")
+        if sep and re.match(r"^[A-Za-z][\w-]*$", k.strip()):
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            front[k.strip()] = v
+    return front, doc[m.end():].lstrip("\n")
+
+
+def yaml_str(s: str) -> str:
+    return json.dumps(s, ensure_ascii=False)  # a JSON string is also a YAML string
+
+
+def part_file(p: dict) -> tuple:
+    """(path in the job's workspace, content) for a skill, a subagent or standing orders."""
+    body, kind, name = p.get("body") or "", p["kind"], p["name"]
+    if kind == "rule":
+        return f".claude/rules/lab-{name}.md", body.rstrip("\n") + "\n"
+    path = f".claude/agents/{name}.md" if kind == "agent" else f".claude/skills/{name}/SKILL.md"
+    if kind != "agent" and split_front(body)[0]:
+        return path, body.rstrip("\n") + "\n"  # a whole SKILL.md, frontmatter and all
+    front = [f"name: {name}", f"description: {yaml_str(p.get('about') or name)}"]
+    if kind == "agent":
+        if p.get("tools"):
+            front.append(f"tools: {yaml_str(p['tools'])}")
+        if p.get("model"):
+            front.append(f"model: {p['model']}")
+    return path, "---\n" + "\n".join(front) + "\n---\n\n" + body.rstrip("\n") + "\n"
+
+
+def mcp_entry(p: dict) -> dict:
+    if p.get("type", "stdio") == "stdio":
+        e = {"type": "stdio", "command": p.get("command", ""), "args": list(p.get("args") or [])}
+        if p.get("env"):
+            e["env"] = dict(p["env"])
+        return e
+    e = {"type": p["type"], "url": p.get("url", "")}
+    if p.get("headers"):
+        e["headers"] = dict(p["headers"])
+    return e
+
+
+def lab_refs(values, what: str, key_re) -> dict:
+    """Environment variables or headers for an MCP server. Their values name a variable of the
+    VPS's provider file, like ${BRAVE_API_KEY}: a key itself must never sit in a job."""
+    if isinstance(values, list):
+        pairs = {}
+        for v in values:
+            k, sep, val = str(v).partition("=")
+            if not sep:
+                raise FleetError(f"{what} {v!r} needs the form NAME=${{VARIABLE}}")
+            pairs[k.strip()] = val.strip()
+        values = pairs
+    if not isinstance(values, dict):
+        raise FleetError(f"{what} must be NAME=${{VARIABLE}} pairs")
+    out = {}
+    for k, v in values.items():
+        k, v = str(k).strip(), str(v).strip()
+        if not key_re.match(k):
+            raise FleetError(f"{what} name {k!r} is not valid")
+        if not ENV_REF_RE.search(v) or len(v) > 500:
+            raise FleetError(f"{what} {k}: write a variable such as ${{{k.upper().replace('-', '_')}}}, not the value "
+                             f"itself: the value goes in the VPS's provider file (fleet secrets push claude), so no key "
+                             f"ever sits in a job. A plain value goes in as ${{NAME:-value}}")
+        out[k] = v
+    return out
+
+
+def lab_fields(kind: str, f: dict, old=None) -> dict:
+    """A part with the fields in f changed, checked."""
+    p = dict(old or {})
+    if "about" in f:
+        p["about"] = lab_text(f["about"], "the description", LAB_ABOUT_MAX, one_line=True)
+    if "body" in f:
+        p["body"] = lab_text(f["body"], "the text", LAB_BODY_MAX)
+    if kind in ("skill", "hermes-skill") and not p.get("about"):
+        p["about"] = lab_text(split_front(p.get("body") or "")[0].get("description", ""), "the description",
+                              LAB_ABOUT_MAX, one_line=True)
+    if kind == "agent":
+        if "tools" in f:
+            tools = [t.strip() for t in re.split(r"[,\n]", str(f["tools"] or "")) if t.strip()]
+            for t in tools:
+                if not TOOL_RULE_RE.match(t):
+                    raise FleetError(f"{t!r} is not a tool name, like Read or Bash(ffmpeg *)")
+            p["tools"] = ", ".join(tools)
+        if "model" in f:
+            p["model"] = str(f["model"] or "").strip()
+            if not MODEL_RE.match(p["model"]):
+                raise FleetError(f"invalid model {p['model']!r}: sonnet, opus, haiku, inherit or a model id")
+    if kind == "mcp":
+        if "type" in f:
+            p["type"] = str(f["type"] or "stdio").strip().lower()
+        p.setdefault("type", "stdio")
+        if p["type"] not in MCP_TYPES:
+            raise FleetError(f"an MCP server's type is stdio, http or sse, not {p['type']!r}")
+        if "command" in f:
+            p["command"] = lab_text(f["command"], "the command", 300, one_line=True)
+        if "args" in f:
+            args = f["args"] if isinstance(f["args"], list) else shlex.split(str(f["args"] or ""))
+            p["args"] = [lab_text(x, "an argument", 500, one_line=True) for x in args][:40]
+        if "url" in f:
+            p["url"] = str(f["url"] or "").strip()
+        if "env" in f:
+            p["env"] = lab_refs(f["env"] or {}, "environment variable", ENV_KEY_RE)
+        if "headers" in f:
+            p["headers"] = lab_refs(f["headers"] or {}, "header", HEADER_RE)
+        if p["type"] == "stdio" and not p.get("command"):
+            raise FleetError('a stdio MCP server needs the command that starts it, like --command npx --args="-y @scope/server"')
+        if p["type"] != "stdio" and not re.match(r"^https?://[^\s/?#]+[^\s]*$", p.get("url") or ""):
+            raise FleetError(f"an {p['type']} MCP server needs its address: --url https://...")
+    if kind in ("skill", "agent", "hermes-skill") and not p.get("about"):
+        raise FleetError(f"a {LAB_WORDS[kind]} needs a description (--about): it is what Claude reads to decide when "
+                         f"to use it")
+    if kind in ("skill", "agent", "rule", "hermes-skill") and not (p.get("body") or "").strip():
+        raise FleetError(("standing orders need their text" if kind == "rule" else f"a {LAB_WORDS[kind]} needs its text")
+                         + ' (--body "..." or --file FILE)')
+    return p
+
+
+def known_channel(cfg: Config, channel: str) -> str:
+    """The channel as the fleet names it, or an error naming the ones it knows."""
+    names = plan_channels(cfg)
+    hit = next((c for c in names if channel_key(c) == channel_key(channel)), None)
+    if not hit:
+        raise FleetError(f"no channel {channel!r}: the fleet knows {', '.join(names) or 'none yet'} "
+                         f"(channels in {cfg.path}, or a file in {channels_dir(cfg)})")
+    return hit
+
+
+def harness_value(field: str, v):
+    """A harness setting checked as a job's field is, or None to clear it."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    s = str(v).strip()
+    if field == "model":
+        if not MODEL_RE.match(s):
+            raise FleetError(f"invalid model {s!r}")
+        return s
+    if field == "effort":
+        if s not in EFFORTS:
+            raise FleetError(f"effort is one of {', '.join(sorted(e for e in EFFORTS if e))}, not {s!r}")
+        return s
+    if field == "permission_mode":
+        if s not in PERMISSION_MODES:
+            raise FleetError(f"mode is one of {', '.join(sorted(m for m in PERMISSION_MODES if m))}, not {s!r}")
+        return s
+    if field == "max_budget_usd":
+        try:
+            usd = float(s.lstrip("$"))
+        except ValueError:
+            usd = 0
+        if not 0 < usd <= 10000:
+            raise FleetError(f"the budget is dollars for one video, like 5 or 2.50, not {s!r}")
+        return round(usd, 2)
+    lo, hi = (1, 10000) if field == "max_turns" else (1, 1440)
+    if not s.isdigit() or not lo <= int(s) <= hi:
+        raise FleetError(f"{'turns' if field == 'max_turns' else 'timeout (minutes)'} is a whole number from {lo} to {hi}")
+    return int(s)
+
+
+def harness_set(cfg: Config, d: dict, channel: str, fields: dict) -> str:
+    if not fields:
+        raise FleetError("say what to set, like model=opus effort=high budget=5 turns=300 timeout=180 mode=acceptEdits "
+                         "(an empty value, like model=, clears it)")
+    chans = d["harness"]["channels"]
+    if channel:
+        channel = known_channel(cfg, channel)
+        key = next((c for c in chans if channel_key(c) == channel_key(channel)), channel)
+        target = chans.setdefault(key, {})
+    else:
+        target = d["harness"]["all"]
+    said = []
+    for k, v in fields.items():
+        field = HARNESS_KEYS.get(str(k).strip().lower())
+        if not field:
+            raise FleetError(f"no setting {k!r}: model, effort, budget, turns, timeout or mode")
+        val = harness_value(field, v)
+        if val is None:
+            target.pop(field, None)
+            said.append(f"{k} cleared")
+        else:
+            target[field] = val
+            said.append(harness_words({field: val}))
+    for c in [c for c, f in chans.items() if not f]:
+        del chans[c]
+    return f"harness for {channel or 'every channel'}: " + ", ".join(said)
+
+
+def harness_words(f: dict) -> str:
+    say = {"model": lambda v: f"model {v}", "effort": lambda v: f"effort {v}",
+           "max_budget_usd": lambda v: f"budget ${float(v):.2f} a video", "max_turns": lambda v: f"{v} turns",
+           "timeout_minutes": lambda v: f"timeout {v} min", "permission_mode": lambda v: f"mode {v}"}
+    return ", ".join(say[k](v) for k, v in f.items() if k in say)
+
+
+def lab_harness(d: dict, channel: str) -> dict:
+    out = dict(d["harness"]["all"])
+    for c, f in d["harness"]["channels"].items():
+        if channel_key(c) == channel_key(channel):
+            out.update(f)
+    return out
+
+
+def lab_kit(d: dict, channel: str) -> dict:
+    """What the lab gives a job of this channel."""
+    files, servers = [], {}
+    for p in d["parts"]:
+        if p["kind"] not in LAB_PARTS or not switch_applies(p, channel):
+            continue
+        if p["kind"] == "mcp":
+            servers[p["name"]] = mcp_entry(p)
+        else:
+            path, content = part_file(p)
+            files.append({"path": path, "content": content, "part": f"{p['kind']}:{p['name']}"})
+    denied = sorted(t for t, sw in d["switches"]["tool"].items() if not switch_applies(sw, channel))
+    hidden = sorted(s for s, sw in d["switches"]["vps-skill"].items() if not switch_applies(sw, channel))
+    settings = {}
+    if denied:
+        settings["permissions"] = {"deny": denied}
+    if hidden:
+        settings["skillOverrides"] = {s: "off" for s in hidden}
+    if servers:
+        settings["enabledMcpjsonServers"] = sorted(servers)
+    return {"files": files, "servers": servers, "settings": settings, "harness": lab_harness(d, channel),
+            "denied": denied, "hidden": hidden}
+
+
+def merge_settings(a: dict, b: dict) -> dict:
+    """b's settings over a's; lists are joined, as Claude Code joins them across settings files."""
+    out = dict(a)
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = merge_settings(out[k], v)
+        elif isinstance(v, list) and isinstance(out.get(k), list):
+            out[k] = out[k] + [x for x in v if x not in out[k]]
+        else:
+            out[k] = v
+    return out
+
+
+def lab_stamp(cfg: Config, job: dict, d=None) -> dict:
+    """Give a job what the lab has for its channel: skills, subagents, standing orders and MCP
+    servers as files in its workspace, switched-off tools and VPS skills in its settings, and the
+    lab's harness settings over the job's own. A job sent again (fleet retry) gets the lab as it
+    is now; "lab": false in a job file keeps the lab out of it."""
+    if job.get("lab") is False:
+        return job
+    d = load_lab(cfg) if d is None else d
+    old = job.pop("lab", None)
+    for k, v in ((old or {}).get("was") or {}).items() if isinstance(old, dict) else ():
+        if k in HARNESS_FIELDS:  # what the lab set last time goes back first
+            if v is None:
+                job.pop(k, None)
+            else:
+                job[k] = v
+    own = [f for f in job.get("files") or [] if not (isinstance(f, dict) and f.get("lab"))]
+    kit = lab_kit(d, job["channel"])
+
+    def own_json(path: str) -> dict:
+        f = next((f for f in reversed(own) if isinstance(f, dict) and f.get("path") == path
+                  and f.get("encoding", "utf-8") == "utf-8"), None)
+        try:
+            v = json.loads(f["content"]) if f else {}
+        except (ValueError, TypeError):
+            v = {}
+        return v if isinstance(v, dict) else {}
+
+    files = [{"path": f["path"], "content": f["content"], "lab": True} for f in kit["files"]]
+    if kit["settings"]:
+        merged = merge_settings(own_json(LAB_SETTINGS), kit["settings"])
+        files.append({"path": LAB_SETTINGS, "content": json.dumps(merged, indent=2) + "\n", "lab": True})
+    if kit["servers"]:
+        mine = own_json(LAB_MCP)
+        servers = dict(mine["mcpServers"]) if isinstance(mine.get("mcpServers"), dict) else {}
+        servers.update(kit["servers"])
+        files.append({"path": LAB_MCP, "content": json.dumps(dict(mine, mcpServers=servers), indent=2) + "\n",
+                      "lab": True})
+    was = {}
+    for k, v in kit["harness"].items():
+        was[k] = job.get(k)
+        job[k] = v
+    job["files"] = own + files
+    gave = [f["part"] for f in kit["files"]] + [f"mcp:{s}" for s in sorted(kit["servers"])] + \
+        [f"tool-off:{t}" for t in kit["denied"]] + [f"vps-skill-off:{s}" for s in kit["hidden"]] + \
+        [f"{k}={v}" for k, v in sorted(kit["harness"].items())]
+    if gave:
+        job["lab"] = {"at": now_iso(), "gave": gave, "was": was}
+    if not job["files"]:
+        job.pop("files", None)
+    return job
+
+
+def change_line(ch: dict) -> str:
+    """A lab change in words, as the history and the proposals say it."""
+    op, kind, name = ch.get("op"), ch.get("kind"), ch.get("name")
+    channel = ch.get("channel") or ""
+    fields = ch.get("fields") if isinstance(ch.get("fields"), dict) else {}
+    if op == "set":
+        return f"set the harness for {channel or 'every channel'}: " + \
+            ", ".join(f"{k}={v}" if str(v).strip() else f"{k} cleared" for k, v in fields.items())
+    word, where = LAB_WORDS.get(kind, kind), f" for {channel}" if channel else ""
+    return {"add": f"add the {word} {name}", "edit": f"change the {word} {name}", "remove": f"remove the {word} {name}",
+            "on": f"turn on the {word} {name}{where}", "off": f"turn off the {word} {name}{where}",
+            "run": f"run the {word} {name} now"}.get(op, f"{op} {word} {name}")
+
+
+def hermes_exe() -> str:
+    exe = find_hermes()
+    if not exe:
+        raise FleetError("Hermes is not installed on this computer")
+    return exe
+
+
+def hermes_lab_skills(exe: str) -> Path:
+    """The folder of the director profile where the lab keeps the Hermes skills it makes."""
+    home = director_home(exe)
+    if not home:
+        raise FleetError(f"the Hermes profile '{HERMES_PROFILE}' does not exist yet: run fleet init")
+    return home / "skills" / "fleet-lab"
+
+
+def hermes_skill_files(exe: str, p: dict, remove: bool = False) -> None:
+    """Write (or remove) a Hermes skill the lab made: <director profile>/skills/fleet-lab/NAME/.
+    A switched-off one keeps its file as SKILL.md.off, where Hermes does not look."""
+    folder = hermes_lab_skills(exe) / p["name"]
+    if folder.exists() and not (folder / LAB_MARK).exists():
+        raise FleetError(f"{folder} holds a skill the lab did not make, so the lab leaves it alone")
+    if remove:
+        if folder.exists():
+            shutil.rmtree(folder)
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    on, off = folder / "SKILL.md", folder / "SKILL.md.off"
+    content = part_file(dict(p, kind="skill"))[1]
+    write_file(on if p.get("on", True) else off, content)
+    with contextlib.suppress(OSError):
+        (off if p.get("on", True) else on).unlink()
+    write_file(folder / LAB_MARK, json.dumps({"name": p["name"], "made_by": "fleet lab"}) + "\n")
+
+
+def hermes_routines(home) -> list:
+    """The director's scheduled jobs, from its cron/jobs.json."""
+    raw = read_json(Path(home) / "cron" / "jobs.json", {}) if home else {}
+    jobs = raw.get("jobs") if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+    out = []
+    for j in jobs or []:
+        if isinstance(j, dict) and ROUTINE_RE.match(str(j.get("id", ""))):
+            sched = j.get("schedule_display") or j.get("schedule")
+            if isinstance(sched, dict):
+                sched = sched.get("display") or sched.get("expr") or sched.get("value") or json.dumps(sched)[:60]
+            out.append({"id": str(j["id"]), "name": str(j.get("name") or j["id"])[:80],
+                        "on": j.get("enabled", True) is not False and j.get("state") != "paused",
+                        "schedule": str(sched or "")[:60], "next": j.get("next_run_at"),
+                        "last": j.get("last_status"), "last_at": j.get("last_run_at")})
+    return out
+
+
+def find_routine(home, name: str) -> dict:
+    rs = hermes_routines(home)
+    hit = [r for r in rs if r["id"] == name] or [r for r in rs if r["name"].casefold() == name.casefold()]
+    if len(hit) != 1:
+        raise FleetError(f"no routine {name!r}" if not hit else f"{len(hit)} routines are called {name!r}: use its id")
+    return hit[0]
+
+
+def lab_apply(cfg: Config, d: dict, ch: dict, dry: bool = False) -> str:
+    """Make one change to the lab, d (changed in place), and say what changed. The caller holds
+    the lab's lock and saves d. dry: check the change only, touch nothing outside d."""
+    op, kind = ch.get("op"), str(ch.get("kind") or "")
+    name = str(ch.get("name") or "").strip()
+    channel = " ".join(str(ch.get("channel") or "").split())
+    fields = ch.get("fields") if isinstance(ch.get("fields"), dict) else {}
+    if op == "set":
+        return harness_set(cfg, d, channel, fields)
+    if op not in ("add", "edit", "remove", "on", "off", "run"):
+        raise FleetError(f"unknown change {op!r}")
+    if kind not in LAB_KINDS:
+        raise FleetError(f"unknown kind {kind!r}: one of {', '.join(LAB_KINDS)}")
+    word = LAB_WORDS[kind]
+    if channel and kind in ("hermes-skill", "routine"):
+        raise FleetError(f"a {word} belongs to Hermes, not to a channel")
+    if channel:
+        channel = known_channel(cfg, channel)
+    if kind == "routine":
+        if op not in ("on", "off", "run"):
+            raise FleetError("the lab turns Hermes routines on or off, or runs one now; make one with "
+                             f"hermes -p {HERMES_PROFILE} cron create")
+        if dry:
+            return change_line(ch)
+        exe = hermes_exe()
+        r = find_routine(director_home(exe), name)
+        verb = {"on": "resume", "off": "pause", "run": "run"}[op]
+        res = hermes_cmd(exe, "cron", verb, r["id"], timeout=180)
+        if res.returncode != 0:
+            raise FleetError(f"hermes could not {verb} {r['name']}: {(text(res.stderr) or text(res.stdout))[-300:]}")
+        return {"on": f"turned on the routine {r['name']}", "off": f"paused the routine {r['name']}",
+                "run": f"started the routine {r['name']} now"}[op]
+    if op == "run":
+        raise FleetError("only a Hermes routine runs now")
+    if kind in ("tool", "vps-skill"):
+        if op not in ("on", "off"):
+            raise FleetError(f"a {word} is switched on or off: fleet lab off {kind} {name or 'NAME'}")
+        if kind == "tool" and not TOOL_RULE_RE.match(name):
+            raise FleetError(f"{name!r} is not a tool, like WebSearch, mcp__brave-search__brave_web_search or Bash(curl *)")
+        if kind == "vps-skill" and name not in [s.get("name") for s in skills_listed()]:
+            raise FleetError(f"no VPS skill {name!r}: fleet skills list shows them")
+        sws = d["switches"][kind]
+        sw = flip(sws.get(name, {}), op == "on", channel)
+        if sw == {"on": True, "only": [], "except": []}:
+            sws.pop(name, None)
+        else:
+            sws[name] = sw
+        return f"{word} {name}: {switch_words(sw)}"
+    if not NAME_RE.match(name):
+        raise FleetError(f"a name in the lab is lowercase letters, digits and dashes, like hook-writer, not {name!r}")
+    p = lab_part(d, kind, name)
+    if op == "add":
+        if p:
+            raise FleetError(f"the lab already has the {word} {name}: change it with fleet lab edit {kind} {name}")
+        p = dict(lab_fields(kind, fields), kind=kind, name=name, on=fields.get("on", True) is not False,
+                 only=[known_channel(cfg, c) for c in fields.get("only") or []], updated=now_iso())
+        p["except"] = []
+        if kind == "hermes-skill" and not dry:
+            hermes_skill_files(hermes_exe(), p)
+        d["parts"].append(p)
+        return f"added the {word} {name}" + (f" for {', '.join(p['only'])}" if p["only"] else "")
+    if not p:
+        if kind == "hermes-skill" and op in ("on", "off"):
+            raise FleetError(f"{name} is not one of the lab's Hermes skills. Hermes has no command that switches its "
+                             f"other skills: ask Hermes in the lab, or run hermes -p {HERMES_PROFILE} skills config")
+        raise FleetError(f"the lab has no {word} {name}: fleet lab show lists what it has")
+    if op == "edit":
+        q = lab_fields(kind, fields, old=p)
+        if "only" in fields:
+            q.update(only=[known_channel(cfg, c) for c in fields.get("only") or []], **{"except": []})
+        q["updated"] = now_iso()
+        if kind == "hermes-skill" and not dry:
+            hermes_skill_files(hermes_exe(), q)
+        d["parts"][d["parts"].index(p)] = q
+        return f"changed the {word} {name}"
+    if op == "remove":
+        if kind == "hermes-skill" and not dry:
+            hermes_skill_files(hermes_exe(), p, remove=True)
+        d["parts"].remove(p)
+        return f"removed the {word} {name}"
+    if kind == "hermes-skill" and channel:
+        raise FleetError("a Hermes skill is on or off for Hermes as a whole")
+    p.update(flip(p, op == "on", channel), updated=now_iso())
+    if kind == "hermes-skill" and not dry:
+        hermes_skill_files(hermes_exe(), p)
+    return f"{word} {name}: {switch_words(p)}"
+
+
+def lab_note(d: dict, said: str, by: str) -> None:
+    d["history"].append({"at": now_iso(), "by": by, "what": said})
+
+
+def lab_answer(cfg: Config, d: dict, n: int, yes: bool, by: str) -> tuple:
+    """Approve or reject proposal n: (it was made, what to say)."""
+    x = next((x for x in d["proposals"] if x["id"] == n), None)
+    if not x:
+        raise FleetError(f"no proposal {n}: fleet lab show lists the ones that wait")
+    if x.get("status") != "waiting":
+        raise FleetError(f"proposal {n} is already {x.get('status')}")
+    x["answered"] = now_iso()
+    if not yes:
+        x["status"] = "rejected"
+        lab_note(d, f"rejected proposal {n}: {x.get('line')}", by)
+        return True, f"rejected proposal {n}: {x.get('line')}"
+    try:
+        said = lab_apply(cfg, d, x["change"])
+    except FleetError as e:
+        x.update(status="failed", error=str(e)[:300])
+        lab_note(d, f"proposal {n} could not be made: {e}", by)
+        return False, f"proposal {n} could not be made: {e}"
+    x["status"] = "approved"
+    lab_note(d, f"approved proposal {n} from {x.get('by', 'Hermes')}: {said}", by)
+    return True, f"approved proposal {n}: {said}"
+
+
+def lab_change_args(a, op: str, args: list) -> dict:
+    """The change that `fleet lab add|edit|remove|on|off|run|set ...` asks for."""
+    if op == "set":
+        fields = {}
+        for x in args:
+            k, sep, v = x.partition("=")
+            if not sep:
+                raise FleetError(f"{x!r}: give settings as NAME=VALUE, like model=opus budget=5 (model= clears it)")
+            fields[k.strip()] = v
+        return {"op": "set", "channel": " ".join(a.channel or []), "fields": fields}
+    if len(args) != 2:
+        raise FleetError(f"usage: fleet lab {op} KIND NAME, where KIND is one of {', '.join(LAB_KINDS)}")
+    kind, name = args
+    chans = [c.strip() for x in a.channel or [] for c in x.split(",") if c.strip()]
+    ch = {"op": op, "kind": kind, "name": name}
+    if op in ("on", "off"):
+        if len(chans) > 1:
+            raise FleetError("name one channel at a time with --channel")
+        ch["channel"] = chans[0] if chans else ""
+        return ch
+    fields = {}
+    if a.file:
+        try:
+            fields["body"] = Path(os.path.expanduser(a.file)).read_text(encoding="utf-8-sig")
+        except OSError as e:
+            raise FleetError(f"{a.file}: {e.strerror or e}") from None
+    for key in ("about", "body", "tools", "model", "type", "command", "url"):
+        v = getattr(a, key, None)
+        if v is not None:
+            fields[key] = v
+    if a.args_ is not None:
+        fields["args"] = a.args_
+    if a.env is not None:
+        fields["env"] = a.env
+    if a.header is not None:
+        fields["headers"] = a.header
+    if chans:
+        fields["only"] = chans
+    if op == "add" and a.off:
+        fields["on"] = False
+    ch["fields"] = fields
+    return ch
+
+
+def lab_lines(cfg: Config, d: dict) -> list:
+    rows = [f"The lab ({lab_file(cfg)})"]
+    for kind, title in (("skill", "Skills"), ("agent", "Subagents"), ("rule", "Standing orders"),
+                        ("mcp", "MCP servers"), ("hermes-skill", "Hermes skills the lab made")):
+        ps = [p for p in d["parts"] if p["kind"] == kind]
+        if ps:
+            rows.append(f"\n{title}")
+            for p in ps:
+                what = p.get("about") or (" ".join([p.get("command", "")] + p.get("args", [])) if kind == "mcp" else "")
+                rows.append(f"  {p['name']:<22} {switch_words(p):<24} {what or (p.get('body') or '')[:60]}"[:150])
+    for kind, title in (("tool", "Tools"), ("vps-skill", "VPS skills")):
+        if d["switches"][kind]:
+            rows.append(f"\n{title} switched by the lab (the rest are on everywhere)")
+            for name, sw in sorted(d["switches"][kind].items()):
+                rows.append(f"  {name:<22} {switch_words(sw)}")
+    h = d["harness"]
+    if h["all"] or h["channels"]:
+        rows.append("\nHarness (these win over each job file's own)")
+        if h["all"]:
+            rows.append(f"  every channel: {harness_words(h['all'])}")
+        for c, f in sorted(h["channels"].items()):
+            rows.append(f"  {c}: {harness_words(f)}")
+    waiting = [x for x in d["proposals"] if x.get("status") == "waiting"]
+    if waiting:
+        rows.append("\nProposals waiting for you")
+        for x in waiting:
+            rows.append(f"  {x['id']}. {x.get('by', 'Hermes')}: {x.get('line')}" + (f". Why: {x['why']}" if x.get("why") else ""))
+        rows.append(f"  Answer: fleet lab approve {waiting[0]['id']}, or fleet lab reject {waiting[0]['id']}")
+    if len(rows) == 1:
+        rows.append("\nNothing yet: every job runs as its job file says. Add a skill with:\n"
+                    "  fleet lab add skill hook-writer --about \"Writes the first 3 seconds\" --file hook.md")
+    return rows
+
+
+def kit_lines(d: dict, channel: str) -> list:
+    k = lab_kit(d, channel)
+    rows = [f"A {channel} job gets from the lab:"]
+    rows += [f"  {f['path']}" for f in k["files"]]
+    rows += [f"  MCP server {s}" for s in sorted(k["servers"])]
+    rows += [f"  no {t}" for t in k["denied"]] + [f"  no VPS skill {s}" for s in k["hidden"]]
+    if k["harness"]:
+        rows.append(f"  {harness_words(k['harness'])}")
+    return rows if len(rows) > 1 else [f"A {channel} job gets nothing from the lab: it runs as its job file says."]
+
+
+def cmd_lab(cfg: Config, a) -> int:
+    act, args = a.action, list(a.args)
+    if act in ("show", "history", "kit"):
+        d = load_lab(cfg)
+        if act == "kit":
+            if len(args) != 1:
+                raise FleetError("usage: fleet lab kit CHANNEL")
+            channel = known_channel(cfg, args[0])
+            print(json.dumps(lab_kit(d, channel), indent=2, ensure_ascii=False) if a.json
+                  else "\n".join(kit_lines(d, channel)))
+            return 0
+        if act == "history":
+            rows = d["history"][-40:]
+            print(json.dumps(rows, indent=2, ensure_ascii=False) if a.json else
+                  "\n".join(f"{x.get('at', '')[:16].replace('T', ' ')}  {x.get('by', '?'):<10} {x.get('what')}"
+                            for x in rows) or "nothing has changed in the lab yet")
+            return 0
+        if a.json:
+            print(json.dumps(dict(d, kits={c: lab_kit(d, c) for c in plan_channels(cfg)}), indent=2, ensure_ascii=False))
+            return 0
+        print("\n".join(lab_lines(cfg, d)))
+        return 0
+    if act in ("approve", "reject"):
+        if len(args) != 1 or not str(args[0]).lstrip("#").isdigit():
+            raise FleetError(f"usage: fleet lab {act} NUMBER")
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            ok, said = lab_answer(cfg, d, int(str(args[0]).lstrip("#")), act == "approve", "command")
+            save_lab(cfg, d)
+        if not ok:
+            raise FleetError(said)
+        print(said)
+        return 0
+    if act == "propose":
+        if not args or args[0] not in ("add", "edit", "remove", "on", "off", "run", "set"):
+            raise FleetError("usage: fleet lab propose add|edit|remove|on|off|run|set ... --why \"why\"")
+        ch = lab_change_args(a, args[0], args[1:])
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            lab_apply(cfg, json.loads(json.dumps(d)), ch, dry=True)  # checked on a copy: it waits for the owner
+            n = d["next_proposal"]
+            d["next_proposal"] = n + 1
+            line = change_line(ch)
+            d["proposals"].append({"id": n, "at": now_iso(), "by": a.by or "Hermes", "line": line, "change": ch,
+                                   "why": lab_text(a.why or "", "--why", 600, one_line=True), "status": "waiting"})
+            lab_note(d, f"{a.by or 'Hermes'} proposed {n}: {line}", a.by or "Hermes")
+            save_lab(cfg, d)
+        print(f"proposal {n} waits for the owner: {line}. They answer in the lab, or with "
+              f"fleet lab approve {n} / fleet lab reject {n}")
+        return 0
+    ch = lab_change_args(a, act, args)
+    with lab_locked(cfg):
+        d = load_lab(cfg)
+        said = lab_apply(cfg, d, ch)
+        lab_note(d, said, "command")
+        save_lab(cfg, d)
+    print(said)
+    if act in ("add", "edit") and ch.get("kind") in LAB_PARTS:
+        print("It goes into each job of its channels from the next one sent; jobs already queued keep what they had.")
+    return 0
+
+
+def lab_summary(cfg: Config) -> dict:
+    """The lab for the report and the pixel lot: what it holds, what waits for the owner."""
+    try:
+        d = load_lab(cfg)
+    except FleetError as e:
+        return {"error": str(e)[:300]}
+    count = lambda kind: sum(1 for p in d["parts"] if p["kind"] == kind)  # noqa: E731
+    return {"skills": count("skill"), "agents": count("agent"), "rules": count("rule"), "mcp": count("mcp"),
+            "tools_off": sum(1 for sw in d["switches"]["tool"].values() if not sw["on"] or sw["except"] or sw["only"]),
+            "harness": bool(d["harness"]["all"] or d["harness"]["channels"]),
+            "waiting": [{"n": x["id"], "line": x.get("line"), "why": x.get("why"), "by": x.get("by")}
+                        for x in d["proposals"] if x.get("status") == "waiting"]}
 
 
 # --------------------------------------------------------------------------- publishing
@@ -4536,7 +5356,7 @@ def studio_snapshot(cfg: Config, every: int) -> dict:
     except OSError:
         screenings = []
     return dict({"generated_at": now_iso(), "every": every, "fleet_version": VERSION, "nodes": out,
-                 "screenings": screenings}, **studio_ideas(cfg), **studio_trends(cfg))
+                 "screenings": screenings, "lab": lab_summary(cfg)}, **studio_ideas(cfg), **studio_trends(cfg))
 
 
 # The screening room: the finished videos `fleet pull` collected, which the studio plays from
@@ -4653,14 +5473,16 @@ def studio_page_html() -> bytes:
 
 
 def studio_files() -> dict:
-    """What the studio serves, by path: the board, the pixel lot, the script they share,
-    marked live so that both ask this computer for the fleet instead of showing their
+    """What the studio serves, by path: the board, the pixel lot, the lab, the scripts they
+    share, marked live so that they ask this computer for the fleet instead of showing their
     example lot, and the pixel lot's sounds (Lumina SFX recordings, sounds/CREDITS.md)."""
     html, js = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
     board = studio_page_html()
     data = b"window.FLEET_STUDIO_LIVE = true;\n" + (STUDIO_DIR / "studio-data.js").read_bytes()
     files = {"/": (board, html), "/index.html": (board, html),
-             "/pixel.html": ((STUDIO_DIR / "pixel.html").read_bytes(), html), "/studio-data.js": (data, js)}
+             "/pixel.html": ((STUDIO_DIR / "pixel.html").read_bytes(), html), "/studio-data.js": (data, js),
+             "/lab.html": ((STUDIO_DIR / "lab.html").read_bytes(), html),
+             "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js)}
     for f in sorted((STUDIO_DIR / "sounds").glob("lot-*.mp3")):
         files[f"/sounds/{f.name}"] = (f.read_bytes(), "audio/mpeg")
     return files
@@ -4677,7 +5499,13 @@ def studio_host_ok(host: str, allowed: set) -> bool:
     return bool(name) and name in allowed
 
 
-def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None):
+LAB_POST_MAX = 1_000_000  # bytes: a skill's text and more
+
+
+def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None, desk=None, cfg=None):
+    """The studio's answers. It reads for the board and the lot. Only the lab writes: its
+    changes and the line to Hermes come as JSON posts from the lab's own page, with the key it
+    got from this computer (studio_post_ok)."""
     from http.server import BaseHTTPRequestHandler
 
     class Handler(BaseHTTPRequestHandler):
@@ -4693,9 +5521,12 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(body)
+            try:
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True  # the page left while it waited (the lab's line to Hermes waits up to 25 s)
 
         def do_GET(self):
             if not studio_host_ok(self.headers.get("Host", ""), allowed):
@@ -4708,11 +5539,72 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                 with lock:
                     snap = state["snapshot"]
                 return self.send(200, json.dumps(snap, default=str).encode("utf-8"), "application/json")
+            if path == "/api/lab" and cfg is not None:
+                return self.json(200, lab_snapshot(cfg, desk, self.local(), self.keyed()))
+            if path == "/api/hermes/events" and desk is not None and desk.link is not None:
+                q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+                after = int(number((q.get("after") or ["0"])[0], 0))
+                wait = min(25.0, max(0.0, number((q.get("wait") or ["20"])[0], 20)))
+                if not self.local() and not self.keyed():
+                    return self.json(403, {"error": "this device needs the lab's key"})
+                return self.json(200, desk.link.after(after, wait))
             if path.startswith("/media/") and media_root is not None:
                 f = media_path(media_root, path[len("/media/"):])
                 if f is not None:
                     return self.media(f)
             return self.send(404, b"not found\n", "text/plain; charset=utf-8")
+
+        def json(self, code: int, doc) -> None:
+            self.send(code, json.dumps(doc, default=str).encode("utf-8"), "application/json")
+
+        def local(self) -> bool:
+            """Asked from this computer itself: it may have the lab's key."""
+            return desk is not None and self.client_address[0] in desk.local
+
+        def keyed(self) -> bool:
+            got = self.headers.get("X-Fleet-Lab", "")
+            return desk is not None and bool(got) and hmac.compare_digest(got.encode("utf-8"), desk.key.encode("utf-8"))
+
+        def do_POST(self):
+            if not studio_host_ok(self.headers.get("Host", ""), allowed):
+                return self.send(403, b"fleet studio answers only to this computer's own names\n",
+                                 "text/plain; charset=utf-8")
+            if desk is None or cfg is None:
+                return self.json(404, {"error": "not found"})
+            why = studio_post_ok(self.headers, self.keyed())
+            if why:
+                return self.json(why[0], {"error": why[1]})
+            size = int(number(self.headers.get("Content-Length"), -1))
+            if size < 0 or size > LAB_POST_MAX:
+                return self.json(413, {"error": "too much at once"})
+            try:
+                body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
+            except (ValueError, UnicodeDecodeError):
+                return self.json(400, {"error": "not JSON"})
+            if not isinstance(body, dict):
+                return self.json(400, {"error": "send one JSON object"})
+            path = self.path.split("?", 1)[0]
+            try:
+                if path == "/api/lab":
+                    return self.json(200, lab_post(cfg, desk, body))
+                link = desk.link
+                if path.startswith("/api/hermes/") and link is None:
+                    return self.json(409, {"error": "Hermes is not installed on this computer"})
+                if path == "/api/hermes/say":
+                    link.say(str(body.get("text") or ""), str(body.get("context") or ""))
+                elif path == "/api/hermes/answer":
+                    link.answer(str(body.get("id") or ""), body.get("allow") is True)
+                elif path == "/api/hermes/cancel":
+                    link.cancel()
+                elif path == "/api/hermes/new":
+                    link.fresh()
+                elif path == "/api/hermes/start":
+                    link.ensure()
+                else:
+                    return self.json(404, {"error": "not found"})
+                return self.json(200, {"ok": True, "state": link.state()})
+            except FleetError as e:
+                return self.json(409, {"error": str(e)})
 
         def media(self, f: Path):
             """A video or a picture, whole or the part a player asks for (Range)."""
@@ -4762,6 +5654,586 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
     return Handler
 
 
+# --------------------------------------------------------------------------- the lab in the studio
+
+LAB_SPEND_DAYS = 7
+_spend_seen: dict = {}
+
+
+def lab_spend(cfg: Config, days: int = LAB_SPEND_DAYS) -> dict:
+    """What each channel's videos used in the last days, from the jobs `fleet pull` collected:
+    the jobs, the failed ones, and about how many dollars of usage Claude Code counted."""
+    index = cfg.results_dir / "index.jsonl"
+    if not index.exists():
+        return {}
+    since = time.time() - days * 86400
+    with index.open("rb") as fh:
+        fh.seek(max(0, index.stat().st_size - 2_000_000))
+        rows = fh.read().decode("utf-8", errors="replace").splitlines()
+    out, seen = {}, set()
+    for row in reversed(rows):
+        try:
+            j = json.loads(row)
+        except ValueError:
+            continue
+        if not isinstance(j, dict) or (parse_stamp(j.get("finished_at")) or 0) < since:
+            continue
+        node, jid = str(j.get("node", "")), str(j.get("id", ""))
+        if (node, jid) in seen or not NAME_RE.match(node) or not ID_RE.match(jid):
+            continue
+        seen.add((node, jid))
+        c = out.setdefault(str(j.get("channel") or "general"), {"jobs": 0, "failed": 0, "usd": 0.0})
+        c["jobs"] += 1
+        c["failed"] += j.get("state") == "failed"
+        res = cfg.results_dir / node / jid / "result.json"
+        try:
+            key = (str(res), res.stat().st_mtime_ns)
+        except OSError:
+            continue
+        if key not in _spend_seen:
+            r = read_json(res, {})
+            _spend_seen[key] = number(r.get("total_cost_usd"), 0) if isinstance(r, dict) else 0
+        c["usd"] = round(c["usd"] + _spend_seen[key], 2)
+    if len(_spend_seen) > 5000:
+        _spend_seen.clear()
+    return out
+
+
+def hermes_skill_list(exe: str, home) -> list:
+    """The director's skills: its own folder's, then the ones its external_dirs add (the fleet's)."""
+    dirs = [Path(home) / "skills"] if home else []
+    ext = hermes_get(exe, "skills.external_dirs")
+    for x in ext if isinstance(ext, list) else [ext] if isinstance(ext, str) and ext.strip() else []:
+        dirs.append(Path(os.path.expandvars(os.path.expanduser(str(x)))))
+    out, names = [], set()
+    for base in dirs:
+        if not base.is_dir():
+            continue
+        for top, sub, files in os.walk(base):
+            if len(Path(top).relative_to(base).parts) >= 4:
+                sub[:] = []
+            sub[:] = sorted(s for s in sub if not s.startswith("."))
+            for fname in ("SKILL.md", "SKILL.md.off"):
+                if fname not in files:
+                    continue
+                f = Path(top) / fname
+                try:
+                    front = split_front(f.read_text(encoding="utf-8-sig", errors="replace")[:20000])[0]
+                except OSError:
+                    continue
+                name = str(front.get("name") or f.parent.name)
+                if name in names:
+                    continue
+                names.add(name)
+                lab_made = (f.parent / LAB_MARK).exists()
+                out.append({"name": name, "about": str(front.get("description") or "")[:300],
+                            "version": str(front.get("version") or ""), "on": fname == "SKILL.md",
+                            "from": "lab" if lab_made else "fleet" if REPO_ROOT in f.parents else "hermes"})
+            if len(out) >= 300:
+                return out
+    return out
+
+
+def hermes_acp_ok(exe: str) -> tuple:
+    """(can Hermes talk the Agent Client Protocol, what `hermes acp --check` said)."""
+    try:
+        r = hermes_cmd(exe, "acp", "--check", timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)[:300]
+    said = (text(r.stdout) + "\n" + text(r.stderr)).strip()
+    return r.returncode == 0 and "OK" in said, said[-300:]
+
+
+def hermes_lab_info(exe) -> dict:
+    """Hermes, as the lab shows it: its model, its skills and its routines."""
+    if not exe:
+        return {"found": False, "why": "Hermes is not installed on this computer"}
+    home = director_home(exe)
+    if not home:
+        return {"found": True, "profile": False,
+                "why": f"the Hermes profile '{HERMES_PROFILE}' does not exist yet: run fleet init"}
+    return {"found": True, "profile": True, "home": str(home), "model": hermes_model(exe),
+            "skills": hermes_skill_list(exe, home), "routines": hermes_routines(home)}
+
+
+LAB_VOICE = ("[The owner is talking to you from the lab in the fleet studio, maybe by voice. Your answer is shown "
+             "there and may be read aloud: keep it short and plain, no tables.{where}]\n\n")
+
+
+def lab_prompt(words: str, context: str = "") -> str:
+    where = f" They are looking at: {lab_text(context, 'the context', 600, one_line=True)}." if context else ""
+    return LAB_VOICE.format(where=where) + words
+
+
+def unprompt(words: str) -> str:
+    """A message without the note lab_prompt put before it."""
+    return re.sub(r"^\[The owner is talking to you from the lab.*?\]\n\n", "", words or "", count=1, flags=re.S)
+
+
+class HermesLink:
+    """The lab's line to Hermes, the director: a new way to talk with it, beside the terminal and
+    Telegram. Live: `hermes -p director acp`, the Agent Client Protocol (JSON-RPC, one message a
+    line on stdin and stdout), which streams Hermes' words and tool calls as they come and asks
+    the lab before a risky command or an edit. Basic, when that Hermes has no ACP support: one
+    `hermes chat -Q -q` per message, resumed by its session id, where a risky command does not run
+    but waits (HERMES_EXEC_ASK). The page follows the events through /api/hermes/events."""
+
+    KEEP = 3000
+
+    def __init__(self, exe: str, saved: Path, cwd: str):
+        self.exe, self.saved, self.cwd = exe, saved, cwd
+        self.cv, self.wlock = threading.Condition(), threading.Lock()
+        self.events, self.n, self.boot = [], 0, random_token(6)
+        self.proc, self.mode, self.why, self.busy = None, "", "", False
+        self.asks, self.waits, self.rid = {}, {}, 0
+        self.err, self.chat, self.replaying = [], None, False
+        self.starting, self.ask_wait = False, 300
+        self.ready = threading.Event()
+        saved_d = read_json(saved, {})
+        self.session = str(saved_d.get("session") or "") if isinstance(saved_d, dict) else ""
+
+    # ---- what the page sees
+    def emit(self, kind: str, **data) -> None:
+        with self.cv:
+            self.n += 1
+            self.events.append(dict(data, kind=kind, n=self.n, t=round(time.time(), 3)))
+            del self.events[:-self.KEEP]
+            self.cv.notify_all()
+
+    def after(self, n: int, wait: float) -> dict:
+        deadline = time.time() + max(0.0, wait)
+        with self.cv:
+            while self.n <= n and time.time() < deadline:
+                self.cv.wait(max(0.05, deadline - time.time()))
+            return {"boot": self.boot, "n": self.n, "state": self.state(),
+                    "events": [e for e in self.events if e["n"] > n]}
+
+    def state(self) -> dict:
+        return {"mode": self.mode, "busy": self.busy, "session": self.session, "why": self.why,
+                "asks": sorted(self.asks), "starting": self.starting}
+
+    def remember(self) -> None:
+        with contextlib.suppress(OSError):
+            self.saved.parent.mkdir(parents=True, exist_ok=True)
+            write_file(self.saved, json.dumps({"session": self.session, "at": now_iso()}) + "\n")
+
+    # ---- starting
+    def ensure(self) -> None:
+        with self.cv:
+            if self.starting or self.mode:
+                return
+            self.starting = True
+            self.ready.clear()
+        threading.Thread(target=self.start, daemon=True).start()
+
+    def start(self) -> None:
+        try:
+            try:  # how long Hermes waits for an answer before it says no (Hermes' default: 300 s)
+                wait = hermes_get(self.exe, "approvals.timeout")
+            except (OSError, subprocess.TimeoutExpired):
+                wait = None
+            ok_wait = isinstance(wait, (int, float)) and not isinstance(wait, bool) and 10 <= wait <= 86400
+            self.ask_wait = int(wait) if ok_wait else 300
+            ok, said = hermes_acp_ok(self.exe)
+            if ok:
+                try:
+                    self.open_live()
+                    return
+                except (FleetError, OSError) as e:
+                    self.stop_proc()
+                    said = str(e)
+            self.mode = "basic"
+            self.why = ("Live mode needs Hermes' ACP support; `hermes acp --check` said: " + said)[:400]
+            self.emit("status", mode="basic", text="Hermes answers each message whole (basic mode)", why=self.why)
+        finally:
+            with self.cv:
+                self.starting = False
+                self.cv.notify_all()
+            self.ready.set()
+
+    def open_live(self) -> None:
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if IS_WINDOWS else {}
+        self.proc = subprocess.Popen([self.exe, "-p", HERMES_PROFILE, "acp"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self.cwd,
+                                     env=dict(os.environ, HERMES_NONINTERACTIVE="1"), **kw)
+        threading.Thread(target=self.read, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self.drain, args=(self.proc,), daemon=True).start()
+        self.request("initialize", {"protocolVersion": 1, "clientInfo": {"name": "fleet-lab", "version": VERSION},
+                                    "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False},
+                                                           "terminal": False}}, timeout=180)
+        sid = ""
+        if self.session:
+            self.replaying = True
+            try:  # any answer but an error means it is back (older Hermes answers null)
+                self.request("session/load", {"sessionId": self.session, "cwd": self.cwd, "mcpServers": []},
+                             timeout=180)
+                sid = self.session
+            except FleetError:
+                sid = ""
+            finally:
+                self.replaying = False
+        if not sid:
+            res = self.request("session/new", {"cwd": self.cwd, "mcpServers": []}, timeout=180)
+            sid = str((res or {}).get("sessionId") or "")
+            if not sid:
+                raise FleetError("Hermes started no session")
+        self.session, self.mode, self.why = sid, "live", ""
+        self.remember()
+        self.emit("status", mode="live", text="Live line to Hermes")
+
+    def stop_proc(self) -> None:
+        p, self.proc = self.proc, None
+        if p and p.poll() is None:
+            with contextlib.suppress(OSError):
+                p.kill()
+        if p:
+            with contextlib.suppress(OSError, ValueError):
+                p.stdin.close()
+
+    # ---- the protocol
+    def send(self, msg: dict) -> None:
+        data = (json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8")
+        with self.wlock:
+            p = self.proc
+            if not p or p.poll() is not None:
+                raise FleetError("Hermes is not running")
+            try:
+                p.stdin.write(data)
+                p.stdin.flush()
+            except OSError as e:
+                raise FleetError(f"cannot reach Hermes: {e}") from None
+
+    def request(self, method: str, params: dict, timeout: float = 60.0):
+        box = {"done": threading.Event()}
+        with self.cv:
+            self.rid += 1
+            rid = self.rid
+            self.waits[rid] = box
+        self.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        if not box["done"].wait(timeout):
+            with self.cv:
+                self.waits.pop(rid, None)
+            raise FleetError(f"Hermes did not answer {method} in time")
+        if "error" in box:
+            err = box["error"] if isinstance(box["error"], dict) else {"message": str(box["error"])}
+            raise FleetError(f"Hermes: {err.get('message') or err}")
+        return box.get("result")
+
+    def read(self, proc) -> None:
+        for raw in iter(proc.stdout.readline, b""):
+            try:
+                msg = json.loads(raw.decode("utf-8", errors="replace"))
+            except ValueError:
+                continue
+            if isinstance(msg, dict):
+                try:
+                    self.handle(msg)
+                except Exception as e:  # one odd message must not stop the line
+                    self.err.append(f"lab: {type(e).__name__}: {e}")
+        with contextlib.suppress(Exception):  # it ended: let it go
+            proc.stdout.close()
+            proc.wait(10)
+        with self.cv:
+            for box in self.waits.values():
+                box["error"] = {"message": "Hermes stopped"}
+                box["done"].set()
+            self.waits.clear()
+            self.asks.clear()
+            gone = (self.proc is proc or self.proc is None) and self.mode == "live"
+            if gone:
+                self.mode = ""
+        if gone:
+            tail = " ".join(self.err[-3:])[-300:]
+            self.emit("status", mode="", text="Hermes stopped" + (f": {tail}" if tail else ""))
+
+    def drain(self, proc) -> None:
+        for raw in iter(proc.stderr.readline, b""):
+            line = raw.decode("utf-8", errors="replace").strip()
+            if line:
+                self.err = (self.err + [line[:300]])[-40:]
+        with contextlib.suppress(Exception):
+            proc.stderr.close()
+
+    def handle(self, msg: dict) -> None:
+        if "method" in msg and "id" in msg:
+            if msg["method"] == "session/request_permission":
+                self.ask(msg["id"], msg.get("params") or {})
+            else:
+                self.send({"jsonrpc": "2.0", "id": msg["id"],
+                           "error": {"code": -32601, "message": f"the lab does not offer {msg['method']}"}})
+        elif "method" in msg:
+            if msg["method"] == "session/update":
+                self.update((msg.get("params") or {}).get("update") or {})
+        elif "id" in msg:
+            with self.cv:
+                box = self.waits.pop(msg["id"], None)
+            if box:
+                box.update({k: msg[k] for k in ("result", "error") if k in msg})
+                box["done"].set()
+
+    @staticmethod
+    def words(c) -> str:
+        return str(c.get("text") or "") if isinstance(c, dict) and c.get("type") == "text" else ""
+
+    def update(self, u: dict) -> None:
+        kind = u.get("sessionUpdate")
+        if kind == "agent_message_chunk":
+            self.emit("chunk", text=self.words(u.get("content")), replay=self.replaying)
+        elif kind == "user_message_chunk" and self.replaying:  # a live turn's words are already on the page
+            self.emit("you", text=unprompt(self.words(u.get("content"))), replay=True)
+        elif kind == "agent_thought_chunk":
+            self.emit("thought", text=self.words(u.get("content"))[:2000], replay=self.replaying)
+        elif kind in ("tool_call", "tool_call_update"):
+            self.emit("tool", id=str(u.get("toolCallId") or ""), title=str(u.get("title") or "")[:300],
+                      tool=str(u.get("kind") or ""), status=str(u.get("status") or ""), replay=self.replaying)
+        elif kind == "plan":
+            self.emit("plan", entries=[{"text": str(e.get("content") or "")[:200], "status": e.get("status")}
+                                       for e in u.get("entries") or [] if isinstance(e, dict)][:20])
+
+    def ask(self, rid, params: dict) -> None:
+        """Hermes asks before a risky command or an edit: a card in the lab, open as long as Hermes waits
+        for the answer (its approvals.timeout); then Hermes takes it as a no."""
+        tc = params.get("toolCall") or {}
+        opts = [o for o in params.get("options") or [] if isinstance(o, dict)]
+        ids = [str(o.get("optionId")) for o in opts]
+        kinds = {str(o.get("optionId")): str(o.get("kind") or "") for o in opts}
+        allow = "allow_once" if "allow_once" in ids else next((i for i in ids if kinds[i] == "allow_once"), None)
+        deny = "deny" if "deny" in ids else next((i for i in ids if kinds[i].startswith("reject")), None)
+        said, diff = "", None
+        for c in tc.get("content") or []:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "content":
+                said += self.words(c.get("content"))
+            elif c.get("type") == "diff":
+                diff = {"path": str(c.get("path") or ""), "old": str(c.get("oldText") or "")[:20000],
+                        "new": str(c.get("newText") or "")[:20000]}
+        key = f"{self.boot}-{rid}"
+        card = {"id": key, "title": str(tc.get("title") or "Hermes asks")[:300], "tool": str(tc.get("kind") or ""),
+                "text": said[:4000], "diff": diff, "until": round(time.time() + self.ask_wait - 2, 1)}
+        with self.cv:
+            self.asks[key] = dict(card, rid=rid, allow=allow, deny=deny)
+        self.emit("ask", **card)
+        timer = threading.Timer(self.ask_wait, self.expire, args=(key,))
+        timer.daemon = True
+        timer.start()
+
+    def expire(self, key: str) -> None:
+        with self.cv:
+            gone = self.asks.pop(key, None)
+        if gone:
+            self.emit("asked", id=key, answer="expired")
+
+    def answer(self, key: str, allow: bool) -> None:
+        with self.cv:
+            card = self.asks.pop(str(key), None)
+        if not card:
+            raise FleetError("that question is closed: Hermes stopped waiting for the answer")
+        option = card["allow"] if allow else card["deny"]
+        outcome = {"outcome": "selected", "optionId": option} if option else {"outcome": "cancelled"}
+        self.emit("asked", id=card["id"], answer="allowed" if allow else "denied")  # the card closes before Hermes goes on
+        self.send({"jsonrpc": "2.0", "id": card["rid"], "result": {"outcome": outcome}})
+
+    # ---- talking
+    def say(self, words: str, context: str = "") -> None:
+        words = (words or "").strip()
+        if not words:
+            raise FleetError("say something first")
+        if len(words) > 8000:
+            raise FleetError("that message is too long: 8,000 characters at most")
+        with self.cv:
+            if self.busy:
+                raise FleetError("Hermes is still answering: wait, or press Stop")
+            self.busy = True
+        self.emit("you", text=words)
+        threading.Thread(target=self.turn, args=(words, context), daemon=True).start()
+
+    def turn(self, words: str, context: str) -> None:
+        try:
+            self.ensure()
+            if not self.ready.wait(300):
+                raise FleetError("Hermes did not start in time")
+            if not self.mode:  # it stopped since: start it again
+                self.ensure()
+                self.ready.wait(300)
+            prompt = lab_prompt(words, context)
+            if self.mode == "live":
+                res = self.request("session/prompt", {"sessionId": self.session,
+                                                      "prompt": [{"type": "text", "text": prompt}]}, timeout=7200)
+                self.emit("done", stop=str((res or {}).get("stopReason") or "end_turn"))
+            else:
+                self.basic(prompt)
+        except FleetError as e:
+            self.emit("error", text=str(e)[:500])
+        except Exception as e:  # the page must hear about it, whatever it was
+            self.emit("error", text=f"{type(e).__name__}: {e}"[:500])
+        finally:
+            with self.cv:
+                self.busy = False
+                left, self.asks = list(self.asks), {}  # the turn is over: nothing waits for an answer now
+                self.cv.notify_all()
+            for key in left:
+                self.emit("asked", id=key, answer="expired")
+            self.emit("idle")
+
+    def basic(self, prompt: str) -> None:
+        argv = [self.exe, "-p", HERMES_PROFILE, "chat", "-Q", "-q", prompt, "--source", "lab"]
+        if self.session:
+            argv += ["--resume", self.session]
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if IS_WINDOWS else {}
+        step = f"basic-{self.n}"
+        self.emit("tool", id=step, title="Hermes is working on it", tool="think", status="in_progress")
+        p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                             cwd=self.cwd, env=dict(os.environ, HERMES_NONINTERACTIVE="1", HERMES_EXEC_ASK="1"), **kw)
+        self.chat = p
+        try:
+            out, err = p.communicate(timeout=3600)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, err = p.communicate()
+            raise FleetError("Hermes took more than an hour, so the lab stopped it") from None
+        finally:
+            self.chat = None
+            self.emit("tool", id=step, title="Hermes is working on it", tool="think", status="completed")
+        ids = re.findall(r"session_id:\s*(\S+)", text(err))
+        if ids:
+            self.session = ids[-1]
+            self.remember()
+        reply = text(out)
+        if p.returncode != 0 and not reply:
+            raise FleetError(f"hermes chat stopped: {text(err)[-300:] or 'exit ' + str(p.returncode)}")
+        self.emit("chunk", text=reply)
+        self.emit("done", stop="end_turn" if p.returncode == 0 else "cancelled")
+
+    def cancel(self) -> None:
+        if self.mode == "live" and self.busy:
+            self.send({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.session}})
+        elif self.chat and self.chat.poll() is None:
+            self.chat.kill()
+
+    def fresh(self) -> None:
+        """Start a new conversation."""
+        with self.cv:
+            if self.busy:
+                raise FleetError("Hermes is still answering: press Stop first")
+        self.session = ""
+        if self.mode == "live":
+            res = self.request("session/new", {"cwd": self.cwd, "mcpServers": []}, timeout=180)
+            self.session = str((res or {}).get("sessionId") or "")
+        self.remember()
+        self.emit("status", mode=self.mode, text="A new conversation", clear=True)
+
+    def close(self) -> None:
+        if self.chat and self.chat.poll() is None:
+            self.chat.kill()
+        self.stop_proc()
+
+
+class LabDesk:
+    """What the studio needs for the lab: its key, Hermes as the lab sees it, and the line to Hermes."""
+
+    def __init__(self, cfg: Config, local: set):
+        self.cfg, self.local = cfg, set(local)
+        self.key = random_token(24)
+        self.lock = threading.Lock()
+        self.exe = find_hermes()
+        self.info, self.looked, self.looking = {"loading": True}, 0.0, False
+        # Hermes works in your home folder there, as in a terminal, not in this repository, which
+        # `fleet sync` copies to the VPSs.
+        self.link = HermesLink(self.exe, lab_dir(cfg) / "hermes.json", str(HOME)) if self.exe else None
+
+    def hermes(self, fresh: bool = False) -> dict:
+        """Hermes' skills and routines, looked at again in the background at most once a minute."""
+        with self.lock:
+            due = fresh or time.time() - self.looked > 60
+            if due and not self.looking:
+                self.looking = True
+                threading.Thread(target=self.look, daemon=True).start()
+            return self.info
+
+    def look(self) -> None:
+        try:
+            info = hermes_lab_info(self.exe)
+        except Exception as e:  # keep the last look
+            info = dict(self.info, error=str(e)[:300])
+        with self.lock:
+            self.info, self.looked, self.looking = info, time.time(), False
+
+    def close(self) -> None:
+        if self.link:
+            self.link.close()
+
+
+def lab_snapshot(cfg: Config, desk, local: bool, keyed: bool = False) -> dict:
+    """Everything the lab page shows. Only this computer itself gets the key with it."""
+    out = {"generated_at": now_iso(), "fleet_version": VERSION, "file": str(lab_file(cfg)),
+           "writable": desk is not None and (local or keyed),
+           "tools": [{"name": n, "about": t} for n, t in CLAUDE_TOOLS],
+           "vps_skills": [{"name": s.get("name"), "about": s.get("about", ""), "tag": s.get("tag", "")}
+                          for s in skills_listed()],
+           "profile": HERMES_PROFILE}
+    if local and desk is not None:
+        out["key"] = desk.key
+    try:
+        d = load_lab(cfg)
+        chans = plan_channels(cfg)
+    except FleetError as e:
+        return dict(out, error=str(e)[:400])
+    kits = {}
+    for c in chans:
+        k = lab_kit(d, c)
+        kits[c] = {"files": [f["path"] for f in k["files"]], "servers": sorted(k["servers"]), "denied": k["denied"],
+                   "hidden": k["hidden"], "harness": k["harness"]}
+    enabled = [n for n in cfg.nodes.values() if n.enabled]
+    homes = {c: ", ".join(n.name for n in channel_home(enabled, c)[0]) for c in chans}
+    out.update(parts=d["parts"], switches=d["switches"], harness=d["harness"], channels=chans, kits=kits,
+               homes=homes, proposals=d["proposals"][-30:], history=d["history"][-80:], spend=lab_spend(cfg))
+    if desk is not None:
+        out["hermes"] = desk.hermes() if desk.exe else {"found": False, "why": "Hermes is not installed on this computer"}
+        out["link"] = desk.link.state() if desk.link else None
+    return out
+
+
+def lab_post(cfg: Config, desk, body: dict) -> dict:
+    """One change from the lab page: the same changes as `fleet lab`, made by the owner."""
+    op = body.get("op")
+    if op in ("approve", "reject"):
+        n = body.get("id")
+        if not isinstance(n, int) or isinstance(n, bool):
+            raise FleetError("which proposal?")
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            ok, said = lab_answer(cfg, d, n, op == "approve", "the lab")
+            save_lab(cfg, d)
+        if not ok:
+            raise FleetError(said)
+    else:
+        ch = {k: body.get(k) for k in ("op", "kind", "name", "channel", "fields")}
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            said = lab_apply(cfg, d, ch)
+            lab_note(d, said, "the lab")
+            save_lab(cfg, d)
+        if ch.get("kind") in ("hermes-skill", "routine") and desk is not None and desk.exe:
+            desk.look()  # look at Hermes again now, so the page shows the change at once
+    return {"ok": True, "said": said}
+
+
+def studio_post_ok(headers, keyed: bool):
+    """None when a post may change the lab, else (HTTP code, why not). A post must come from the
+    lab's own page: its Origin is this studio, it is JSON (so another site's page cannot send it
+    without asking first, and the studio never says yes), and it carries the lab's key."""
+    host = headers.get("Host", "")
+    if headers.get("Origin", "") != f"http://{host}":
+        return 403, "the lab takes changes only from its own page"
+    if headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+        return 415, "send JSON"
+    if not keyed:
+        return 403, ("this device needs the lab's key: open the lab address that fleet studio printed, "
+                     "the one that ends in #key=...")
+    return None
+
+
 def studio_server(host: str, port: int, handler):
     from http.server import ThreadingHTTPServer
 
@@ -4799,7 +6271,8 @@ def tailscale_self():
 
 
 def cmd_studio(cfg: Config, a) -> int:
-    """Serve the studio page: every VPS as a sound stage, seen from above. It only reads."""
+    """Serve the studio pages: the board, the pixel lot, every VPS as a sound stage seen from
+    above, and the lab. Only the lab changes anything, and only what the next jobs get."""
     if a.every < 5:
         raise FleetError("--every must be at least 5 seconds")
     if a.json:
@@ -4811,6 +6284,7 @@ def cmd_studio(cfg: Config, a) -> int:
         shown = dns or host
     else:
         host, allowed, shown = "127.0.0.1", LOOPBACK_NAMES, "127.0.0.1"
+    desk = LabDesk(cfg, {"127.0.0.1", "::1", host})
     lock, stop = threading.Lock(), threading.Event()
     state = {"snapshot": {"generated_at": None, "every": a.every, "fleet_version": VERSION,
                           "nodes": [dict(studio_base(n), pending=True) for n in cfg.nodes.values() if n.enabled]}}
@@ -4828,15 +6302,21 @@ def cmd_studio(cfg: Config, a) -> int:
             stop.wait(a.every)
 
     try:
-        srv = studio_server(host, a.port, studio_handler(studio_files(), state, lock, allowed, cfg.results_dir))
+        srv = studio_server(host, a.port, studio_handler(studio_files(), state, lock, allowed, cfg.results_dir,
+                                                         desk, cfg))
     except OSError as e:
         raise FleetError(f"cannot open the studio on {host}:{a.port} ({e.strerror or e}). "
                          f"Another program may use that port: pick another with --port") from None
     threading.Thread(target=look, daemon=True).start()
     url = f"http://{shown}:{srv.server_address[1]}/"
-    print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html)\n"
-          f"It looks at the VPSs every {a.every} seconds and only watches: it changes nothing.\n"
-          "Press Ctrl+C to stop it.", flush=True)
+    print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
+          f"It looks at the VPSs every {a.every} seconds. It changes nothing on them: only the lab\n"
+          "changes what the next jobs get, and only from this computer.", flush=True)
+    if a.tailnet:
+        print(f"To use the lab on another of your devices, open {url}lab.html#key={desk.key}\n"
+              "Keep that address to yourself: it lets the device change the lab and talk to Hermes\n"
+              "(it works until the studio stops).", flush=True)
+    print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser
         opener = threading.Timer(0.5, lambda: webbrowser.open(url))
@@ -4848,6 +6328,7 @@ def cmd_studio(cfg: Config, a) -> int:
         print("\nFleet studio stopped.")
     finally:
         stop.set()
+        desk.close()
         srv.server_close()
     return 0
 
@@ -4952,6 +6433,35 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--at", type=int, help="add: its place in the list (default: the end)")
     s.add_argument("--to", help="move: its new place, 1 for the top")
     s.add_argument("--json", action="store_true")
+    s = sp.add_parser("lab", help="the lab: the skills, subagents, standing orders, MCP servers, tools and harness "
+                                  "settings each channel's jobs get, Hermes' skills and routines, and proposals")
+    s.add_argument("action", nargs="?", default="show",
+                   choices=["show", "kit", "add", "edit", "remove", "on", "off", "run", "set", "propose", "approve",
+                            "reject", "history"],
+                   help="show (the default); kit CHANNEL: what its jobs get; add, edit, remove KIND NAME; on, off "
+                        "KIND NAME [--channel C]; run routine NAME; set [--channel C] model=opus budget=5 ...; "
+                        "propose ACTION ... --why W (for Hermes: it waits for the owner); approve N; reject N; history")
+    s.add_argument("args", nargs="*", metavar="KIND NAME|SETTING=VALUE|NUMBER",
+                   help=f"KIND is one of {', '.join(LAB_KINDS)}")
+    s.add_argument("--channel", action="append", help="on, off, set: one channel; add, edit: only these channels "
+                                                      "(once each, or a comma list)")
+    s.add_argument("--about", help="add, edit: what it does and when to use it, in a sentence")
+    s.add_argument("--body", help="add, edit: its text (a skill's instructions, a subagent's prompt, the orders)")
+    s.add_argument("--file", help="add, edit: read its text from this file (a whole SKILL.md works too)")
+    s.add_argument("--tools", help="add, edit agent: the tools it may use, like \"Read, Grep, Bash(ffmpeg *)\"")
+    s.add_argument("--model", help="add, edit agent: sonnet, opus, haiku, inherit or a model id")
+    s.add_argument("--type", choices=MCP_TYPES, help="add, edit mcp: stdio (the default), http or sse")
+    s.add_argument("--command", help="add, edit mcp: the program that starts it, like npx")
+    s.add_argument("--args", dest="args_", help="add, edit mcp: the command's arguments, like --args=\"-y @brave/brave-search-mcp-server\" "
+                                                "(with the = sign when they start with -)")
+    s.add_argument("--url", help="add, edit mcp: an http or sse server's address")
+    s.add_argument("--env", action="append", help="add, edit mcp: NAME=${VARIABLE}, a variable from the VPS's "
+                                                  "provider file (once each)")
+    s.add_argument("--header", action="append", help="add, edit mcp: NAME=VALUE with a ${VARIABLE} in it")
+    s.add_argument("--off", action="store_true", help="add: add it switched off")
+    s.add_argument("--why", help="propose: why, in a sentence, for the owner")
+    s.add_argument("--by", help="propose: who proposes it (default: Hermes)")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("trends", help="the trend looker: what is rising on YouTube in each channel's niche, and the "
                                      "videos Hermes pitches on it")
     s.add_argument("action", nargs="?", default="show",
@@ -4996,7 +6506,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("report", help="the daily report: what was made, what went wrong, what needs you")
     s.add_argument("--hours", type=float, default=24.0, help="how far back to look (default: %(default)s)")
     s.add_argument("--json", action="store_true")
-    s = sp.add_parser("studio", help="watch every VPS at work in your browser (it only watches)")
+    s = sp.add_parser("studio", help="watch every VPS at work in your browser, and the lab")
     s.add_argument("--port", type=int, default=STUDIO_PORT, help="default: %(default)s")
     s.add_argument("--tailnet", action="store_true",
                    help="open it on this computer's Tailscale address, so your phone can watch too")
@@ -5052,7 +6562,7 @@ COMMANDS = {
     "list": cmd_list, "ping": cmd_ping, "status": cmd_status, "health": cmd_health, "dispatch": cmd_dispatch,
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "retry": cmd_retry, "handover": cmd_handover,
     "pause": cmd_pause,
-    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "trends": cmd_trends, "publish": cmd_publish, "studio": cmd_studio,
+    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "studio": cmd_studio,
     "exec": cmd_exec,
     "sync": cmd_sync, "restart": cmd_restart, "reboot": cmd_reboot, "bootstrap": cmd_bootstrap,
     "lockdown": cmd_lockdown, "provider": cmd_provider, "skills": cmd_skills, "secrets": cmd_secrets, "ssh-config": cmd_ssh_config,
@@ -5073,6 +6583,24 @@ def subcommand_index(argv: list):
     return None
 
 
+def words_first(args: list, flags: set) -> list:
+    """A subcommand's words before its options. Python 3.12's argparse takes words after an
+    option, like `fleet lab set --channel History turns=300`; 3.9 to 3.11 refuse them."""
+    if "--" in args:
+        return args
+    words, opts, j = [], [], 0
+    while j < len(args):
+        t = args[j]
+        if t.startswith("-") and len(t) > 1:
+            take = 1 if t in flags or "=" in t else 2
+            opts += args[j:j + take]
+            j += take
+        else:
+            words.append(t)
+            j += 1
+    return words + opts
+
+
 def parse_cli(argv: list) -> argparse.Namespace:
     """For `fleet exec`, everything after the first `--` is the remote command,
     so options such as --root work before or after the node names."""
@@ -5087,6 +6615,8 @@ def parse_cli(argv: list) -> argparse.Namespace:
     if (i is not None and argv[i] == "skills" and len(argv) > i + 1 and not argv[i + 1].startswith("-")
             and argv[i + 1] not in ("list", "check", "install")):
         argv = argv[:i + 1] + ["check"] + argv[i + 1:]  # `fleet skills vps1` checks vps1's skills
+    if i is not None and argv[i] == "lab":
+        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--off", "--json", "-h", "--help"})
     a = build_parser().parse_args(argv)
     if a.cmd == "exec":
         a.command = command

@@ -1,0 +1,1889 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hermes Fleet Lab</title>
+<meta name="description" content="The lab of your video fleet: the skills, subagents, standing orders, tools, MCP servers and harness the agents work with, and a hologram to talk with Hermes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* The lab: what the fleet's agents work with, drawn as a pixel lab, and a console to change it.
+   Everything here goes into the next jobs of its channels when they are sent; nothing on a VPS
+   changes. The hologram is a line to Hermes: type or talk, and Hermes answers as it works. */
+:root {
+  --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
+  --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
+  --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --lab: #1f8f88;
+  --term: #071318; --term-ink: #c9f5f9; --term-soft: #7f9aa0; --holo: #7ff3ff;
+  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #13120f; --panel: #1d1b17; --ink: #f0eadc; --ink-soft: #aaa192; --edge: #403a30; --hole: #2b271f;
+    --gold: #ebc061; --on: #4cc184; --off: #8b918d; --some: #f0b23e; --bad: #ff5b4b; --lab: #39c2b9;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+* { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.eyebrow { font: 600 12px/1 var(--font-pixel); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
+h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
+.lede { margin-top: 6px; color: var(--ink-soft); max-width: 70ch; }
+.views { display: inline-flex; border: 2px solid var(--ink); background: var(--panel); box-shadow: 3px 3px 0 var(--ink); }
+.views a, .views span { font: 600 15px/1 var(--font-pixel); padding: 9px 14px; color: var(--ink); text-decoration: none; }
+.views a:hover { background: var(--hole); }
+.views span[aria-current] { background: var(--ink); color: var(--page); }
+.notice { padding: 9px 12px; border: 2px dashed var(--edge); background: var(--panel); font-size: 13px; }
+.notice.lost { border: 2px solid var(--bad); }
+
+.lab { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1120px) { .lab { grid-template-columns: minmax(0, 1.05fr) minmax(420px, 1fr); } .bay { position: sticky; top: 12px; } }
+
+/* The bay: the pixel lab in a dark frame. */
+.bay { margin: 0; display: grid; gap: 8px; }
+.film { position: relative; background: var(--film); padding: 12px; border-radius: 4px; border: 2px solid #000; }
+.screen { position: relative; margin: 0 auto; width: fit-content; max-width: 100%; }
+#room { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: manipulation; }
+#room.point { cursor: pointer; }
+.hud { position: absolute; top: 8px; display: flex; gap: 5px; align-items: center; }
+.hud-l { left: 8px; } .hud-r { right: 8px; }
+.badge { font: 600 12px/1 var(--font-pixel); background: #111; color: #fff; padding: 5px 7px 4px; border: 2px solid #fff; letter-spacing: .06em; text-transform: uppercase; }
+.badge.live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: #7dffb0; animation: blink 1.2s steps(2, jump-none) infinite; }
+.badge.lost { background: #6b1d16; }
+.hbtn { font: 600 12px/1 var(--font-pixel); color: #fff; background: #111; border: 2px solid #fff; padding: 5px 7px 4px; cursor: pointer; white-space: nowrap; }
+.hbtn:hover { background: #2a2a2a; }
+.hbtn[aria-pressed="true"] { background: #fff; color: #111; }
+.hbtn.exit { border-color: #f2c230; color: #f2c230; }
+.hbtn.exit:hover { background: #f2c230; color: #111; }
+.nametag { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap;
+  font: 600 12px/1.1 var(--font-pixel); background: #0c1114; color: #e9fbfc; border: 2px solid #39c2b9; padding: 4px 6px 3px; }
+.nametag span { color: #7dffb0; font-weight: 500; }
+.caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; color: var(--ink-soft); font-size: 12.5px; }
+.caption b { font: 600 13px/1.2 var(--font-pixel); color: var(--ink); letter-spacing: .04em; }
+@keyframes blink { 50% { opacity: .15; } }
+
+/* The console: a tab for each station of the lab. */
+.console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--hole); }
+.tabs button { font: 600 14px/1 var(--font-pixel); padding: 9px 10px 8px; border: 0; border-right: 2px solid var(--edge); background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tabs button:hover { background: var(--panel); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); }
+.tabs .n { font: 600 11px/1 var(--font-mono); background: var(--bad); color: #fff; padding: 2px 5px; border-radius: 8px; }
+.tabs .n.calm { background: var(--edge); color: var(--ink); }
+.body { padding: 14px; min-width: 0; max-height: min(78vh, 900px); overflow: auto; scrollbar-width: thin; }
+.pane { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.pane h2 { font: 700 20px/1.1 var(--font-pixel); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.pane h2 small { font: 500 12.5px/1.3 var(--font-mono); color: var(--ink-soft); }
+.pane h3.sec { font: 700 16px/1.1 var(--font-pixel); margin-top: 6px; padding-bottom: 5px; border-bottom: 2px solid var(--edge); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.intro { color: var(--ink-soft); font-size: 13px; }
+.intro code, .hint code, .card code { font-size: .95em; background: var(--hole); padding: 0 3px; }
+.list { display: grid; gap: 8px; }
+.empty { color: var(--ink-soft); font-size: 13px; padding: 10px; border: 2px dashed var(--edge); }
+.card { border: 2px solid var(--edge); background: var(--page); padding: 9px 10px; display: grid; gap: 6px; min-width: 0; }
+.card.focus { border-color: var(--lab); box-shadow: 0 0 0 2px var(--lab); }
+.card .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.card .name { font: 700 15px/1.15 var(--font-pixel); overflow-wrap: anywhere; }
+.card .about { font-size: 13px; overflow-wrap: anywhere; }
+.card .meta { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.card .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.state { font: 600 11px/1 var(--font-pixel); padding: 3px 6px 2px; border: 2px solid currentColor; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.state.on { color: var(--on); } .state.off { color: var(--off); } .state.some { color: var(--some); } .state.bad { color: var(--bad); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chips > span { font-size: 12px; color: var(--ink-soft); margin-right: 2px; }
+.chip { font: 500 12px/1 var(--font-mono); padding: 4px 7px; border: 1px solid var(--edge); background: transparent; cursor: pointer; color: var(--ink-soft); }
+.chip:hover { border-color: var(--ink); color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--c, var(--on)); border-color: var(--c, var(--on)); color: #fff; }
+.chip:disabled { cursor: default; }
+.btn { font: 600 13px/1 var(--font-pixel); padding: 7px 10px 6px; border: 2px solid var(--ink); background: var(--panel); cursor: pointer; box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--hole); }
+.btn:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.go { background: var(--ink); color: var(--page); }
+.btn.go:hover:not(:disabled) { background: var(--lab); border-color: var(--lab); }
+.btn.warn { border-color: var(--bad); color: var(--bad); box-shadow: 2px 2px 0 var(--bad); }
+.btn.small { font-size: 12px; padding: 5px 7px 4px; }
+.btn:disabled { opacity: .45; cursor: default; }
+details.body-text summary { cursor: pointer; font-size: 12.5px; color: var(--ink-soft); }
+details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--font-mono); background: var(--hole); padding: 8px; }
+.err { color: var(--bad); font-size: 13px; }
+.ok { color: var(--on); font-size: 13px; }
+.hint { color: var(--ink-soft); font-size: 12.5px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; font-size: 13px; }
+.kv dt { color: var(--ink-soft); }
+.kv dd { overflow-wrap: anywhere; }
+
+/* The editor: adding or changing one thing. */
+.editor { display: grid; gap: 10px; }
+.editor .f { display: grid; gap: 4px; font: 600 13px/1.2 var(--font-pixel); }
+.editor .f small { font: 400 12px/1.35 var(--font-mono); color: var(--ink-soft); }
+.editor input[type="text"], .editor input[type="number"], .editor select, .editor textarea, .harness input, .harness select, .custom input {
+  font: 13px/1.4 var(--font-mono); padding: 6px 8px; border: 2px solid var(--edge); background: var(--page); min-width: 0; width: 100%; }
+.editor textarea { min-height: 180px; resize: vertical; }
+.editor textarea.short { min-height: 70px; }
+.editor .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.editor .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.editor .check { display: flex; gap: 6px; align-items: center; font: 500 13px/1.3 var(--font-mono); }
+input:focus, select:focus, textarea:focus { border-color: var(--lab) !important; outline: none; }
+.harness { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
+.harness label { display: grid; gap: 3px; font: 600 12px/1.2 var(--font-pixel); }
+.custom { display: flex; gap: 8px; flex-wrap: wrap; }
+.custom input { flex: 1 1 200px; width: auto; }
+
+/* The hologram: the line to Hermes. */
+.chat { display: grid; gap: 10px; }
+.hstate { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12.5px; color: var(--ink-soft); }
+.hstate .dot { width: 9px; height: 9px; background: var(--off); flex: none; }
+.hstate .dot.live { background: #2fd39a; } .hstate .dot.basic { background: var(--some); } .hstate .dot.bad { background: var(--bad); }
+.hstate b { font: 600 13px/1 var(--font-pixel); color: var(--ink); }
+.hstate .acts { margin-left: auto; display: flex; gap: 6px; }
+.log { border: 2px solid var(--ink); background: var(--term); color: var(--term-ink); padding: 12px; overflow: auto; height: min(48vh, 520px); min-height: 260px;
+  font: 13.5px/1.5 var(--font-mono); scrollbar-width: thin; scrollbar-color: #2e6b75 transparent;
+  background-image: repeating-linear-gradient(180deg, rgba(127,243,255,.035) 0 1px, transparent 1px 3px); }
+.log > * { margin: 0 0 10px; }
+.log .you { text-align: right; }
+.log .you .b { display: inline-block; text-align: left; background: #12323a; border: 1px solid #2e6b75; padding: 6px 9px; max-width: 88%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .her .who, .log .you .who { display: block; font: 600 11px/1 var(--font-pixel); letter-spacing: .1em; color: var(--holo); margin-bottom: 3px; text-transform: uppercase; }
+.log .you .who { color: #9fb8bd; }
+.log .her .b { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .her .b code { background: #12323a; padding: 0 3px; }
+.log .tool { color: #8fb3b8; font-size: 12.5px; overflow-wrap: anywhere; }
+.log .tool::before { content: "▸ "; color: var(--holo); }
+.log .tool.done::before { content: "✓ "; color: #7dffb0; }
+.log .tool.fail::before { content: "✗ "; color: #ff8c7a; }
+.log .tool.run { animation: pulse 1.2s ease-in-out infinite; }
+.log .thought { color: #6f8f95; font-style: italic; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .plan { font-size: 12.5px; color: #a9c4c8; padding-left: 10px; border-left: 2px solid #2e6b75; }
+.log .plan li { list-style: none; } .log .plan li.done { color: #7dffb0; text-decoration: line-through; }
+.log .sys { color: var(--term-soft); font-size: 12px; text-align: center; }
+.log .bad { color: #ff9c8c; font-size: 13px; }
+.log .ask { border: 2px solid #ffcf4a; background: #1f1a08; padding: 10px; color: #ffe8a8; display: grid; gap: 8px; }
+.log .ask h4 { margin: 0; font: 700 14px/1.2 var(--font-pixel); color: #ffcf4a; }
+.log .ask pre { margin: 0; max-height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--font-mono); background: #0f0d04; padding: 6px 8px; }
+.log .ask .diff del { color: #ff9c8c; text-decoration: none; } .log .ask .diff ins { color: #7dffb0; text-decoration: none; }
+.log .ask .time { height: 4px; background: #3a3112; } .log .ask .time i { display: block; height: 100%; background: #ffcf4a; transform-origin: left; }
+.log .ask .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.log .ask .btn { box-shadow: none; border-color: #ffcf4a; background: #ffcf4a; color: #1d1a15; }
+.log .ask .btn.no { background: transparent; color: #ffcf4a; }
+.log .ask.closed { border-color: #5b5130; opacity: .8; }
+.log .typing::after { content: "▌"; color: var(--holo); animation: blink 1s steps(2, jump-none) infinite; }
+@keyframes pulse { 50% { opacity: .55; } }
+.composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
+.composer textarea { font: 14px/1.45 var(--font-mono); padding: 8px 10px; border: 2px solid var(--ink); background: var(--page); min-height: 66px; max-height: 220px; resize: vertical; width: 100%; }
+.composer .side { display: grid; gap: 6px; align-content: start; }
+.mic[aria-pressed="true"] { background: var(--bad); border-color: var(--bad); color: #fff; box-shadow: 2px 2px 0 var(--ink); animation: pulse 1s ease-in-out infinite; }
+.cbar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 12.5px; color: var(--ink-soft); }
+.cbar label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
+.ctx { display: inline-flex; gap: 6px; align-items: center; border: 1px dashed var(--lab); color: var(--ink); padding: 2px 4px 2px 7px; font-size: 12px; }
+.ctx button { border: 0; background: transparent; cursor: pointer; padding: 0 3px; color: var(--ink-soft); }
+.voicebox { border: 2px solid var(--lab); padding: 10px; display: grid; gap: 8px; font-size: 13px; background: var(--page); }
+.voicebox .row { display: flex; flex-wrap: wrap; gap: 8px; }
+.foot { color: var(--ink-soft); font-size: 12.5px; }
+.foot code { font-size: .95em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .badge.live::before, .log .tool.run, .log .typing::after, .mic[aria-pressed="true"] { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Hermes Fleet Studio · the lab</p>
+      <h1>The lab</h1>
+      <p class="lede">What the fleet's agents work with: skills, subagents, standing orders, tools, MCP servers and the harness. A change here goes into the next jobs of its channels. At the hologram, you talk with Hermes.</p>
+    </div>
+    <nav class="views" aria-label="Views">
+      <a href="index.html">Board</a>
+      <a href="pixel.html" id="to-lot">Pixel lot</a>
+      <span aria-current="page">Lab</span>
+    </nav>
+  </header>
+  <p class="notice" id="notice" hidden></p>
+  <div class="lab">
+    <figure class="bay">
+      <div class="film">
+        <div class="screen" id="screen">
+          <canvas id="room" width="288" height="236" role="img" aria-label="The lab, drawn in pixel art. The console lists everything in it."></canvas>
+          <div class="hud hud-l"><span class="badge" id="badge">Example</span></div>
+          <div class="hud hud-r">
+            <button type="button" class="hbtn" id="s-sound" aria-pressed="false" title="The sounds of the airlock and the lab, as on the pixel lot">Sound off</button>
+            <button type="button" class="hbtn exit" id="exit" title="Back to the pixel lot, through the airlock">Exit to the lot</button>
+          </div>
+          <div class="nametag" id="nametag" hidden></div>
+        </div>
+      </div>
+      <figcaption class="caption"><b id="take">The lab</b><span id="looked">Looking at the lab…</span></figcaption>
+    </figure>
+    <section class="console" aria-label="The lab's console">
+      <div class="tabs" role="tablist" id="tabs" aria-label="Stations of the lab"></div>
+      <div class="body" id="body">
+        <div class="pane" id="pane-hermes" role="tabpanel" aria-labelledby="tab-hermes">
+          <div class="chat">
+            <div class="hstate" id="h-state"><span class="dot"></span><b>Hermes</b><span id="h-mode">Looking for Hermes…</span>
+              <span class="acts"><button type="button" class="btn small" id="h-new" title="Start a new conversation with Hermes">New conversation</button></span></div>
+            <p class="hint" id="h-why" hidden></p>
+            <div class="log" id="h-log" role="log" aria-live="polite" aria-label="Your conversation with Hermes"></div>
+            <div class="voicebox" id="h-voice" hidden></div>
+            <form class="composer" id="h-form" autocomplete="off">
+              <label class="sr" for="h-text">Message to Hermes</label>
+              <textarea id="h-text" placeholder="Ask Hermes anything about the fleet. Enter sends, Shift+Enter makes a new line." rows="3"></textarea>
+              <div class="side">
+                <button type="submit" class="btn go" id="h-send">Send</button>
+                <button type="button" class="btn mic" id="h-mic" aria-pressed="false" title="Talk to Hermes: press, speak, and it sends when you stop">Talk</button>
+                <button type="button" class="btn warn" id="h-stop" hidden>Stop</button>
+              </div>
+            </form>
+            <div class="cbar">
+              <span class="ctx" id="h-ctx" hidden><span id="h-ctx-text"></span><button type="button" id="h-ctx-x" aria-label="Do not tell Hermes what you are looking at">×</button></span>
+              <label><input type="checkbox" id="h-speak"> Read Hermes' answers aloud</label>
+              <span id="h-voice-where"></span>
+            </div>
+          </div>
+        </div>
+        <div class="pane" id="pane-other" role="tabpanel" hidden></div>
+        <form class="pane editor" id="editor" hidden novalidate></form>
+      </div>
+    </section>
+  </div>
+  <p class="foot" id="foot">The lab keeps its parts in <code id="lab-file">lab/lab.json</code> next to <code>fleet.ini</code>. Each job gets them when it is sent: jobs already queued keep what they had. The same changes work with the <code>fleet lab</code> command.</p>
+</div>
+<script src="studio-data.js"></script>
+<script src="airlock.js"></script>
+<script>
+(function () {
+  "use strict";
+  const FS = window.FleetStudio || {};
+  const LIVE = FS.LIVE === true;
+  const AL = window.FleetAirlock || null;
+  const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const $ = (id) => document.getElementById(id);
+  const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const hueOf = FS.hueOf || (() => "#2aa198");
+  const ckey = (c) => { const s = String(c == null ? "" : c).trim().toLowerCase(); return s.replace(/[\W_]+/g, "-").replace(/^-+|-+$/g, "") || s; };
+  function agoIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 48 * 3600) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  }
+  function whenIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const d = new Date(t), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " " + hm;
+  }
+
+  // ---------------------------------------------------------------- the key
+  // fleet studio gives this computer the lab's key with the lab; another device brings it in the
+  // address it printed (lab.html#key=...). It is kept for this tab only, and taken out of the address.
+  let KEY = "";
+  (function readKey() {
+    const h = String(location.hash || ""), m = /(?:^#|&)key=([A-Za-z0-9_-]{8,})/.exec(h);
+    if (m) {
+      KEY = m[1];
+      try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page only */ }
+      const rest = h.replace(/^#/, "").split("&").filter((x) => x && !/^key=/.test(x)).join("&");
+      try { history.replaceState(null, "", location.pathname + location.search + (rest ? "#" + rest : "")); } catch (e) { /* a plain file */ }
+    } else {
+      try { KEY = sessionStorage.getItem("fleet-lab-key") || ""; } catch (e) { KEY = ""; }
+    }
+  })();
+  const keyed = () => (KEY ? { "X-Fleet-Lab": KEY } : {});
+
+  // ---------------------------------------------------------------- the example lab
+  // Opened as a plain file, or anywhere but fleet studio, the lab shows an example with made-up
+  // parts. You can change it here, but nothing is saved, and the hologram is a recording.
+  const CLAUDE_TOOLS = [["Bash", "runs commands: ffmpeg, Python, the skills' scripts"], ["Read", "reads files and pictures"], ["Edit", "changes files"],
+    ["Write", "writes new files"], ["WebSearch", "searches the web"], ["WebFetch", "opens web pages"], ["Agent", "hands work to a subagent"],
+    ["Skill", "uses skills"], ["Monitor", "follows a long command as it runs"], ["Workflow", "runs many subagents at once"], ["NotebookEdit", "edits Jupyter notebooks"]];
+  function exampleLab() {
+    const t = Date.now(), iso = (min) => new Date(t - min * 60000).toISOString();
+    const part = (o) => Object.assign({ on: true, only: [], except: [], updated: iso(600) }, o);
+    return {
+      example: true, generated_at: iso(0), fleet_version: "1.12.0", file: "lab/lab.json", writable: true, profile: "director",
+      tools: CLAUDE_TOOLS.map(([name, about]) => ({ name, about })),
+      vps_skills: [{ name: "lumina-sfx", about: "Sound effects made offline: ambience, foley, clicks, impacts, animals, weather, as WAV files", tag: "v1.5.0" }],
+      parts: [
+        part({ kind: "skill", name: "hook-writer", about: "Writes the first three seconds of a short so that viewers stay", body: "# Hook writer\n\nOpen with the most surprising true fact of the video, in under 12 words.\nShow it on screen as you say it. Never start with \"Did you know\".\n", updated: iso(300) }),
+        part({ kind: "skill", name: "recipe-cards", about: "Turns a recipe into on-screen cards with amounts and times", body: "Make one card for each step: what to do, how much, how long.\nUse the channel's colours.\n", only: ["Cooking"] }),
+        part({ kind: "skill", name: "myth-buster", about: "Checks a mystery's claims and says which ones hold up", body: "List each claim, then what the sources say about it.\n", on: false }),
+        part({ kind: "agent", name: "fact-checker", about: "Checks every claim in the script against two sources before the voice-over", tools: "Read, WebSearch, WebFetch", model: "sonnet", body: "Read ./output/script.md. For each claim, find two sources. Write ./output/facts.md and fix the script.\n", except: ["Mysteries"] }),
+        part({ kind: "agent", name: "thumbnail-critic", about: "Looks at the thumbnail and says what to fix before it is final", tools: "Read", model: "haiku", body: "Is the face big enough? Is the text readable on a phone? Say what to change.\n" }),
+        part({ kind: "rule", name: "brand-voice", body: "Warm and curious, never clickbait. Short sentences. Say where a fact comes from.\n" }),
+        part({ kind: "rule", name: "sources", body: "Name two sources in the description of every video.\n", only: ["History", "Space Facts"] }),
+        part({ kind: "mcp", name: "brave-search", type: "stdio", command: "npx", args: ["-y", "@brave/brave-search-mcp-server", "--transport", "stdio"], env: { BRAVE_API_KEY: "${BRAVE_API_KEY}" } }),
+        part({ kind: "hermes-skill", name: "lab-reporter", about: "Says each morning what the lab gave the jobs and what they used", body: "Run fleet lab show and fleet lab kit for each channel. Say what changed since yesterday.\n" }),
+      ],
+      switches: { tool: { WebFetch: { on: true, only: [], except: ["Mysteries"] }, NotebookEdit: { on: false, only: [], except: [] } }, "vps-skill": {} },
+      harness: { all: { max_budget_usd: 5, effort: "high" }, channels: { Cooking: { model: "opus" } } },
+      channels: ["Space Facts", "History", "Cooking", "Nature", "Mysteries"],
+      homes: { "Space Facts": "vps1", History: "vps2", Cooking: "vps3", Nature: "vps4", Mysteries: "vps5" },
+      proposals: [
+        { id: 3, at: iso(42), by: "Hermes", line: "turn off the tool WebSearch for Cooking", why: "Cooking jobs spent a third of their turns searching for recipes that are already in the brief.",
+          change: { op: "off", kind: "tool", name: "WebSearch", channel: "Cooking" }, status: "waiting" },
+        { id: 2, at: iso(1500), by: "Hermes", line: "add the skill recipe-cards", status: "approved", answered: iso(1400) },
+        { id: 1, at: iso(3100), by: "Hermes", line: "set the harness for every channel: budget=8", status: "rejected", answered: iso(3000) },
+      ],
+      history: [
+        { at: iso(3000), by: "the lab", what: "rejected proposal 1: set the harness for every channel: budget=8" },
+        { at: iso(1400), by: "the lab", what: "approved proposal 2 from Hermes: added the skill recipe-cards for Cooking" },
+        { at: iso(900), by: "command", what: "tool NotebookEdit: off" },
+        { at: iso(300), by: "the lab", what: "changed the skill hook-writer" },
+        { at: iso(42), by: "Hermes", what: "Hermes proposed 3: turn off the tool WebSearch for Cooking" },
+      ],
+      spend: { "Space Facts": { jobs: 21, failed: 1, usd: 38.4 }, History: { jobs: 14, failed: 0, usd: 29.75 }, Cooking: { jobs: 18, failed: 2, usd: 51.2 },
+        Nature: { jobs: 9, failed: 0, usd: 12.1 }, Mysteries: { jobs: 6, failed: 1, usd: 14.9 } },
+      hermes: { found: true, profile: true, model: "the model you picked", skills: [
+        { name: "fleet-ops", about: "Run the 5-VPS video fleet from the home machine with the fleet CLI", version: "1.11.0", on: true, from: "fleet" },
+        { name: "fleet-provision", about: "Set up and change the VPSs of the fleet", version: "1.4.0", on: true, from: "fleet" },
+        { name: "lab-reporter", about: "Says each morning what the lab gave the jobs and what they used", version: "", on: true, from: "lab" },
+        { name: "web-research", about: "Searches the web and cites sources", version: "", on: true, from: "hermes" }],
+        routines: [
+          { id: "a1b2c3", name: "Morning report", on: true, schedule: "every day at 08:00", next: new Date(t + 9 * 3600e3).toISOString(), last: "ok", last_at: iso(900) },
+          { id: "d4e5f6", name: "Trend look", on: true, schedule: "every 8 hours", next: new Date(t + 3 * 3600e3).toISOString(), last: "ok", last_at: iso(300) },
+          { id: "g7h8i9", name: "Weekly plan", on: false, schedule: "Sundays at 18:00", next: null, last: "ok", last_at: iso(4000) }] },
+      link: { mode: "example", busy: false, session: "", why: "", asks: [], starting: false },
+    };
+  }
+  // What the lab gives a job of a channel (the same as fleet lab kit), for the example.
+  const applies = (sw, ch) => {
+    if (!sw || sw.on === false) return false;
+    const k = ckey(ch);
+    if (sw.only && sw.only.length && !sw.only.some((c) => ckey(c) === k)) return false;
+    return !(sw.except || []).some((c) => ckey(c) === k);
+  };
+  function kitOf(d, ch) {
+    const files = [], servers = [];
+    for (const p of d.parts) {
+      if (!["skill", "agent", "rule", "mcp"].includes(p.kind) || !applies(p, ch)) continue;
+      if (p.kind === "mcp") servers.push(p.name);
+      else files.push(p.kind === "rule" ? ".claude/rules/lab-" + p.name + ".md" : p.kind === "agent" ? ".claude/agents/" + p.name + ".md" : ".claude/skills/" + p.name + "/SKILL.md");
+    }
+    const denied = Object.keys(d.switches.tool).filter((t) => !applies(d.switches.tool[t], ch)).sort();
+    const hidden = Object.keys(d.switches["vps-skill"]).filter((s) => !applies(d.switches["vps-skill"][s], ch)).sort();
+    const harness = Object.assign({}, d.harness.all);
+    for (const [c, f] of Object.entries(d.harness.channels)) if (ckey(c) === ckey(ch)) Object.assign(harness, f);
+    return { files, servers: servers.sort(), denied, hidden, harness };
+  }
+  function flip(sw, on, ch) {
+    sw = { on: !sw || sw.on !== false, only: (sw && sw.only) || [], except: (sw && sw.except) || [] };
+    if (!ch) return { on, only: [], except: [] };
+    const k = ckey(ch), drop = (l) => l.filter((c) => ckey(c) !== k);
+    if (on) {
+      if (!sw.on) return { on: true, only: [ch], except: [] };
+      if (sw.only.length) return Object.assign(sw, { only: drop(sw.only).concat([ch]) });
+      return Object.assign(sw, { except: drop(sw.except) });
+    }
+    if (!sw.on) return sw;
+    if (sw.only.length) { const left = drop(sw.only); return left.length ? Object.assign(sw, { only: left }) : { on: false, only: [], except: [] }; }
+    return Object.assign(sw, { except: drop(sw.except).concat([ch]) });
+  }
+  function switchWords(sw) {
+    if (!sw || sw.on === false) return "off";
+    if (sw.only && sw.only.length) return "on for " + sw.only.join(", ");
+    return "on" + (sw.except && sw.except.length ? " except for " + sw.except.join(", ") : "");
+  }
+  const WORD = { skill: "skill", agent: "subagent", rule: "standing orders", mcp: "MCP server", tool: "tool", "vps-skill": "VPS skill", "hermes-skill": "Hermes skill", routine: "Hermes routine" };
+  // The example's own small copy of `fleet lab`: enough to try the console. Nothing is saved.
+  function exampleChange(d, b) {
+    const note = (what) => d.history.push({ at: new Date().toISOString(), by: "the lab", what });
+    if (b.op === "approve" || b.op === "reject") {
+      const x = d.proposals.find((p) => p.id === b.id);
+      if (!x || x.status !== "waiting") throw new Error("that proposal is not waiting any more");
+      x.status = b.op === "approve" ? "approved" : "rejected"; x.answered = new Date().toISOString();
+      let said = (b.op === "approve" ? "approved" : "rejected") + " proposal " + x.id + ": " + x.line;
+      if (b.op === "approve" && x.change) said = "approved proposal " + x.id + " from " + x.by + ": " + exampleChange(d, x.change);
+      note(said);
+      return said;
+    }
+    if (b.op === "set") {
+      const tgt = b.channel ? (d.harness.channels[b.channel] = d.harness.channels[b.channel] || {}) : d.harness.all;
+      const KEYS = { model: "model", effort: "effort", budget: "max_budget_usd", turns: "max_turns", timeout: "timeout_minutes", mode: "permission_mode" };
+      for (const [k, v] of Object.entries(b.fields || {})) {
+        const f = KEYS[k] || k;
+        if (v === "" || v == null) delete tgt[f]; else tgt[f] = f === "max_budget_usd" ? Number(v) : f === "max_turns" || f === "timeout_minutes" ? parseInt(v, 10) : v;
+      }
+      if (b.channel && !Object.keys(tgt).length) delete d.harness.channels[b.channel];
+      const said = "harness for " + (b.channel || "every channel") + " changed";
+      note(said);
+      return said;
+    }
+    const kind = b.kind, name = String(b.name || "").trim(), word = WORD[kind] || kind;
+    if (kind === "routine") {
+      const r = d.hermes.routines.find((x) => x.id === name);
+      if (!r) throw new Error("no routine " + name);
+      if (b.op !== "run") r.on = b.op === "on";
+      const said = b.op === "run" ? "started the routine " + r.name + " now" : (r.on ? "turned on" : "paused") + " the routine " + r.name;
+      note(said); return said;
+    }
+    if (kind === "tool" || kind === "vps-skill") {
+      const sws = d.switches[kind], sw = flip(sws[name], b.op === "on", b.channel || "");
+      if (sw.on && !sw.only.length && !sw.except.length) delete sws[name]; else sws[name] = sw;
+      const said = word + " " + name + ": " + switchWords(sw); note(said); return said;
+    }
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) throw new Error("a " + word + "'s name is lowercase letters, digits and dashes, like hook-writer");
+    const p = d.parts.find((x) => x.kind === kind && x.name === name), f = b.fields || {};
+    let said;
+    if (b.op === "add") {
+      if (p) throw new Error("the lab already has a " + word + " " + name);
+      if ((kind === "skill" || kind === "agent" || kind === "hermes-skill") && !String(f.about || "").trim()) throw new Error("a " + word + " needs a description: it is what Claude reads to decide when to use it");
+      if (kind !== "mcp" && !String(f.body || "").trim()) throw new Error("a " + word + " needs its text");
+      const q = Object.assign({ kind, name, on: f.on !== false, only: f.only || [], except: [], updated: new Date().toISOString() }, f);
+      delete q.on; q.on = f.on !== false;
+      if (kind === "mcp" && typeof q.args === "string") q.args = q.args.split(/\s+/).filter(Boolean);
+      if (kind === "mcp") { q.env = pairs(f.env); q.headers = pairs(f.headers); }
+      d.parts.push(q); said = "added the " + word + " " + name;
+      if (kind === "hermes-skill") d.hermes.skills.push({ name, about: q.about, version: "", on: q.on, from: "lab" });
+    } else if (!p) throw new Error("the lab has no " + word + " " + name);
+    else if (b.op === "edit") {
+      Object.assign(p, f, { updated: new Date().toISOString() });
+      if (kind === "mcp" && typeof p.args === "string") p.args = p.args.split(/\s+/).filter(Boolean);
+      if (kind === "mcp" && f.env) p.env = pairs(f.env);
+      if (kind === "mcp" && f.headers) p.headers = pairs(f.headers);
+      said = "changed the " + word + " " + name;
+    } else if (b.op === "remove") { d.parts.splice(d.parts.indexOf(p), 1); said = "removed the " + word + " " + name; d.hermes.skills = d.hermes.skills.filter((s) => !(kind === "hermes-skill" && s.name === name)); }
+    else { Object.assign(p, flip(p, b.op === "on", b.channel || "")); said = word + " " + name + ": " + switchWords(p); const hs = d.hermes.skills.find((s) => kind === "hermes-skill" && s.name === name); if (hs) hs.on = p.on; }
+    note(said);
+    return said;
+  }
+  function pairs(v) {
+    if (!v) return {};
+    if (!Array.isArray(v)) return v;
+    const out = {};
+    for (const x of v) { const i = String(x).indexOf("="); if (i > 0) out[String(x).slice(0, i).trim()] = String(x).slice(i + 1).trim(); }
+    return out;
+  }
+
+  // ---------------------------------------------------------------- talking to fleet studio
+  let snap = null, contact = true, looks = 0, example = null;
+  const writable = () => !!(snap && snap.writable && !snap.error);
+  async function fetchLab() {
+    if (!LIVE) {
+      example = example || exampleLab();
+      example.generated_at = new Date().toISOString();
+      for (const c of example.channels) example.kits = Object.assign(example.kits || {}, { [c]: kitOf(example, c) });
+      return example;
+    }
+    const r = await fetch("api/lab", { cache: "no-store", headers: keyed() });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }
+  async function post(path, body) {
+    if (!LIVE) throw new Error("the example cannot do that");
+    const r = await fetch(path, { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, keyed()), body: JSON.stringify(body || {}) });
+    let d = {};
+    try { d = await r.json(); } catch (e) { d = {}; }
+    if (!r.ok) throw new Error(d.error || "fleet studio said HTTP " + r.status);
+    return d;
+  }
+  async function change(body) {  // one change to the lab, then a fresh look
+    let said;
+    if (!LIVE) said = exampleChange(example, body);
+    else said = (await post("api/lab", body)).said;
+    await refresh();
+    return said;
+  }
+  let refreshing = null;
+  async function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+      try {
+        const d = await fetchLab();
+        snap = d; contact = true; looks += 1;
+        if (d.key && !KEY) { KEY = d.key; try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page */ } }
+        if (d.hermes && d.hermes.loading) setTimeout(() => { refresh(); }, 1500);  // Hermes' skills and routines are on their way
+      } catch (e) {
+        contact = false;
+      }
+      draw();
+    })();
+    try { await refreshing; } finally { refreshing = null; }
+  }
+
+  // ---------------------------------------------------------------- the pixel lab
+  // One tile is 16 x 8 pixels, as on the lot. The room is RW tiles wide along its right wall and RD
+  // deep along its left wall; its walls are WALL pixels high. Each station stands for a tab.
+  const RW = 18, RD = 14, WALL = 76, W = 288, H = 236, OX = 16 + RD * 8, OY = 14 + WALL;
+  const P = (gx, gy, z) => [Math.round(OX + (gx - gy) * 8), Math.round(OY + (gx + gy) * 4 - (z || 0))];
+  const cv = $("room"), ctx = cv.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  function mk(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return [c, g]; }
+  function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hex = (r, g, b) => "#" + ((1 << 24) | (clamp(r) << 16) | (clamp(g) << 8) | clamp(b)).toString(16).slice(1);
+  function shade(h, f) { const [r, g, b] = rgb(h); return f >= 0 ? hex(r + (255 - r) * f, g + (255 - g) * f, b + (255 - b) * f) : hex(r * (1 + f), g * (1 + f), b * (1 + f)); }
+  function mix(a, b, t) { const A = rgb(a), C = rgb(b); return hex(A[0] + (C[0] - A[0]) * t, A[1] + (C[1] - A[1]) * t, A[2] + (C[2] - A[2]) * t); }
+  function px(g, x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); }
+  function poly(g, pts, col) {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    g.fillStyle = col;
+    for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
+      const yc = y + 0.5, xs = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.round(xs[k]), xb = Math.round(xs[k + 1]); if (xb > xa) g.fillRect(xa, y, xb - xa, 1); }
+    }
+  }
+  function line(g, x0, y0, x1, y1, col) {
+    g.fillStyle = col;
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let n = 0; n < 2000; n++) {
+      g.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  const seg = (g, a, b, col) => line(g, a[0], a[1], b[0], b[1], col);
+  const flat = (g, x0, y0, x1, y1, col, z) => poly(g, [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], col);
+  function box(g, x0, y0, x1, y1, z0, z1, top, left, right) {
+    poly(g, [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], left);
+    poly(g, [P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], right);
+    poly(g, [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], top);
+  }
+  const box3 = (g, x0, y0, x1, y1, z0, z1, col) => box(g, x0, y0, x1, y1, z0, z1, shade(col, 0.18), col, shade(col, -0.22));
+  function ellipse(g, cx, cy, rx, ry, col) {
+    const pts = [];
+    for (let i = 0; i < 28; i++) { const t = (i / 28) * Math.PI * 2; pts.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry]); }
+    poly(g, pts, col);
+  }
+  function disc(g, cx, cy, r, col) { g.fillStyle = col; for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))); g.fillRect(cx - w, cy + dy, 2 * w + 1, 1); } }
+  function bbox(pts) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  const F3 = {  // 3 x 5 letters, one octal digit per row (the lot's own)
+    "0": "75557", "1": "26227", "2": "71747", "3": "71317", "4": "55711", "5": "74717", "6": "74757", "7": "71222",
+    "8": "75757", "9": "75717", A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553",
+    H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644",
+    Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222",
+    Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
+    "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", "$": "37676", " ": "00000",
+  };
+  // On a wall (sh 1 or -1) each letter steps 2 pixels down or up, so it stays upright and readable.
+  function text(g, str, x, y, col, sh) {
+    g.fillStyle = col;
+    let cx = 0;
+    for (const chr of String(str).toUpperCase()) {
+      const gl = F3[chr], dy = Math.round(cx * (sh || 0) / 2);
+      if (gl) for (let r = 0; r < 5; r++) { const bits = parseInt(gl[r], 8); for (let c = 0; c < 3; c++) if (bits & (1 << (2 - c))) g.fillRect(Math.round(x) + cx + c, Math.round(y) + r + dy, 1, 1); }
+      cx += 4;
+    }
+  }
+  const textW = (s) => String(s).length * 4 - 1;
+
+  const C = {
+    floorA: "#2d3a40", floorB: "#33424a", grid: "#3e5562", wallL: "#3d4d55", wallR: "#34434b", seamL: "#33424a", seamR: "#2c3940",
+    base: "#222c31", band: "#2aa198", bandLit: "#8af7ea", cap: "#5b6c74", capD: "#46555c", slab: "#1a2226", slab2: "#141b1e",
+    steel: "#8d9ba2", steelD: "#5e6b72", dark: "#1d2428", wood: "#8a6a4a", wood2: "#6b4e34", wood3: "#a8845d",
+    glass: "#bfeef2", holo: "#7ff3ff", amber: "#ffcf4a", red: "#ff5b4b", green: "#7dffb0",
+  };
+  // The tools as icons on the pegboard, 7 x 7.
+  const ICONS = {
+    Bash: ["#######", "#.....#", "#.#...#", "#..#..#", "#.#.###", "#.....#", "#######"],
+    Read: [".###...", "#...#..", "#...#..", "#...#..", ".####..", "....##.", ".....##"],
+    Edit: [".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"],
+    Write: ["#####..", "#...##.", "#.##..#", "#.....#", "#.###.#", "#.....#", "#######"],
+    WebSearch: ["..###..", ".#.#.#.", "#..#..#", "#######", "#..#..#", ".#.#.#.", "..###.."],
+    WebFetch: ["...#...", "...#...", ".#.#.#.", "..###..", "...#...", "#.....#", "#######"],
+    Agent: ["...#...", ".#####.", "#.....#", "#.#.#.#", "#.....#", ".#####.", ".#...#."],
+    Skill: [".#####.", "##...##", "##.#.##", "##...##", "##.#.##", "##...##", ".#####."],
+    Monitor: [".......", "..###..", ".#...#.", "#..#..#", ".#...#.", "..###..", "......."],
+    Workflow: ["..#.#..", ".#####.", "##...##", ".#.#.#.", "##...##", ".#####.", "..#.#.."],
+    NotebookEdit: ["######.", "#....##", "#.##.#.", "#....##", "#.##.#.", "#....##", "######."],
+    tag: ["...###.", "..#...#", ".#..#.#", "#.....#", "#....#.", ".#..#..", "..##..."],
+  };
+  function icon(g, rows, x, y, col) { for (let r = 0; r < rows.length; r++) for (let c = 0; c < rows[r].length; c++) if (rows[r][c] === "#") px(g, x + c, y + r, 1, 1, col); }
+
+  // The stations: the tab each opens, where it stands, its name on the tag.
+  const STATIONS = {
+    shelves: { tab: "skills", name: "The skill shelves", role: "Skills" },
+    board: { tab: "orders", name: "The orders board", role: "Standing orders" },
+    door: { tab: null, name: "The airlock", role: "Back to the lot" },
+    pegs: { tab: "tools", name: "The tool wall", role: "Claude Code's tools" },
+    clock: { tab: "routines", name: "The routine clock", role: "Hermes' routines" },
+    rack: { tab: "tools", name: "The server rack", role: "MCP servers", sec: "mcp" },
+    rig: { tab: "harness", name: "The harness rig", role: "Model, effort, budget" },
+    holo: { tab: "hermes", name: "Hermes", role: "The hologram" },
+    drones: { tab: "agents", name: "The drone bay", role: "Subagents" },
+    pods: { tab: "harness", name: "The channel pods", role: "What each channel gets", sec: "channels" },
+    desk: { tab: "proposals", name: "The approvals desk", role: "Proposals" },
+    printer: { tab: "log", name: "The log printer", role: "What changed" },
+  };
+  let bgC, bgG, objs = [], hits = [], spots = {}, leds = [], pods = [], dronePads = [], holoAt = [0, 0], clockAt = [0, 0], alarmAt = null, jars = [], screenLines = [];
+  const parts = (kind) => ((snap && snap.parts) || []).filter((p) => p.kind === kind);
+  function layer() { const [c, g] = mk(W, H); return { c, g }; }
+
+  function buildRoom() {
+    [bgC, bgG] = mk(W, H);
+    const g = bgG;
+    objs = []; hits = []; leds = []; pods = []; dronePads = []; jars = []; screenLines = [];
+    // the floor: a slab with a tiled top and a light grid
+    poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], C.slab);
+    poly(g, [P(RW, 0, 0), P(RW, RD, 0), P(RW, RD, -7), P(RW, 0, -7)], C.slab2);
+    for (let x = 0; x < RW; x++) for (let y = 0; y < RD; y++) flat(g, x, y, x + 1, y + 1, (x + y) % 2 ? C.floorA : C.floorB);
+    for (let x = 2; x < RW; x += 2) seg(g, P(x, 0), P(x, RD), C.grid);
+    for (let y = 2; y < RD; y += 2) seg(g, P(0, y), P(RW, y), C.grid);
+    // hazard lines around the hologram's circle
+    // the walls
+    poly(g, [P(0, 0, 0), P(0, RD, 0), P(0, RD, WALL), P(0, 0, WALL)], C.wallL);
+    poly(g, [P(0, 0, 0), P(RW, 0, 0), P(RW, 0, WALL), P(0, 0, WALL)], C.wallR);
+    for (let y = 2; y < RD; y += 2) seg(g, P(0, y, 5), P(0, y, WALL), C.seamL);
+    for (let x = 2; x < RW; x += 2) seg(g, P(x, 0, 5), P(x, 0, WALL), C.seamR);
+    poly(g, [P(0, 0, 0), P(0, RD, 0), P(0, RD, 5), P(0, 0, 5)], C.base);
+    poly(g, [P(0, 0, 0), P(RW, 0, 0), P(RW, 0, 5), P(0, 0, 5)], C.base);
+    poly(g, [P(0, 0, 63), P(0, RD, 63), P(0, RD, 66), P(0, 0, 66)], C.band);
+    poly(g, [P(0, 0, 63), P(RW, 0, 63), P(RW, 0, 66), P(0, 0, 66)], C.band);
+    poly(g, [P(-0.8, -0.8, WALL), P(RW, -0.8, WALL), P(RW, 0, WALL), P(0, 0, WALL)], C.cap);
+    poly(g, [P(-0.8, -0.8, WALL), P(0, 0, WALL), P(0, RD, WALL), P(-0.8, RD, WALL)], C.cap);
+    poly(g, [P(RW, -0.8, -7), P(RW, 0, -7), P(RW, 0, WALL), P(RW, -0.8, WALL)], C.capD);
+    poly(g, [P(-0.8, RD, -7), P(0, RD, -7), P(0, RD, WALL), P(-0.8, RD, WALL)], shade(C.capD, 0.12));
+    const sign = "HERMES FLEET LAB", s0 = P(2.2, 0.02, 75);
+    text(g, sign, s0[0], s0[1], C.bandLit, 1);
+    // lamps along the top of the walls (their light is drawn with the glows)
+    for (let x = 3; x < RW; x += 5) { const q = P(x, 0.02, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); }
+    for (let y = 3; y < RD; y += 5) { const q = P(0.02, y, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); }
+    // a pipe along the right wall, with a valve
+    seg(g, P(0.2, 0.15, 58), P(RW, 0.15, 58), "#6d7b82"); seg(g, P(0.2, 0.15, 57), P(RW, 0.15, 57), "#4f5c62");
+    const v = P(11.8, 0.15, 58); disc(g, v[0], v[1], 2, "#c0392b");
+    wallShelves(g); wallBoard(g); wallDoor(g); wallPegs(g); wallClock(g); wallScreen(g);
+    floorRack(); floorRig(); floorPad(); floorBay(); floorPods(); floorDesk(); floorPrinter();
+    objs.sort((a, b) => a.d - b.d);
+  }
+  function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
+
+  function wallShelves(g) {  // the left wall: lab skills in jars, VPS skills in crates, Hermes' skills as books
+    const y0 = 1.0, y1 = 5.6, zs = [9, 26, 43], top = 60;
+    poly(g, [P(0.03, y0, 6), P(0.03, y1, 6), P(0.03, y1, top), P(0.03, y0, top)], "#2a2119");
+    for (const z of zs.concat([top - 2])) box(g, 0, y0, 0.95, y1, z - 2, z, C.wood3, C.wood, C.wood2);
+    const row = (list, z, put) => {
+      const n = Math.min(list.length, 7), step = n ? Math.min(0.62, (y1 - y0 - 0.5) / n) : 0;
+      list.slice(0, 7).forEach((x, i) => put(x, y0 + 0.3 + i * step, z));
+      if (list.length > 7) { const q = P(0.95, y1 - 0.15, z + 1); text(g, "+" + (list.length - 7), q[0] - 6, q[1] - 6, "#e9f4f5"); }
+    };
+    const hs = ((snap && snap.hermes && snap.hermes.skills) || []);
+    row(hs, zs[2], (s, y, z) => {
+      const col = !s.on ? "#5b666c" : s.from === "lab" ? "#2aa198" : s.from === "fleet" ? "#b8473a" : "#5a63b8", h = 10 + (hash(s.name) % 4);
+      box(g, 0.12, y, 0.66, y + 0.2, z, z + h, shade(col, 0.25), col, shade(col, -0.3));
+      const q = P(0.66, y + 0.1, z + h - 3); px(g, q[0], q[1], 1, 1, "#f1e6c8");
+    });
+    const sk = parts("skill");
+    row(sk, zs[1], (p, y, z) => {
+      const on = p.on !== false, some = on && ((p.only || []).length || (p.except || []).length);
+      const liquid = !on ? "#4d585e" : some ? "#ffcf4a" : mix(hueOf(p.name), "#7dffb0", 0.55);
+      box(g, 0.2, y, 0.72, y + 0.44, z, z + 12, "#dff6f8", "#a9dde3", "#8cc5cc");
+      const lvl = on ? 7 + (hash(p.name) % 3) : 2;
+      box(g, 0.26, y + 0.06, 0.66, y + 0.38, z + 1, z + 1 + lvl, shade(liquid, 0.25), liquid, shade(liquid, -0.25));
+      box(g, 0.18, y - 0.02, 0.74, y + 0.46, z + 12, z + 14, "#46555c", "#33414a", "#28343a");
+      if (on) jars.push({ p: P(0.46, y + 0.22, z + 2), h: lvl, col: shade(liquid, 0.45), seed: hash(p.name) });
+    });
+    const vs = ((snap && snap.vps_skills) || []);
+    row(vs, zs[0], (s, y, z) => {  // a crate: dark when switched off, pale when only some channels get it
+      const sw = ((snap.switches || {})["vps-skill"] || {})[s.name], off = !!sw && sw.on === false;
+      const some = !!sw && !off && ((sw.only || []).length || (sw.except || []).length);
+      const col = off ? "#6b6f72" : some ? "#f0d28a" : "#d9a54a";
+      box(g, 0.14, y, 0.78, y + 0.58, z, z + 9, shade(col, 0.2), col, shade(col, -0.25));
+      const q = P(0.78, y + 0.29, z + 6); px(g, q[0] - 1, q[1], 3, 1, off ? "#c0392b" : "#5b3d16");
+    });
+    box(g, 0, y1, 0.95, y1 + 0.14, 6, top, C.wood3, C.wood, C.wood2);
+    box(g, 0, y0 - 0.14, 0.95, y0, 6, top, C.wood3, C.wood, C.wood2);
+    const q = P(0.03, y1 - 0.3, top + 3);
+    text(g, "SKILLS", q[0], q[1] - 2, "#d9f3f5", -1);
+    hit("shelves", [P(0, y0 - 0.2, 0), P(0.95, y1 + 0.2, 0), P(0, y0, top + 9), P(0.95, y1 + 0.2, top)], 6);
+    spots.shelves = [1.6, (y0 + y1) / 2];
+  }
+  function wallBoard(g) {  // the left wall: standing orders on a whiteboard
+    const y0 = 6.3, y1 = 9.7, z0 = 22, z1 = 58;
+    poly(g, [P(0.04, y0, z0), P(0.04, y1, z0), P(0.04, y1, z1), P(0.04, y0, z1)], "#8d9ba2");
+    poly(g, [P(0.05, y0 + 0.14, z0 + 2), P(0.05, y1 - 0.14, z0 + 2), P(0.05, y1 - 0.14, z1 - 2), P(0.05, y0 + 0.14, z1 - 2)], "#eef2ee");
+    const t = P(0.05, y1 - 0.3, z1 - 8);
+    text(g, "ORDERS", t[0], t[1], "#c0392b", -1);
+    const rs = parts("rule");
+    rs.slice(0, 6).forEach((p, i) => {
+      const z = z1 - 14 - i * 5, on = p.on !== false, some = on && ((p.only || []).length || (p.except || []).length);
+      const col = !on ? "#9aa3a6" : some ? "#c78a10" : "#2e5fa3", len = Math.min(2.6, 0.9 + ((p.body || "").length % 9) * 0.2);
+      const a = P(0.05, y1 - 0.35, z), b = P(0.05, y1 - 0.35 - len, z);
+      px(g, a[0] - 1, a[1] - 1, 2, 2, col);
+      seg(g, [a[0] + 3, a[1] - 1], [b[0], b[1]], col);
+      if (!on) seg(g, [a[0] + 2, a[1] - 2], [b[0] - 1, b[1] - 1], "#c0392b");
+    });
+    if (!rs.length) { const q = P(0.05, y1 - 0.5, z1 - 22); text(g, "NONE", q[0], q[1], "#b0b8bb", -1); }
+    box(g, 0, y0 + 0.2, 0.3, y1 - 0.2, z0 - 2, z0, "#a9b4b9", "#8d9ba2", "#6f7c83");
+    const m = P(0.15, y0 + 1.1, z0); px(g, m[0], m[1] - 1, 4, 1, "#c0392b"); px(g, m[0] - 6, m[1] + 2, 4, 1, "#2e5fa3");
+    hit("board", [P(0.04, y0, z0 - 2), P(0.04, y1, z0 - 2), P(0.04, y1, z1), P(0.04, y0, z1)], 6);
+    spots.board = [1.5, (y0 + y1) / 2];
+  }
+  function wallDoor(g) {  // the left wall, near the front: the airlock back to the lot
+    const y0 = 10.4, y1 = 13.3, z1 = 46, mid = (y0 + y1) / 2;
+    poly(g, [P(0.02, y0 - 0.25, 0), P(0.02, y1 + 0.25, 0), P(0.02, y1 + 0.25, z1 + 5), P(0.02, y0 - 0.25, z1 + 5)], "#f2c230");
+    for (let y = y0 - 0.25; y < y1 + 0.2; y += 0.42) poly(g, [P(0.025, y, z1 + 5), P(0.025, y + 0.2, z1 + 5), P(0.025, y + 0.2 + 0.25, z1 - 2), P(0.025, y + 0.25, z1 - 2)], "#26241f");
+    for (let z = 2; z < z1; z += 8) { poly(g, [P(0.025, y0 - 0.25, z), P(0.025, y0, z), P(0.025, y0, z + 4), P(0.025, y0 - 0.25, z + 4)], "#26241f"); poly(g, [P(0.025, y1, z + 4), P(0.025, y1 + 0.25, z + 4), P(0.025, y1 + 0.25, z + 8), P(0.025, y1, z + 8)], "#26241f"); }
+    poly(g, [P(0.04, y0, 0), P(0.04, y1, 0), P(0.04, y1, z1), P(0.04, y0, z1)], "#6f7d84");
+    poly(g, [P(0.045, y0 + 0.15, 2), P(0.045, mid - 0.04, 2), P(0.045, mid - 0.04, z1 - 2), P(0.045, y0 + 0.15, z1 - 2)], "#7f8d94");
+    poly(g, [P(0.045, mid + 0.04, 2), P(0.045, y1 - 0.15, 2), P(0.045, y1 - 0.15, z1 - 2), P(0.045, mid + 0.04, z1 - 2)], "#75838a");
+    seg(g, P(0.045, mid, 0), P(0.045, mid, z1), "#20272b");
+    const w = P(0.05, mid, 22);
+    ellipse(g, w[0], w[1], 6, 7, "#3a454b"); ellipse(g, w[0], w[1], 4, 5, "#7f8d94");
+    seg(g, [w[0] - 5, w[1]], [w[0] + 5, w[1]], "#3a454b"); seg(g, [w[0], w[1] - 6], [w[0], w[1] + 6], "#3a454b");
+    disc(g, w[0], w[1], 1, "#c9d4d8");
+    const e = P(0.03, mid + 0.8, z1 + 12);
+    px(g, e[0] - 1, e[1] - 2, 19, 9, "#0d3b22"); text(g, "EXIT", e[0] + 1, e[1] - 4, C.green, -1);
+    hit("door", [P(0.02, y0 - 0.3, 0), P(0.02, y1 + 0.3, 0), P(0.02, y1 + 0.3, z1 + 16), P(0.02, y0 - 0.3, z1 + 16)], 4);
+    spots.door = [1.4, mid];
+  }
+  function wallPegs(g) {  // the right wall: Claude Code's tools on a pegboard; a tool switched off leaves its outline
+    const x0 = 1.0, x1 = 5.8, z0 = 14, z1 = 60;
+    poly(g, [P(x0, 0.03, z0), P(x1, 0.03, z0), P(x1, 0.03, z1), P(x0, 0.03, z1)], "#a8774a");
+    poly(g, [P(x0, 0.03, z0), P(x1, 0.03, z0), P(x1, 0.03, z0 + 2), P(x0, 0.03, z0 + 2)], "#6b4a2c");
+    poly(g, [P(x0, 0.03, z1 - 2), P(x1, 0.03, z1 - 2), P(x1, 0.03, z1), P(x0, 0.03, z1)], "#6b4a2c");
+    for (let x = x0 + 0.25; x < x1 - 0.1; x += 0.45) for (let z = z0 + 5; z < z1 - 3; z += 4) { const q = P(x, 0.03, z); px(g, q[0], q[1], 1, 1, "#7d5634"); }
+    const t = P(x0 + 0.3, 0.03, z1 - 4);
+    text(g, "TOOLS", t[0], t[1] - 2, "#2b1d10", 1);
+    const tools = ((snap && snap.tools) || []).map((x) => x.name);
+    const extra = Object.keys((snap && snap.switches && snap.switches.tool) || {}).filter((n) => !tools.includes(n));
+    tools.concat(extra).slice(0, 15).forEach((name, i) => {
+      const sw = snap.switches.tool[name], off = sw && sw.on === false, some = sw && !off;
+      const col = (i % 5), rowN = Math.floor(i / 5), q = P(x0 + 0.45 + col * 0.92, 0.03, z1 - 12 - rowN * 12);
+      const rows = ICONS[name] || ICONS.tag;
+      if (off) { icon(g, rows, q[0] - 3, q[1] - 3, "#7d5634"); px(g, q[0] + 2, q[1] + 4, 3, 2, "#c0392b"); }
+      else { icon(g, rows, q[0] - 2, q[1] - 2, "#4a3420"); icon(g, rows, q[0] - 3, q[1] - 3, some ? "#ffd27a" : "#e6edf0"); }
+      px(g, q[0], q[1] - 4, 1, 1, "#2b1d10");
+    });
+    hit("pegs", [P(x0, 0.03, z0), P(x1, 0.03, z0), P(x1, 0.03, z1), P(x0, 0.03, z1)], 6);
+    spots.pegs = [(x0 + x1) / 2, 1.6];
+  }
+  function wallClock(g) {  // the right wall: Hermes' routines around a 24-hour clock
+    const c = P(7.8, 0.04, 44);
+    clockAt = c;
+    disc(g, c[0], c[1], 11, "#1d2428"); disc(g, c[0], c[1], 9, "#eef2ee");
+    for (let h = 0; h < 24; h += 3) { const a = (h / 24) * Math.PI * 2 - Math.PI / 2; px(g, Math.round(c[0] + Math.cos(a) * 8), Math.round(c[1] + Math.sin(a) * 8), 1, 1, "#5e6b72"); }
+    const rs = (snap && snap.hermes && snap.hermes.routines) || [];
+    rs.slice(0, 12).forEach((r) => {
+      const t = Date.parse(r.next || ""), d = Number.isNaN(t) ? null : new Date(t);
+      const a = d ? ((d.getHours() + d.getMinutes() / 60) / 24) * Math.PI * 2 - Math.PI / 2 : (hash(r.id) % 24) / 24 * Math.PI * 2;
+      px(g, Math.round(c[0] + Math.cos(a) * 10.5) - 1, Math.round(c[1] + Math.sin(a) * 10.5) - 1, 2, 2, r.on ? "#2fd39a" : "#8a9196");
+    });
+    const t = P(6.0, 0.04, 29);
+    text(g, "ROUTINES", t[0], t[1], "#d9f3f5", 1);
+    const p0 = P(6.1, 0.04, 22);
+    rs.slice(0, 6).forEach((r, i) => { const q = [p0[0] + i * 4, p0[1] + i * 2]; px(g, q[0], q[1], 3, 2, r.on ? "#1c6b4c" : "#3a3f42"); });
+    hit("clock", [[c[0] - 12, c[1] - 12], [c[0] + 12, c[1] + 12], P(6.0, 0.04, 20), P(9.9, 0.04, 20)], 6);
+    spots.clock = [7.8, 1.6];
+  }
+  function wallScreen(g) {  // the right wall over the harness rig: the harness every channel gets
+    const x0 = 13.6, x1 = 17.4, z0 = 28, z1 = 54;
+    poly(g, [P(x0, 0.03, z0), P(x1, 0.03, z0), P(x1, 0.03, z1), P(x0, 0.03, z1)], "#20272b");
+    poly(g, [P(x0 + 0.15, 0.04, z0 + 2), P(x1 - 0.15, 0.04, z0 + 2), P(x1 - 0.15, 0.04, z1 - 2), P(x0 + 0.15, 0.04, z1 - 2)], "#071a16");
+    const h = (snap && snap.harness && snap.harness.all) || {};
+    const lines = ["HARNESS"];
+    if (h.model) lines.push(String(h.model).replace(/^claude-/, "").slice(0, 7));
+    if (h.effort) lines.push(String(h.effort).slice(0, 7));
+    if (h.max_budget_usd != null) lines.push("$" + Number(h.max_budget_usd).toFixed(Number(h.max_budget_usd) % 1 ? 2 : 0));
+    if (h.max_turns) lines.push(h.max_turns + " TURNS");
+    if (h.timeout_minutes) lines.push(h.timeout_minutes + " MIN");
+    if (lines.length === 1) lines.push("AS JOBS", "SAY");
+    lines.slice(0, 4).forEach((s, i) => { const q = P(x0 + 0.3, 0.04, z1 - 7 - i * 6); screenLines.push({ s: s.slice(0, 7), x: q[0], y: q[1], first: i === 0 }); });
+    hit("rig", [P(x0, 0.03, z0), P(x1, 0.03, z0), P(x1, 0.03, z1), P(x0, 0.03, z1)], 7);
+  }
+  function obj(key, d, f) { const L = layer(); f(L.g); objs.push({ key, d, c: L.c }); }
+  function floorRack() {  // MCP servers: a unit with lights for each one
+    const x0 = 11.6, x1 = 13.0, y0 = 0.2, y1 = 1.4, h = 42;
+    obj("rack", (x0 + x1) / 2 + (y0 + y1) / 2, (g) => {
+      box(g, x0, y0, x1, y1, 0, h, "#3a434a", "#262d33", "#1c2227");
+      const ms = parts("mcp");
+      for (let u = 0; u < 5; u++) {
+        const z = 6 + u * 6.6;
+        poly(g, [P(x0 + 0.1, y1, z), P(x1 - 0.1, y1, z), P(x1 - 0.1, y1, z + 5), P(x0 + 0.1, y1, z + 5)], u < ms.length ? "#3b4750" : "#2b333a");
+        seg(g, P(x0 + 0.1, y1, z), P(x1 - 0.1, y1, z), "#141a1e");
+        const p = ms[u];
+        if (p) leds.push({ x: P(x1 - 0.35, y1, z + 3)[0], y: P(x1 - 0.35, y1, z + 3)[1], on: p.on !== false, some: (p.only || []).length || (p.except || []).length, seed: hash(p.name) });
+        else if (u >= ms.length) { const q = P(x0 + 0.3, y1, z + 3); px(g, q[0], q[1], 1, 1, "#20262b"); }
+      }
+      const t = P(x0 + 0.2, y1, h - 4);
+      text(g, "MCP", t[0], t[1] - 1, "#8af7ea", 1);
+    });
+    hit("rack", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, h), P(x1, y0, h), P(x0, y1, h)], 4);
+    spots.rack = [(x0 + x1) / 2, 2.6];
+  }
+  function floorRig() {  // the harness: a desk of dials, one for each setting
+    const x0 = 13.5, x1 = 17.6, y0 = 0.5, y1 = 2.6;
+    obj("rig", (x0 + x1) / 2 + (y0 + y1) / 2, (g) => {
+      box(g, x0, y0, x1, y1, 0, 15, "#4a5860", "#38444b", "#2d373d");
+      poly(g, [P(x0 + 0.1, y1 - 0.1, 15), P(x1 - 0.1, y1 - 0.1, 15), P(x1 - 0.1, y0 + 0.2, 21), P(x0 + 0.1, y0 + 0.2, 21)], "#5b6c74");
+      const h = (snap && snap.harness && snap.harness.all) || {}, F = [["model", "#4fa3ff"], ["effort", "#b48cff"], ["max_budget_usd", "#2fd39a"], ["max_turns", "#ffcf4a"], ["timeout_minutes", "#7ff3ff"], ["permission_mode", "#ff8c7a"]];
+      F.forEach(([f, col], i) => {
+        const q = P(x0 + 0.5 + i * 0.62, (y0 + y1) / 2, 18);
+        disc(g, q[0], q[1], 2, h[f] != null && h[f] !== "" ? col : "#2b353a");
+        px(g, q[0], q[1] - 2, 1, 2, "#e6edf0");
+      });
+      const lv = P(x1 - 0.5, y1 - 0.2, 15);
+      px(g, lv[0], lv[1] - 7, 1, 7, "#8d9ba2"); disc(g, lv[0], lv[1] - 8, 1, "#c0392b");
+    });
+    hit("rig", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 21), P(x1, y0, 21)], 5);
+    spots.rig = [(x0 + x1) / 2, 3.4];
+  }
+  function floorPad() {  // the hologram: Hermes
+    const cx = 9.0, cy = 7.2, c = P(cx, cy, 0);
+    holoAt = c;
+    obj("pad", cx + cy, (g) => {
+      ellipse(g, c[0], c[1] + 2, 27, 13, "#1a2125");
+      for (let dz = 0; dz < 4; dz++) ellipse(g, c[0], c[1] - dz, 24, 12, "#46555c");
+      ellipse(g, c[0], c[1] - 4, 24, 12, "#8d9ba2");
+      ellipse(g, c[0], c[1] - 4, 21, 10, "#2aa198");
+      ellipse(g, c[0], c[1] - 4, 18, 9, "#1d2a2f");
+      ellipse(g, c[0], c[1] - 4, 7, 3, "#2a3a40");
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; px(g, Math.round(c[0] + Math.cos(a) * 22.5), Math.round(c[1] - 4 + Math.sin(a) * 11), 1, 1, "#e6f7f8"); }
+    });
+    hit("holo", [[c[0] - 25, c[1] - 62], [c[0] + 25, c[1] + 12]], 3);
+    spots.holo = [cx + 1.2, cy + 2.6];
+  }
+  function floorBay() {  // subagents: a drone on a pad for each; a switched-off one sits dark on its pad
+    const x0 = 13.4, x1 = 17.4, y0 = 4.8, y1 = 9.6;
+    obj("bay", (x0 + x1) / 2 + (y0 + y1) / 2 - 1.5, (g) => {
+      box(g, x0, y0, x1, y1, 0, 3, "#46545b", "#3a464c", "#2f393e");
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 2; k++) {
+        const q = P(x0 + 1.0 + k * 2.0, y0 + 0.9 + r * 1.5, 3);
+        ellipse(g, q[0], q[1], 7, 3.5, "#2aa198"); ellipse(g, q[0], q[1], 5, 2.5, "#28343a");
+        px(g, q[0] - 1, q[1] - 1, 3, 1, "#3f5058");
+      }
+    });
+    parts("agent").slice(0, 6).forEach((p, i) => {
+      const r = i % 3, k = Math.floor(i / 3);
+      dronePads.push({ gx: x0 + 1.0 + k * 2.0, gy: y0 + 0.9 + r * 1.5, on: p.on !== false, some: (p.only || []).length || (p.except || []).length, name: p.name, seed: hash(p.name) });
+    });
+    hit("drones", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 22), P(x1, y0, 22), P(x0, y1, 22)], 6);
+    spots.drones = [x0 - 0.6, (y0 + y1) / 2];
+  }
+  function floorPods() {  // a glass pod for each channel: its agent, in its colour, and what it used this week
+    const chans = ((snap && snap.channels) || []).slice(0, 6), gy = 11.7;
+    const top = Math.max(1, ...chans.map((c) => ((snap.spend || {})[c] || {}).usd || 0));
+    chans.forEach((ch, i) => {
+      const gx = 3.9 + i * 1.45, c = P(gx, gy, 0), col = hueOf(ch), kit = (snap.kits || {})[ch] || {};
+      pods.push({ gx, gy, ch, x: c[0], y: c[1] });
+      obj("pods", gx + gy, (g) => {
+        ellipse(g, c[0], c[1] + 1, 8, 4, "#141b1e");
+        for (let dz = 0; dz < 4; dz++) ellipse(g, c[0], c[1] - dz, 7, 3.5, "#56666e");
+        ellipse(g, c[0], c[1] - 4, 7, 3.5, "#8d9ba2");
+        // the agent inside: a little figure in the channel's colour
+        px(g, c[0] - 2, c[1] - 14, 4, 8, col); px(g, c[0] - 1, c[1] - 18, 3, 3, "#f0c9a0"); px(g, c[0] - 2, c[1] - 19, 4, 1, shade(col, -0.4));
+        px(g, c[0] - 2, c[1] - 6, 1, 2, "#2b2b33"); px(g, c[0] + 1, c[1] - 6, 1, 2, "#2b2b33");
+        // the glass
+        g.globalAlpha = 0.28; px(g, c[0] - 6, c[1] - 30, 13, 26, "#bfeef2"); g.globalAlpha = 0.55;
+        px(g, c[0] - 6, c[1] - 30, 1, 26, "#e9fbfc"); px(g, c[0] - 4, c[1] - 28, 1, 20, "#ffffff"); g.globalAlpha = 1;
+        ellipse(g, c[0], c[1] - 31, 7, 3.5, "#5b6c74"); ellipse(g, c[0], c[1] - 32, 6, 3, "#8d9ba2");
+        px(g, c[0] - 1, c[1] - 36, 3, 3, col);
+        // what it gets from the lab: a light for each file, server and switched-off tool
+        const n = Math.min(6, (kit.files || []).length + (kit.servers || []).length);
+        for (let k = 0; k < n; k++) px(g, c[0] - 5 + k * 2, c[1] - 2, 1, 1, "#7dffb0");
+        if ((kit.denied || []).length) px(g, c[0] + 5, c[1] - 2, 1, 1, "#ff5b4b");
+        // the spend meter beside it
+        const usd = ((snap.spend || {})[ch] || {}).usd || 0, hgt = Math.round(22 * usd / top);
+        px(g, c[0] + 8, c[1] - 26, 3, 24, "#1d2428");
+        if (hgt) px(g, c[0] + 9, c[1] - 3 - hgt, 1, hgt, usd / top > 0.8 ? "#ffcf4a" : "#2fd39a");
+      });
+      hit("pod:" + ch, [[c[0] - 8, c[1] - 38], [c[0] + 11, c[1] + 5]], 2);
+    });
+    spots.pods = [6.5, 10.0];
+  }
+  function floorDesk() {  // proposals from Hermes wait in the tray; the lamp turns when one does
+    const x0 = 12.6, x1 = 15.8, y0 = 10.4, y1 = 11.9;
+    const waiting = ((snap && snap.proposals) || []).filter((x) => x.status === "waiting").length;
+    obj("desk", (x0 + x1) / 2 + (y0 + y1) / 2, (g) => {
+      box(g, x0, y0, x1, y1, 0, 13, "#a8845d", "#8a6a4a", "#6b4e34");
+      box(g, x0 + 0.4, y0 + 0.2, x0 + 1.7, y1 - 0.2, 13, 15, "#c9d1d5", "#a9b4b9", "#8d9ba2");
+      for (let k = 0; k < Math.min(5, waiting); k++) box(g, x0 + 0.5, y0 + 0.3, x0 + 1.6, y1 - 0.3, 15 + k, 16 + k, "#ffffff", "#e9e9e6", "#d5d5d0");
+      box(g, x0 + 2.0, y0 + 0.4, x0 + 2.4, y0 + 0.8, 13, 16, "#c0392b", "#a83226", "#8a2a20");
+      box(g, x0 + 2.05, y0 + 0.45, x0 + 2.35, y0 + 0.75, 16, 20, "#5b3d16", "#4a3212", "#3a280e");
+      box(g, x1 - 0.6, y0 + 0.2, x1 - 0.2, y0 + 0.6, 13, 15, "#2d373d", "#20272b", "#171c1f");
+    });
+    alarmAt = { p: P(x1 - 0.4, y0 + 0.4, 15), waiting };
+    hit("desk", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 24), P(x1, y0, 24)], 4);
+    spots.desk = [(x0 + x1) / 2, y0 - 0.8];
+  }
+  function floorPrinter() {  // the log: what changed, on a strip of paper
+    const x0 = 16.3, x1 = 17.6, y0 = 9.9, y1 = 11.3, n = ((snap && snap.history) || []).length;
+    obj("printer", (x0 + x1) / 2 + (y0 + y1) / 2 + 0.6, (g) => {
+      box(g, x0, y0, x1, y1, 0, 14, "#d5dde0", "#b9c4c9", "#9eabb1");
+      seg(g, P(x0 + 0.2, y1 - 0.2, 14), P(x1 - 0.2, y1 - 0.2, 14), "#4f5c62");
+      const a = P(x0 + 0.5, y1, 13), b = P(x0 + 0.5, y1 + 1.4, 0);
+      poly(g, [a, [a[0] + 6, a[1] + 3], [b[0] + 6, b[1] + 3], b], "#f7f7f2");
+      for (let k = 0; k < Math.min(6, n); k++) { const t = (k + 1) / 7, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; px(g, q[0] + 1, q[1] + 1, 3 + (k % 2), 1, "#8a9196"); }
+      const l = P(x1 - 0.3, y0 + 0.3, 14); px(g, l[0], l[1] - 1, 2, 1, "#2fd39a");
+    });
+    hit("printer", [P(x0, y1 + 1.4, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 14), P(x1, y0, 14)], 4);
+    spots.printer = [x0 - 0.8, (y0 + y1) / 2];
+  }
+
+  // ---------------------------------------------------------------- moving things
+  // The lab assistant walks to the station you open. Drones hover, jars bubble, lights blink,
+  // the clock keeps the time, and Hermes stands on the pad: idle, thinking, talking, listening,
+  // or amber while a question waits for you.
+  const ast = { gx: 7.2, gy: 9.4, to: null, flip: false, t0: 0 };
+  function goTo(key) { const s = spots[key]; if (s) ast.to = s.slice(); }
+  const HOLO = [  // Hermes in his winged helmet; o eyes, m mouth, : shade
+    ".......#####.......",
+    ".....#########.....",
+    "#...###########...#",
+    "##..###########..##",
+    ".##.###########.##.",
+    "..###:#######:###..",
+    "...##:::::::::##...",
+    ".....#########.....",
+    ".....#########.....",
+    ".....##o###o##.....",
+    ".....#########.....",
+    ".....####:####.....",
+    "......#######......",
+    "......##mmm##......",
+    ".......#####.......",
+    "........###........",
+    "....###########....",
+    "..###############..",
+    ".#################.",
+    "###################",
+  ];
+  const [holoC, holoG] = mk(40, 44);
+  const HS = { busy: false, talkAt: 0, asks: 0, listening: false, errAt: 0, mode: "" };
+  function holoCol() {
+    if (HS.asks) return C.amber;
+    if (Date.now() - HS.errAt < 4000) return "#ff8c7a";
+    if (HS.listening) return "#9dffcf";
+    if (!snap || (snap.hermes && snap.hermes.found === false)) return "#8a9aa0";
+    return C.holo;
+  }
+  function drawHolo(g, t, boot) {
+    if (boot <= 0) return;
+    const [x, y] = holoAt, col = holoCol(), talking = Date.now() - HS.talkAt < 700;
+    holoG.clearRect(0, 0, 40, 44);
+    for (let r = 0; r < HOLO.length; r++) for (let c = 0; c < HOLO[r].length; c++) {
+      const ch = HOLO[r][c];
+      if (ch === ".") continue;
+      let k = ch === ":" ? 0.55 : 1, cc = col;
+      if (ch === "o") { cc = "#ffffff"; }
+      if (ch === "m") { cc = talking && Math.floor(t / 110) % 2 ? "#ffffff" : col; k = talking ? 1 : 0.7; }
+      holoG.globalAlpha = k * (1 - r / 60);
+      holoG.fillStyle = cc;
+      holoG.fillRect(1 + c * 2, 1 + r * 2, 2, 2);
+    }
+    holoG.globalAlpha = 1;
+    // scanlines, and a bright band running up
+    holoG.globalCompositeOperation = "destination-out";
+    for (let yy = 0; yy < 44; yy += 2) { holoG.globalAlpha = 0.5; holoG.fillRect(0, yy, 40, 1); }
+    holoG.globalAlpha = 1; holoG.globalCompositeOperation = "source-over";
+    const band = reduced ? -10 : 43 - Math.floor((t / 40) % 60);
+    holoG.globalCompositeOperation = "source-atop"; holoG.globalAlpha = 0.5; holoG.fillStyle = "#ffffff"; holoG.fillRect(0, band, 40, 2);
+    holoG.globalAlpha = 1; holoG.globalCompositeOperation = "source-over";
+    const bob = reduced ? 0 : Math.round(Math.sin(t / 650) * 1.5), top = y - 56 + bob;
+    const flick = reduced ? 1 : (hash(Math.floor(t / 90)) % 23 === 0 ? 0.45 : 0.88 + 0.12 * Math.sin(t / 37));
+    // the light cone from the pad
+    g.save(); g.globalCompositeOperation = "lighter";
+    g.globalAlpha = 0.12 * boot; poly(g, [[x - 19, y - 4], [x + 19, y - 4], [x + 13, top + 14], [x - 13, top + 14]], col);
+    g.globalAlpha = 0.1 * boot; poly(g, [[x - 12, y - 4], [x + 12, y - 4], [x + 8, top + 20], [x - 8, top + 20]], col);
+    g.restore();
+    // the figure, booting from the pad up
+    const shown = Math.round(44 * clamp01(boot));
+    g.save(); g.globalAlpha = flick * (0.35 + 0.65 * boot);
+    const glitch = !reduced && hash(Math.floor(t / 140)) % 17 === 0 ? 2 : 0;
+    g.drawImage(holoC, 0, 44 - shown, 40, shown, x - 20 + glitch, top + 44 - shown, 40, shown);
+    g.restore();
+    // thinking: two sparks circling; listening: rings from the pad; a question: a "!" above
+    if (HS.busy && !talking) for (let k = 0; k < 2; k++) { const a = t / 260 + k * Math.PI; px(g, Math.round(x + Math.cos(a) * 16), Math.round(top + 16 + Math.sin(a) * 5), 2, 2, col); }
+    if (HS.listening) for (let k = 0; k < 3; k++) { const f = ((t / 900) + k / 3) % 1; g.globalAlpha = 1 - f; ellipseLine(g, x, y - 4, 18 + f * 18, 9 + f * 9, col); g.globalAlpha = 1; }
+    if (HS.asks && Math.floor(t / 400) % 2) { px(g, x - 1, top - 10, 3, 6, C.amber); px(g, x - 1, top - 3, 3, 2, C.amber); }
+    if (talking) for (let k = 0; k < 5; k++) { const hh = 1 + (hash(Math.floor(t / 90) + k) % 5); px(g, x - 9 + k * 4, y - 8 - hh, 2, hh, col); }
+  }
+  function ellipseLine(g, cx, cy, rx, ry, col) { for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; px(g, Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 1, 1, col); } }
+  function drawDrone(g, t, d) {
+    const base = P(d.gx, d.gy, 3), hov = d.on ? 9 + (reduced ? 0 : Math.round(Math.sin(t / 380 + d.seed) * 2)) : 0;
+    const x = base[0], y = base[1] - hov;
+    if (d.on) { g.globalAlpha = 0.35; ellipse(g, base[0], base[1], 4, 2, "#0d1214"); g.globalAlpha = 1; }
+    px(g, x - 4, y - 4, 9, 4, d.on ? "#c9d4d8" : "#56636a"); px(g, x - 3, y - 5, 7, 1, d.on ? "#e6edf0" : "#6b777d");
+    px(g, x - 1, y - 3, 3, 2, d.on ? (d.some ? C.amber : "#1d2428") : "#2b3338");
+    if (d.on) px(g, x, y - 3, 1, 1, Math.floor(t / 300 + d.seed) % 4 ? C.holo : "#ffffff");
+    const spin = d.on && !reduced ? Math.floor(t / 60) % 2 : 0;
+    px(g, x - 6, y - 6, spin ? 4 : 2, 1, d.on ? "#e6edf0" : "#4f5a60"); px(g, x + 3, y - 6, spin ? 4 : 2, 1, d.on ? "#e6edf0" : "#4f5a60");
+    px(g, x - 5, y - 5, 1, 1, "#3a454b"); px(g, x + 4, y - 5, 1, 1, "#3a454b");
+  }
+  function drawAst(g, t) {  // the lab assistant, in a white coat
+    const p = P(ast.gx, ast.gy, 0), x = p[0], y = p[1], moving = !!ast.to, step = moving && !reduced ? Math.floor(t / 160) % 2 : 0, f = ast.flip ? -1 : 1;
+    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0d1214"); g.globalAlpha = 1;
+    px(g, x - 2, y - 4, 2, 4 - step, "#2b2b33"); px(g, x + 1, y - 4, 2, 3 + step, "#2b2b33");
+    px(g, x - 3, y - 12, 7, 9, "#f2f4f5"); px(g, x - 3, y - 12, 1, 9, "#cfd8dc"); px(g, x, y - 11, 1, 6, "#cfd8dc");
+    px(g, x - 2, y - 17, 5, 5, "#e8b98f"); px(g, x - 2, y - 18, 5, 2, "#3b2a20"); px(g, x + (f > 0 ? 2 : -2), y - 15, 1, 1, "#1d1a15");
+    px(g, x + (f > 0 ? 1 : -3), y - 15, 3, 1, "#7fd0ff");
+    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 3, "#e8b98f");
+    px(g, x + (f > 0 ? 4 : -6), y - 11, 2, 3, "#a8845d");
+  }
+  function moveAst(dt) {
+    if (!ast.to) return;
+    const dx = ast.to[0] - ast.gx, dy = ast.to[1] - ast.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
+    if (d <= v || reduced) { ast.gx = ast.to[0]; ast.gy = ast.to[1]; ast.to = null; return; }
+    ast.gx += dx / d * v; ast.gy += dy / d * v;
+    ast.flip = (dx - dy) < 0;
+  }
+  // Light: dark until the lab powers up, then the lamps; the glows add onto it.
+  const power = { t0: 0, on: true };
+  function lightAt(t) {
+    if (power.on) return 1;
+    const e = t - power.t0;
+    if (e < 250) return 0;
+    if (e < 1300) { const f = (e - 250) / 1050, flick = [0.25, 0, 0.6, 0.1, 0.85, 0.5, 1][Math.min(6, Math.floor(f * 7))]; return flick * (0.6 + 0.4 * f); }
+    power.on = true;
+    return 1;
+  }
+  const bootAt = () => (power.on ? (power.holoT == null ? (power.holoT = performance.now()) : power.holoT) : null);
+  function glows(g, t, L) {
+    g.save(); g.globalCompositeOperation = "lighter";
+    for (let x = 3; x < RW; x += 5) { const q = P(x, 0.02, 70); g.globalAlpha = 0.5 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.06 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#bff8ff"); }
+    for (let y = 3; y < RD; y += 5) { const q = P(0.02, y, 70); g.globalAlpha = 0.5 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.06 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#bff8ff"); }
+    g.globalAlpha = 0.85; for (const s of screenLines) text(g, s.s, s.x, s.y, s.first ? "#8af7ea" : "#2fd39a", 1);
+    for (const l of leds) { const on = l.on && (reduced || (Math.floor(t / (180 + l.seed % 220)) + l.seed) % 5 !== 0); g.globalAlpha = 1; px(g, l.x, l.y, 2, 1, !l.on ? "#3a1414" : on ? (l.some ? C.amber : C.green) : "#1d4030"); }
+    for (const j of jars) { if (reduced) break; const k = ((t / 1400) + (j.seed % 100) / 100) % 1; g.globalAlpha = 0.9 * (1 - k); px(g, j.p[0] + (j.seed % 3) - 1, Math.round(j.p[1] - k * j.h), 1, 1, j.col); }
+    if (alarmAt && alarmAt.waiting) { const on = reduced || Math.floor(t / 350) % 2; g.globalAlpha = on ? 0.9 : 0.25; disc(g, alarmAt.p[0], alarmAt.p[1] - 2, 2, C.red); g.globalAlpha = on ? 0.18 : 0.05; disc(g, alarmAt.p[0], alarmAt.p[1] - 2, 9, C.red); }
+    else if (alarmAt) { g.globalAlpha = 0.6; px(g, alarmAt.p[0] - 1, alarmAt.p[1] - 3, 3, 2, "#2fd39a"); }
+    g.restore();
+  }
+  function hands(g, t) {
+    const d = new Date(), c = clockAt, a = ((d.getHours() + d.getMinutes() / 60) / 24) * Math.PI * 2 - Math.PI / 2, m = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
+    line(g, c[0], c[1], c[0] + Math.cos(a) * 5, c[1] + Math.sin(a) * 5, "#1d2428");
+    line(g, c[0], c[1], c[0] + Math.cos(m) * 7, c[1] + Math.sin(m) * 7, "#c0392b");
+    px(g, c[0], c[1], 1, 1, "#1d2428");
+  }
+  function arrow(g, x, y, t) {  // over the station you opened
+    const b = reduced ? 0 : Math.round(Math.sin(t / 220) * 2);
+    x = Math.round(x); y = Math.round(y) + b;
+    for (let i = 0; i < 4; i++) px(g, x - 4 + i, y - 6 + i, 9 - 2 * i, 1, "#0d1214");
+    px(g, x - 4, y - 7, 9, 1, "#0d1214");
+    for (let i = 0; i < 3; i++) px(g, x - 3 + i, y - 6 + i, 7 - 2 * i, 1, "#f2c230");
+  }
+  let sparks = [];
+  function zap(key) {  // a change was made: sparks fly from its station
+    const r = hits.find((h) => h.key === key || h.key.startsWith(key + ":"));
+    if (!r || reduced) return;
+    for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: i % 3 ? "#7dffb0" : "#ffffff" });
+  }
+  let last = 0, hover = null, picked = null;
+  function frame(t) {
+    const dt = last ? Math.min(100, t - last) : 16;
+    last = t;
+    moveAst(dt);
+    const L = lightAt(t);
+    ctx.clearRect(0, 0, W, H);
+    if (bgC) ctx.drawImage(bgC, 0, 0);
+    hands(ctx, t);
+    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
+    const b0 = bootAt(), boot = b0 == null ? 0 : clamp01((t - b0) / 800);
+    things.push({ d: 16.25, f: () => drawHolo(ctx, t, boot) });
+    for (const d of dronePads) things.push({ d: d.gx + d.gy + 0.1, f: () => drawDrone(ctx, t, d) });
+    things.push({ d: ast.gx + ast.gy, f: () => drawAst(ctx, t) });
+    things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
+    if (L < 1) { ctx.globalAlpha = (1 - L) * 0.9; ctx.fillStyle = "#020506"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+    glows(ctx, t, L);
+    const sel = picked && hits.find((h) => h.key === picked);
+    if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
+    sparks = sparks.filter((s) => (s.t += dt) < 900);
+    for (const s of sparks) { s.x += s.vx * dt / 16; s.y += s.vy * dt / 16; s.vy += 0.06 * dt / 16; ctx.globalAlpha = 1 - s.t / 900; px(ctx, s.x, s.y, 1, 1, s.col); }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- the frame's size and the mouse
+  const screenEl = $("screen"), tagEl = $("nametag");
+  let scale = 1;
+  function fit() {
+    const box = screenEl.parentElement, dpr = window.devicePixelRatio || 1;
+    const cw = Math.max(240, box.clientWidth - 24), ch = Math.max(200, window.innerHeight * 0.8);
+    const k = Math.max(1, Math.min(Math.floor((cw * dpr) / W), Math.floor((ch * dpr) / H)));
+    let s = k / dpr;
+    if (k < 2) s = Math.min(cw / W, ch / H);
+    scale = s;
+    cv.style.width = (W * s).toFixed(2) + "px"; cv.style.height = (H * s).toFixed(2) + "px";
+  }
+  window.addEventListener("resize", fit);
+  function pickAt(e) {
+    const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+    const on = hits.filter((h) => x >= h.x - 1 && x <= h.x + h.w + 1 && y >= h.y - 1 && y <= h.y + h.h + 1).sort((a, b) => a.pri - b.pri);
+    return on[0] || null;
+  }
+  function tagFor(h) {
+    if (!h) return null;
+    if (h.key.startsWith("pod:")) {
+      const ch = h.key.slice(4), sp = ((snap && snap.spend) || {})[ch] || {};
+      return { name: ch, role: (snap.homes && snap.homes[ch] ? "on " + snap.homes[ch] + " · " : "") + (sp.jobs ? plural(sp.jobs, "video", "videos") + " this week" : "its agent's pod") };
+    }
+    const st = STATIONS[h.key];
+    if (!st) return null;
+    let role = st.role;
+    const n = (k) => parts(k).length;
+    if (h.key === "shelves") role = plural(n("skill"), "lab skill", "lab skills");
+    else if (h.key === "drones") role = plural(n("agent"), "subagent", "subagents");
+    else if (h.key === "board") role = plural(n("rule"), "standing order", "standing orders");
+    else if (h.key === "rack") role = plural(n("mcp"), "MCP server", "MCP servers");
+    else if (h.key === "desk") { const w = ((snap && snap.proposals) || []).filter((x) => x.status === "waiting").length; role = w ? plural(w, "proposal waits", "proposals wait") + " for you" : "nothing waits"; }
+    return { name: st.name, role };
+  }
+  cv.addEventListener("pointermove", (e) => {
+    const h = pickAt(e), t = tagFor(h);
+    hover = h && h.key;
+    cv.classList.toggle("point", !!t);
+    if (!t) { tagEl.hidden = true; return; }
+    tagEl.innerHTML = esc(t.name) + " <span>· " + esc(t.role) + "</span>";
+    tagEl.style.left = (h.x + h.w / 2) * scale + "px";
+    tagEl.style.top = h.y * scale + "px";
+    tagEl.hidden = false;
+  });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("click", (e) => {
+    const h = pickAt(e);
+    if (!h) return;
+    if (h.key === "door") return leave();
+    if (h.key.startsWith("pod:")) { openTab("harness", { channel: h.key.slice(4) }); picked = h.key; goTo("pods"); return; }
+    const st = STATIONS[h.key];
+    if (st && st.tab) openTab(st.tab, st.sec ? { sec: st.sec } : null, h.key);
+  });
+
+  // ---------------------------------------------------------------- the console
+  const TABS = [["hermes", "Hermes"], ["skills", "Skills"], ["agents", "Subagents"], ["orders", "Orders"], ["tools", "Tools & MCP"],
+    ["harness", "Harness"], ["routines", "Routines"], ["proposals", "Proposals"], ["log", "Log"]];
+  const TAB_STATION = { hermes: "holo", skills: "shelves", agents: "drones", orders: "board", tools: "pegs", harness: "rig", routines: "clock", proposals: "desk", log: "printer" };
+  let tab = "hermes", focus = null, editing = null;
+  const tabsEl = $("tabs"), paneH = $("pane-hermes"), paneO = $("pane-other"), editor = $("editor"), bodyEl = $("body");
+  tabsEl.innerHTML = TABS.map(([k, label]) => '<button type="button" role="tab" id="tab-' + k + '" data-tab="' + k + '" aria-controls="' + (k === "hermes" ? "pane-hermes" : "pane-other") + '">' + esc(label) + '<span class="n" hidden></span></button>').join("");
+  tabsEl.addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) openTab(b.dataset.tab); });
+  tabsEl.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = TABS.findIndex((x) => x[0] === tab), j = (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+    openTab(TABS[j][0]); $("tab-" + TABS[j][0]).focus(); e.preventDefault();
+  });
+  function openTab(k, f, station) {
+    tab = k; focus = f || null;
+    if (k !== "hermes") chat.ctx = "";
+    if (editing) closeEditor();
+    picked = station || TAB_STATION[k];
+    goTo(station && STATIONS[station] ? station : TAB_STATION[k]);
+    renderConsole();
+    if (f && (f.name || f.channel || f.sec)) {
+      const el = paneO.querySelector(f.name ? '[data-card="' + CSS.escape((f.kind || "") + ":" + f.name) + '"]' : f.channel ? '[data-card="ch:' + CSS.escape(f.channel) + '"]' : '[data-sec="' + CSS.escape(f.sec) + '"]');
+      if (el) el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    }
+    if (k === "hermes") startLink();
+    contextChip();
+    if (window.innerWidth < 1120) $("tabs").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }
+  function renderTabs() {
+    for (const [k] of TABS) {
+      const b = $("tab-" + k), n = b.querySelector(".n");
+      b.setAttribute("aria-selected", String(k === tab));
+      b.tabIndex = k === tab ? 0 : -1;
+      let count = 0, calm = true;
+      if (k === "proposals") { count = ((snap && snap.proposals) || []).filter((x) => x.status === "waiting").length; calm = false; }
+      if (k === "hermes") { count = HS.asks; calm = false; }
+      n.hidden = !count; n.textContent = String(count); n.classList.toggle("calm", calm);
+    }
+  }
+  // A switch, as words and as channel chips you can press.
+  function switchUI(kind, name, sw, opts) {
+    opts = opts || {};
+    const chans = (snap && snap.channels) || [], off = !sw || sw.on === false, some = !off && ((sw.only || []).length || (sw.except || []).length);
+    const cls = off ? "off" : some ? "some" : "on", ro = !writable() || opts.ro;
+    const head = '<span class="state ' + cls + '">' + esc(switchWords(sw)) + "</span>";
+    const main = ro ? "" : '<button type="button" class="btn small" data-act="flip" data-kind="' + esc(kind) + '" data-name="' + esc(name) + '" data-to="' + (off || some ? "on" : "off") + '">' + (off ? "Turn on" : some ? "On everywhere" : "Turn off") + "</button>";
+    const chips = !chans.length || opts.noChips ? "" : '<div class="chips"><span>Channels:</span>' + chans.map((c) => {
+      const on = applies(sw || { on: true }, c);
+      return '<button type="button" class="chip" style="--c:' + hueOf(c) + '" aria-pressed="' + on + '"' + (ro ? " disabled" : "") + ' data-act="flip" data-kind="' + esc(kind) + '" data-name="' + esc(name) + '" data-channel="' + esc(c) + '" data-to="' + (on ? "off" : "on") + '" title="' + (on ? "Turn it off for " : "Turn it on for ") + esc(c) + '">' + esc(c) + "</button>";
+    }).join("") + "</div>";
+    return { head, main, chips };
+  }
+  function partCard(p) {
+    const s = switchUI(p.kind, p.name, p), ro = !writable();
+    let meta = "";
+    if (p.kind === "agent") meta = [p.tools ? "tools: " + p.tools : "every tool", p.model ? "model: " + p.model : ""].filter(Boolean).join(" · ");
+    if (p.kind === "mcp") meta = (p.type || "stdio") === "stdio" ? "runs: " + [p.command].concat(p.args || []).join(" ") : (p.type + ": " + p.url);
+    if (p.kind === "mcp" && p.env && Object.keys(p.env).length) meta += " · env: " + Object.keys(p.env).join(", ");
+    if (p.kind === "mcp" && p.headers && Object.keys(p.headers).length) meta += " · headers: " + Object.keys(p.headers).join(", ");
+    const isFocus = focus && focus.kind === p.kind && focus.name === p.name;
+    return '<article class="card' + (isFocus ? " focus" : "") + '" data-card="' + esc(p.kind + ":" + p.name) + '">' +
+      '<div class="row"><span class="name">' + esc(p.name) + "</span>" + s.head + '<span class="acts">' + (ro ? "" : s.main +
+        '<button type="button" class="btn small" data-act="edit" data-kind="' + esc(p.kind) + '" data-name="' + esc(p.name) + '">Edit</button>' +
+        '<button type="button" class="btn small warn" data-act="remove" data-kind="' + esc(p.kind) + '" data-name="' + esc(p.name) + '">Remove</button>') +
+        '<button type="button" class="btn small" data-act="ask" data-kind="' + esc(p.kind) + '" data-name="' + esc(p.name) + '" title="Ask Hermes about it at the hologram">Ask Hermes</button></span></div>' +
+      (p.about ? '<p class="about">' + esc(p.about) + "</p>" : "") + (meta ? '<p class="meta">' + esc(meta) + "</p>" : "") +
+      (p.body ? '<details class="body-text"><summary>The text (' + plural(String(p.body).split("\n").length, "line", "lines") + ")</summary><pre>" + esc(p.body) + "</pre></details>" : "") +
+      (p.kind === "hermes-skill" ? "" : s.chips) + (p.updated ? '<p class="meta">Changed ' + esc(agoIso(p.updated)) + "</p>" : "") + "</article>";
+  }
+  function section(title, kind, add, inner, sec) {
+    return '<h3 class="sec"' + (sec ? ' data-sec="' + sec + '"' : "") + "><span>" + esc(title) + "</span>" + (add && writable() ? '<button type="button" class="btn small go" data-act="new" data-kind="' + kind + '">' + esc(add) + "</button>" : "") + "</h3>" + inner;
+  }
+  const empty = (s) => '<p class="empty">' + s + "</p>";
+  function paneSkills() {
+    const sk = parts("skill"), vs = (snap.vps_skills || []), hs = (snap.hermes && snap.hermes.skills) || [], labHs = parts("hermes-skill");
+    let h = '<h2>Skills <small>What Claude knows how to do in a job</small></h2>' +
+      '<p class="intro">A lab skill goes into the job\'s workspace as <code>.claude/skills/NAME/SKILL.md</code>. Claude reads its description and uses it when the job needs it.</p>';
+    h += section("Lab skills", "skill", "Add a skill", '<div class="list">' + (sk.length ? sk.map(partCard).join("") : empty("No lab skills yet. Add one: a name, a line on when to use it, and the steps.")) + "</div>");
+    h += section("VPS skills", "", "", '<p class="intro">Installed on every VPS with <code>fleet skills install</code>. The lab can switch one off for some channels.</p><div class="list">' +
+      (vs.length ? vs.map((s) => {
+        const sw = (snap.switches["vps-skill"] || {})[s.name], u = switchUI("vps-skill", s.name, sw || { on: true, only: [], except: [] });
+        return '<article class="card" data-card="vps-skill:' + esc(s.name) + '"><div class="row"><span class="name">' + esc(s.name) + "</span>" + u.head + (s.tag ? '<span class="meta">' + esc(s.tag) + "</span>" : "") + '<span class="acts">' + u.main + "</span></div>" +
+          (s.about ? '<p class="about">' + esc(s.about) + "</p>" : "") + u.chips + "</article>";
+      }).join("") : empty("No VPS skills are listed in vps/skills/skills.json.")) + "</div>");
+    const hi = snap.hermes || {};
+    let hermesList;
+    if (hi.found === false || hi.profile === false) hermesList = empty(esc(hi.why || "Hermes is not here."));
+    else if (hi.loading) hermesList = empty("Looking at Hermes' skills…");
+    else hermesList = hs.length ? hs.map((s) => {
+      const mine = s.from === "lab" && labHs.some((p) => p.name === s.name);
+      if (mine) return partCard(labHs.find((p) => p.name === s.name));
+      return '<article class="card" data-card="hermes-skill:' + esc(s.name) + '"><div class="row"><span class="name">' + esc(s.name) + '</span><span class="state ' + (s.on ? "on" : "off") + '">' + (s.on ? "on" : "off") + "</span>" +
+        '<span class="meta">' + esc(s.from === "fleet" ? "the fleet's" : s.from === "lab" ? "made in the lab" : "Hermes' own") + (s.version ? " · " + esc(s.version) : "") + '</span><span class="acts"><button type="button" class="btn small" data-act="ask" data-kind="hermes-skill" data-name="' + esc(s.name) + '">Ask Hermes</button></span></div>' +
+        (s.about ? '<p class="about">' + esc(s.about) + "</p>" : "") + "</article>";
+    }).join("") : empty("Hermes has no skills yet.");
+    h += section("Hermes' skills", "hermes-skill", "Add a Hermes skill", '<p class="intro">What Hermes itself knows. The lab can make, change and switch its own Hermes skills. To switch one of the others, ask Hermes at the hologram, or run <code>hermes -p ' + esc(snap.profile || "director") + ' skills config</code>.</p><div class="list">' + hermesList + "</div>");
+    return h;
+  }
+  function paneParts(kind, title, sub, intro, add, none) {
+    const ps = parts(kind);
+    return "<h2>" + esc(title) + " <small>" + esc(sub) + '</small></h2><p class="intro">' + intro + "</p>" +
+      section(title, kind, add, '<div class="list">' + (ps.length ? ps.map(partCard).join("") : empty(none)) + "</div>");
+  }
+  function paneTools() {
+    const tools = snap.tools || [], sws = snap.switches.tool || {}, names = tools.map((t) => t.name);
+    const extra = Object.keys(sws).filter((n) => !names.includes(n)).map((n) => ({ name: n, about: "a rule of yours" }));
+    let h = '<h2>Tools &amp; MCP <small>What Claude may use in a job</small></h2><p class="intro">A tool switched off becomes a deny rule in the job\'s <code>.claude/settings.local.json</code>: Claude Code blocks it in every permission mode. Every tool is on until you switch it off.</p>';
+    h += section("Claude Code's tools", "", "", '<div class="list">' + tools.concat(extra).map((t) => {
+      const sw = sws[t.name] || { on: true, only: [], except: [] }, u = switchUI("tool", t.name, sw);
+      return '<article class="card" data-card="tool:' + esc(t.name) + '"><div class="row"><span class="name">' + esc(t.name) + "</span>" + u.head + '<span class="acts">' + u.main + "</span></div>" +
+        '<p class="about">' + esc(cap(t.about || "")) + "</p>" + u.chips + "</article>";
+    }).join("") + "</div>" + (writable() ? '<form class="custom" data-form="tool-rule"><label class="sr" for="tool-rule">A tool or a rule to switch off</label><input id="tool-rule" type="text" placeholder="A rule to switch off, like Bash(curl *) or mcp__brave-search__brave_web_search" autocomplete="off"><button class="btn small" type="submit">Switch it off</button></form><p class="err" data-err="tool-rule"></p>' : ""));
+    h += section("MCP servers", "mcp", "Add an MCP server", '<p class="intro">A server goes into the job\'s <code>.mcp.json</code> and is approved in its settings. A key never sits in a job: write <code>${NAME}</code> and put the value in the VPS\'s provider file with <code>fleet secrets push claude</code>.</p><div class="list">' +
+      (parts("mcp").length ? parts("mcp").map(partCard).join("") : empty("No MCP servers yet.")) + "</div>", "mcp");
+    return h;
+  }
+  const HF = [["model", "Model", "text", "opus, sonnet or a model id"], ["effort", "Effort", "select", ["", "low", "medium", "high", "xhigh", "max", "ultracode"]],
+    ["max_budget_usd", "Budget a video ($)", "number", "5"], ["max_turns", "Turns", "number", "300"], ["timeout_minutes", "Timeout (min)", "number", "180"],
+    ["permission_mode", "Permission mode", "select", ["", "bypassPermissions", "acceptEdits", "dontAsk"]]];
+  const HKEY = { model: "model", effort: "effort", max_budget_usd: "budget", max_turns: "turns", timeout_minutes: "timeout", permission_mode: "mode" };
+  function harnessForm(scope, vals) {
+    const ro = !writable();
+    return '<form class="harness" data-form="harness" data-scope="' + esc(scope) + '">' + HF.map(([f, label, type, x]) => {
+      const v = vals[f] == null ? "" : String(vals[f]);
+      const field = type === "select" ? '<select name="' + f + '"' + (ro ? " disabled" : "") + ">" + x.map((o) => '<option value="' + esc(o) + '"' + (o === v ? " selected" : "") + ">" + (o ? esc(o) : "as the job says") + "</option>").join("") + "</select>"
+        : '<input name="' + f + '" type="' + (type === "number" ? "text" : "text") + '" inputmode="' + (type === "number" ? "decimal" : "text") + '" value="' + esc(v) + '" placeholder="' + esc(x) + '"' + (ro ? " disabled" : "") + ">";
+      return "<label>" + esc(label) + field + "</label>";
+    }).join("") + (ro ? "" : '<div style="align-self:end"><button class="btn small go" type="submit">Save</button></div>') + '<p class="err" data-err="harness:' + esc(scope) + '" style="grid-column:1/-1"></p></form>';
+  }
+  const money = (v) => "$" + Number(v || 0).toFixed(2);
+  function paneHarness() {
+    const h0 = snap.harness || { all: {}, channels: {} }, chans = snap.channels || [];
+    let h = '<h2>Harness <small>How each job runs</small></h2><p class="intro">These settings win over each job file\'s own. Leave a box empty to let the job decide. A channel\'s own settings win over the ones for every channel.</p>';
+    h += section("Every channel", "", "", harnessForm("", h0.all || {}));
+    h += '<h3 class="sec" data-sec="channels"><span>Each channel</span></h3><div class="list">' + (chans.length ? chans.map((c) => {
+      const own = Object.entries(h0.channels || {}).find(([k]) => ckey(k) === ckey(c)), kit = (snap.kits || {})[c] || {}, sp = (snap.spend || {})[c];
+      const gets = [].concat((kit.files || []).map((f) => f.replace(/^\.claude\//, "")), (kit.servers || []).map((s) => "MCP " + s), (kit.denied || []).map((t) => "no " + t), (kit.hidden || []).map((s) => "no VPS skill " + s));
+      const isFocus = focus && focus.channel && ckey(focus.channel) === ckey(c);
+      return '<article class="card' + (isFocus ? " focus" : "") + '" data-card="ch:' + esc(c) + '" style="border-left:6px solid ' + hueOf(c) + '"><div class="row"><span class="name">' + esc(c) + '</span><span class="meta">' + esc(snap.homes && snap.homes[c] ? "made on " + snap.homes[c] : "") + "</span></div>" +
+        '<dl class="kv"><dt>A job gets</dt><dd>' + esc(gets.length ? gets.join(", ") : "nothing from the lab") + "</dd>" +
+        "<dt>Runs with</dt><dd>" + esc(harnessWords(kit.harness || {}) || "what its job file says") + "</dd>" +
+        "<dt>This week</dt><dd>" + esc(sp ? plural(sp.jobs, "video", "videos") + (sp.failed ? ", " + sp.failed + " failed" : "") + ", about " + money(sp.usd) + " of usage" : "no videos collected yet") + "</dd></dl>" +
+        "<details" + (own ? " open" : "") + '><summary class="hint">Settings for ' + esc(c) + " only</summary>" + harnessForm(c, own ? own[1] : {}) + "</details></article>";
+    }).join("") : empty("No channels yet: name them in fleet.ini.")) + "</div>";
+    h += '<p class="hint">The dollars are what Claude Code counted for each job collected with <code>fleet pull</code> in the last 7 days. With a subscription, they show the size of the work, not a bill.</p>';
+    return h;
+  }
+  function harnessWords(f) {
+    const say = { model: (v) => "model " + v, effort: (v) => "effort " + v, max_budget_usd: (v) => money(v) + " a video", max_turns: (v) => v + " turns", timeout_minutes: (v) => "timeout " + v + " min", permission_mode: (v) => "mode " + v };
+    return Object.entries(f).filter(([k]) => say[k]).map(([k, v]) => say[k](v)).join(", ");
+  }
+  function paneRoutines() {
+    const hi = snap.hermes || {}, rs = hi.routines || [];
+    let h = '<h2>Routines <small>What Hermes does on its own, on a schedule</small></h2><p class="intro">Hermes\' scheduled jobs. Pause one, turn it back on, or run it now. Make a new one by asking Hermes at the hologram.</p>';
+    if (hi.found === false || hi.profile === false) return h + empty(esc(hi.why || "Hermes is not here."));
+    if (hi.loading) return h + empty("Looking at Hermes' routines…");
+    h += '<div class="list">' + (rs.length ? rs.map((r) => '<article class="card" data-card="routine:' + esc(r.id) + '"><div class="row"><span class="name">' + esc(r.name) + '</span><span class="state ' + (r.on ? "on" : "off") + '">' + (r.on ? "on" : "paused") + "</span>" +
+      '<span class="acts">' + (writable() ? '<button type="button" class="btn small" data-act="routine" data-name="' + esc(r.id) + '" data-to="' + (r.on ? "off" : "on") + '">' + (r.on ? "Pause" : "Turn on") + '</button><button type="button" class="btn small" data-act="routine" data-name="' + esc(r.id) + '" data-to="run">Run now</button>' : "") + "</span></div>" +
+      '<dl class="kv"><dt>When</dt><dd>' + esc(r.schedule || "?") + "</dd>" + (r.on && r.next ? "<dt>Next</dt><dd>" + esc(whenIso(r.next)) + "</dd>" : "") + (r.last ? "<dt>Last run</dt><dd>" + esc(r.last + (r.last_at ? ", " + agoIso(r.last_at) : "")) + "</dd>" : "") + "</dl></article>").join("") : empty("Hermes has no routines yet. Ask it at the hologram: \"every morning at 8, tell me what the fleet made\".")) + "</div>";
+    return h;
+  }
+  function paneProposals() {
+    const ps = (snap.proposals || []).slice().sort((a, b) => (a.status === "waiting") - (b.status === "waiting") || b.id - a.id).reverse();
+    const waiting = ps.filter((x) => x.status === "waiting"), done = ps.filter((x) => x.status !== "waiting").sort((a, b) => b.id - a.id);
+    let h = '<h2>Proposals <small>Changes Hermes asks you to make</small></h2><p class="intro">Hermes never changes the lab by itself: it proposes, and you say yes or no here, in the terminal with <code>fleet lab approve N</code>, or by telling Hermes. A proposal nobody answers expires after 14 days.</p>';
+    h += '<div class="list">' + (waiting.length ? waiting.map((x) => '<article class="card focus" data-card="proposal:' + x.id + '"><div class="row"><span class="name">' + x.id + ". " + esc(cap(x.line || "")) + '</span><span class="state some">waiting</span></div>' +
+      (x.why ? '<p class="about">' + esc(x.by || "Hermes") + " says: " + esc(x.why) + "</p>" : "") + '<p class="meta">Asked ' + esc(agoIso(x.at)) + "</p>" +
+      (writable() ? '<div class="row"><button type="button" class="btn go" data-act="approve" data-id="' + x.id + '">Approve</button><button type="button" class="btn" data-act="reject" data-id="' + x.id + '">Reject</button></div>' : "") + "</article>").join("") : empty("Nothing waits for you.")) + "</div>";
+    if (done.length) h += section("Answered", "", "", '<div class="list">' + done.slice(0, 20).map((x) => '<article class="card"><div class="row"><span class="name">' + x.id + ". " + esc(cap(x.line || "")) + '</span><span class="state ' + (x.status === "approved" ? "on" : x.status === "failed" ? "bad" : "off") + '">' + esc(x.status) + "</span></div>" +
+      (x.error ? '<p class="err">' + esc(x.error) + "</p>" : "") + '<p class="meta">' + esc((x.by || "Hermes") + " asked " + agoIso(x.at) + (x.answered ? ", answered " + agoIso(x.answered) : "")) + "</p></article>").join("") + "</div>");
+    return h;
+  }
+  function paneLog() {
+    const rows = (snap.history || []).slice().reverse();
+    return '<h2>Log <small>Everything that changed in the lab</small></h2><div class="list">' + (rows.length ? rows.map((x) => '<article class="card"><p class="about">' + esc(cap(x.what || "")) + '</p><p class="meta">' + esc((x.by || "?") + " · " + whenIso(x.at)) + "</p></article>").join("") : empty("Nothing has changed yet.")) + "</div>";
+  }
+  function renderConsole() {
+    renderTabs();
+    paneH.hidden = tab !== "hermes" || !!editing;
+    paneO.hidden = tab === "hermes" || !!editing;
+    if (tab === "hermes" || editing || !snap) return;
+    if (snap.error) { paneO.innerHTML = '<p class="err">' + esc(snap.error) + "</p>"; return; }
+    const keep = document.activeElement && paneO.contains(document.activeElement) ? document.activeElement : null;
+    if (keep && (keep.tagName === "INPUT" || keep.tagName === "SELECT" || keep.tagName === "TEXTAREA")) return;  // you are typing: wait
+    const sig = keep ? [keep.dataset.act, keep.dataset.kind, keep.dataset.name, keep.dataset.channel, keep.dataset.id].join("|") : null;
+    const opened = Array.from(paneO.querySelectorAll("details[open]")).map((d) => (d.closest("[data-card]") || {}).dataset && d.closest("[data-card]").dataset.card + "|" + d.className);
+    const top = bodyEl.scrollTop;
+    paneO.innerHTML = tab === "skills" ? paneSkills()
+      : tab === "agents" ? paneParts("agent", "Subagents", "Helpers Claude can hand work to", "A subagent goes into the job's workspace as <code>.claude/agents/NAME.md</code>. Claude hands it a part of the job when the description fits. Give it only the tools it needs.", "Add a subagent", "No subagents yet. A fact checker or a thumbnail critic is a good first one.")
+        : tab === "orders" ? paneParts("rule", "Standing orders", "Rules every job of its channels follows", "Standing orders go into the job's workspace as <code>.claude/rules/lab-NAME.md</code>, which Claude Code reads at the start like a CLAUDE.md.", "Add standing orders", "No standing orders yet. Your channel's voice, or where sources go, are good ones.")
+          : tab === "tools" ? paneTools() : tab === "harness" ? paneHarness() : tab === "routines" ? paneRoutines() : tab === "proposals" ? paneProposals() : paneLog();
+    for (const o of opened) { const [card, cls] = String(o).split("|"); const d = paneO.querySelector('[data-card="' + CSS.escape(card) + '"] details' + (cls ? "." + cls.split(" ").join(".") : "")); if (d) d.open = true; }
+    bodyEl.scrollTop = top;
+    if (sig) { const el = Array.from(paneO.querySelectorAll("[data-act]")).find((b) => [b.dataset.act, b.dataset.kind, b.dataset.name, b.dataset.channel, b.dataset.id].join("|") === sig); if (el) el.focus({ preventScroll: true }); }
+  }
+  // Clicks in the console: switches, edits, removals, routines and proposals.
+  paneO.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b || b.disabled) return;
+    const act = b.dataset.act, kind = b.dataset.kind, name = b.dataset.name;
+    if (act === "new") return openEditor(kind);
+    if (act === "edit") return openEditor(kind, name);
+    if (act === "ask") { openTab("hermes"); setContext("the " + WORD[kind] + " " + name); $("h-text").focus(); return; }
+    if (act === "remove" && b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sure? Remove"; setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.textContent = "Remove"; } }, 4000); return; }
+    let body;
+    if (act === "flip") body = { op: b.dataset.to, kind, name, channel: b.dataset.channel || "" };
+    else if (act === "remove") body = { op: "remove", kind, name };
+    else if (act === "routine") body = { op: b.dataset.to, kind: "routine", name };
+    else if (act === "approve" || act === "reject") body = { op: act, id: Number(b.dataset.id) };
+    if (!body) return;
+    b.disabled = true;
+    try {
+      const said = await change(body);
+      toast(said, true);
+      zap(kind === "mcp" ? "rack" : TAB_STATION[tab]);
+      sfx("ok");
+    } catch (err) { toast(err.message, false); sfx("no"); b.disabled = false; }
+  });
+  paneO.addEventListener("submit", async (e) => {
+    const f = e.target.closest("form[data-form]");
+    if (!f) return;
+    e.preventDefault();
+    if (f.dataset.form === "tool-rule") {
+      const v = f.querySelector("input").value.trim(), out = paneO.querySelector('[data-err="tool-rule"]');
+      if (!v) return;
+      try { toast(await change({ op: "off", kind: "tool", name: v, channel: "" }), true); zap("pegs"); sfx("ok"); }
+      catch (err) { if (out) out.textContent = err.message; sfx("no"); }
+      return;
+    }
+    if (f.dataset.form === "harness") {
+      const scope = f.dataset.scope, cur = scope ? (Object.entries(snap.harness.channels || {}).find(([k]) => ckey(k) === ckey(scope)) || [0, {}])[1] : snap.harness.all || {};
+      const fields = {};
+      for (const [fld] of HF) { const el = f.elements[fld], v = el ? String(el.value).trim() : ""; const old = cur[fld] == null ? "" : String(cur[fld]); if (v !== old && !(fld === "max_budget_usd" && v && Number(v) === Number(old))) fields[HKEY[fld]] = v; }
+      const out = f.querySelector(".err");
+      if (!Object.keys(fields).length) { if (out) out.textContent = "Nothing changed."; return; }
+      try { toast(await change({ op: "set", channel: scope, fields }), true); zap(scope ? "pods" : "rig"); sfx("ok"); }
+      catch (err) { const o2 = paneO.querySelector('[data-err="harness:' + CSS.escape(scope) + '"]'); if (o2) o2.textContent = err.message; sfx("no"); }
+    }
+  });
+  // A short note at the foot of the console after a change.
+  let toastT = 0;
+  function toast(msg, ok) {
+    let el = $("toast");
+    if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2"; bodyEl.appendChild(el); }
+    el.textContent = cap(String(msg || "")) + (LIVE ? "" : " (the example: nothing is saved)");
+    el.style.background = ok ? "var(--ink)" : "var(--bad)";
+    el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 3500 : 7000);
+  }
+
+  // ---------------------------------------------------------------- the editor
+  const EDIT = {
+    skill: { title: "skill", fields: ["name", "about", "body", "only", "start"], body: "The skill: when to use it and the steps. You can paste a whole SKILL.md, frontmatter and all." },
+    agent: { title: "subagent", fields: ["name", "about", "tools", "model", "body", "only", "start"], body: "Its instructions: what it does with the part of the job it gets, and what it hands back." },
+    rule: { title: "standing orders", fields: ["name", "body", "only", "start"], body: "The rules, in plain words. Every job of its channels reads them at the start." },
+    mcp: { title: "MCP server", fields: ["name", "type", "command", "args", "url", "env", "headers", "only", "start"] },
+    "hermes-skill": { title: "Hermes skill", fields: ["name", "about", "body"], body: "What Hermes should do and how. It goes into Hermes' own skills, in a folder the lab keeps." },
+  };
+  function openEditor(kind, name) {
+    const spec = EDIT[kind];
+    if (!spec || !writable()) return;
+    const p = name ? parts(kind).find((x) => x.name === name) : null;
+    editing = { kind, name: p ? p.name : null };
+    const v = (k, d) => (p && p[k] != null ? p[k] : d == null ? "" : d);
+    const pairsText = (o) => Object.entries(o || {}).map(([k, x]) => k + "=" + x).join("\n");
+    const fieldHTML = {
+      name: '<label class="f">Name<input type="text" name="name" value="' + esc(v("name")) + '"' + (p ? " readonly" : "") + ' placeholder="hook-writer" pattern="[a-z0-9][a-z0-9-]*" required><small>Lowercase letters, digits and dashes.' + (p ? " The name stays: remove it and add it again to rename it." : "") + "</small></label>",
+      about: '<label class="f">When to use it<input type="text" name="about" maxlength="300" value="' + esc(v("about")) + '" placeholder="Writes the first three seconds of a short so that viewers stay"><small>One line. Claude reads it to decide when to use it.</small></label>',
+      body: '<label class="f">' + (kind === "rule" ? "The orders" : "The text") + '<textarea name="body" spellcheck="true">' + esc(v("body")) + "</textarea><small>" + esc(spec.body || "") + ' <button type="button" class="btn small" data-act="load-file">Load a file…</button></small></label><input type="file" name="file" accept=".md,.txt,text/markdown,text/plain" hidden>',
+      tools: '<label class="f">Its tools<input type="text" name="tools" value="' + esc(v("tools")) + '" placeholder="Read, WebSearch, WebFetch"><small>Separated by commas. Empty: every tool the job has.</small></label>',
+      model: '<label class="f">Its model<input type="text" name="model" value="' + esc(v("model")) + '" placeholder="sonnet, opus, haiku, inherit" list="lab-models"><small>Empty: the job\'s own model.</small></label><datalist id="lab-models"><option value="inherit"><option value="sonnet"><option value="opus"><option value="haiku"></datalist>',
+      type: '<label class="f">How it is reached<select name="type">' + ["stdio", "http", "sse"].map((t) => '<option value="' + t + '"' + (v("type", "stdio") === t ? " selected" : "") + ">" + (t === "stdio" ? "stdio: a command on the VPS" : t === "http" ? "http: a server at an address" : "sse: an older kind of server at an address") + "</option>").join("") + "</select></label>",
+      command: '<label class="f" data-for="stdio">Command<input type="text" name="command" value="' + esc(v("command")) + '" placeholder="npx"></label>',
+      args: '<label class="f" data-for="stdio">Arguments<input type="text" name="args" value="' + esc((p && p.args ? p.args.map((a) => (/\s/.test(a) ? '"' + a + '"' : a)).join(" ") : "")) + '" placeholder="-y @brave/brave-search-mcp-server"></label>',
+      url: '<label class="f" data-for="url">Address<input type="text" name="url" value="' + esc(v("url")) + '" placeholder="https://"></label>',
+      env: '<label class="f" data-for="stdio">Environment<textarea class="short" name="env" placeholder="BRAVE_API_KEY=${BRAVE_API_KEY}">' + esc(pairsText(p && p.env)) + "</textarea><small>One NAME=${VARIABLE} a line. The value comes from the VPS's provider file, so no key sits in a job.</small></label>",
+      headers: '<label class="f" data-for="url">Headers<textarea class="short" name="headers" placeholder="Authorization=Bearer ${MY_TOKEN}">' + esc(pairsText(p && p.headers)) + "</textarea><small>One NAME=value a line, with the secret as ${VARIABLE}.</small></label>",
+      only: p ? "" : '<fieldset class="f" style="border:0;padding:0;margin:0"><legend style="padding:0;margin-bottom:4px">Channels</legend><div class="chips" data-only>' + ((snap.channels || []).map((c) => '<button type="button" class="chip" style="--c:' + hueOf(c) + '" aria-pressed="false" data-ch="' + esc(c) + '">' + esc(c) + "</button>").join("")) + "</div><small>None pressed: every channel. Press some: only those.</small></fieldset>",
+      start: p ? "" : '<label class="check"><input type="checkbox" name="off"> Add it switched off</label>',
+    };
+    editor.innerHTML = "<h2>" + (p ? "Change the " : "Add a ") + esc(spec.title) + (p ? " <small>" + esc(p.name) + "</small>" : "") + "</h2>" +
+      (kind === "mcp" ? '<p class="intro">Claude Code starts it in the job, on the VPS. A command must be installed there (npx comes with the fleet\'s Node.js).</p>' : "") +
+      spec.fields.map((f) => fieldHTML[f]).join("") +
+      '<p class="err" id="ed-err" role="alert"></p><div class="bar"><button type="submit" class="btn go">' + (p ? "Save" : "Add it") + '</button><button type="button" class="btn" data-act="cancel">Cancel</button><span class="hint">' + (LIVE ? "It goes into the next jobs of its channels." : "The example keeps it on this page only.") + "</span></div>";
+    const showType = () => { const t = editor.elements.type ? editor.elements.type.value : ""; editor.querySelectorAll("[data-for]").forEach((el) => { el.hidden = (el.dataset.for === "stdio") !== (t === "stdio"); }); };
+    if (editor.elements.type) { editor.elements.type.addEventListener("change", showType); showType(); }
+    paneH.hidden = true; paneO.hidden = true; editor.hidden = false;
+    bodyEl.scrollTop = 0;
+    const first = editor.querySelector("input:not([readonly]):not([type=checkbox]):not([type=file]), textarea");
+    if (first) first.focus();
+  }
+  function closeEditor() { editing = null; editor.hidden = true; editor.innerHTML = ""; renderConsole(); }
+  editor.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.act === "cancel") return closeEditor();
+    if (b.dataset.act === "load-file") { editor.elements.file.click(); return; }
+    if (b.dataset.ch) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+  });
+  editor.addEventListener("change", (e) => {
+    if (e.target.name !== "file" || !e.target.files || !e.target.files[0]) return;
+    const f = e.target.files[0];
+    if (f.size > 100000) { $("ed-err").textContent = "That file is too big: 100,000 characters at most."; return; }
+    f.text().then((t) => { editor.elements.body.value = t.replace(/^﻿/, ""); });
+  });
+  editor.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const el = editor.elements, kind = editing.kind, name = (el.name ? el.name.value : "").trim(), fields = {};
+    const val = (k) => (el[k] ? String(el[k].value) : null);
+    for (const k of ["about", "body", "tools", "model", "type", "command", "args", "url"]) if (el[k] && EDIT[kind].fields.includes(k)) fields[k] = val(k);
+    if (kind === "mcp") {
+      const lines = (k) => String(val(k) || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+      const t = fields.type || "stdio";
+      if (t === "stdio") { delete fields.url; fields.env = lines("env"); } else { delete fields.command; delete fields.args; fields.headers = lines("headers"); }
+    }
+    const only = Array.from(editor.querySelectorAll("[data-only] .chip[aria-pressed=true]")).map((b) => b.dataset.ch);
+    if (!editing.name) { if (only.length) fields.only = only; if (el.off && el.off.checked) fields.on = false; }
+    const btn = editor.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      const said = await change({ op: editing.name ? "edit" : "add", kind, name, fields });
+      focus = { kind, name };
+      closeEditor();
+      toast(said, true);
+      zap(kind === "skill" || kind === "hermes-skill" ? "shelves" : kind === "agent" ? "drones" : kind === "rule" ? "board" : "rack");
+      sfx("ok");
+      const card = paneO.querySelector('[data-card="' + CSS.escape(kind + ":" + name) + '"]');
+      if (card) card.scrollIntoView({ block: "nearest" });
+    } catch (err) {
+      $("ed-err").textContent = err.message;
+      btn.disabled = false;
+      sfx("no");
+    }
+  });
+
+  // ---------------------------------------------------------------- the hologram: talking with Hermes
+  // Live, fleet studio keeps a line open to Hermes (hermes -p director acp): its words and steps
+  // come as it works, and before a risky command it asks you here. Without that, each message
+  // is one `hermes chat`, and the whole answer comes at the end.
+  const logEl = $("h-log"), textEl = $("h-text");
+  const chat = { n: 0, boot: "", cur: null, tools: new Map(), asks: new Map(), polling: false, first: true, thought: null, ctx: "", ctxOff: false };
+  const near = () => logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 60;
+  function put(el) { const stick = near(); logEl.appendChild(el); if (stick) logEl.scrollTop = logEl.scrollHeight; return el; }
+  function node(tag, cls, html) { const el = document.createElement(tag); if (cls) el.className = cls; if (html != null) el.innerHTML = html; return el; }
+  function md(s) {  // a safe, small part of Markdown: code, bold, links shown as text
+    return esc(s).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  }
+  function say(who, txt) {
+    const el = node("div", who === "you" ? "you" : "her");
+    el.innerHTML = '<span class="who">' + (who === "you" ? "You" : "Hermes") + '</span><div class="b"></div>';
+    el.raw = txt || "";
+    el.querySelector(".b").innerHTML = md(el.raw);
+    return put(el);
+  }
+  function sys(txt, cls) { return put(node("p", cls || "sys", esc(txt))); }
+  function clearLog() { logEl.innerHTML = ""; chat.cur = null; chat.tools.clear(); chat.asks.clear(); chat.thought = null; HS.asks = 0; renderTabs(); }
+  function onEvent(e, live) {
+    const fresh = live && !e.replay;
+    switch (e.kind) {
+      case "you": chat.cur = null; chat.thought = null; chat.tools.clear(); say("you", e.text); break;  // a new turn: its own steps
+      case "chunk":
+        if (!e.text) break;
+        if (!chat.cur) chat.cur = say("her", "");
+        chat.cur.raw += e.text;
+        { const stick = near(); chat.cur.querySelector(".b").innerHTML = md(chat.cur.raw); if (stick) logEl.scrollTop = logEl.scrollHeight; }
+        chat.cur.classList.toggle("typing", fresh);
+        if (fresh) HS.talkAt = Date.now();
+        chat.thought = null;
+        break;
+      case "thought":
+        if (!e.text) break;
+        if (!chat.thought) chat.thought = put(node("p", "thought", ""));
+        chat.thought.textContent = (chat.thought.textContent + e.text).slice(-1500);
+        break;
+      case "tool": {
+        let el = chat.tools.get(e.id);
+        if (!el) { el = put(node("p", "tool")); chat.tools.set(e.id, el); chat.cur = null; chat.thought = null; el.title0 = ""; }
+        if (e.title) el.title0 = e.title;
+        el.textContent = el.title0 || e.tool || "A step";
+        el.classList.toggle("run", e.status === "in_progress" || e.status === "pending");
+        el.classList.toggle("done", e.status === "completed");
+        el.classList.toggle("fail", e.status === "failed");
+        break;
+      }
+      case "plan":
+        put(node("ul", "plan", (e.entries || []).map((x) => '<li class="' + (x.status === "completed" ? "done" : "") + '">' + esc(x.text) + "</li>").join("")));
+        break;
+      case "ask": askCard(e, fresh); break;
+      case "asked": closeAsk(e.id, e.answer); break;
+      case "status":
+        if (e.clear) { clearLog(); sys("A new conversation"); break; }
+        if (e.text && !(e.mode === "live" && !fresh && logEl.childElementCount)) sys(e.text + (e.why ? ". " + e.why : ""));
+        break;
+      case "error": chat.cur = null; sys(e.text, "bad"); if (fresh) { HS.errAt = Date.now(); sfx("no"); } break;
+      case "done":
+        if (chat.cur) chat.cur.classList.remove("typing");
+        if (e.stop === "cancelled") sys("Stopped");
+        if (fresh && chat.cur && (chat.spoken || $("h-speak").checked)) speak(chat.cur.raw);
+        chat.cur = null;
+        break;
+      case "idle": HS.busy = false; showBusy(); break;
+      default: break;
+    }
+  }
+  function askCard(e, fresh) {
+    const el = node("div", "ask");
+    const diff = e.diff ? '<pre class="diff">' + esc(e.diff.path || "") + "\n" + (e.diff.old ? "<del>- " + esc(e.diff.old).split("\n").join("\n- ") + "</del>\n" : "") + "<ins>+ " + esc(e.diff.new || "").split("\n").join("\n+ ") + "</ins></pre>" : "";
+    el.innerHTML = "<h4>Hermes asks: " + esc(e.title || "may I?") + "</h4>" + (e.text ? "<pre>" + esc(e.text) + "</pre>" : "") + diff +
+      '<div class="time"><i></i></div><div class="row"><button type="button" class="btn" data-yes="1">Allow once</button><button type="button" class="btn no" data-yes="0">Deny</button><span class="left"></span></div>';
+    const left = Math.max(0, Number(e.until || 0) - Number(e.t || 0)) || 298;
+    el.deadline = Date.now() + left * 1000; el.span = left * 1000;
+    el.addEventListener("click", async (ev) => {
+      const b = ev.target.closest("button[data-yes]");
+      if (!b || el.classList.contains("closed")) return;
+      el.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+      try { await post("api/hermes/answer", { id: e.id, allow: b.dataset.yes === "1" }); }
+      catch (err) { el.querySelector(".left").textContent = err.message; el.querySelectorAll("button").forEach((x) => { x.disabled = false; }); }
+    });
+    chat.asks.set(e.id, el);
+    put(el);
+    HS.asks = chat.asks.size; renderTabs();
+    if (fresh) { sfx("ask"); if (tab !== "hermes") toast("Hermes asks you something at the hologram", true); }
+    tickAsks();
+  }
+  function closeAsk(id, answer) {
+    const el = chat.asks.get(id);
+    if (!el) return;
+    chat.asks.delete(id);
+    el.classList.add("closed");
+    el.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+    el.querySelector(".left").textContent = answer === "allowed" ? "You allowed it." : answer === "denied" ? "You said no." : "Closed: Hermes stopped waiting and took it as a no.";
+    el.querySelector(".time").hidden = true;
+    HS.asks = chat.asks.size; renderTabs();
+  }
+  function tickAsks() {
+    for (const el of chat.asks.values()) {
+      const f = clamp01((el.deadline - Date.now()) / el.span), bar = el.querySelector(".time i");
+      if (bar) bar.style.transform = "scaleX(" + f.toFixed(3) + ")";
+      const l = el.querySelector(".left");
+      if (l && !l.textContent.startsWith("Hermes")) l.textContent = Math.ceil(Math.max(0, el.deadline - Date.now()) / 1000) + " s to answer";
+    }
+  }
+  setInterval(tickAsks, 500);
+  const linkOn = () => LIVE && snap && snap.link && (writable() || KEY);
+  async function pollEvents() {
+    if (chat.polling) return;
+    chat.polling = true;
+    for (;;) {
+      if (!linkOn()) { await wait(2500); continue; }
+      try {
+        const r = await fetch("api/hermes/events?after=" + chat.n + "&wait=20", { cache: "no-store", headers: keyed() });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const d = await r.json();
+        if (d.boot !== chat.boot) {  // fleet studio started again: read the conversation from the top
+          const had = !!chat.boot;
+          chat.boot = d.boot; chat.n = 0; clearLog(); chat.first = true;
+          if (had) continue;
+          if (d.n && !d.events.length) continue;
+        }
+        const live = !chat.first;
+        for (const e of d.events) onEvent(e, live);
+        chat.n = d.n;
+        chat.first = false;
+        linkState(d.state);
+      } catch (e) {
+        await wait(3000);
+      }
+    }
+  }
+  function linkState(st) {
+    if (st && snap) snap.link = st;
+    HS.busy = !!(st && st.busy);
+    HS.mode = st ? st.mode : "";
+    showBusy();
+    hstate();
+  }
+  function showBusy() { $("h-stop").hidden = !HS.busy; $("h-send").disabled = HS.busy || !canTalk(); }
+  const canTalk = () => (!LIVE ? true : !!(snap && snap.link && writable()));
+  let started = false;
+  async function startLink() {
+    if (started || !LIVE || !snap || !snap.link || !writable()) return;
+    started = true;
+    if (!snap.link.mode && !snap.link.starting) { try { await post("api/hermes/start", {}); } catch (e) { started = false; } }
+  }
+  function hstate() {
+    const dot = $("h-state").querySelector(".dot"), mode = $("h-mode"), why = $("h-why");
+    let cls = "", words, hint = "";
+    const hi = snap && snap.hermes, l = snap && snap.link;
+    if (!LIVE) { words = "The example: a recording answers. Run fleet studio on your PC to talk with Hermes."; cls = "basic"; }
+    else if (!snap) words = "Looking for fleet studio…";
+    else if (!contact) { words = "Lost contact with fleet studio on your PC"; cls = "bad"; }
+    else if (hi && hi.found === false) { words = "Hermes is not installed on this computer"; cls = "bad"; hint = "Install Hermes, then run fleet init."; }
+    else if (!writable()) { words = "Talking needs the lab's key on this device"; cls = "bad"; hint = "Open the lab address that fleet studio printed in the terminal, the one that ends in #key=…"; }
+    else if (!l) words = "Hermes is not here";
+    else if (l.starting) words = "Starting the line to Hermes…";
+    else if (l.mode === "live") { words = "Live line: words and steps as Hermes works" + (hi && hi.model ? " · " + hi.model : ""); cls = "live"; }
+    else if (l.mode === "basic") { words = "Basic line: each answer comes whole" + (hi && hi.model ? " · " + hi.model : ""); cls = "basic"; hint = l.why || ""; }
+    else words = "Not connected yet: say something to start";
+    dot.className = "dot" + (cls ? " " + cls : "");
+    mode.textContent = words;
+    why.hidden = !hint; why.textContent = hint;
+    $("h-new").disabled = !canTalk() || HS.busy;
+    textEl.disabled = !canTalk();
+    $("h-mic").disabled = !canTalk();
+    showBusy();
+  }
+  async function send(words, viaVoice) {
+    words = String(words || "").trim();
+    if (!words) return;
+    const context = chat.ctxOff ? "" : chat.ctx;
+    chat.spoken = !!viaVoice;  // asked out loud: the answer is read out loud too
+    if (!LIVE) return exampleSay(words);
+    try {
+      HS.busy = true; showBusy();
+      await post("api/hermes/say", { text: words, context });
+      textEl.value = "";
+    } catch (e) {
+      HS.busy = false; showBusy();
+      sys(e.message, "bad");
+    }
+  }
+  $("h-form").addEventListener("submit", (e) => { e.preventDefault(); send(textEl.value); });
+  textEl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(textEl.value); } });
+  $("h-stop").addEventListener("click", () => { if (LIVE) post("api/hermes/cancel", {}).catch((e) => sys(e.message, "bad")); else exampleStop(); stopSpeaking(); });
+  $("h-new").addEventListener("click", () => { if (LIVE) post("api/hermes/new", {}).catch((e) => sys(e.message, "bad")); else { clearLog(); sys("A new conversation"); } });
+  // What you are looking at goes with your message, so Hermes knows what "this" is.
+  function setContext(s) { chat.ctx = s || ""; chat.ctxOff = false; contextChip(); }
+  function contextChip() {
+    $("h-ctx").hidden = !chat.ctx || chat.ctxOff;
+    $("h-ctx-text").textContent = "About " + chat.ctx;
+  }
+  $("h-ctx-x").addEventListener("click", () => { chat.ctxOff = true; contextChip(); });
+  // The example's recording.
+  let exTimer = 0;
+  function exampleSay(words) {
+    say("you", words); textEl.value = "";
+    HS.busy = true; showBusy();
+    const reply = "This is the example lab, so I am a recording. On your PC, run fleet studio and open the lab: then I answer for real, show each step as I take it, and ask you here before anything risky.";
+    const tl = put(node("p", "tool run", "Reading the lab: fleet lab show"));
+    let i = 0;
+    chat.cur = null;
+    exTimer = setInterval(() => {
+      if (i === 0) { tl.classList.remove("run"); tl.classList.add("done"); chat.cur = say("her", ""); chat.cur.classList.add("typing"); }
+      i += 3;
+      chat.cur.raw = reply.slice(0, i); chat.cur.querySelector(".b").innerHTML = md(chat.cur.raw); logEl.scrollTop = logEl.scrollHeight;
+      HS.talkAt = Date.now();
+      if (i >= reply.length) exampleStop(true);
+    }, 30);
+  }
+  function exampleStop(done) {
+    clearInterval(exTimer);
+    if (chat.cur) { chat.cur.classList.remove("typing"); if (done && (chat.spoken || $("h-speak").checked)) speak(chat.cur.raw); }
+    if (!done) sys("Stopped");
+    chat.cur = null; HS.busy = false; showBusy();
+  }
+
+  // ---------------------------------------------------------------- voice
+  // Talk: your browser turns speech into words. Where it can do that on this device (Chrome's
+  // on-device recognition), it does; otherwise it may send your voice to its maker's servers,
+  // and the lab says so before the first time. Spoken answers use the browser's own voices.
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const lang = navigator.language || "en-US";
+  const voice = { rec: null, where: null, on: false };
+  function voicePref() { try { return localStorage.getItem("fleet-lab-voice") || ""; } catch (e) { return ""; } }
+  function setVoicePref(v) { try { localStorage.setItem("fleet-lab-voice", v); } catch (e) { /* this visit */ } }
+  async function voiceWhere() {
+    if (!SR) return "none";
+    if (typeof SR.available === "function") {
+      try {
+        const a = await SR.available({ langs: [lang], processLocally: true });
+        if (a === "available") return "device";
+        if (a === "downloadable" || a === "downloading") return "download";
+      } catch (e) { /* ask the usual way */ }
+    }
+    return "server";
+  }
+  async function voiceNote() {
+    voice.where = await voiceWhere();
+    const w = $("h-voice-where");
+    w.textContent = voice.where === "device" ? "Voice: turned into words on this device" : "";
+    if (voice.where === "none") $("h-mic").hidden = true;
+  }
+  function voiceBox(html) { const b = $("h-voice"); b.innerHTML = html; b.hidden = !html; }
+  $("h-voice").addEventListener("click", async (e) => {
+    const b = e.target.closest("button[data-v]");
+    if (!b) return;
+    const v = b.dataset.v;
+    if (v === "no") { setVoicePref("no"); voiceBox(""); return; }
+    if (v === "install") {
+      b.disabled = true; b.textContent = "Getting the voice pack…";
+      try { const ok = await SR.install({ langs: [lang], processLocally: true }); voice.where = ok ? "device" : "server"; } catch (err) { voice.where = "server"; }
+      voiceBox(""); voiceNote(); return listen();
+    }
+    if (v === "server") { setVoicePref("server"); voiceBox(""); return listen(true); }
+  });
+  async function micPressed() {
+    if (voice.on) { stopListening(); return; }
+    if (!voice.where) await voiceNote();
+    if (voice.where === "none") { sys("This browser cannot turn speech into words. Chrome and Edge can.", "bad"); return; }
+    if (voice.where === "device") return listen();
+    if (voice.where === "download") return voiceBox('<p><b>Talk on this device?</b> This browser can turn your voice into words without it leaving your computer, once it has the voice pack for ' + esc(lang) + '.</p><div class="row"><button type="button" class="btn go" data-v="install">Get the voice pack</button><button type="button" class="btn" data-v="server">Use the browser\'s online service</button><button type="button" class="btn" data-v="no">Not now</button></div>');
+    if (voicePref() === "server") return listen(true);
+    voiceBox("<p><b>Before you talk:</b> to turn your voice into words, this browser sends it to its maker's online service (Google for Chrome, Microsoft for Edge). What you type goes only to your PC. Hermes' spoken answers stay on this device.</p>" +
+      '<div class="row"><button type="button" class="btn go" data-v="server">Talk anyway</button><button type="button" class="btn" data-v="no">I will type</button></div>');
+  }
+  function listen(online) {
+    if (!SR) return;
+    stopSpeaking();
+    const rec = new SR();
+    rec.lang = lang; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    if (!online && voice.where === "device") { try { rec.processLocally = true; } catch (e) { /* older browser */ } }
+    const before = textEl.value ? textEl.value.replace(/\s*$/, " ") : "";
+    let finalText = "";
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) finalText += e.results[i][0].transcript; else interim += e.results[i][0].transcript; }
+      textEl.value = before + finalText + interim;
+    };
+    rec.onerror = (e) => { if (e.error !== "no-speech" && e.error !== "aborted") sys("Voice: " + (e.error === "not-allowed" ? "the browser may not use the microphone. Allow it in the address bar." : e.error === "network" ? "the online speech service could not be reached." : e.error), "bad"); };
+    rec.onend = () => {
+      voice.on = false; HS.listening = false;
+      $("h-mic").setAttribute("aria-pressed", "false"); $("h-mic").textContent = "Talk";
+      if (finalText.trim()) send(textEl.value, true);
+    };
+    try { rec.start(); } catch (e) { sys("Voice: " + e.message, "bad"); return; }
+    voice.rec = rec; voice.on = true; HS.listening = true;
+    $("h-mic").setAttribute("aria-pressed", "true"); $("h-mic").textContent = "Listening…";
+    sfx("mic");
+  }
+  function stopListening() { if (voice.rec) { try { voice.rec.stop(); } catch (e) { /* stopped */ } } }
+  $("h-mic").addEventListener("click", micPressed);
+  function speak(txt) {
+    if (!window.speechSynthesis || !txt) return;
+    const plain = String(txt).replace(/```[\s\S]*?```/g, " (some code) ").replace(/[`*_#>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
+    const u = new SpeechSynthesisUtterance(plain);
+    u.lang = lang;
+    const vs = window.speechSynthesis.getVoices(), mine = vs.filter((v) => v.localService && v.lang && v.lang.slice(0, 2) === lang.slice(0, 2));
+    if (mine.length) u.voice = mine[0];
+    u.onstart = () => { HS.talkAt = Date.now(); };
+    u.onboundary = () => { HS.talkAt = Date.now(); };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+  function stopSpeaking() { if (window.speechSynthesis) window.speechSynthesis.cancel(); }
+  try { $("h-speak").checked = localStorage.getItem("fleet-lab-speak") === "on"; } catch (e) { /* off */ }
+  $("h-speak").addEventListener("change", () => { try { localStorage.setItem("fleet-lab-speak", $("h-speak").checked ? "on" : "off"); } catch (e) { /* this visit */ } if (!$("h-speak").checked) stopSpeaking(); });
+  if (!window.speechSynthesis) $("h-speak").parentElement.hidden = true;
+
+  // ---------------------------------------------------------------- sound
+  const sndBtn = $("s-sound");
+  const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
+  function soundUI() { const on = soundOn(); sndBtn.textContent = on ? "Sound on" : "Sound off"; sndBtn.setAttribute("aria-pressed", String(on)); }
+  sndBtn.addEventListener("click", () => { try { localStorage.setItem("fleet-lot-sound", soundOn() ? "off" : "on"); } catch (e) { /* this visit */ } soundUI(); sfx("ok"); });
+  function sfx(kind) {
+    if (!AL || !AL.sfx || !soundOn()) return;
+    if (kind === "ok") AL.sfx.granted();
+    else if (kind === "no") AL.sfx.sealed();
+    else if (kind === "ask") AL.sfx.scan();
+    else if (kind === "mic") AL.sfx.bolts();
+  }
+  soundUI();
+
+  // ---------------------------------------------------------------- leaving, the page around
+  function leave() { if (AL) AL.leave({ href: "pixel.html" }); else location.href = "pixel.html"; }
+  $("exit").addEventListener("click", leave);
+  $("to-lot").addEventListener("click", (e) => { if (AL && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); leave(); } });
+  function chrome() {
+    const badge = $("badge"), note = $("notice");
+    let msg = "", lost = false;
+    if (!LIVE) msg = "This is an example lab with made-up parts. Changes stay on this page. On your PC, run fleet studio to open your own lab.";
+    else if (!contact) { msg = "Lost contact with fleet studio on your PC. If you closed it, start it again with fleet studio."; lost = true; }
+    else if (snap && snap.error) msg = String(snap.error);
+    else if (snap && !snap.writable) msg = "You can look, but not change: this device needs the lab's key. Open the lab address that fleet studio printed, the one that ends in #key=…";
+    note.hidden = !msg; note.textContent = msg; note.classList.toggle("lost", lost);
+    badge.textContent = !LIVE ? "Example" : contact ? "Live" : "Lost contact";
+    badge.className = "badge" + (LIVE && contact ? " live" : "") + (lost ? " lost" : "");
+    if (snap) {
+      $("lab-file").textContent = snap.file || "lab/lab.json";
+      const n = (k) => parts(k).length, w = (snap.proposals || []).filter((x) => x.status === "waiting").length;
+      $("take").textContent = "The lab · " + [plural(n("skill"), "skill", "skills"), plural(n("agent"), "subagent", "subagents"), plural(n("rule"), "set of orders", "sets of orders"), plural(n("mcp"), "MCP server", "MCP servers")].join(", ");
+      $("looked").textContent = (w ? plural(w, "proposal waits", "proposals wait") + " for you · " : "") + (LIVE ? "Looked " + (agoIso(snap.generated_at) || "just now") + ", every 10 s" : "An example");
+      cv.setAttribute("aria-label", "The lab, drawn in pixel art: " + $("take").textContent.replace(/^The lab · /, "") + ". The console lists everything in it.");
+    }
+  }
+  let built = "";
+  function draw() {
+    if (!snap) return;
+    const sig = JSON.stringify([snap.parts, snap.switches, snap.harness, snap.channels, snap.kits, snap.proposals && snap.proposals.map((x) => x.status), (snap.history || []).length,
+      snap.hermes && [snap.hermes.skills, snap.hermes.routines, snap.hermes.found], snap.vps_skills, snap.tools && snap.tools.length, snap.spend]);
+    if (sig !== built) { built = sig; buildRoom(); }
+    chrome();
+    renderConsole();
+    if (snap.link) linkState(Object.assign({}, snap.link, { busy: HS.busy || snap.link.busy }));
+    hstate();
+    if (tab === "hermes") startLink();
+  }
+
+  // ---------------------------------------------------------------- start
+  // Opened as a plain file from the repository, the board sits next to this page as studio.html.
+  if (location.protocol === "file:") document.querySelectorAll('a[href="index.html"]').forEach((a) => { a.href = "studio.html"; });
+  fit();
+  (async () => {
+    const arriving = AL && AL.arrival && AL.arrival() === "enter";
+    if (arriving && !reduced) { power.on = false; power.t0 = performance.now() + 1e9; }
+    await refresh();
+    fit();
+    requestAnimationFrame(frame);
+    if (AL) AL.arrive("lab", { opening: () => { power.t0 = performance.now(); } , opened: (skipped) => { if (skipped) power.on = true; } });
+    if (!LIVE) sys("This is the example lab. Say something to hear the recording.");
+    openTab("hermes");
+    voiceNote();
+    if (LIVE) { setInterval(refresh, 10000); pollEvents(); }
+  })();
+})();
+</script>
+</body>
+</html>
