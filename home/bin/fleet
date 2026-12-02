@@ -5529,6 +5529,10 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
+            # Only the studio's own pages may show it in a frame (the lab opens over the lot that
+            # way): another site cannot frame the lab to trick a click.
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
             try:
                 self.end_headers()
                 if self.command != "HEAD":

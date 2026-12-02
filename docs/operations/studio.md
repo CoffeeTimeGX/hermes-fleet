@@ -194,8 +194,8 @@ See [`fleet ideas`](../reference/cli.md#fleet-ideas).
 
 The building with the glass dome, after the last stage, is the lab. Click Mira at its
 door, then **Enter the lab**, or double-click the building: you go in through an airlock.
-Inside you control what every job works with, and talk with Hermes at the hologram. See
-[The lab](lab.md).
+The lab opens over the lot, so full screen stays. Inside you control what every job works
+with, and talk with Hermes at the hologram. See [The lab](lab.md).
 
 ### The trend looker
 

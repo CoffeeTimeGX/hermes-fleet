@@ -1431,6 +1431,16 @@ class StudioTest(TempDirTest):
         self.assertIn('href="pixel.html"', lab)
         self.assertIn('href="index.html"', lab)
         self.assertIn("window.FleetAirlock = {", airlock)
+        # The lab opens in the same page, in a frame under the doors: full screen stays, and the
+        # doors go into the full screen element. Where no frame opens, it is a page of its own.
+        for part in ('const LAYER = "fleet-lab"', "frame.name = LAYER", "document.fullscreenElement", "insertBefore(frame, el)",
+                     "history.pushState", "securitypolicyviolation", 'go(page + "#enter")', "e.source !== layer.frame.contentWindow",
+                     'go(to === "lot" ? "pixel.html#from-lab" : boardHref)', 'e.data.href === "studio.html" ? "studio.html" : "index.html"'):
+            self.assertIn(part, airlock)
+        self.assertIn('from: "lot", host: film, door: labDoorOnScreen', pixel)
+        self.assertIn('from: "board"', board)
+        for part in ('id="to-board"', "AL.ready(doors)", 'to: "board"'):
+            self.assertIn(part, lab)
         for part in ('fetch("api/lab"', '"api/hermes/events?after="', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")',
                      'id="h-mic"', "speechSynthesis", "processLocally"):
             self.assertIn(part, lab)  # the lab reads and writes with its key, and talks with Hermes by voice too
@@ -2005,6 +2015,17 @@ class LabStudioTest(TempDirTest):
         h.wfile, h.command, h.request_version, h.requestline = Gone(), "GET", "HTTP/1.1", "GET /api/hermes/events HTTP/1.1"
         h.send(200, b"{}", "application/json")
         self.assertTrue(h.close_connection)
+
+    def test_only_the_studios_own_pages_frame_it(self):
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None,
+                                       self.desk, self.cfg)
+        h = handler.__new__(handler)  # the lab opens in a frame over the lot; another site may not frame it
+        h.wfile, h.command, h.request_version, h.requestline = io.BytesIO(), "GET", "HTTP/1.1", "GET /lab.html HTTP/1.1"
+        h.send(200, b"<!doctype html>", "text/html; charset=utf-8")
+        head = h.wfile.getvalue().decode("latin-1")
+        self.assertIn("\r\nX-Frame-Options: SAMEORIGIN\r\n", head)
+        self.assertIn("\r\nContent-Security-Policy: frame-ancestors 'self'\r\n", head)
+        self.assertTrue(head.endswith("\r\n\r\n<!doctype html>"))
 
 
 STUB = REPO / "tests" / "lib" / "hermes-stub.py"

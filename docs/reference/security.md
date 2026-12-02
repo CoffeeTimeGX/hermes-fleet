@@ -140,8 +140,9 @@ them.
 to the studio's own name, from a page of that same address (its `Origin`), as JSON, and
 with the lab's key. Your PC gets the key with the page. Another device needs the address
 with `#key=` that `fleet studio --tailnet` prints, and the key is new each time the
-studio starts. A web page from anywhere else cannot send a change through your browser.
-Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab and
+studio starts. A web page from anywhere else cannot send a change through your browser,
+and it cannot show the studio inside its own page to trick a click: the studio lets only
+its own pages do that, as the lot does with the lab. Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab and
 talk to Hermes as you.
 
 **Keys for MCP servers.** The lab refuses a key in an MCP server's settings: you write

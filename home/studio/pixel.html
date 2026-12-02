@@ -3798,7 +3798,9 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     const m = castBy.get(selected), s = m && m.film;
     if (s) FS.play(s, s.video ? null : card(s, 54, 96));
   });
-  // Into the lab: the lot dives into its door, then the airlock (airlock.js) takes over.
+  // Into the lab: the lot dives into its door, then the airlock (airlock.js) takes over. The lab
+  // opens over the lot, in its film, so it shows in full screen too; the lot rests while it is open.
+  let inLab = false;
   function labDoorOnScreen() {
     if (!lights.labDoor || !W) return null;
     const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = lights.labDoor;
@@ -3810,9 +3812,10 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   function enterLab() {
     const AL = window.FleetAirlock;
     if (!AL) { location.href = "lab.html"; return; }
-    if (AL.busy) return;
+    if (AL.busy || AL.inLab) return;
     closeDialog();
-    AL.enter(Object.assign({ href: "lab.html" }, labDoorOnScreen() || {}));
+    AL.enter(Object.assign({ href: "lab.html", from: "lot", host: film, door: labDoorOnScreen,
+      opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, labDoorOnScreen() || {}));
   }
   D.enter.addEventListener("click", enterLab);
   $("to-lab").addEventListener("click", (e) => {
@@ -4103,7 +4106,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   for (const ev of ["pointermove", "pointerdown", "wheel"]) film.addEventListener(ev, idle, { passive: true });
   document.addEventListener("keydown", (e) => {
     idle();
-    if (inBox(e)) return;
+    if (inLab || inBox(e)) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "") && document.activeElement !== T.slider;
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !typing;
     if ((e.key === "f" || e.key === "F") && plain) { isFull() ? exitFull() : enterFull(); e.preventDefault(); }
@@ -4130,7 +4133,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   function loop(now) {
     requestAnimationFrame(loop);
     const step = reduced ? 1000 : 1000 / 24;
-    if (document.hidden || !snap || now - lastT < step - 2) return;
+    if (document.hidden || inLab || !snap || now - lastT < step - 2) return;
     lastT = now - lastT > 4 * step ? now : lastT + step;
     frame(now);
     syncTime(false);

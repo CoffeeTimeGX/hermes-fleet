@@ -205,7 +205,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       <p class="lede">What the fleet's agents work with: skills, subagents, standing orders, tools, MCP servers and the harness. A change here goes into the next jobs of its channels. At the hologram, you talk with Hermes.</p>
     </div>
     <nav class="views" aria-label="Views">
-      <a href="index.html">Board</a>
+      <a href="index.html" id="to-board">Board</a>
       <a href="pixel.html" id="to-lot">Pixel lot</a>
       <span aria-current="page">Lab</span>
     </nav>
@@ -1848,9 +1848,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   soundUI();
 
   // ---------------------------------------------------------------- leaving, the page around
-  function leave() { if (AL) AL.leave({ href: "pixel.html" }); else location.href = "pixel.html"; }
+  // In a frame over the lot or the board (airlock.js), the page around closes the lab: these
+  // links go through it, and the lab never loads another view inside its frame.
+  const framed = !!(AL && AL.embedded);
+  function leave() { if (AL) AL.leave({ href: "pixel.html", to: "lot" }); else location.href = "pixel.html"; }
   $("exit").addEventListener("click", leave);
   $("to-lot").addEventListener("click", (e) => { if (AL && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); leave(); } });
+  $("to-board").addEventListener("click", (e) => {
+    if (!framed || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault(); AL.leave({ href: $("to-board").getAttribute("href"), to: "board" });
+  });
   function chrome() {
     const badge = $("badge"), note = $("notice");
     let msg = "", lost = false;
@@ -1887,12 +1894,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   if (location.protocol === "file:") document.querySelectorAll('a[href="index.html"]').forEach((a) => { a.href = "studio.html"; });
   fit();
   (async () => {
-    const arriving = AL && AL.arrival && AL.arrival() === "enter";
-    if (arriving && !reduced) { power.on = false; power.t0 = performance.now() + 1e9; }
+    const arriving = framed || (AL && AL.arrival && AL.arrival() === "enter");
+    if (arriving && !reduced) { power.on = false; power.t0 = performance.now() + 1e9; }  // dark until the doors open
     await refresh();
     fit();
     requestAnimationFrame(frame);
-    if (AL) AL.arrive("lab", { opening: () => { power.t0 = performance.now(); } , opened: (skipped) => { if (skipped) power.on = true; } });
+    const doors = { opening: () => { power.t0 = performance.now(); }, opened: (skipped) => { if (skipped) power.on = true; } };
+    if (framed) AL.ready(doors);  // the page around opens its doors on this lab
+    else if (AL) AL.arrive("lab", doors);
     if (!LIVE) sys("This is the example lab. Say something to hear the recording.");
     openTab("hermes");
     voiceNote();

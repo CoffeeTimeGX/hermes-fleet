@@ -968,12 +968,12 @@ body.replaying .lot { filter: sepia(0.22); }
     day.strip.set(liveSnap, day.at);
   });
   setInterval(tick, 1000);
-  // Into the lab through its airlock (airlock.js). A new tab or window goes straight in.
+  // Into the lab through its airlock (airlock.js): the lab opens over the board. A new tab or window goes straight in.
   const toLab = document.getElementById("to-lab");
   if (toLab && window.FleetAirlock) toLab.addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    window.FleetAirlock.enter({ href: "lab.html" });
+    window.FleetAirlock.enter({ href: "lab.html", from: "board" });
   });
 })();
 </script>

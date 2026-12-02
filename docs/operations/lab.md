@@ -46,11 +46,19 @@ you and says ACCESS GRANTED, and the doors open on a dark lab that powers up.
 **Exit to the lot** does it the other way: the doors seal, and the lot opens again around
 the lab.
 
+The lab opens in the same page, over the lot or the board. Nothing reloads, so the lot
+stays in full screen, with the doors and the lab in it. The lot rests while you are in the
+lab, and its sounds pause.
+
 - Any key or click skips it.
+- The browser's **Back** button closes the lab and takes you back to where you were.
+- **Board** in the lab takes you to the board, and **Pixel lot** to the lot.
 - If your device is set to reduce motion, it is a short fade.
 - You hear it only when the lot's sound is on: **Sound on**, on the pixel lot or in the
   lab. The sounds are made in the page.
 - A link you open in a new tab goes straight in, without the airlock.
+- Where a page cannot hold the lab, the lab opens as a page of its own after the doors
+  shut. Full screen ends then.
 
 ## The stations
 
