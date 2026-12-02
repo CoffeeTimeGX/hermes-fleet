@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install ruff
-      - run: ruff check home/bin/fleet tests/test_fleet.py vps/worker/fleet-check vps/worker/fleet-schedule
+      - run: ruff check home/bin/fleet tests/test_fleet.py tests/lib/hermes-stub.py vps/worker/fleet-check vps/worker/fleet-schedule
       - run: shellcheck --version
       - run: >-
           shellcheck home/install.sh vps/*.sh vps/worker/fleet-worker vps/providers/*/*.sh

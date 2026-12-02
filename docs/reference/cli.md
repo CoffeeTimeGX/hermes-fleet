@@ -303,6 +303,47 @@ characters of title, and one waiting pitch per channel. Each `--swap` gives one 
 today's videos that no VPS has yet (its week plan number) a new title and brief on the
 pitch's subject, for `shift`. See [Trend looker](../operations/trends.md).
 
+### fleet lab
+
+```
+fleet lab [--json]
+fleet lab kit CHANNEL [--json]
+fleet lab add KIND NAME [--about TEXT] [--body TEXT | --file FILE] [--channel C]... [--off]
+fleet lab edit KIND NAME [the same options as add]
+fleet lab remove KIND NAME
+fleet lab on KIND NAME [--channel C]
+fleet lab off KIND NAME [--channel C]
+fleet lab run routine NAME
+fleet lab set [--channel C] model=M effort=E budget=USD turns=N timeout=MINUTES mode=MODE
+fleet lab propose CHANGE ... --why TEXT
+fleet lab approve NUMBER
+fleet lab reject NUMBER
+fleet lab history
+```
+
+The lab: what the jobs of each channel work with. Each job gets it when it is sent; jobs
+already queued keep what they had. `KIND` is one of:
+
+| Kind | What it is |
+| --- | --- |
+| `skill` | A Claude Code skill, in the job's `.claude/skills/`. |
+| `agent` | A subagent, in the job's `.claude/agents/`. Takes `--tools "Read, Grep"` and `--model sonnet`. |
+| `rule` | Standing orders, in the job's `.claude/rules/`. |
+| `mcp` | An MCP server, in the job's `.mcp.json`. Takes `--type stdio` (the default), `http` or `sse`, `--command`, `--args="-y @brave/brave-search-mcp-server"` (with the `=` when the arguments start with `-`), `--url`, `--env NAME=${VARIABLE}` and `--header "NAME=Bearer ${VARIABLE}"`. A key itself is refused: the value comes from the VPS's `claude.env`. |
+| `tool` | One of Claude Code's tools, like `WebSearch`, or a rule like `Bash(curl *)`. Only `on` and `off`. |
+| `vps-skill` | A skill every VPS has, from `fleet skills list`. Only `on` and `off`. |
+| `hermes-skill` | A skill of Hermes itself, kept in `skills/fleet-lab/` in the director's folder. |
+| `routine` | One of Hermes' scheduled jobs, by its name or id. Only `on`, `off` and `run`. |
+
+`add` and `edit` take `--channel` once for each channel the part is for, or a comma list;
+without it, the part is for every channel. `on` and `off` take one channel at a time.
+`set` takes `NAME=VALUE` words: `model`, `effort`, `budget` (US dollars a video), `turns`,
+`timeout` (minutes) and `mode` (the permission mode). An empty value, like `budget=`,
+clears one. `propose` is how Hermes suggests a change: the words of the change, and
+`--why` in a sentence. It waits for your `approve` or `reject`, and expires after 14
+days. `kit` shows what a channel's next job gets. A job file with `"lab": false` gets
+nothing from the lab. See [The lab](../operations/lab.md).
+
 ### fleet publish
 
 ```
@@ -328,9 +369,11 @@ Opens a page in your browser that shows every VPS at work, like a film lot seen 
 above: what each Claude session is doing now, what waits and what finished today. Its
 **Pixel lot** view (`/pixel.html`) draws the same fleet as a pixel-art studio, where you
 click anyone to see the real values they stand for. Both play back the last 24 hours,
-and play the videos you have collected with `fleet pull`. It looks at the VPSs every 20
-seconds, only watches, and runs until you press Ctrl+C. See
-[The studio](../operations/studio.md).
+and play the videos you have collected with `fleet pull`. Its **lab** (`/lab.html`) is
+where you change what the next jobs get, like `fleet lab`, and talk with Hermes. It
+looks at the VPSs every 20 seconds, changes nothing on them, and runs until you press
+Ctrl+C. With `--tailnet`, it also prints the lab's address with its key, for your other
+devices. See [The studio](../operations/studio.md) and [The lab](../operations/lab.md).
 
 | Option | Meaning |
 | --- | --- |

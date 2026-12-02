@@ -1770,6 +1770,11 @@ class LabTest(TempDirTest):
         self.assertEqual(json.loads(self.lab("kit", "Cooking", "--json"))["files"][0]["part"], "skill:hook-writer")
         self.assertEqual(len(self.lab("history").splitlines()), 5)
         self.assertEqual(self.lab("remove", "skill", "hook-writer"), "removed the skill hook-writer\n")
+        self.lab("add", "rule", "plain", "--body", "Short sentences, no jargon, and a source for each number said aloud.\nMore.",
+                 "--channel", "History", "--channel", "Space Facts")
+        self.assertIn("\n  plain                  on for History, Space Facts\n"  # a long state: the text goes below
+                      "                         Short sentences, no jargon, and a source for each number ...\n", self.lab("show"))
+        self.lab("remove", "rule", "plain")
         for argv, pattern in ((("kit",), "usage: fleet lab kit CHANNEL"),
                               (("off", "tool", "WebSearch", "--channel", "Cooking,History"), "one channel at a time"),
                               (("set", "model"), "NAME=VALUE"), (("add", "skill"), "usage: fleet lab add KIND NAME"),
@@ -2162,6 +2167,7 @@ class HermesLinkTest(TempDirTest):
         with mock.patch.object(fleet, "find_hermes", return_value=str(STUB)):
             desk = fleet.LabDesk(cfg, {"127.0.0.1", "::1"})
         self.links.append(desk.link)
+        self.assertEqual(desk.link.cwd, fleet.REPO_ROOT.as_posix())  # the folder its terminal.cwd names, as on Telegram
         handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, cfg)
         srv = fleet.studio_server("127.0.0.1", 0, handler)
         threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()

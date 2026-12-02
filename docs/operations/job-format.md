@@ -42,9 +42,12 @@ would be queued, or says exactly which field is wrong.
 | `allowed_tools` | Tools the session may use without asking, as a list (`["Read", "Bash(ffmpeg *)"]`) or as one comma-separated text. See [Permissions](#permissions). | none |
 | `provider` | Which tool runs the job. Only VPSs that list this provider in your inventory receive it. | `claude` |
 | `checks` | What the [video check](video-check.md) wants of the video, such as `{"min_seconds": 45, "max_seconds": 60, "vertical": true}`, or `false` to skip the check. | the standard checks |
+| `lab` | `false` keeps the [lab](lab.md) out of this job: it gets none of the lab's skills, subagents, standing orders, MCP servers, switches and harness settings. | what the lab has for its channel |
 
 `fleet dispatch` adds `node` (the VPS) and `submitted_at` (UTC), and `fleet retry` adds
-`retry_of`. A job from the [week plan](week-plan.md) carries its `plan_id`. `fleet handover` adds `handed_over_from` (the VPS the job came from) and
+`retry_of`. When the [lab](lab.md) gives a job something, `lab` lists it (`gave`), with the
+job's own values that the lab's harness replaced (`was`), so that `fleet retry` starts from
+the job's own values and gives it the lab as it is then. A job from the [week plan](week-plan.md) carries its `plan_id`. `fleet handover` adds `handed_over_from` (the VPS the job came from) and
 `handed_over_at` (UTC). Fields the fleet does not know are kept in the job's `job.json`
 and otherwise ignored, so Hermes can store its own notes in a job, such as a planned
 upload date.
@@ -122,6 +125,9 @@ script, subtitles, a small logo.
   letter, or a leading `/` or `\`.
 - `encoding` is `utf-8` (the default) for text, or `base64` for binary files.
 - Files are written after the template, so a job can replace one template file.
+- The [lab](lab.md) adds its files last: its skills, subagents and standing orders under
+  `.claude/`. A job's own `.claude/settings.local.json` and `.mcp.json` are kept: the lab
+  adds its settings and servers to them.
 - The whole job travels over SSH and waits in the VPS's queue, so keep it small (a few
   MB at most). Large assets that many jobs share, such as fonts, music or intro clips,
   belong in a template.
@@ -185,6 +191,11 @@ Claude Code's syntax: a tool name (`Read`, `Write`, `Edit`) or a command pattern
 
 With `bypassPermissions`, `allowed_tools` changes nothing, because everything is allowed
 already.
+
+A tool that the [lab](lab.md) switches off becomes a deny rule in the job's
+`.claude/settings.local.json`. Deny rules hold in every permission mode,
+`bypassPermissions` included. The lab's harness can also set `permission_mode` for a
+channel's jobs.
 
 ## Job ids
 

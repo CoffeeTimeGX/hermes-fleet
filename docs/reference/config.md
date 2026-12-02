@@ -12,6 +12,8 @@ once and never overwrites them.
 | `~/.config/fleet/plan.json` | The week plan: the topics, approved or not. |
 | `~/.config/fleet/ideas.json` | Your ideas list, once you change it (`fleet ideas`). |
 | `~/.config/fleet/trends.json` | The trend looker's notes: what each channel watches, the last looks and finds, the day's YouTube quota, and the pitches (`fleet trends`). |
+| `~/.config/fleet/lab/lab.json` | The lab: the skills, subagents, standing orders, MCP servers, switches and harness settings the jobs get, Hermes' proposals and the last 300 changes (`fleet lab`). `lab.lock` beside it keeps two changes from crossing. See [The lab](../operations/lab.md). |
+| `~/.config/fleet/lab/hermes.json` | Which conversation the lab's hologram has with Hermes, so that it goes on after the studio restarts. |
 | `~/.ssh/fleet_ed25519` and `.pub` | The fleet SSH key. |
 | `~/.ssh/config.d/fleet` | SSH settings, so `ssh vps1` works. |
 | The director's folder in Hermes | The director's settings, its `.env` with its own secrets, `SOUL.md`, scripts. |

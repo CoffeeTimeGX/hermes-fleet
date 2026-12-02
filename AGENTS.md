@@ -9,7 +9,7 @@ headless Claude Code sessions to make videos, one channel per VPS. The PC side i
 ## Commands
 
 ```bash
-ruff check home/bin/fleet tests/test_fleet.py vps/worker/fleet-check vps/worker/fleet-schedule
+ruff check home/bin/fleet tests/test_fleet.py tests/lib/hermes-stub.py vps/worker/fleet-check vps/worker/fleet-schedule
 shellcheck home/install.sh vps/*.sh vps/worker/fleet-worker vps/providers/*/*.sh vps/skills/*.sh tests/*.sh tests/container/* tests/lib/claude-stub
 python3 -m unittest discover -s tests -v      # must pass on Python 3.9 and on Windows too
 bash tests/e2e-local.sh                       # local end to end, no network
@@ -45,6 +45,11 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   its full commit; Node.js is pinned with its checksums. `fleet skills install` installs
   them for the `fleet` user only, never as root, and never replaces a skill folder the
   fleet did not install.
+- The lab (`fleet lab`, `home/studio/lab.html`) changes only what the next jobs get:
+  `lab_stamp` writes it into each job at dispatch, and nothing in it connects to a VPS.
+  Hermes proposes lab changes with `fleet lab propose`; only the owner approves. No key
+  sits in the lab: MCP env values and headers name a `${VARIABLE}` of the VPS's `claude.env`.
+  The board and the pixel lot only read; the lab posts only from its own page, with its key.
 - One Claude account per VPS, used openly. Do not add anything that hides the link
   between accounts or switches accounts to get around usage limits.
 - Bump `VERSION` in `home/bin/fleet` and `WORKER_VERSION` in `vps/worker/fleet-worker`

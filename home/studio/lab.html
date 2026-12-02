@@ -1609,7 +1609,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       const f = clamp01((el.deadline - Date.now()) / el.span), bar = el.querySelector(".time i");
       if (bar) bar.style.transform = "scaleX(" + f.toFixed(3) + ")";
       const l = el.querySelector(".left");
-      if (l && !l.textContent.startsWith("Hermes")) l.textContent = Math.ceil(Math.max(0, el.deadline - Date.now()) / 1000) + " s to answer";
+      const s = Math.ceil(Math.max(0, el.deadline - Date.now()) / 1000);
+      if (l && !l.textContent.startsWith("Hermes")) l.textContent = (s >= 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s + " s") + " to answer";
     }
   }
   setInterval(tickAsks, 500);
@@ -1727,9 +1728,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   }
 
   // ---------------------------------------------------------------- voice
-  // Talk: your browser turns speech into words. Where it can do that on this device (Chrome's
-  // on-device recognition), it does; otherwise it may send your voice to its maker's servers,
-  // and the lab says so before the first time. Spoken answers use the browser's own voices.
+  // Talk: your browser turns speech into words. Where it can do that on this device (on-device
+  // recognition, processLocally), it does; otherwise the browser may send your voice to an online
+  // speech service, and the lab says so before the first time. Only a voice on this device reads
+  // Hermes' answers aloud: an online voice would send them away.
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const lang = navigator.language || "en-US";
   const voice = { rec: null, where: null, on: false };
@@ -1772,7 +1774,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     if (voice.where === "device") return listen();
     if (voice.where === "download") return voiceBox('<p><b>Talk on this device?</b> This browser can turn your voice into words without it leaving your computer, once it has the voice pack for ' + esc(lang) + '.</p><div class="row"><button type="button" class="btn go" data-v="install">Get the voice pack</button><button type="button" class="btn" data-v="server">Use the browser\'s online service</button><button type="button" class="btn" data-v="no">Not now</button></div>');
     if (voicePref() === "server") return listen(true);
-    voiceBox("<p><b>Before you talk:</b> to turn your voice into words, this browser sends it to its maker's online service (Google for Chrome, Microsoft for Edge). What you type goes only to your PC. Hermes' spoken answers stay on this device.</p>" +
+    voiceBox("<p><b>Before you talk:</b> to turn your voice into words, this browser may send it to an online speech service. The browser decides that, not the lab. What you type goes only to your PC, and Hermes' answers are read aloud by a voice on this device.</p>" +
       '<div class="row"><button type="button" class="btn go" data-v="server">Talk anyway</button><button type="button" class="btn" data-v="no">I will type</button></div>');
   }
   function listen(online) {
@@ -1801,13 +1803,26 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   }
   function stopListening() { if (voice.rec) { try { voice.rec.stop(); } catch (e) { /* stopped */ } } }
   $("h-mic").addEventListener("click", micPressed);
-  function speak(txt) {
+  function voicesNow() {  // Chrome lists its voices a moment after the page opens
+    const vs = window.speechSynthesis.getVoices();
+    if (vs.length) return Promise.resolve(vs);
+    return new Promise((ok) => {
+      const done = () => ok(window.speechSynthesis.getVoices());
+      window.speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+      setTimeout(done, 1500);
+    });
+  }
+  async function speak(txt) {
     if (!window.speechSynthesis || !txt) return;
     const plain = String(txt).replace(/```[\s\S]*?```/g, " (some code) ").replace(/[`*_#>|]/g, " ").replace(/\s+/g, " ").trim().slice(0, 1500);
+    const two = lang.slice(0, 2).toLowerCase();
+    const v = (await voicesNow()).find((x) => x.localService && x.lang && x.lang.slice(0, 2).toLowerCase() === two);
+    if (!v) {  // an online voice would send Hermes' answer to its maker: none, then
+      if (!voice.noVoice) { voice.noVoice = true; sys("This device has no voice of its own for " + lang + ", so the answers are not read aloud.", "bad"); }
+      return;
+    }
     const u = new SpeechSynthesisUtterance(plain);
-    u.lang = lang;
-    const vs = window.speechSynthesis.getVoices(), mine = vs.filter((v) => v.localService && v.lang && v.lang.slice(0, 2) === lang.slice(0, 2));
-    if (mine.length) u.voice = mine[0];
+    u.lang = v.lang; u.voice = v;
     u.onstart = () => { HS.talkAt = Date.now(); };
     u.onboundary = () => { HS.talkAt = Date.now(); };
     window.speechSynthesis.cancel();

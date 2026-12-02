@@ -3027,8 +3027,16 @@ def lab_lines(cfg: Config, d: dict) -> list:
         if ps:
             rows.append(f"\n{title}")
             for p in ps:
-                what = p.get("about") or (" ".join([p.get("command", "")] + p.get("args", [])) if kind == "mcp" else "")
-                rows.append(f"  {p['name']:<22} {switch_words(p):<24} {what or (p.get('body') or '')[:60]}"[:150])
+                what = p.get("about") or (" ".join([p.get("command", "") or p.get("url", "")] + p.get("args", []))
+                                          if kind == "mcp" else "")
+                if not what:
+                    line = ((p.get("body") or "").strip().splitlines() or [""])[0]
+                    what = line[:57] + "..." if len(line) > 60 else line
+                state = switch_words(p)
+                if len(state) > 24:  # a long list of channels: what it does goes on the next line
+                    rows += [f"  {p['name']:<22} {state}"[:150], f"  {'':<22} {what}"[:150]]
+                else:
+                    rows.append(f"  {p['name']:<22} {state:<24} {what}"[:150])
     for kind, title in (("tool", "Tools"), ("vps-skill", "VPS skills")):
         if d["switches"][kind]:
             rows.append(f"\n{title} switched by the lab (the rest are on everywhere)")
@@ -6138,9 +6146,9 @@ class LabDesk:
         self.lock = threading.Lock()
         self.exe = find_hermes()
         self.info, self.looked, self.looking = {"loading": True}, 0.0, False
-        # Hermes works in your home folder there, as in a terminal, not in this repository, which
-        # `fleet sync` copies to the VPSs.
-        self.link = HermesLink(self.exe, lab_dir(cfg) / "hermes.json", str(HOME)) if self.exe else None
+        # Hermes works in this repository, as its terminal.cwd says (fleet init): the runbooks
+        # that SOUL.md and its skills name are at hand, as on Telegram.
+        self.link = HermesLink(self.exe, lab_dir(cfg) / "hermes.json", REPO_ROOT.as_posix()) if self.exe else None
 
     def hermes(self, fresh: bool = False) -> dict:
         """Hermes' skills and routines, looked at again in the background at most once a minute."""

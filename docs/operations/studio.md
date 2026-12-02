@@ -6,19 +6,23 @@ Tailscale, and every VPS is a sound stage with its channel's name on the roof. Y
 which VPSs are making a video, what each Claude session is doing right now, what waits,
 and what finished today.
 
-It has two views of the same fleet, with a link at the top of each to the other:
+It has two views of the same fleet, and a lab, with links at the top of each page:
 
 - **Board**: the fleet as signs, slates and tables, for the facts at a glance.
 - **Pixel lot**: the fleet drawn as a pixel-art film lot, where everyone at work stands
   for something real. Click anyone to see the real values behind them.
+- **The lab**: a building on the lot, where you control the skills, subagents, tools and
+  harness that every job gets, and talk with Hermes at its hologram. See
+  [The lab](lab.md).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
 
 ![The studio board with an example fleet](../assets/studio.png)
 
-It only watches. Nothing on either view changes the fleet: to act, ask the director or
-use the `fleet` commands.
+The board and the lot only watch: nothing on them changes the fleet. To act, ask the
+director, use the `fleet` commands, or go into the lab. The lab changes what the next jobs
+get, and only from your PC or with its key. It changes nothing on the VPSs themselves.
 
 ## Open it
 
@@ -29,8 +33,9 @@ fleet studio
 ```
 
 ```
-Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html)
-It looks at the VPSs every 20 seconds and only watches: it changes nothing.
+Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
+It looks at the VPSs every 20 seconds. It changes nothing on them: only the lab
+changes what the next jobs get, and only from this computer.
 Press Ctrl+C to stop it.
 ```
 
@@ -128,6 +133,7 @@ Around the lot:
 | The screen | On the lawn, by the marquee | The videos you have collected with `fleet pull`. It shows the newest of each channel in turn. | The video on the screen, its channel and VPS, and **Watch** |
 | Nova, the head of development | At the easel by the pitch room, before stage 1 | Your ideas list: notes and features to build into the fleet later, best first. | Every idea in order, the one being pitched marked, `fleet ideas` |
 | The trend looker, a zeppelin | Over the lot | The trend looker on your PC: what is rising on YouTube in each channel's niche, and the videos Hermes pitches on it. | The last look, each channel's top find, the pitches, the day's quota, `fleet trends` |
+| Mira, the lab chief | At the door of the lab, the building with the glass dome after the last stage | The lab on your PC: what every job works with, and Hermes' proposals to change it. The lamp over the door blinks amber while a proposal waits. | What the lab holds, the proposals that wait, `fleet lab`, and **Enter the lab** |
 
 On each stage:
 
@@ -183,6 +189,13 @@ To add an idea, tell Hermes on Telegram, for example *"Idea: a weekly summary on
 evenings"*, or run `fleet ideas add`. Until you change the list, it holds the starter
 ideas. The first of them, the trend looker, is wrapped: it is the zeppelin over the lot.
 See [`fleet ideas`](../reference/cli.md#fleet-ideas).
+
+### The lab
+
+The building with the glass dome, after the last stage, is the lab. Click Mira at its
+door, then **Enter the lab**, or double-click the building: you go in through an airlock.
+Inside you control what every job works with, and talk with Hermes at the hologram. See
+[The lab](lab.md).
 
 ### The trend looker
 
@@ -322,14 +335,22 @@ fleet studio --tailnet
 ```
 
 ```
-Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html)
-It looks at the VPSs every 20 seconds and only watches: it changes nothing.
+Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
+It looks at the VPSs every 20 seconds. It changes nothing on them: only the lab
+changes what the next jobs get, and only from this computer.
+To use the lab on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+Keep that address to yourself: it lets the device change the lab and talk to Hermes
+(it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
 Open that address on your phone, with the Tailscale app connected. It works on your other
 devices on your tailnet too. With the fleet's
 [Tailscale policy](../tailscale.md), only your own devices can open it.
+
+Your phone can look at the lab with the first address. To change the lab or talk with
+Hermes from the phone, open the address with `#key=` instead. See
+[The lab](lab.md#from-another-device).
 
 The first time, Windows may ask whether Python may communicate on networks. Allow it on
 private networks: Tailscale marks its own network as private on Windows. If you
@@ -362,15 +383,19 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   devices on your tailnet can.
 - The server answers only requests addressed to your PC by its own name or address, so
   a web page from somewhere else cannot read the studio through your browser.
+- The board and the lot only read. The lab is the one page that sends changes, and the
+  server takes them only from the lab's own page, with a key that only your PC gets (or
+  the `#key=` address), as JSON. See [Security](../reference/security.md#the-lab).
 - The page loads its fonts from Google Fonts; everything else comes from your PC.
 - The screening room plays the files in your results folder (`results_dir` in
   `fleet.ini`) straight from your PC: only what finished jobs left in their `output`
   folder, and only videos and pictures (MP4, MOV, WebM, PNG, JPEG, WebP, GIF). Nothing
   is uploaded anywhere. MP4 videos play in every common browser.
 
-To see the studio without a fleet, open `home/studio/studio.html` (the board) or
-`home/studio/pixel.html` (the pixel lot) from the repository in your browser. They show
-an example lot with made-up jobs.
+To see the studio without a fleet, open `home/studio/studio.html` (the board),
+`home/studio/pixel.html` (the pixel lot) or `home/studio/lab.html` (the lab) from the
+repository in your browser. They show an example lot with made-up jobs, and an example lab
+whose changes stay on the page.
 
 ## If something looks wrong
 
