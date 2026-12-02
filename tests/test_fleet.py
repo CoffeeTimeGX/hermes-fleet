@@ -1437,10 +1437,19 @@ class StudioTest(TempDirTest):
                      "history.pushState", "securitypolicyviolation", 'go(page + "#enter")', "e.source !== layer.frame.contentWindow",
                      'go(to === "lot" ? "pixel.html#from-lab" : boardHref)', 'e.data.href === "studio.html" ? "studio.html" : "index.html"'):
             self.assertIn(part, airlock)
-        self.assertIn('from: "lot", host: film, door: labDoorOnScreen', pixel)
+        self.assertIn('from: "lot", door: labDoorOnScreen, isFull, toggleFull', pixel)
         self.assertIn('from: "board"', board)
         for part in ('id="to-board"', "AL.ready(doors)", 'to: "board"'):
             self.assertIn(part, lab)
+        # Full screen is the whole page, which scrolls on under the picture: to the call sheet on the
+        # lot, to the console in the lab. In its frame, the lab asks the page around for it.
+        for part in ("root.requestFullscreen", "html.lot-full .still { order: -1; }", "if (!e.ctrlKey && !e.metaKey) {"):
+            self.assertIn(part, pixel)
+        self.assertNotIn("film.requestFullscreen", pixel)
+        for part in ('id="full"', "AL.askFull()", "html.lab-full .bay", "full: setFull", "root.requestFullscreen"):
+            self.assertIn(part, lab)
+        for part in ('fleetLab: "full"', 'what === "full"', "fullChanged", "f !== document.documentElement"):
+            self.assertIn(part, airlock)
         for part in ('fetch("api/lab"', '"api/hermes/events?after="', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")',
                      'id="h-mic"', "speechSynthesis", "processLocally"):
             self.assertIn(part, lab)  # the lab reads and writes with its key, and talks with Hermes by voice too
@@ -1459,6 +1468,10 @@ class StudioTest(TempDirTest):
         sounds = {f"/sounds/lot-{n}.mp3" for n in re.findall(r'"([a-z0-9-]+)"', re.search(
             r"const SOUND_FILES = \[([^\]]*)\]", pixel).group(1))}
         self.assertEqual(len(sounds), 13)  # every sound the lot asks for is served
+        lab_sounds = {f"/sounds/lab-{n}.mp3" for n in re.findall(r'"([a-z0-9-]+)"', re.search(
+            r"const LAB_FILES = \[([^\]]*)\]", lab).group(1))}
+        self.assertEqual(len(lab_sounds), 10)  # and every sound the lab asks for
+        sounds |= lab_sounds
         self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/airlock.js"}
                          | sounds)
         for path in sounds:

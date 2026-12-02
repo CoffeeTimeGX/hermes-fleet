@@ -5,8 +5,9 @@
    motion it is a short fade. Its sounds play only when the lot's sound is on (the "Sound on"
    button on the pixel lot), and they are made here, nothing is loaded.
    The lab opens in the same page, in a frame over the lot or the board, so nothing reloads:
-   full screen stays, and the doors show in it. Back closes the lab. Where no frame can open,
-   the lab opens as a page of its own (lab.html#enter), as from a link opened in a new tab.
+   full screen stays, and the doors show in it. Full screen belongs to the page around: the lab
+   asks it, and hears when it changes. Back closes the lab. Where no frame can open, the lab
+   opens as a page of its own (lab.html#enter), as from a link opened in a new tab.
    Used by pixel.html, the board and lab.html; it needs nothing else and works from a plain file too. */
 (function () {
   "use strict";
@@ -198,10 +199,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     return { stop, get skipped() { return skipped; } };
   }
   function go(href) { window.location.assign(href); }
-  // In full screen only the full screen element shows, so the doors go into it.
+  // In full screen only the full screen element shows, so the doors go into it. A whole page in
+  // full screen (the lot's, the board's) takes them in its body, as out of it.
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
   function fsHost() {
-    const f = document.fullscreenElement || document.webkitFullscreenElement || null;
-    return f && !/^(CANVAS|VIDEO|IMG|IFRAME)$/.test(f.tagName) ? f : document.body;
+    const f = fsEl();
+    return f && f !== document.documentElement && !/^(CANVAS|VIDEO|IMG|IFRAME)$/.test(f.tagName) ? f : document.body;
   }
   // Shut at once: where a skip or reduced motion leaves the doors.
   function shutNow(el, say, sub) {
@@ -350,8 +353,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
 
   // ---------------------------------------------------------------- the lab in the same page
   // The page you are on keeps the lab in a frame named LAYER: lab.html knows it is in it by that
-  // name, and the two talk with messages (ready, opening, opened, leave). A message moves no page
-  // anywhere but the studio's own views.
+  // name, and the two talk with messages (ready, opening, opened, full, leave). A message moves no
+  // page anywhere but the studio's own views.
   const LAYER = "fleet-lab";
   let layer = null;  // { frame, host, from, o, title, token, pushed }
   function embedded() { try { return window.parent !== window && window.name === LAYER; } catch (e) { return false; } }
@@ -398,10 +401,26 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     try { if (L.pushed && history.state && history.state.fleetLab === L.token) history.back(); } catch (e) { /* it stays */ }
   }
 
+  // Full screen, for the lab in its frame: the page around goes full screen, all of it, and the
+  // lab fills it. o.isFull() and o.toggleFull() are the page's own (the lot's); without them, the
+  // page itself goes in and out.
+  function fullOn(o) { return o && o.isFull ? !!o.isFull() : !!fsEl(); }
+  function toggleFull(o) {
+    if (o && o.toggleFull) { o.toggleFull(); return; }
+    const root = document.documentElement;
+    if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); return; }
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    try { const pr = req && req.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(() => {}); } catch (e) { /* no full screen here */ }
+  }
+  function fullChanged() { if (layer) tell(layer.frame, "full", { on: fullOn(layer.o) }); }
+  document.addEventListener("fullscreenchange", fullChanged);
+  document.addEventListener("webkitfullscreenchange", fullChanged);
+
   // Into the lab. o: { href, from ("lot" or "board": the lab opens over this page; without it, the
-  // lab opens as a page of its own), host (where the doors and the lab go: the lot's film, so they
-  // show in its full screen), canvas, clip, x, y (the lab's door on the screen), door() (the same,
-  // for the way out), opened(), closed() (the page under the lab rests and wakes) }
+  // lab opens as a page of its own), host (where the doors and the lab go; by default the full
+  // screen element or the body), canvas, clip, x, y (the lab's door on the screen), door() (the
+  // same, for the way out), opened(), closed() (the page under the lab rests and wakes),
+  // isFull(), toggleFull() (the page's full screen, see above) }
   async function enter(o) {
     o = o || {};
     const page = o.href || "lab.html";
@@ -417,6 +436,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     if (!got) { g.stop(); go(page + "#enter"); return; }  // no frame here: the lab opens as a page of its own
     layer = { frame: got.frame, host, from: o.from, o, title: document.title, token: Date.now() + ":" + Math.random(), pushed: false };
     document.documentElement.classList.add("al-in-lab");
+    fullChanged();  // the lab lays itself out for full screen, or not, behind the shut doors
     if (got.title) document.title = got.title;
     if (o.opened) o.opened();
     const skipped = await openDoors(el, g, (fn) => { skipNow = fn; }, "lab", { hold: 200, opening: () => tell(got.frame, "opening") });
@@ -452,7 +472,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     if (!layer || !e.data || e.source !== layer.frame.contentWindow) return;
     const what = e.data.fleetLab;
     if (what === "leave") closeLayer(e.data.to === "board" ? "board" : "lot", e.data.href === "studio.html" ? "studio.html" : "index.html", false);
-    else if (what === "ready" && !running) tell(layer.frame, "opened", { skipped: true });  // the lab loaded again in its frame
+    else if (what === "full" && !running) toggleFull(layer.o);  // the lab's Full screen button or F key
+    else if (what === "ready" && !running) { fullChanged(); tell(layer.frame, "opened", { skipped: true }); }  // the lab loaded again in its frame
   });
   window.addEventListener("popstate", (e) => {
     if (layer && !running && !(e.state && e.state.fleetLab === layer.token)) closeLayer(layer.from, "", true);
@@ -480,7 +501,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   }
 
   // In the lab's frame: the page around waits for this before it opens its doors, and says when
-  // they open. opts: { opening(), opened(skipped) }. Outside a frame it does nothing.
+  // they open and when it goes in or out of full screen. opts: { opening(), opened(skipped),
+  // full(on) }. Outside a frame it does nothing.
   if (embedded()) toParent({ fleetLab: "here" });
   function ready(opts) {
     if (!embedded()) return false;
@@ -489,6 +511,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       if (e.source !== window.parent || !e.data) return;
       if (e.data.fleetLab === "opening" && opts.opening) opts.opening();
       else if (e.data.fleetLab === "opened" && opts.opened) opts.opened(!!e.data.skipped);
+      else if (e.data.fleetLab === "full" && opts.full) opts.full(!!e.data.on);
     });
     let sent = false;
     const send = () => { if (!sent) { sent = true; toParent({ fleetLab: "ready", title: document.title }); } };
@@ -538,6 +561,9 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     running = null;
   });
 
-  window.FleetAirlock = { enter, leave, arrive, arrival, ready, sfx: SFX,
+  // In the lab's frame, the Full screen button asks the page around (its answer comes as full(on)).
+  function askFull() { if (!embedded()) return false; toParent({ fleetLab: "full" }); return true; }
+
+  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, sfx: SFX,
     get busy() { return !!running; }, get inLab() { return !!layer; }, get embedded() { return embedded(); } };
 })();

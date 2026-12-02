@@ -36,7 +36,7 @@ h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 [hidden] { display: none !important; }
-.wrap { max-width: 1480px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; gap: 14px; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
 .eyebrow { font: 600 12px/1 var(--font-pixel); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
 h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
@@ -52,7 +52,7 @@ h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
 @media (min-width: 1120px) { .lab { grid-template-columns: minmax(0, 1.05fr) minmax(420px, 1fr); } .bay { position: sticky; top: 12px; } }
 
 /* The bay: the pixel lab in a dark frame. */
-.bay { margin: 0; display: grid; gap: 8px; }
+.bay { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }  /* the frame's width, whatever the picture's: fit() sizes the picture to it */
 .film { position: relative; background: var(--film); padding: 12px; border-radius: 4px; border: 2px solid #000; }
 .screen { position: relative; margin: 0 auto; width: fit-content; max-width: 100%; }
 #room { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: manipulation; }
@@ -67,12 +67,20 @@ h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
 .hbtn[aria-pressed="true"] { background: #fff; color: #111; }
 .hbtn.exit { border-color: #f2c230; color: #f2c230; }
 .hbtn.exit:hover { background: #f2c230; color: #111; }
+@media (max-width: 560px) { .hud .badge, .hud .hbtn { font-size: 10px; padding: 3px 5px 2px; } .hud { gap: 3px; } .hud-r { flex-direction: column; align-items: flex-end; } }
 .nametag { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap;
   font: 600 12px/1.1 var(--font-pixel); background: #0c1114; color: #e9fbfc; border: 2px solid #39c2b9; padding: 4px 6px 3px; }
 .nametag span { color: #7dffb0; font-weight: 500; }
 .caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; color: var(--ink-soft); font-size: 12.5px; }
 .caption b { font: 600 13px/1.2 var(--font-pixel); color: var(--ink); letter-spacing: .04em; }
 @keyframes blink { 50% { opacity: .15; } }
+/* Full screen, as on the lot: the lab fills the screen, and the console is under it, a scroll away. */
+html.lab-full .wrap { max-width: none; padding: 0 0 40px; }
+html.lab-full .top { display: none; }
+html.lab-full .lab { display: contents; }
+html.lab-full .bay { position: static; order: -1; }
+html.lab-full .wrap > :not(.lab), html.lab-full .console, html.lab-full .caption { width: min(1448px, calc(100% - 32px)); justify-self: center; }
+html.lab-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
 
 /* The console: a tab for each station of the lab. */
 .console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
@@ -219,6 +227,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
           <div class="hud hud-l"><span class="badge" id="badge">Example</span></div>
           <div class="hud hud-r">
             <button type="button" class="hbtn" id="s-sound" aria-pressed="false" title="The sounds of the airlock and the lab, as on the pixel lot">Sound off</button>
+            <button type="button" class="hbtn" id="full" aria-pressed="false" title="Full screen (F): the console is under the lab, scroll down">Full screen</button>
             <button type="button" class="hbtn exit" id="exit" title="Back to the pixel lot, through the airlock">Exit to the lot</button>
           </div>
           <div class="nametag" id="nametag" hidden></div>
@@ -1119,8 +1128,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   const screenEl = $("screen"), tagEl = $("nametag");
   let scale = 1;
   function fit() {
-    const box = screenEl.parentElement, dpr = window.devicePixelRatio || 1;
-    const cw = Math.max(240, box.clientWidth - 24), ch = Math.max(200, window.innerHeight * 0.8);
+    const box = screenEl.parentElement, dpr = window.devicePixelRatio || 1, full = isFull();
+    const cw = full ? box.clientWidth : Math.max(240, box.clientWidth - 24), ch = full ? box.clientHeight : Math.max(200, window.innerHeight * 0.8);
     const k = Math.max(1, Math.min(Math.floor((cw * dpr) / W), Math.floor((ch * dpr) / H)));
     let s = k / dpr;
     if (k < 2) s = Math.min(cw / W, ch / H);
@@ -1165,9 +1174,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     const h = pickAt(e);
     if (!h) return;
     if (h.key === "door") return leave();
-    if (h.key.startsWith("pod:")) { openTab("harness", { channel: h.key.slice(4) }); picked = h.key; goTo("pods"); return; }
     const st = STATIONS[h.key];
-    if (st && st.tab) openTab(st.tab, st.sec ? { sec: st.sec } : null, h.key);
+    if (h.key.startsWith("pod:")) { openTab("harness", { channel: h.key.slice(4) }); picked = h.key; goTo("pods"); }
+    else if (st && st.tab) openTab(st.tab, st.sec ? { sec: st.sec } : null, h.key);
+    else return;
+    // In full screen the console is under the lab: down to it, the foot of the lab still in sight.
+    if (isFull()) document.querySelector(".console").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   });
 
   // ---------------------------------------------------------------- the console
@@ -1196,7 +1208,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     }
     if (k === "hermes") startLink();
     contextChip();
-    if (window.innerWidth < 1120) $("tabs").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+    if (window.innerWidth < 1120 && !isFull()) $("tabs").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
   }
   function renderTabs() {
     for (const [k] of TABS) {
@@ -1566,6 +1578,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       case "error": chat.cur = null; sys(e.text, "bad"); if (fresh) { HS.errAt = Date.now(); sfx("no"); } break;
       case "done":
         if (chat.cur) chat.cur.classList.remove("typing");
+        if (fresh && chat.cur && e.stop !== "cancelled") sfx("answer");
         if (e.stop === "cancelled") sys("Stopped");
         if (fresh && chat.cur && (chat.spoken || $("h-speak").checked)) speak(chat.cur.raw);
         chat.cur = null;
@@ -1834,18 +1847,117 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   if (!window.speechSynthesis) $("h-speak").parentElement.hidden = true;
 
   // ---------------------------------------------------------------- sound
+  // The lab can be heard when the lot's sound is on (one switch, on the lot or here): its air, the
+  // server rack's fans, the channel pods bubbling and the hologram's hum, louder while Hermes works
+  // or listens; a ping when Hermes answers, two beeps when it asks you something or a proposal
+  // comes in, and the log printer when a change is saved. The sounds are Lumina SFX recordings
+  // (sounds/, see sounds/CREDITS.md), loaded when the lab is first heard. Until a short one is in,
+  // or where none can load (the page opened as a plain file), the airlock's own sounds stand in.
   const sndBtn = $("s-sound");
+  const ACtx = window.AudioContext || window.webkitAudioContext;
+  const LAB_FILES = ["air", "hum", "fans", "pods", "ping", "ask", "beep", "print", "on", "off"];
+  const BEDS = { air: 0.5, fans: 0.2, pods: 0.28, hum: 0.1 };  // each loop's level; the hum at rest
+  const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
   const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
   function soundUI() { const on = soundOn(); sndBtn.textContent = on ? "Sound on" : "Sound off"; sndBtn.setAttribute("aria-pressed", String(on)); }
-  sndBtn.addEventListener("click", () => { try { localStorage.setItem("fleet-lot-sound", soundOn() ? "off" : "on"); } catch (e) { /* this visit */ } soundUI(); sfx("ok"); });
+  function audioCtx() {  // made the first time the lab is heard
+    if (SND.ac || !ACtx) return SND.ac;
+    try {
+      const ac = new ACtx(), comp = ac.createDynamicsCompressor(), out = ac.createGain();
+      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4;
+      out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      SND.ac = ac; SND.out = out;
+      loadSounds(ac);
+    } catch (e) { SND.ac = null; }
+    return SND.ac;
+  }
+  function loadSounds(ac) {
+    if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
+    for (const name of LAB_FILES) {
+      fetch("sounds/lab-" + name + ".mp3")
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
+        .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })
+        .catch(() => { /* the airlock's sounds stand in */ });
+    }
+  }
+  function seamless(ac, buf) {  // a loop that joins without a seam, whatever the decoder left at the ends
+    const r = buf.sampleRate, trim = Math.round(0.06 * r), fade = Math.round(0.4 * r), m = buf.length - 2 * trim;
+    if (m < fade * 3) return buf;
+    const n = m - fade, out = ac.createBuffer(buf.numberOfChannels, n, r);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c), o = out.getChannelData(c);
+      for (let i = 0; i < n; i++) o[i] = d[trim + i];
+      for (let i = 0; i < fade; i++) {  // the start is the end fading into the start
+        const x = (i / fade) * Math.PI / 2;
+        o[i] = d[trim + i] * Math.sin(x) + d[trim + n + i] * Math.cos(x);
+      }
+    }
+    return out;
+  }
+  function bed(ac, name, buf) {
+    const g = ac.createGain(), src = ac.createBufferSource();
+    g.gain.value = 0; g.connect(SND.out);
+    src.buffer = seamless(ac, buf); src.loop = true; src.connect(g); src.start(0, Math.random() * src.buffer.duration);
+    SND.beds[name] = g;
+    ambience();
+  }
+  function ambience() {  // the room wakes with its lights; the hum follows Hermes
+    if (!SND.ac || SND.ac.state !== "running") return;
+    const t = SND.ac.currentTime, lit = power.on || performance.now() >= power.t0;
+    for (const name of Object.keys(BEDS)) {
+      const g = SND.beds[name];
+      if (!g) continue;
+      const v = !lit ? 0 : name === "hum" && (HS.busy || HS.listening) ? 0.34 : BEDS[name];
+      g.gain.setTargetAtTime(v, t, name === "hum" ? 0.4 : 1.2);
+    }
+  }
+  function clip(name, level) {  // one of the recordings, once; false while it is not in
+    const ac = SND.ac, b = SND.buf[name];
+    if (!ac || !b || ac.state !== "running") return false;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    g.gain.value = level; src.buffer = b; src.connect(g); g.connect(SND.out); src.start();
+    return true;
+  }
+  function startSound() {
+    if (!soundOn() || document.hidden) return;
+    const ac = audioCtx();
+    if (!ac) return;
+    const go = () => {
+      SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0.85, ac.currentTime, 0.25);
+      clearInterval(SND.timer); SND.timer = setInterval(ambience, 400); ambience();
+    };
+    if (ac.state === "running") go(); else ac.resume().then(go, () => { /* it waits for a click */ });
+  }
+  function hushSound() {
+    clearInterval(SND.timer); SND.timer = 0;
+    if (!SND.ac) return;
+    const ac = SND.ac;
+    SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0, ac.currentTime, 0.06);
+    setTimeout(() => { if ((!soundOn() || document.hidden) && ac.state === "running") ac.suspend().catch(() => {}); }, 400);
+  }
+  sndBtn.addEventListener("click", () => {
+    const on = !soundOn();
+    try { localStorage.setItem("fleet-lot-sound", on ? "on" : "off"); } catch (e) { /* this visit */ }
+    soundUI();
+    if (on) { startSound(); sfx("on"); } else hushSound();
+  });
+  // A browser lets a page make sound only after a click, a tap or a key: sound left on waits for one.
+  const firstTouch = () => { if (soundOn() && !document.hidden && (!SND.ac || SND.ac.state !== "running")) startSound(); };
+  for (const ev of ["pointerdown", "pointerup", "touchend", "keydown"]) document.addEventListener(ev, firstTouch, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hushSound(); else if (SND.ac) startSound(); });
   function sfx(kind) {
-    if (!AL || !AL.sfx || !soundOn()) return;
-    if (kind === "ok") AL.sfx.granted();
+    if (!soundOn()) return;
+    const file = { ok: "print", no: "off", ask: "ask", mic: "beep", answer: "ping", on: "on" }[kind];
+    if (file && clip(file, kind === "ok" ? 0.7 : 0.9)) return;
+    if (!AL || !AL.sfx) return;  // until the recordings are in, the airlock's own sounds
+    if (kind === "ok" || kind === "on" || kind === "answer") AL.sfx.granted();
     else if (kind === "no") AL.sfx.sealed();
     else if (kind === "ask") AL.sfx.scan();
     else if (kind === "mic") AL.sfx.bolts();
   }
   soundUI();
+  startSound();  // heard at once where the browser allows it, else from the first click
 
   // ---------------------------------------------------------------- leaving, the page around
   // In a frame over the lot or the board (airlock.js), the page around closes the lab: these
@@ -1857,6 +1969,44 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   $("to-board").addEventListener("click", (e) => {
     if (!framed || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault(); AL.leave({ href: $("to-board").getAttribute("href"), to: "board" });
+  });
+
+  // ---------------------------------------------------------------- full screen
+  // As on the lot: the lab fills the screen, and the page scrolls on to the console under it. In
+  // its frame over the lot or the board, the button asks the page around, which goes full screen
+  // and says so (setFull, through airlock.js). Where a browser has no full screen (an iPhone), the
+  // lab fills the window the same way.
+  const fullBtn = $("full"), fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let fullFromY = 0, inWindow = false;
+  function isFull() { return document.documentElement.classList.contains("lab-full"); }
+  function setFull(on) {
+    if (on === isFull()) return;
+    if (on) fullFromY = window.scrollY;
+    document.documentElement.classList.toggle("lab-full", on);
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullBtn.setAttribute("aria-pressed", String(on));
+    fit();
+    window.scrollTo(0, on ? 0 : fullFromY);  // in, the lab at the top; out, back where you were
+  }
+  function toggleFull() {
+    if (framed && AL.askFull()) return;
+    const root = document.documentElement;
+    if (fsEl() || inWindow) {
+      inWindow = false;
+      if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
+      setFull(false);
+      return;
+    }
+    const req = root.requestFullscreen || root.webkitRequestFullscreen, fallback = () => { inWindow = true; setFull(true); };
+    if (!req) { fallback(); return; }
+    try { const pr = req.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(fallback); } catch (e) { fallback(); }
+  }
+  if (!framed) for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => setFull(fsEl() === document.documentElement || inWindow));
+  fullBtn.addEventListener("click", toggleFull);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target, typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t.isContentEditable);
+    if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { toggleFull(); e.preventDefault(); }
+    else if (e.key === "Escape" && inWindow && !e.defaultPrevented) toggleFull();
   });
   function chrome() {
     const badge = $("badge"), note = $("notice");
@@ -1876,9 +2026,12 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       cv.setAttribute("aria-label", "The lab, drawn in pixel art: " + $("take").textContent.replace(/^The lab · /, "") + ". The console lists everything in it.");
     }
   }
-  let built = "";
+  let built = "", waitingSeen = null;
   function draw() {
     if (!snap) return;
+    const waiting = (snap.proposals || []).filter((x) => x.status === "waiting").length;
+    if (waitingSeen != null && waiting > waitingSeen) sfx("ask");  // a proposal came in
+    waitingSeen = waiting;
     const sig = JSON.stringify([snap.parts, snap.switches, snap.harness, snap.channels, snap.kits, snap.proposals && snap.proposals.map((x) => x.status), (snap.history || []).length,
       snap.hermes && [snap.hermes.skills, snap.hermes.routines, snap.hermes.found], snap.vps_skills, snap.tools && snap.tools.length, snap.spend]);
     if (sig !== built) { built = sig; buildRoom(); }
@@ -1899,7 +2052,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     await refresh();
     fit();
     requestAnimationFrame(frame);
-    const doors = { opening: () => { power.t0 = performance.now(); }, opened: (skipped) => { if (skipped) power.on = true; } };
+    const doors = { opening: () => { power.t0 = performance.now(); }, opened: (skipped) => { if (skipped) power.on = true; }, full: setFull };
     if (framed) AL.ready(doors);  // the page around opens its doors on this lab
     else if (AL) AL.arrive("lab", doors);
     if (!LIVE) sys("This is the example lab. Say something to hear the recording.");

@@ -5483,7 +5483,7 @@ def studio_page_html() -> bytes:
 def studio_files() -> dict:
     """What the studio serves, by path: the board, the pixel lot, the lab, the scripts they
     share, marked live so that they ask this computer for the fleet instead of showing their
-    example lot, and the pixel lot's sounds (Lumina SFX recordings, sounds/CREDITS.md)."""
+    example lot, and the sounds of the pixel lot and the lab (Lumina SFX, sounds/CREDITS.md)."""
     html, js = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
     board = studio_page_html()
     data = b"window.FLEET_STUDIO_LIVE = true;\n" + (STUDIO_DIR / "studio-data.js").read_bytes()
@@ -5491,8 +5491,9 @@ def studio_files() -> dict:
              "/pixel.html": ((STUDIO_DIR / "pixel.html").read_bytes(), html), "/studio-data.js": (data, js),
              "/lab.html": ((STUDIO_DIR / "lab.html").read_bytes(), html),
              "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js)}
-    for f in sorted((STUDIO_DIR / "sounds").glob("lot-*.mp3")):
-        files[f"/sounds/{f.name}"] = (f.read_bytes(), "audio/mpeg")
+    for place in ("lot", "lab"):
+        for f in sorted((STUDIO_DIR / "sounds").glob(f"{place}-*.mp3")):
+            files[f"/sounds/{f.name}"] = (f.read_bytes(), "audio/mpeg")
     return files
 
 

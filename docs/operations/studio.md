@@ -279,7 +279,7 @@ while the tab is hidden.
 
 The sounds are recordings made with [Lumina SFX](../providers/skills.md#lumina-sfx), the
 same sound library the VPSs use, in `home/studio/sounds/` (about 400 KB, loaded when you
-turn sound on). A lot opened as a plain file cannot load them, so it makes simpler sounds
+turn sound on). The lab has sounds of its own: see [Sound in the lab](lab.md#sound). A lot opened as a plain file cannot load them, so it makes simpler sounds
 of its own in the page instead.
 
 ### The screening room
@@ -307,8 +307,14 @@ waited for a usage limit. It does not show each step a session took.
 ### Full screen
 
 Click **Full screen** at the top right of the picture, or press F. The lot fills the
-screen. After three seconds without the mouse, the controls on the right fade; move the
-mouse to bring them back. To leave, click **Exit full screen**, or press F or Esc.
+screen, and the rest of the page is still under it: scroll down with the mouse wheel to
+the tally and the call sheet, as outside full screen. After three seconds without the
+mouse, the controls on the right fade; move the mouse to bring them back. To leave, click
+**Exit full screen**, or press F or Esc.
+
+The lab opens in full screen too when you go in from here, and it works the same way: the
+lab fills the screen, and its console is under it. See
+[Full screen in the lab](lab.md#full-screen).
 
 While the lot fills the screen, your PC's screen stays on, so you can leave the lot open
 on a spare screen day and night. Browsers allow that only on your PC's own address
@@ -318,8 +324,8 @@ yourself. Turn the phone sideways for a bigger lot.
 ### Zoom in
 
 To look closer, click **+** at the top right of the picture, or hold Ctrl and turn the
-mouse wheel over the picture. A touchpad pinch works too, and in full screen the mouse
-wheel zooms on its own. On a phone, pinch the picture with two fingers. The pixels stay
+mouse wheel over the picture, in full screen too. A touchpad pinch works too. On a phone,
+pinch the picture with two fingers. The pixels stay
 sharp at every step, up to six times the whole view.
 
 Zoomed in, drag the picture to look around. **−** zooms out, and **See all** shows the

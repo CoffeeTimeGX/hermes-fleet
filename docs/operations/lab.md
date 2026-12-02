@@ -60,6 +60,35 @@ lab, and its sounds pause.
 - Where a page cannot hold the lab, the lab opens as a page of its own after the doors
   shut. Full screen ends then.
 
+### Full screen
+
+Click **Full screen** at the top right of the room, or press F. The lab fills the screen,
+and the console is under it: scroll down to reach it. When you click a station, the page
+scrolls down to its tab on its own. To leave, click **Exit full screen**, or press F or
+Esc.
+
+Full screen is the same as the lot's. Go in from the lot in full screen, and the lab opens
+in full screen. Leave full screen in the lab, and the lot is out of it too when you go
+back.
+
+### Sound
+
+With the sound on, you hear the lab: its air, the fans of the server rack and the bubbling
+of the channel pods. The hologram hums, louder while Hermes works or listens to you.
+
+| You hear | It means |
+| --- | --- |
+| A short beep | Hermes listens: you pressed **Talk**. |
+| A ping | Hermes answered. |
+| Two beeps | Hermes asks you something, or a new proposal came in. |
+| The log printer | A change was saved. |
+| A switch clicking off | A change could not be saved, or Hermes ran into an error. |
+
+**Sound on** and **Sound off** are the same switch as the lot's: turn it on in either
+place. The sounds are recordings made with Lumina SFX, like the lot's, in
+`home/studio/sounds/`. Browsers play sound only after you click, tap or press a key, so a
+lab opened on its own page stays quiet until you do.
+
 ## The stations
 
 Everything in the lab has its place in the room. Point at a station to see its name, and

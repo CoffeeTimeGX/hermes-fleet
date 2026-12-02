@@ -1,9 +1,9 @@
-# The pixel lot's sounds
+# The pixel lot's and the lab's sounds
 
 These files are rendered with [Lumina SFX](https://github.com/LuminaBench/lumina-sfx)
 v1.5.0 (commit `dbf1a1487fbbaa26e7335f5d3e2943219a0612c3`), the sound library the VPSs also
-use, then saved as small mono MP3 files. `home/studio/pixel.html` plays them; `fleet
-studio` serves them as `/sounds/<file>`.
+use, then saved as small mono MP3 files. `home/studio/pixel.html` plays the `lot-` files
+and `home/studio/lab.html` the `lab-` files; `fleet studio` serves them as `/sounds/<file>`.
 
 They are **not** under this repository's licence. The Lumina sound designs are under the
 *Lumina Open Game Audio License 1.0* (see Lumina's
@@ -27,6 +27,16 @@ CC0 (public domain).
 | `lot-rain.mp3` | `light-rain-loop` | rain | [08-24-rain-car-windscreen](https://freesound.org/people/DanielHren/sounds/750219/) by DanielHren (CC0-1.0) |
 | `lot-storm.mp3` | `heavy-storm-rain-loop` | heavy rain, on top of the rain | [08-24-rain-car-windscreen](https://freesound.org/people/DanielHren/sounds/750219/) by DanielHren (CC0-1.0) |
 | `lot-wind.mp3` | `slow-wind-gusts-loop` | wind, in snow, fog and cloud | made by Lumina (no recording) |
+| `lab-air.mp3` | `environmental-scrubber-bed-loop` | the lab's air, all the time | made by Lumina (no recording) |
+| `lab-hum.mp3` | `energy-blade-hum-loop` | the hologram's hum, louder while Hermes works or listens | made by Lumina (no recording) |
+| `lab-fans.mp3` | `desk-fan-running-loop` | the server rack's fans | [table fan.wav](https://freesound.org/people/Cambra/sounds/102710/) by Cambra (CC0-1.0) |
+| `lab-pods.mp3` | `bubbles-rising-beside-a-submerged-wall-gentle-laps-loop` | the channel pods bubbling | [140816_Brela_HarborSub2.wav](https://freesound.org/people/blaukreuz/sounds/249755/) by blaukreuz (CC0-1.0); [Aquatic sound of some bubble in a swimming pool (underwater recording)](https://freesound.org/people/felix.blume/sounds/208816/) by felix.blume (CC0-1.0); [Water Splash](https://freesound.org/people/felix.blume/sounds/434978/) by felix.blume (CC0-1.0) |
+| `lab-ping.mp3` | `hologram-scan-ping` | Hermes answers | made by Lumina (no recording) |
+| `lab-ask.mp3` | `panel-advisory-warning-two-hardware-beeps` | Hermes asks you something, or a proposal comes in | [Microwave Beeps](https://freesound.org/people/joe_anderson22/sounds/389214/) by joe_anderson22 (CC0-1.0); [SWITCH BUTTON PRESSING.wav](https://freesound.org/people/EricsSoundschmiede/sounds/457411/) by EricsSoundschmiede (CC0-1.0) |
+| `lab-beep.mp3` | `device-connect-beep` | the microphone opens | made by Lumina (no recording) |
+| `lab-print.mp3` | `desktop-printer-paper-feed-engagement` | a change is saved: the log printer prints it | [Ratchet Wrench Fast Multiple](https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/) by Rudmer_Rotteveel (CC0-1.0) |
+| `lab-on.mp3` | `layer-visibility-toggled-on` | the sound goes on | [Light Switch ON / OFF](https://freesound.org/people/FillSoko/sounds/257958/) by FillSoko (CC0-1.0); [Normal click](https://freesound.org/people/Breviceps/sounds/448086/) by Breviceps (CC0-1.0) |
+| `lab-off.mp3` | `layer-visibility-toggled-off` | a change is refused, or something fails | [Normal click](https://freesound.org/people/Breviceps/sounds/448086/) by Breviceps (CC0-1.0); [Light Switch ON / OFF](https://freesound.org/people/FillSoko/sounds/257958/) by FillSoko (CC0-1.0) |
 
 ## Make them again
 
@@ -36,7 +46,9 @@ With a clone of Lumina SFX at that commit and Node.js 22.20 or newer:
 bash home/studio/sounds/render.sh /path/to/lumina-sfx
 ```
 
+Add `lot-` or `lab-` after the path to render only those files.
+
 It renders each sound to WAV with Lumina's `scripts/remix.mjs` (in Node's permission
 sandbox: it may read the clone and write only its output folder), then encodes the MP3
 files here with `ffmpeg`. To change a sound, change its line in `render.sh`, render, and
-listen on the pixel lot.
+listen on the pixel lot or in the lab.
