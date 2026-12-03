@@ -235,6 +235,20 @@ h1, h2, p, dl, dd, ol { margin: 0; }
   overflow-wrap: anywhere;
 }
 .channel.none { color: var(--ink-soft); font-weight: 600; font-size: 18px; }
+.inside {
+  justify-self: start;
+  margin-top: 4px;
+  font-family: var(--font-sign);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+.inside:hover { color: var(--ink); }
+.inside:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .stage-no {
   font-family: var(--font-stencil);
   font-size: 64px;
@@ -649,7 +663,9 @@ body.replaying .lot { filter: sepia(0.22); }
     const roof = el("div", { class: "roof" },
       el("div", { class: "roof-text" },
         el("p", { class: "k stage-label", text: "Stage " + no + " · " + n.name }),
-        el("p", { class: chans.length ? "channel" : "channel none", text: chanText })),
+        el("p", { class: chans.length ? "channel" : "channel none", text: chanText }),
+        el("a", { class: "inside", href: "stage.html?vps=" + encodeURIComponent(n.name), "data-no": no, "data-vps": n.name,
+          title: "Go inside stage " + no + ": its videos (watch, pull, delete), what it is making and its disk and memory", text: "Go inside" })),
       el("span", { class: "stage-no", "aria-hidden": "true", text: no }));
 
     const set = el("div", { class: "set" });
@@ -974,6 +990,15 @@ body.replaying .lot { filter: sepia(0.22); }
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     window.FleetAirlock.enter({ href: "lab.html", from: "board" });
+  });
+  // Into a stage the same way, in its colour: its videos, what it makes, its disk and memory (stage.html).
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a.inside");
+    const AL = window.FleetAirlock;
+    if (!a || !AL || !AL.stageLook || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const no = a.dataset.no, name = a.dataset.vps;
+    AL.enter({ href: a.getAttribute("href"), from: "board", look: AL.stageLook(no, name, FS.stageHue(no)) });
   });
 })();
 </script>

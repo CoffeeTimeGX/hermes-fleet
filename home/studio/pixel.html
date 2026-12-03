@@ -342,6 +342,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   const FS = window.FleetStudio;
   const { LIVE, DAY_MS, when, ago, span, timecode, clock, localTimes, stageNo, plural,
     activityText, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState } = FS;
+  const stageHue = FS.stageHue || (() => "#a3322a");  // a stage's own colour: its number here, its inside
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // The lot's own clock: now, or the moment a replay shows.
   const nowMs = () => (FS.now ? FS.now() : Date.now());
@@ -1148,7 +1149,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     // the lamp over the door, the number, the breaker box
     dq(1.93, 2.27, 25, 29, "#2b2a28");
     st.lamp = S(st, 2.1, 0.15, 27);
-    const no = String(st.no), sc = no.length === 1 ? 2 : 1, nc = dim ? mix(PAL.number, "#45413e", dim) : PAL.number;
+    const no = String(st.no), sc = no.length === 1 ? 2 : 1, own = stageHue(no), nc = dim ? mix(own, "#45413e", dim) : own;
+    st.doorAt = S(st, 2.1, 0, 10);  // for the dive in and out of its inside
     const np = S(st, R ? 3.55 : 4.9, 0, 30);
     text(g, no, np[0], np[1], nc, { big: true, scale: sc, shear: R ? 1 : -1 });
     dq(3.95, 4.45, 8, 13, "#80888b");
@@ -2618,7 +2620,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const prov = claudeOf(s), lim = limitOf(s), unpulled = Number(q.unpulled) || 0;
     const disk = s.disk_free_gb != null ? gb(s.disk_free_gb) + " free (" + s.disk_free_pct + "%)" : "?";
     const gen = when(snap && snap.generated_at);
-    add({ key: st.key + ":stage", name: "Stage " + st.no, role: "Sound stage", where: nm + " · " + chs, group: grp, order: 0, object: "stage",
+    add({ key: st.key + ":stage", name: "Stage " + st.no, role: "Sound stage", where: nm + " · " + chs, group: grp, order: 0, object: "stage", stage: nm, stageNo: st.no,
       stands: "the VPS " + nm,
       quote: "Stage " + st.no + " makes " + chs + ". " + ss.sign + ": " + ss.note + ".",
       params: up ? [["VPS", nm], ["Channels", chs], ["Lamp", ss.sign + ", " + ss.note], ["Sessions", (Number(q.running) || 0) + " of " + (s.max_parallel || n.sessions || 1) + " in use"],
@@ -3735,7 +3737,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     }
     D.cmd.hidden = !m.cmd;
     D.watch.hidden = !m.film;
-    D.enter.hidden = !m.lab;
+    D.enter.hidden = !m.lab && !m.stage;
+    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : "Enter the lab";
     if (D.code.textContent !== (m.cmd || "")) { D.code.textContent = m.cmd || ""; D.copy.textContent = "Copy"; }
     if (fresh || m.quote !== shownQuote) type(m.quote, fresh || !!m.reads);
     drawPortrait($("portrait"), m);
@@ -3821,12 +3824,39 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     AL.enter(Object.assign({ href: "lab.html", from: "lot", door: labDoorOnScreen, isFull, toggleFull,
       opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, labDoorOnScreen() || {}));
   }
-  D.enter.addEventListener("click", enterLab);
+  // Into a stage: the same airlock, in the stage's colour, to its inside (stage.html): the videos
+  // that VPS made, its memory and its disk, the same rooms for every stage.
+  function stageDoorOnScreen(name) {
+    const st = stagesNow.find((x) => x.node.name === name);
+    if (!st || !st.doorAt || !W) return null;
+    const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = st.doorAt;
+    const clip = { left: Math.max(0, v.left), top: Math.max(0, v.top), right: Math.min(window.innerWidth, v.right), bottom: Math.min(window.innerHeight, v.bottom) };
+    if (clip.right - clip.left < 20 || clip.bottom - clip.top < 20) return null;
+    return { canvas: cv, clip: { left: clip.left, top: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+      x: Math.max(clip.left, Math.min(clip.right, r.left + (x / W) * r.width)), y: Math.max(clip.top, Math.min(clip.bottom, r.top + (y / H) * r.height)) };
+  }
+  function stageLookOf(name) {
+    const i = stagesNow.findIndex((x) => x.node.name === name), no = i >= 0 ? stagesNow[i].no : stageNo(name, 0);
+    return window.FleetAirlock && window.FleetAirlock.stageLook ? window.FleetAirlock.stageLook(no, name, stageHue(no)) : null;
+  }
+  function enterStage(name) {
+    const AL = window.FleetAirlock, href = "stage.html?vps=" + encodeURIComponent(name);
+    if (!AL) { location.href = href; return; }
+    if (AL.busy || AL.inLab) return;
+    closeDialog();
+    AL.enter(Object.assign({ href, from: "lot", look: stageLookOf(name), door: () => stageDoorOnScreen(name), isFull, toggleFull,
+      opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, stageDoorOnScreen(name) || {}));
+  }
+  D.enter.addEventListener("click", () => { const m = selected && castBy.get(selected); if (m && m.stage) enterStage(m.stage); else enterLab(); });
   $("to-lab").addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;  // a new tab or window: no airlock
     e.preventDefault(); enterLab();
   });
-  cv.addEventListener("dblclick", (e) => { const [x, y] = worldAt(e); if (pickAt(x, y) === LAB) enterLab(); });
+  cv.addEventListener("dblclick", (e) => {
+    const [x, y] = worldAt(e), key = pickAt(x, y), m = key && castBy.get(key);
+    if (key === LAB) enterLab();
+    else if (m && m.stage) enterStage(m.stage);  // a double click on a stage goes in
+  });
   $("d-prev").addEventListener("click", () => step(-1));
   $("d-next").addEventListener("click", () => step(1));
   $("d-close").addEventListener("click", closeDialog);
@@ -4452,8 +4482,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   window.addEventListener("resize", fit);
   syncTime(true);
   requestAnimationFrame(loop);
-  // Back from the lab: the airlock opens and the lot zooms out of the lab's door.
-  if (window.FleetAirlock) window.FleetAirlock.arrive("lot", { door: labDoorOnScreen, hold: 360 });
+  // Back from the lab or a stage: the airlock opens and the lot zooms out of that door.
+  if (window.FleetAirlock) {
+    const came = window.FleetAirlock.arrival() || "", stage = /^from-stage-(.+)$/.exec(came);
+    if (stage) window.FleetAirlock.arrive("lot", { door: () => stageDoorOnScreen(stage[1]), look: stageLookOf(stage[1]), hold: 360 });
+    else window.FleetAirlock.arrive("lot", { door: labDoorOnScreen, hold: 360 });
+  }
 })();
 </script>
 </body>

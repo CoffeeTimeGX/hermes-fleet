@@ -146,6 +146,14 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
 .harness { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; }
 .harness label { display: grid; gap: 3px; font: 600 12px/1.2 var(--font-pixel); }
 .custom { display: flex; gap: 8px; flex-wrap: wrap; }
+/* The relay: a VPS in its stage's colour, a form, and the plan in words before anything moves. */
+.vps { display: inline-block; font: 600 12px/1 var(--font-pixel); padding: 3px 6px 2px; color: #fff; background: var(--c, var(--lab)); white-space: nowrap; }
+.rform { display: grid; gap: 10px; }
+.rform label { display: grid; gap: 4px; font: 600 13px/1.2 var(--font-pixel); }
+.rform select, .rform input { font: 13px/1.4 var(--font-mono); padding: 6px 8px; border: 2px solid var(--edge); background: var(--page); min-width: 0; width: 100%; }
+.rform .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+pre.plan { margin: 0; padding: 8px 10px; background: var(--term); color: var(--term-ink); font: 12.5px/1.5 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 340px; overflow: auto; }
+pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .soft { color: #8fb3b8; }
 .custom input { flex: 1 1 200px; width: auto; }
 
 /* The hologram: the line to Hermes. */
@@ -283,6 +291,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
   const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
   const hueOf = FS.hueOf || (() => "#2aa198");
+  const stageNo = FS.stageNo || ((name, i) => { const m = /(\d+)$/.exec(name || ""); return m ? m[1] : String(i + 1); });
+  const stageHue = FS.stageHue || (() => "#2aa198");
   const ckey = (c) => { const s = String(c == null ? "" : c).trim().toLowerCase(); return s.replace(/[\W_]+/g, "-").replace(/^-+|-+$/g, "") || s; };
   function agoIso(iso) {
     const t = Date.parse(iso || "");
@@ -344,10 +354,16 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       switches: { tool: { WebFetch: { on: true, only: [], except: ["Mysteries"] }, NotebookEdit: { on: false, only: [], except: [] } }, "vps-skill": {} },
       harness: { all: { max_budget_usd: 5, effort: "high" }, channels: { Cooking: { model: "opus" } } },
       channels: ["Space Facts", "History", "Cooking", "Nature", "Mysteries"],
-      homes: { "Space Facts": "vps1", History: "vps2", Cooking: "vps3", Nature: "vps4", Mysteries: "vps5" },
+      homes: { "Space Facts": "vps1", History: "vps2", Cooking: "vps3", Nature: "vps4", Mysteries: "vps4" },
+      own: { "Space Facts": ["vps1"], History: ["vps2"], Cooking: ["vps3"], Nature: ["vps4"], Mysteries: ["vps5"] },
+      nodes: [["vps1", "Space Facts"], ["vps2", "History"], ["vps3", "Cooking"], ["vps4", "Nature"], ["vps5", "Mysteries"]].map(([name, ch]) => ({ name, enabled: true, channels: [ch], makes: [ch] })),
+      relays: [{ channel: "Mysteries", slug: "mysteries", from: ["vps5"], to: ["vps4"], since: iso(130), why: "vps5 is at its weekly usage limit until Friday", keys: [], by: "the lab" }],
+      relay_history: [{ at: iso(130), by: "the lab", what: "relayed Mysteries from vps5 to vps4 (vps5 is at its weekly usage limit until Friday)" }],
       proposals: [
         { id: 3, at: iso(42), by: "Hermes", line: "turn off the tool WebSearch for Cooking", why: "Cooking jobs spent a third of their turns searching for recipes that are already in the brief.",
           change: { op: "off", kind: "tool", name: "WebSearch", channel: "Cooking" }, status: "waiting" },
+        { id: 4, at: iso(12), by: "Hermes", line: "relay vps3's work to vps2", why: "vps3 failed two renders in a row and its disk is nearly full; vps2 has room and an empty queue.",
+          change: { op: "relay", what: "vps3", to: "vps2", why: "vps3's disk is nearly full" }, status: "waiting" },
         { id: 2, at: iso(1500), by: "Hermes", line: "add the skill recipe-cards", status: "approved", answered: iso(1400) },
         { id: 1, at: iso(3100), by: "Hermes", line: "set the harness for every channel: budget=8", status: "rejected", answered: iso(3000) },
       ],
@@ -411,6 +427,63 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     return "on" + (sw.except && sw.except.length ? " except for " + sw.except.join(", ") : "");
   }
   const WORD = { skill: "skill", agent: "subagent", rule: "standing orders", mcp: "MCP server", tool: "tool", "vps-skill": "VPS skill", "hermes-skill": "Hermes skill", routine: "Hermes routine" };
+  // Where each channel's videos go now in the example, as fleet relay works it out: its own VPSs,
+  // but the ones a relay takes it from, and the relay's VPSs.
+  function exampleRoutes(d) {
+    for (const n of d.nodes) n.makes = [];
+    for (const c of d.channels) {
+      const r = d.relays.find((x) => ckey(x.channel) === ckey(c)), own = d.own[c] || [];
+      const left = r ? own.filter((v) => !r.from.includes(v)) : own.slice(), on = r ? left.concat(r.to.filter((v) => !left.includes(v))) : left;
+      d.homes[c] = on.join(", ");
+      for (const v of on) { const n = d.nodes.find((x) => x.name === v); if (n) n.makes.push(c); }
+    }
+  }
+  // The example's relay: the same plan as fleet relay, in words, and nothing leaves the page.
+  function exampleRelay(d, b) {
+    const what = String(b.what || "").trim(), node = d.nodes.find((n) => n.name === what);
+    const ch = node ? null : d.channels.find((c) => ckey(c) === ckey(what));
+    if (!node && !ch) throw new Error("say whose work: a VPS, like vps1, or a channel, like Space Facts");
+    const now = new Date().toISOString(), rows = [], hard = [], moves = [];
+    const queued = (c, v) => (hash(c + v + (d.relays.length)) % 3);  // made-up queues
+    if (b.op === "relay-end") {
+      const hit = node ? d.relays.filter((r) => r.from.includes(what)) : d.relays.filter((r) => ckey(r.channel) === ckey(ch));
+      if (!hit.length) throw new Error(node ? "no relay takes work away from " + what : ch + " is not relayed");
+      for (const r of hit) {
+        rows.push(r.channel + ": its new videos go to " + r.from.join(", ") + " again");
+        for (const v of r.to) for (let k = 0; k < queued(r.channel, v); k++) { const id = "20261202-0" + (k + 1) + "4500-" + ckey(r.channel) + "-ex" + k; moves.push(id); rows.push("  back: " + id + " (" + r.channel + ") from " + v + " to " + r.from[0]); }
+      }
+      if (b.check) return { ok: true, check: true, said: "Would do (nothing changed yet):\n" + rows.join("\n"), plan: { moves } };
+      d.relays = d.relays.filter((r) => !hit.includes(r));
+      d.relay_history.push({ at: now, by: "the lab", what: "ended the relay of " + hit.map((r) => r.channel).join(", ") });
+      exampleRoutes(d);
+      return { ok: true, said: rows.join("\n"), plan: { moves } };
+    }
+    const chans = node ? node.makes.slice() : [ch];
+    if (!chans.length) throw new Error(what + " makes no channel now, so there is no work of its own to relay");
+    const from = node ? [what] : (d.own[ch] || []).slice();
+    const spec = Array.isArray(b.to) ? b.to : String(b.to || "").split(/[\s,]+/).filter(Boolean);
+    if (!spec.length) throw new Error("say where to: a VPS, several, or all the others");
+    const to = spec.includes("all") ? d.nodes.map((n) => n.name).filter((v) => !from.includes(v)) : spec;
+    for (const v of to) if (!d.nodes.some((n) => n.name === v)) throw new Error("unknown VPS " + v);
+    if (to.some((v) => from.includes(v))) hard.push("a relay cannot send work to the VPS it takes it from");
+    for (const c of chans) {
+      const r = d.relays.find((x) => ckey(x.channel) === ckey(c)), src = r ? r.to.filter((v) => !to.includes(v)) : (d.own[c] || []).filter((v) => from.includes(v));
+      const keys = ((d.kits || {})[c] || kitOf(d, c)).servers.length ? ["BRAVE_API_KEY"] : [];
+      rows.push(c + ": new videos go to " + to.join(", ") + " instead of " + (src.join(", ") || from.join(", ")));
+      if (keys.length) rows.push("  keys for its MCP servers: " + keys.join(", ") + " go to ~/fleet/relay/" + ckey(c) + "/ on " + to.join(", "));
+      for (const v of (src.length ? src : from)) for (let k = 0; k < queued(c, v); k++) { const id = "20261202-1" + (k + 1) + "0200-" + ckey(c) + "-ex" + k; moves.push(id); rows.push("  moves: " + id + " (" + c + ") from " + v + " to " + to[k % to.length]); }
+      if (!b.check && !hard.length) {
+        d.relays = d.relays.filter((x) => x !== r);
+        d.relays.push({ channel: c, slug: ckey(c), from: r ? r.from : from.filter((v) => (d.own[c] || []).includes(v)), to, since: now, why: String(b.why || ""), keys, by: "the lab" });
+      }
+    }
+    if (!moves.length) rows.push("  no video of it waits in a queue now");
+    for (const x of hard) rows.push("  STOP: " + x);
+    if (b.check || hard.length) return { ok: !hard.length, check: !!b.check, said: (b.check ? "Would do (nothing changed yet):\n" : "") + rows.join("\n"), plan: { moves, hard, soft: [], notes: [] } };
+    d.relay_history.push({ at: now, by: "the lab", what: "relayed " + chans.join(", ") + " to " + to.join(", ") + (b.why ? " (" + b.why + ")" : "") });
+    exampleRoutes(d);
+    return { ok: true, said: rows.join("\n") + "\nIt lasts until you end it.", plan: { moves, hard: [], soft: [], notes: [] } };
+  }
   // The example's own small copy of `fleet lab`: enough to try the console. Nothing is saved.
   function exampleChange(d, b) {
     const note = (what) => d.history.push({ at: new Date().toISOString(), by: "the lab", what });
@@ -419,7 +492,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       if (!x || x.status !== "waiting") throw new Error("that proposal is not waiting any more");
       x.status = b.op === "approve" ? "approved" : "rejected"; x.answered = new Date().toISOString();
       let said = (b.op === "approve" ? "approved" : "rejected") + " proposal " + x.id + ": " + x.line;
-      if (b.op === "approve" && x.change) said = "approved proposal " + x.id + " from " + x.by + ": " + exampleChange(d, x.change);
+      if (b.op === "approve" && x.change) said = "approved proposal " + x.id + " from " + x.by + ": " + (/^relay/.test(x.change.op) ? exampleRelay(d, x.change).said : exampleChange(d, x.change));
       note(said);
       return said;
     }
@@ -486,7 +559,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
   const writable = () => !!(snap && snap.writable && !snap.error);
   async function fetchLab() {
     if (!LIVE) {
-      example = example || exampleLab();
+      if (!example) { example = exampleLab(); exampleRoutes(example); }
       example.generated_at = new Date().toISOString();
       for (const c of example.channels) example.kits = Object.assign(example.kits || {}, { [c]: kitOf(example, c) });
       return example;
@@ -509,6 +582,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     else said = (await post("api/lab", body)).said;
     await refresh();
     return said;
+  }
+  async function relayPost(body) {  // a look (check: true) or the real thing; the answer says what it did or would do
+    let got;
+    if (!LIVE) got = exampleRelay(example, body);
+    else got = await post("api/lab", body);
+    if (!body.check) await refresh();
+    return got;
   }
   let refreshing = null;
   async function refresh() {
@@ -646,8 +726,10 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     pods: { tab: "harness", name: "The channel pods", role: "What each channel gets", sec: "channels" },
     desk: { tab: "proposals", name: "The approvals desk", role: "Proposals" },
     printer: { tab: "log", name: "The log printer", role: "What changed" },
+    relay: { tab: "relay", name: "The relay switchboard", role: "Move a VPS's work" },
   };
   let bgC, bgG, objs = [], hits = [], spots = {}, leds = [], pods = [], dronePads = [], holoAt = [0, 0], clockAt = [0, 0], alarmAt = null, jars = [], screenLines = [];
+  let board = { jacks: {}, hub: null, cables: [] };  // the relay switchboard: a jack for each VPS, this PC in the middle
   const parts = (kind) => ((snap && snap.parts) || []).filter((p) => p.kind === kind);
   function layer() { const [c, g] = mk(W, H); return { c, g }; }
 
@@ -684,7 +766,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     seg(g, P(0.2, 0.15, 58), P(RW, 0.15, 58), "#6d7b82"); seg(g, P(0.2, 0.15, 57), P(RW, 0.15, 57), "#4f5c62");
     const v = P(11.8, 0.15, 58); disc(g, v[0], v[1], 2, "#c0392b");
     wallShelves(g); wallBoard(g); wallDoor(g); wallPegs(g); wallClock(g); wallScreen(g);
-    floorRack(); floorRig(); floorPad(); floorBay(); floorPods(); floorDesk(); floorPrinter();
+    floorRack(); floorRig(); floorPad(); floorBay(); floorPods(); floorDesk(); floorPrinter(); floorRelay();
     objs.sort((a, b) => a.d - b.d);
   }
   function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
@@ -840,7 +922,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       text(g, "MCP", t[0], t[1] - 1, "#8af7ea", 1);
     });
     hit("rack", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, h), P(x1, y0, h), P(x0, y1, h)], 4);
-    spots.rack = [(x0 + x1) / 2, 2.6];
+    spots.rack = [13.25, 2.2];  // beside it: the switchboard stands in front
   }
   function floorRig() {  // the harness: a desk of dials, one for each setting
     const x0 = 13.5, x1 = 17.6, y0 = 0.5, y1 = 2.6;
@@ -949,6 +1031,41 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     });
     hit("printer", [P(x0, y1 + 1.4, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 14), P(x1, y0, 14)], 4);
     spots.printer = [x0 - 0.8, (y0 + y1) / 2];
+  }
+
+  function floorRelay() {  // the relay switchboard: a jack for each VPS in its stage's colour, this PC in the middle
+    const x0 = 9.9, x1 = 12.7, y0 = 2.7, y1 = 4.1, yF = y0 + 0.26, top = 37;
+    const ns = ((snap && snap.nodes) || []).slice(0, 8), n = ns.length;
+    board = { jacks: {}, hub: P((x0 + x1) / 2, yF + 0.02, 31), cables: [] };
+    ns.forEach((v, i) => {
+      const gx = n === 1 ? (x0 + x1) / 2 : x0 + 0.4 + i * (x1 - x0 - 0.8) / (n - 1);
+      board.jacks[v.name] = { p: P(gx, yF + 0.02, 17), col: stageHue(stageNo(v.name, i)), on: v.enabled !== false };
+    });
+    obj("relay", (x0 + x1) / 2 + (y0 + y1) / 2, (g) => {
+      box(g, x0, y0, x1, y1, 0, 12, "#4a5860", "#38444b", "#2d373d");                 // the desk
+      poly(g, [P(x0 + 0.1, y1 - 0.1, 12), P(x1 - 0.1, y1 - 0.1, 12), P(x1 - 0.1, yF + 0.1, 14), P(x0 + 0.1, yF + 0.1, 14)], "#5b6c74");
+      const t = P(x0 + 0.45, y1 + 0.01, 10);
+      text(g, "RELAY", t[0], t[1], "#8af7ea", 1);
+      box(g, x0, y0, x1, yF, 12, top, "#3a434a", "#20272b", "#171c1f");                // the panel, facing the room
+      poly(g, [P(x0 + 0.12, yF + 0.01, 13), P(x1 - 0.12, yF + 0.01, 13), P(x1 - 0.12, yF + 0.01, top - 2), P(x0 + 0.12, yF + 0.01, top - 2)], "#0c1518");
+      const h = board.hub;  // this PC: every relay goes through it
+      px(g, h[0] - 5, h[1] - 4, 11, 8, "#2d373d"); px(g, h[0] - 4, h[1] - 3, 9, 6, "#123a33");
+      text(g, "PC", h[0] - 3, h[1] - 3, "#7dffb0");
+      for (const v of ns) {  // a jack for each VPS, and the plain cable from it to this PC
+        const j = board.jacks[v.name];
+        seg(g, [j.p[0], j.p[1] - 2], [h[0], h[1] + 4], "#2b3a41");
+        px(g, j.p[0] - 1, j.p[1] - 1, 3, 3, "#05080a"); px(g, j.p[0] - 1, j.p[1] + 2, 3, 2, j.on ? j.col : "#4f5a60");
+      }
+      // the relays on now: a cord from the jack it takes work from to this PC, and from this PC to each jack it gives it to
+      for (const r of ((snap && snap.relays) || [])) {
+        for (const f of r.from) if (board.jacks[f]) board.cables.push({ a: [board.jacks[f].p[0], board.jacks[f].p[1] - 2], b: [h[0], h[1] + 4], col: "#ffcf4a", seed: hash(r.channel + f) });
+        for (const v of r.to) if (board.jacks[v]) board.cables.push({ a: [h[0], h[1] + 4], b: [board.jacks[v].p[0], board.jacks[v].p[1] - 2], col: "#7dffb0", seed: hash(r.channel + v) });
+      }
+      for (const c of board.cables) seg(g, c.a, c.b, shade(c.col, -0.45));
+      const lv = P(x1 - 0.45, y1 - 0.3, 12); px(g, lv[0], lv[1] - 6, 1, 6, "#8d9ba2"); disc(g, lv[0], lv[1] - 7, 1, board.cables.length ? "#2fd39a" : "#c0392b");
+    });
+    hit("relay", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, top), P(x1, y0, top)], 4);
+    spots.relay = [(x0 + x1) / 2, y1 + 1.1];
   }
 
   // ---------------------------------------------------------------- moving things
@@ -1076,6 +1193,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     g.globalAlpha = 0.85; for (const s of screenLines) text(g, s.s, s.x, s.y, s.first ? "#8af7ea" : "#2fd39a", 1);
     for (const l of leds) { const on = l.on && (reduced || (Math.floor(t / (180 + l.seed % 220)) + l.seed) % 5 !== 0); g.globalAlpha = 1; px(g, l.x, l.y, 2, 1, !l.on ? "#3a1414" : on ? (l.some ? C.amber : C.green) : "#1d4030"); }
     for (const j of jars) { if (reduced) break; const k = ((t / 1400) + (j.seed % 100) / 100) % 1; g.globalAlpha = 0.9 * (1 - k); px(g, j.p[0] + (j.seed % 3) - 1, Math.round(j.p[1] - k * j.h), 1, 1, j.col); }
+    for (const c of board.cables) {  // work on its way: always into this PC first, then out to the VPS that takes it
+      g.globalAlpha = 0.95; seg(g, c.a, c.b, c.col);
+      if (reduced) continue;
+      const k = ((t / 1100) + (c.seed % 100) / 100) % 1;
+      g.globalAlpha = 1; px(g, c.a[0] + (c.b[0] - c.a[0]) * k - 1, c.a[1] + (c.b[1] - c.a[1]) * k - 1, 2, 2, "#ffffff");
+    }
+    if (board.cables.length && board.hub) { g.globalAlpha = reduced || Math.floor(t / 500) % 2 ? 0.9 : 0.35; px(g, board.hub[0] - 4, board.hub[1] + 3, 9, 1, C.green); }
     if (alarmAt && alarmAt.waiting) { const on = reduced || Math.floor(t / 350) % 2; g.globalAlpha = on ? 0.9 : 0.25; disc(g, alarmAt.p[0], alarmAt.p[1] - 2, 2, C.red); g.globalAlpha = on ? 0.18 : 0.05; disc(g, alarmAt.p[0], alarmAt.p[1] - 2, 9, C.red); }
     else if (alarmAt) { g.globalAlpha = 0.6; px(g, alarmAt.p[0] - 1, alarmAt.p[1] - 3, 3, 2, "#2fd39a"); }
     g.restore();
@@ -1157,6 +1281,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     else if (h.key === "board") role = plural(n("rule"), "standing order", "standing orders");
     else if (h.key === "rack") role = plural(n("mcp"), "MCP server", "MCP servers");
     else if (h.key === "desk") { const w = ((snap && snap.proposals) || []).filter((x) => x.status === "waiting").length; role = w ? plural(w, "proposal waits", "proposals wait") + " for you" : "nothing waits"; }
+    else if (h.key === "relay") { const r = (snap && snap.relays) || []; role = r.length ? plural(r.length, "channel", "channels") + " relayed now" : "no relay on"; }
     return { name: st.name, role };
   }
   cv.addEventListener("pointermove", (e) => {
@@ -1184,8 +1309,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
 
   // ---------------------------------------------------------------- the console
   const TABS = [["hermes", "Hermes"], ["skills", "Skills"], ["agents", "Subagents"], ["orders", "Orders"], ["tools", "Tools & MCP"],
-    ["harness", "Harness"], ["routines", "Routines"], ["proposals", "Proposals"], ["log", "Log"]];
-  const TAB_STATION = { hermes: "holo", skills: "shelves", agents: "drones", orders: "board", tools: "pegs", harness: "rig", routines: "clock", proposals: "desk", log: "printer" };
+    ["harness", "Harness"], ["relay", "Relay"], ["routines", "Routines"], ["proposals", "Proposals"], ["log", "Log"]];
+  const TAB_STATION = { hermes: "holo", skills: "shelves", agents: "drones", orders: "board", tools: "pegs", harness: "rig", relay: "relay", routines: "clock", proposals: "desk", log: "printer" };
   let tab = "hermes", focus = null, editing = null;
   const tabsEl = $("tabs"), paneH = $("pane-hermes"), paneO = $("pane-other"), editor = $("editor"), bodyEl = $("body");
   tabsEl.innerHTML = TABS.map(([k, label]) => '<button type="button" role="tab" id="tab-' + k + '" data-tab="' + k + '" aria-controls="' + (k === "hermes" ? "pane-hermes" : "pane-other") + '">' + esc(label) + '<span class="n" hidden></span></button>').join("");
@@ -1218,6 +1343,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
       let count = 0, calm = true;
       if (k === "proposals") { count = ((snap && snap.proposals) || []).filter((x) => x.status === "waiting").length; calm = false; }
       if (k === "hermes") { count = HS.asks; calm = false; }
+      if (k === "relay") count = ((snap && snap.relays) || []).length;
       n.hidden = !count; n.textContent = String(count); n.classList.toggle("calm", calm);
     }
   }
@@ -1333,6 +1459,127 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     const say = { model: (v) => "model " + v, effort: (v) => "effort " + v, max_budget_usd: (v) => money(v) + " a video", max_turns: (v) => v + " turns", timeout_minutes: (v) => "timeout " + v + " min", permission_mode: (v) => "mode " + v };
     return Object.entries(f).filter(([k]) => say[k]).map(([k, v]) => say[k](v)).join(", ");
   }
+  // The relay: a VPS's work, or one channel's, goes to other VPSs from its next video on. A look
+  // first (what would move, what stays, what stops it), then the real thing. All through this PC.
+  const RL = { what: "", to: [], why: "", look: null, lookFor: "", busy: "", err: "", ending: null, endLook: null };
+  const relayKey = () => JSON.stringify([RL.what, RL.to.slice().sort(), RL.why.trim()]);
+  const firstLine = (s) => String(s || "").split("\n")[0];
+  function stageOf(name) { const i = ((snap && snap.nodes) || []).findIndex((n) => n.name === name); return stageNo(name, Math.max(0, i)); }
+  function vpsChip(name) { return '<span class="vps" style="--c:' + stageHue(stageOf(name)) + '">' + esc(name) + "</span>"; }
+  function planText(got) {  // the plan in words: the stops in red, what to fix first in amber
+    const rows = String((got && got.said) || "").split("\n").filter((r) => r.trim());
+    return '<pre class="plan">' + rows.map((r) => {
+      const cls = /^\s*STOP:/.test(r) ? "bad" : /^\s*FIX FIRST:/.test(r) ? "some" : /^\s*note:/.test(r) ? "soft" : "";
+      return cls ? '<span class="' + cls + '">' + esc(r) + "</span>" : esc(r);
+    }).join("\n") + "</pre>";
+  }
+  function paneRelay() {
+    const rs = snap.relays || [], ns = snap.nodes || [], chans = snap.channels || [], ro = !writable();
+    const asks = (snap.proposals || []).filter((x) => x.status === "waiting" && x.change && /^relay/.test(String(x.change.op || "")));
+    let h = '<h2>Relay <small>Move a VPS\'s work to other VPSs, from its next video on</small></h2>' +
+      '<p class="intro">A relay sends the next videos of a VPS, or of one channel, to other VPSs. A video that has started finishes where it started: only the videos still waiting in a queue move. ' +
+      'Everything goes through this computer: a VPS never talks to another one. On its new VPS, a relayed channel works in a folder of its own, <code>~/fleet/relay/</code>, with the keys its MCP servers need, ' +
+      'and its jobs get the same skills, subagents, orders, tools and harness from the lab. That VPS\'s own work is never touched. A relay lasts until you end it.</p>';
+    if (snap.relay_error) h += '<p class="err">' + esc(snap.relay_error) + "</p>";
+    if (asks.length) h += section("Hermes asks", "", "", '<div class="list">' + asks.map((x) => '<article class="card focus" data-card="proposal:' + x.id + '"><div class="row"><span class="name">' + x.id + ". " + esc(cap(x.line || "")) + '</span><span class="state some">waiting</span></div>' +
+      (x.why ? '<p class="about">' + esc(x.by || "Hermes") + " says: " + esc(x.why) + "</p>" : "") + '<p class="meta">Asked ' + esc(agoIso(x.at)) + ". Approving starts it: the VPSs are checked first, and it stops if one is not ready.</p>" +
+      (ro ? "" : '<div class="row"><button type="button" class="btn go" data-act="approve" data-id="' + x.id + '">Approve</button><button type="button" class="btn" data-act="reject" data-id="' + x.id + '">Reject</button></div>') + "</article>").join("") + "</div>");
+    h += section("Relays on now", "", "", '<div class="list">' + (rs.length ? rs.map((r) => {
+      const ending = RL.ending === r.channel;
+      return '<article class="card' + (ending ? " focus" : "") + '" data-card="relay:' + esc(r.channel) + '" style="border-left:6px solid ' + hueOf(r.channel) + '">' +
+        '<div class="row"><span class="name">' + esc(r.channel) + '</span><span class="state some">relayed</span><span class="acts">' +
+        (ro ? "" : '<button type="button" class="btn small" data-act="relay-end" data-what="' + esc(r.channel) + '"' + (RL.busy ? " disabled" : "") + ">" + (RL.busy === "end:" + r.channel ? "Looking…" : ending ? "Look again" : "End it") + "</button>") + "</span></div>" +
+        '<p class="about">Its new videos are made on ' + r.to.map(vpsChip).join(" ") + " instead of " + (r.from.length ? r.from.map(vpsChip).join(" ") : "its own VPS") + ".</p>" +
+        '<dl class="kv"><dt>Since</dt><dd>' + esc(whenIso(r.since) + (r.since ? " (" + agoIso(r.since) + ")" : "")) + "</dd>" + (r.why ? "<dt>Why</dt><dd>" + esc(r.why) + "</dd>" : "") +
+        "<dt>Keys there</dt><dd>" + esc(r.keys && r.keys.length ? r.keys.join(", ") + " in ~/fleet/relay/" + (r.slug || "") + "/, for its jobs only" : "none: its MCP servers need no key") + "</dd>" +
+        (r.by ? "<dt>Started by</dt><dd>" + esc(r.by) + "</dd>" : "") + "</dl>" +
+        (ending && RL.endLook ? planText(RL.endLook) + '<p class="hint">Ending it sends its queued videos back to its own VPS. A video being made where it was relayed finishes there; the keys there go once it is done.</p>' +
+          '<div class="row"><button type="button" class="btn go" data-act="relay-end-go" data-what="' + esc(r.channel) + '"' + (RL.busy ? " disabled" : "") + ">" + (RL.busy === "end-go" ? "Ending…" : "End the relay") + '</button><button type="button" class="btn" data-act="relay-end-no">Keep it</button></div>' : "") +
+        (ending && RL.err ? '<p class="err">' + esc(RL.err) + "</p>" : "") + "</article>";
+    }).join("") : empty("No relay: each channel's videos are made on its own VPS (channels in fleet.ini).")) + "</div>", "now");
+    if (!ro) {
+      const what = '<label>Whose work moves<select data-relay="what"><option value=""' + (RL.what ? "" : " selected") + ">Pick a VPS or a channel</option>" +
+        '<optgroup label="All the work of a VPS">' + ns.filter((n) => n.enabled !== false).map((n) => '<option value="' + esc(n.name) + '"' + (RL.what === n.name ? " selected" : "") + ">" + esc(n.name) + " (stage " + esc(stageOf(n.name)) + "): " + esc((n.makes || []).length ? n.makes.join(", ") : "makes nothing now") + "</option>").join("") + "</optgroup>" +
+        '<optgroup label="One channel">' + chans.map((c) => '<option value="' + esc(c) + '"' + (RL.what === c ? " selected" : "") + ">" + esc(c) + " (made on " + esc((snap.homes || {})[c] || "?") + ")</option>").join("") + "</optgroup></select></label>";
+      const away = ns.some((n) => n.name === RL.what) ? [RL.what] : [];
+      const all = RL.to.includes("all");
+      const to = '<div><p class="hint" style="margin-bottom:4px">Where it goes</p><div class="chips">' + ns.filter((n) => n.enabled !== false).map((n) => {
+        const off = away.includes(n.name), on = !off && (all || RL.to.includes(n.name));
+        return '<button type="button" class="chip" style="--c:' + stageHue(stageOf(n.name)) + '" aria-pressed="' + on + '"' + (off ? ' disabled title="Its own work cannot go to itself"' : "") + ' data-act="relay-to" data-name="' + esc(n.name) + '">' + esc(n.name) + "</button>";
+      }).join("") + '<button type="button" class="chip" aria-pressed="' + all + '" data-act="relay-to" data-name="all" title="Every other enabled VPS: the least busy one takes each video">All the others</button></div></div>';
+      const why = '<label>Why <small class="hint" style="font-weight:400">(optional, kept with the relay)</small><input type="text" data-relay="why" maxlength="300" value="' + esc(RL.why) + '" placeholder="vps1 is at its weekly usage limit"></label>';
+      const fresh = RL.look && RL.lookFor === relayKey(), plan = fresh ? RL.look.plan || {} : {};
+      const hard = (plan.hard || []).length, soft = (plan.soft || []).length;
+      const bar = '<div class="bar"><button type="button" class="btn" data-act="relay-look"' + (RL.busy ? " disabled" : "") + ">" + (RL.busy === "look" ? "Looking at the VPSs…" : "Look first") + "</button>" +
+        (fresh && !hard ? '<button type="button" class="btn go" data-act="relay-go"' + (RL.busy || soft ? " disabled" : "") + ">" + (RL.busy === "go" ? "Starting…" : "Start the relay") + "</button>" : "") +
+        (fresh && !hard && soft ? '<button type="button" class="btn warn" data-act="relay-anyway"' + (RL.busy ? " disabled" : "") + ">Start it anyway</button>" : "") +
+        (fresh && hard ? '<span class="err">It cannot start: see what stops it.</span>' : "") + "</div>";
+      h += section("Start a relay", "", "", '<div class="rform" data-sec="start">' + what + to + why + bar + (RL.err && !RL.ending ? '<p class="err">' + esc(RL.err) + "</p>" : "") + (fresh ? planText(RL.look) : "") +
+        '<p class="hint">Look first: it asks each VPS what waits in its queue and whether the new VPS is ready (its Claude, the skills the channel uses, the keys of its MCP servers). Nothing changes until you start it.</p></div>', "start");
+    }
+    h += section("Each VPS", "", "", '<div class="list">' + ns.map((n) => {
+      const own = n.channels || [], makes = n.makes || [];
+      const inn = makes.filter((c) => !own.some((o) => ckey(o) === ckey(c))), gone = own.filter((c) => !makes.some((m) => ckey(m) === ckey(c)));
+      return '<article class="card" data-card="vps:' + esc(n.name) + '" style="border-left:6px solid ' + stageHue(stageOf(n.name)) + '"><div class="row"><span class="name">' + esc(n.name) + '</span><span class="meta">stage ' + esc(stageOf(n.name)) + (n.enabled === false ? ", not enabled" : "") + '</span><span class="acts">' +
+        (ro || n.enabled === false || !makes.length ? "" : '<button type="button" class="btn small" data-act="relay-vps" data-what="' + esc(n.name) + '">Relay its work…</button>') + "</span></div>" +
+        '<dl class="kv"><dt>Makes now</dt><dd>' + esc(makes.length ? makes.join(", ") : "nothing") + "</dd>" + (inn.length ? "<dt>Relayed to it</dt><dd>" + esc(inn.join(", ")) + "</dd>" : "") +
+        (gone.length ? "<dt>Relayed away</dt><dd>" + esc(gone.join(", ")) + "</dd>" : "") + "<dt>Its own</dt><dd>" + esc(own.join(", ") || "none (channels in fleet.ini)") + "</dd></dl></article>";
+    }).join("") + "</div>");
+    const hist = (snap.relay_history || []).slice(-15).reverse();
+    if (hist.length) h += section("Relay log", "", "", '<div class="list">' + hist.map((x) => '<article class="card"><p class="about">' + esc(cap(x.what || "")) + '</p><p class="meta">' + esc((x.by || "?") + " · " + whenIso(x.at)) + "</p></article>").join("") + "</div>");
+    h += '<p class="hint">The same with the <code>fleet relay</code> command: <code>fleet relay vps1 to vps2</code>, <code>fleet relay "Space Facts" to all</code>, <code>fleet relay end vps1</code>. Hermes can propose a relay; only you start one.</p>';
+    return h;
+  }
+  async function relayAct(b, act) {
+    if (act === "relay-to") {
+      const n = b.dataset.name;
+      if (n === "all") RL.to = RL.to.includes("all") ? [] : ["all"];
+      else { RL.to = RL.to.filter((x) => x !== "all"); RL.to = RL.to.includes(n) ? RL.to.filter((x) => x !== n) : RL.to.concat([n]); }
+      renderConsole(); return;
+    }
+    if (act === "relay-vps") {
+      RL.what = b.dataset.what; RL.to = RL.to.filter((x) => x !== RL.what); RL.err = "";
+      renderConsole();
+      const f = paneO.querySelector('[data-sec="start"]'); if (f) f.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+      return;
+    }
+    if (act === "relay-end-no") { RL.ending = null; RL.endLook = null; RL.err = ""; renderConsole(); return; }
+    if (RL.busy) return;
+    RL.err = "";
+    try {
+      if (act === "relay-end" || act === "relay-end-go") {
+        const what = b.dataset.what;
+        if (act === "relay-end") { RL.ending = what; RL.endLook = null; RL.busy = "end:" + what; renderConsole(); RL.endLook = await relayPost({ op: "relay-end", what, check: true }); }
+        else {
+          RL.busy = "end-go"; renderConsole();
+          const got = await relayPost({ op: "relay-end", what });
+          if (!got.ok) { RL.endLook = got; throw new Error("The relay did not end: see why above"); }
+          toast(firstLine(got.said), true); zap("relay"); sfx("ok"); RL.ending = null; RL.endLook = null;
+        }
+        return;
+      }
+      if (!RL.what) throw new Error("Pick whose work moves: a VPS, or one channel.");
+      if (!RL.to.length) throw new Error("Pick where it goes: one VPS or more, or all the others.");
+      const body = { op: "relay", what: RL.what, to: RL.to.includes("all") ? "all" : RL.to.join(","), why: RL.why.trim() };
+      if (act === "relay-look") { body.check = true; RL.busy = "look"; renderConsole(); RL.look = await relayPost(body); RL.lookFor = relayKey(); return; }
+      if (act === "relay-anyway") body.anyway = true;
+      RL.busy = "go"; renderConsole();
+      const got = await relayPost(body);
+      if (!got.ok) { RL.look = got; RL.lookFor = relayKey(); throw new Error("The relay did not start: see why below."); }
+      toast(firstLine(got.said), true); zap("relay"); sfx("ok");
+      RL.what = ""; RL.to = []; RL.why = ""; RL.look = null;
+    } catch (err) { RL.err = err.message; sfx("no"); }
+    finally { RL.busy = ""; renderConsole(); }
+  }
+  paneO.addEventListener("change", (e) => {
+    const el = e.target.closest("[data-relay]");
+    if (!el) return;
+    if (el.dataset.relay === "what") { RL.what = el.value; RL.to = RL.to.filter((x) => x !== RL.what); RL.err = ""; el.blur(); renderConsole(); }
+  });
+  paneO.addEventListener("input", (e) => {
+    const el = e.target.closest('[data-relay="why"]');
+    if (el) RL.why = el.value;
+  });
   function paneRoutines() {
     const hi = snap.hermes || {}, rs = hi.routines || [];
     let h = '<h2>Routines <small>What Hermes does on its own, on a schedule</small></h2><p class="intro">Hermes\' scheduled jobs. Pause one, turn it back on, or run it now. Make a new one by asking Hermes at the hologram.</p>';
@@ -1372,7 +1619,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     paneO.innerHTML = tab === "skills" ? paneSkills()
       : tab === "agents" ? paneParts("agent", "Subagents", "Helpers Claude can hand work to", "A subagent goes into the job's workspace as <code>.claude/agents/NAME.md</code>. Claude hands it a part of the job when the description fits. Give it only the tools it needs.", "Add a subagent", "No subagents yet. A fact checker or a thumbnail critic is a good first one.")
         : tab === "orders" ? paneParts("rule", "Standing orders", "Rules every job of its channels follows", "Standing orders go into the job's workspace as <code>.claude/rules/lab-NAME.md</code>, which Claude Code reads at the start like a CLAUDE.md.", "Add standing orders", "No standing orders yet. Your channel's voice, or where sources go, are good ones.")
-          : tab === "tools" ? paneTools() : tab === "harness" ? paneHarness() : tab === "routines" ? paneRoutines() : tab === "proposals" ? paneProposals() : paneLog();
+          : tab === "tools" ? paneTools() : tab === "harness" ? paneHarness() : tab === "relay" ? paneRelay() : tab === "routines" ? paneRoutines() : tab === "proposals" ? paneProposals() : paneLog();
     for (const o of opened) { const [card, cls] = String(o).split("|"); const d = paneO.querySelector('[data-card="' + CSS.escape(card) + '"] details' + (cls ? "." + cls.split(" ").join(".") : "")); if (d) d.open = true; }
     bodyEl.scrollTop = top;
     if (sig) { const el = Array.from(paneO.querySelectorAll("[data-act]")).find((b) => [b.dataset.act, b.dataset.kind, b.dataset.name, b.dataset.channel, b.dataset.id].join("|") === sig); if (el) el.focus({ preventScroll: true }); }
@@ -1382,6 +1629,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     const b = e.target.closest("[data-act]");
     if (!b || b.disabled) return;
     const act = b.dataset.act, kind = b.dataset.kind, name = b.dataset.name;
+    if (act.startsWith("relay")) return relayAct(b, act);
     if (act === "new") return openEditor(kind);
     if (act === "edit") return openEditor(kind, name);
     if (act === "ask") { openTab("hermes"); setContext("the " + WORD[kind] + " " + name); $("h-text").focus(); return; }
@@ -2032,7 +2280,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--lab) !important;
     const waiting = (snap.proposals || []).filter((x) => x.status === "waiting").length;
     if (waitingSeen != null && waiting > waitingSeen) sfx("ask");  // a proposal came in
     waitingSeen = waiting;
-    const sig = JSON.stringify([snap.parts, snap.switches, snap.harness, snap.channels, snap.kits, snap.proposals && snap.proposals.map((x) => x.status), (snap.history || []).length,
+    const sig = JSON.stringify([snap.parts, snap.switches, snap.harness, snap.channels, snap.kits, snap.proposals && snap.proposals.map((x) => x.status), (snap.history || []).length, snap.relays, snap.nodes,
       snap.hermes && [snap.hermes.skills, snap.hermes.routines, snap.hermes.found], snap.vps_skills, snap.tools && snap.tools.length, snap.spend]);
     if (sig !== built) { built = sig; buildRoom(); }
     chrome();

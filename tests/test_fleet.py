@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import base64
 import contextlib
 import fnmatch
 import http.client
@@ -680,8 +681,8 @@ class ChannelTest(TempDirTest):
                     "vps2": UsageLimitTest.limited(3, hours_total=week, stuck_handovers=2)}
         with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: dict(statuses[n.name], node=n.name)):
             p = fleet.health_problems(cfg, argparse.Namespace(min_disk_pct=15, max_backlog=25))
-        self.assertIn("(new Space Facts jobs wait there too, unless you move them with fleet handover)",
-                      p["vps1:limit"])
+        self.assertIn("(new Space Facts jobs wait there too, unless you move them with fleet handover or move its "
+                      "work from the next video on with fleet relay vps1 to another VPS)", p["vps1:limit"])
         self.assertFalse([m for m in p.values() if re.search(r"[<>`]", m)])  # plain text for every chat app
         self.assertIn("fleet dispatch sends new jobs to other VPSs meanwhile", p["vps2:limit"])
         self.assertIn("2 job(s) stopped halfway through a handover", p["vps2:handover"])
@@ -704,7 +705,8 @@ class HandoverTest(TempDirTest):
             self.assertEqual((n.name, command.split()[-2:]), ("vps1", ["jobs", "--json"]))
             return subprocess.CompletedProcess([], 0, json.dumps(listing).encode(), b"")
 
-        def fake_hand_over(c, frm, to, jid):
+        def fake_hand_over(c, frm, to, jid, extra=None, fresh_only=False):
+            self.assertEqual(extra, {"relay": None})  # no relay here: a job never carries one to vps2
             if jid in fail:
                 raise fleet.FleetError(f"{jid} stays on {frm.name}: boom")
             moved.append(jid)
@@ -1418,12 +1420,14 @@ class StudioTest(TempDirTest):
         shared = (fleet.STUDIO_DIR / "studio-data.js").read_text(encoding="utf-8")
         lab = (fleet.STUDIO_DIR / "lab.html").read_text(encoding="utf-8")
         airlock = (fleet.STUDIO_DIR / "airlock.js").read_text(encoding="utf-8")
+        stage = (fleet.STUDIO_DIR / "stage.html").read_text(encoding="utf-8")
         self.assertTrue(lab.lower().startswith("<!doctype html>"))
+        self.assertTrue(stage.lower().startswith("<!doctype html>"))
         for page in (board, pixel):  # the shared script comes first, and the views link to each other
             self.assertLess(page.index('<script src="studio-data.js"></script>'), page.index("FleetStudio"))
         self.assertIn('href="pixel.html"', board)
         self.assertIn('href="index.html"', pixel)
-        for page in (board, pixel, lab):  # every view reaches the lab, through the airlock
+        for page in (board, pixel, lab, stage):  # every view reaches the lab or a stage, through the airlock
             self.assertIn('<script src="airlock.js"></script>', page)
             self.assertIn("FleetAirlock", page)
         for page in (board, pixel):
@@ -1435,7 +1439,7 @@ class StudioTest(TempDirTest):
         # doors go into the full screen element. Where no frame opens, it is a page of its own.
         for part in ('const LAYER = "fleet-lab"', "frame.name = LAYER", "document.fullscreenElement", "insertBefore(frame, el)",
                      "history.pushState", "securitypolicyviolation", 'go(page + "#enter")', "e.source !== layer.frame.contentWindow",
-                     'go(to === "lot" ? "pixel.html#from-lab" : boardHref)', 'e.data.href === "studio.html" ? "studio.html" : "index.html"'):
+                     'go(to === "lot" ? "pixel.html#" + look.from : boardHref)', 'e.data.to === "back" ? layer.from', 'e.data.href === "studio.html" ? "studio.html" : "index.html"'):
             self.assertIn(part, airlock)
         self.assertIn('from: "lot", door: labDoorOnScreen, isFull, toggleFull', pixel)
         self.assertIn('from: "board"', board)
@@ -1461,7 +1465,18 @@ class StudioTest(TempDirTest):
         for part in ("function at(", "function spans(", "function strip(", "function play("):
             self.assertIn(part, shared)
         self.assertIn('fetch("api/studio"', shared)
-        for text in (board, pixel, shared, lab, airlock):
+        # Each stage's inside, from the lot's buildings and the board's cards, in the stage's colour:
+        # its videos (watch, pull, delete into the PC's bin), what it makes, its disk and memory.
+        for page in (board, pixel):
+            self.assertIn('"stage.html?vps=" + encodeURIComponent(', page)
+            self.assertIn("stageLook(", page)
+        for part in ('fetch("api/stage?vps="', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")', "AL.ready(doors)",
+                     'AL.arrive("stage"', 'id="full"', "AL.askFull()", "html.stage-full .bay", "full: setFull", 'href="pixel.html"',
+                     'href="index.html"', 'to: to || "back"', "/^[a-z0-9][a-z0-9-]{0,62}$/", "FS.stageHue"):
+            self.assertIn(part, stage)
+        for op in ("look", "pull", "delete", "free", "restore", "purge", "empty-bin"):
+            self.assertIn(f'"{op}"', stage)  # every change the stage API takes has a button
+        for text in (board, pixel, shared, lab, airlock, stage):
             self.assertLessEqual(set(re.findall(r"https?://([^/\"'\s?)]+)", text)),
                                  {"fonts.googleapis.com", "fonts.gstatic.com"})
         files = fleet.studio_files()
@@ -1471,9 +1486,14 @@ class StudioTest(TempDirTest):
         lab_sounds = {f"/sounds/lab-{n}.mp3" for n in re.findall(r'"([a-z0-9-]+)"', re.search(
             r"const LAB_FILES = \[([^\]]*)\]", lab).group(1))}
         self.assertEqual(len(lab_sounds), 10)  # and every sound the lab asks for
-        sounds |= lab_sounds
-        self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/airlock.js"}
-                         | sounds)
+        stage_sounds = {f"/sounds/{n}.mp3" for n in re.findall(r':\s*"([a-z0-9-]+)"', re.search(
+            r"const FILES = \{([^}]*)\}", stage).group(1))}
+        self.assertTrue({"/sounds/stage-reel.mp3", "/sounds/stage-bin.mp3"} <= stage_sounds)
+        self.assertLessEqual(stage_sounds, set(files))  # and every sound a stage asks for
+        sounds |= lab_sounds | {p for p in files if p.startswith("/sounds/stage-")}
+        self.assertEqual(len([p for p in sounds if p.startswith("/sounds/stage-")]), 6)
+        self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/stage.html",
+                                      "/airlock.js"} | sounds)
         for path in sounds:
             body, ctype = files[path]
             self.assertEqual(ctype, "audio/mpeg")
@@ -1488,6 +1508,7 @@ class StudioTest(TempDirTest):
         self.assertEqual(files["/pixel.html"][0], pixel.encode("utf-8"))
         self.assertEqual(files["/lab.html"], (lab.encode("utf-8"), "text/html; charset=utf-8"))
         self.assertEqual(files["/airlock.js"], (airlock.encode("utf-8"), "text/javascript; charset=utf-8"))
+        self.assertEqual(files["/stage.html"], (stage.encode("utf-8"), "text/html; charset=utf-8"))
 
     def args(self, **kw):
         return argparse.Namespace(**dict(dict(port=8740, tailnet=False, every=20, no_browser=True, json=False), **kw))
@@ -1526,7 +1547,8 @@ class StudioTest(TempDirTest):
         self.assertEqual((rc, srv.server_address, allowed), (0, ("127.0.0.1", 8740), fleet.LOOPBACK_NAMES))
         self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
                       "the lab: http://127.0.0.1:8740/lab.html)", out)
-        self.assertIn("It changes nothing on them: only the lab\nchanges what the next jobs get, and only from this computer.",
+        self.assertIn("Only two places change anything, and only\nfrom this computer: the lab (what the next jobs get) and the "
+                      "inside of a stage, where\nyou can delete a video (its VPS lets it go once this computer has it",
                       out)
         self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
@@ -2039,6 +2061,673 @@ class LabStudioTest(TempDirTest):
         self.assertIn("\r\nX-Frame-Options: SAMEORIGIN\r\n", head)
         self.assertIn("\r\nContent-Security-Policy: frame-ancestors 'self'\r\n", head)
         self.assertTrue(head.endswith("\r\n\r\n<!doctype html>"))
+
+
+
+    def test_the_stage_reads_and_only_this_computer_gets_the_key(self):
+        port = self.serve()
+        pulled_job(self.cfg, "made")
+        code, d = lab_call(port, "/api/stage?vps=vps1")
+        self.assertEqual((code, d["name"], d["no"], d["key"], d["writable"]), (200, "vps1", "1", self.desk.key, True))
+        self.assertEqual((d["channels"], d["makes"], d["bin_days"], d["space"]), (["Space Facts"], ["Space Facts"], 30, None))
+        self.assertEqual([(v["id"], v["on_pc"], v["on_vps"]) for v in d["videos"]], [("made", True, None)])
+        self.assertEqual(d["pc"]["folder"], str(self.cfg.results_dir / "vps1"))
+        for bad in ("vps9", "", "..%2Fetc", "VPS1"):
+            code, doc = lab_call(port, "/api/stage?vps=" + bad)
+            self.assertEqual(code, 404, bad)
+        self.desk.local = {"::1"}  # another device: it reads, without the key
+        code, d = lab_call(port, "/api/stage?vps=vps1")
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, False))
+        code, d = lab_call(port, "/api/stage?vps=vps1", headers={"X-Fleet-Lab": self.desk.key})
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, True))
+
+    def test_the_stage_posts_only_from_its_page_with_the_key(self):
+        port = self.serve()
+        pulled_job(self.cfg, "made")
+        self.cfg.nodes["vps1"].enabled = False  # no VPS is asked in this test
+        change = {"op": "delete", "vps": "vps1", "id": "made"}
+        for over, code in (({"Origin": None}, 403), ({"Origin": "http://evil.example"}, 403),
+                           ({"Content-Type": "text/plain"}, 415), ({"X-Fleet-Lab": None}, 403),
+                           ({"X-Fleet-Lab": "not-the-key"}, 403), ({"Host": "evil.example", "Origin": "http://evil.example"}, 403)):
+            self.assertEqual(self.post(port, "/api/stage", change, **over)[0], code, over)
+        self.assertTrue((self.cfg.results_dir / "vps1" / "made").is_dir())  # none of those deleted it
+        code, doc = self.post(port, "/api/stage", change)
+        self.assertEqual(code, 200)
+        self.assertIn("this computer's copy is in the bin for 30 days", doc["said"])
+        code, d = lab_call(port, "/api/stage?vps=vps1")
+        self.assertEqual(([b["id"] for b in d["bin"]], d["videos"]), (["made"], []))
+        self.assertEqual(self.post(port, "/api/stage", {"op": "restore", "vps": "vps1", "id": "made"})[0], 200)
+        code, doc = self.post(port, "/api/stage", {"op": "restore", "vps": "vps1", "id": "made"})
+        self.assertEqual((code, doc["error"]), (409, "vps1/made is not in the bin"))
+        self.assertEqual(self.post(port, "/api/stage", {"op": "look", "vps": "vps9"})[0], 409)
+
+
+# --------------------------------------------------------------------------- the relay
+
+class RelayTest(TempDirTest):
+    """fleet relay: a VPS's or a channel's work goes to other VPSs from its next video on, always
+    through this computer, in a folder of its own on each VPS, with the keys its MCP servers name."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2", "vps3")
+        for name, chans in (("vps1", "Space Facts"), ("vps2", "History"), ("vps3", "Cooking")):
+            self.cfg.nodes[name].channels = chans
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.jobs, self.silent, self.looks = [], set(), {}
+        self.pushed, self.moved, self.order = [], [], []
+
+    @staticmethod
+    def ready(**over) -> dict:
+        st = healthy(**dict({"features": ["relay", "space", "delete"]}, **over))
+        st["skills_report"] = {"skills": [{"name": s["name"], "state": "ok"} for s in fleet.skills_listed()]}
+        return st
+
+    def keys(self, node: str, **values) -> None:
+        """The key file this computer keeps for a VPS (fleet secrets)."""
+        f = self.cfg.secrets_dir / node / "claude.env"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8")
+        if POSIX:
+            f.chmod(0o600)
+
+    def mcp(self, **env) -> None:
+        """An MCP server in the lab, for every channel, whose env names these variables."""
+        with fleet.lab_locked(self.cfg):
+            d = fleet.load_lab(self.cfg)
+            fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="search", fields={
+                "command": "npx", "args": "-y search-mcp", "env": env}))
+            fleet.save_lab(self.cfg, d)
+
+    def faked(self, fn, *args, **kw):
+        """fn with the VPSs faked: their status, their queues, the keys they keep, and handovers."""
+        def fake_remote(c, n, command, stdin=None, **_):
+            words = command.split()
+            self.order.append(("ask", n.name, " ".join(words[-3:])))
+            if words[-3:-1] == ["relay-env", "set"]:
+                body = (stdin or b"").decode("utf-8")
+                self.pushed.append((n.name, words[-1], body))
+                said = {"slug": words[-1], "keys": [x.split("=", 1)[0] for x in body.splitlines() if x]}
+            elif words[-3:-1] == ["relay-env", "drop"]:
+                self.pushed.append((n.name, words[-1], None))
+                said = {"slug": words[-1], "keys": "dropped"}
+            else:
+                raise AssertionError(f"{n.name} was asked {command}")
+            return subprocess.CompletedProcess([], 0, json.dumps(said).encode(), b"")
+
+        def fake_hand_over(c, frm, to, jid, extra=None, fresh_only=False):
+            self.order.append(("move", jid, [r["channel"] for r in fleet.load_relays(c)["relays"]]))
+            self.moved.append((frm.name, to.name, jid, extra, fresh_only))
+            return f"moved {jid} (channel x) from {frm.name} to {to.name}"
+
+        def fake_jobs(c, nodes, state=""):
+            names = [n.name for n in nodes]
+            return ([dict(j) for j in self.jobs if j["node"] in names and j["node"] not in self.silent],
+                    [x for x in names if x in self.silent])
+
+        def look(c, n):
+            return dict(self.looks.get(n.name) or self.ready(), node=n.name)
+        with mock.patch.object(fleet, "remote", side_effect=fake_remote), \
+                mock.patch.object(fleet, "hand_over", side_effect=fake_hand_over), \
+                mock.patch.object(fleet, "fetch_jobs", side_effect=fake_jobs), \
+                mock.patch.object(fleet, "relay_target_look", side_effect=look), \
+                mock.patch.object(fleet, "fetch_status", side_effect=look):
+            return fn(*args, **kw)
+
+    def test_new_videos_of_a_relayed_channel_go_to_its_relay(self):
+        self.assertEqual([fleet.relay_slug(c) for c in ("Space Facts", "space_facts", "History")],
+                         ["space-facts", "space-facts", "history"])
+        self.assertRegex(fleet.relay_slug("Café & Co"), r"^caf-co-[0-9a-f]{6}$")  # a name that does not fit: a mark of its own
+        self.assertRegex(fleet.relay_slug("日本"), r"^channel-[0-9a-f]{6}$")
+        pool = list(self.cfg.nodes.values())
+        relays = [{"channel": "Space Facts", "slug": "space-facts", "from": ["vps1"], "to": ["vps2", "vps3"]}]
+        nodes, dedicated, r = fleet.channel_route(self.cfg, pool, "space facts", relays)
+        self.assertEqual(([n.name for n in nodes], dedicated, r["slug"]), (["vps2", "vps3"], True, "space-facts"))
+        self.assertEqual([n.name for n in fleet.channel_route(self.cfg, pool, "History", relays)[0]], ["vps2"])
+        self.assertEqual(fleet.relayed_channels(self.cfg, "vps2", relays), ["History", "Space Facts"])
+        self.assertIsNone(fleet.relay_field(relays, "Space Facts", "vps1"))  # on its own VPS: no relay folder
+        self.assertEqual(fleet.relay_field(relays, "Space Facts", "vps2")["from"], "vps1")
+        self.assertIsNone(fleet.relay_field(relays, "History", "vps2"))
+        # a planned video that a trend shift kept on vps1 follows the relay too; the others go by their channel
+        self.assertEqual(fleet.plan_spec(self.cfg, {"on": "vps1", "channel": "Space Facts"}, relays), "vps2,vps3")
+        self.assertEqual(fleet.plan_spec(self.cfg, {"on": "vps1", "channel": "Cooking", "shifted_from": "Space Facts"},
+                                         relays), "vps2,vps3")
+        self.assertEqual(fleet.plan_spec(self.cfg, {"on": "vps3", "channel": "Space Facts"}, relays), "vps3")
+        self.assertEqual(fleet.plan_spec(self.cfg, {"channel": "Space Facts"}, relays), "auto")
+
+    def test_a_dispatch_goes_where_the_relay_says_and_the_job_knows_it(self):
+        fleet.save_relays(self.cfg, {"version": 1, "history": [], "relays": [
+            {"channel": "Space Facts", "from": ["vps1"], "to": ["vps2"], "since": "2026-12-01T10:00:00Z"}]})
+        uploaded = []
+        with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: healthy()), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: uploaded.append((n.name, j))):
+            rc, out, err = quietly(fleet.dispatch_jobs, self.cfg, [
+                {"prompt": "a", "channel": "space facts"},
+                {"prompt": "b", "channel": "History", "relay": {"slug": "x", "from": "vps9"}}], "auto", False, False)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([n for n, _ in uploaded], ["vps2", "vps2"])
+        self.assertEqual(uploaded[0][1]["relay"], {"slug": "space-facts", "channel": "Space Facts", "from": "vps1",
+                                                   "since": "2026-12-01T10:00:00Z"})
+        self.assertNotIn("relay", uploaded[1][1])  # a job cannot name a relay folder itself
+        self.assertIn("relayed from vps1", out)
+        self.cfg.nodes["vps2"].enabled = False  # the relay's VPS is off: the job does not go back by itself
+        with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: healthy()), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: uploaded.append((n.name, j))):
+            rc, _, err = quietly(fleet.dispatch_jobs, self.cfg, [{"prompt": "c", "channel": "Space Facts"}], "auto", False, False)
+        self.assertEqual((rc, len(uploaded)), (1, 2))
+        self.assertIn("relayed to vps2, which is not enabled", err)
+        self.assertIn('fleet relay end "Space Facts"', err)
+
+    def test_start_takes_the_keys_first_then_moves_only_videos_that_never_started(self):
+        self.mcp(BRAVE_API_KEY="${BRAVE_API_KEY}", AUTH="${ANTHROPIC_API_KEY}", MODE="${MODE:-fast}", NEED="${MISSING_KEY}")
+        self.keys("vps1", BRAVE_API_KEY="bk-one", ANTHROPIC_API_KEY="sk-never", UNUSED="x")
+        self.keys("vps2", BRAVE_API_KEY="bk-two")
+        self.jobs = [
+            {"node": "vps1", "id": "fresh-1", "state": "inbox", "channel": "Space Facts", "title": "Black holes"},
+            {"node": "vps1", "id": "fresh-2", "state": "inbox", "channel": "space facts", "title": "Comets"},
+            {"node": "vps1", "id": "began", "state": "inbox", "channel": "Space Facts", "attempts": 1},
+            {"node": "vps1", "id": "waited", "state": "inbox", "channel": "Space Facts", "limit_waits": 2},
+            {"node": "vps1", "id": "rolling", "state": "running", "channel": "Space Facts"},
+            {"node": "vps1", "id": "halfway", "state": "outgoing", "channel": "Space Facts"},
+            {"node": "vps1", "id": "made", "state": "done", "channel": "Space Facts"},
+            {"node": "vps1", "id": "someone-else", "state": "inbox", "channel": "Gardening"},
+        ]
+        self.looks["vps3"] = self.ready(queue=dict(healthy()["queue"], inbox=4))
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "vps1", "vps2,vps3", "vps1 is at its weekly limit")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([(m[0], m[1], m[2], m[4]) for m in self.moved],
+                         [("vps1", "vps2", "fresh-1", True), ("vps1", "vps2", "fresh-2", True)])  # the least busy takes them
+        stamp = self.moved[0][3]["relay"]
+        self.assertEqual((stamp["slug"], stamp["channel"], stamp["from"]), ("space-facts", "Space Facts", "vps1"))
+        self.assertEqual(sorted((s["id"], s["why"]) for s in plan["stays"]), [
+            ("began", "it had started there, so it finishes there"),
+            ("halfway", "it is halfway through a handover (fleet jobs vps1 --state outgoing)"),
+            ("rolling", "it is being made there now, so it finishes there"),
+            ("waited", "it had started there, so it finishes there")])
+        # the keys reach both VPSs before a video moves, and the relay is written before too
+        asks = [i for i, x in enumerate(self.order) if x[0] == "ask"]
+        first_move = next(i for i, x in enumerate(self.order) if x[0] == "move")
+        self.assertEqual((len(asks), max(asks) < first_move), (2, True))
+        self.assertEqual(self.order[first_move][2], ["Space Facts"])
+        b64 = base64.b64encode(b"bk-one").decode()
+        self.assertEqual(self.pushed, [("vps2", "space-facts", f"BRAVE_API_KEY={b64}\n"),
+                                       ("vps3", "space-facts", f"BRAVE_API_KEY={b64}\n")])  # never the Claude credentials
+        k = plan["channels"][0]["keys"]
+        self.assertEqual((k["values"], k["never"], k["missing"]),
+                         ({"BRAVE_API_KEY": "bk-one"}, ["ANTHROPIC_API_KEY"], ["MISSING_KEY"]))
+        notes = "\n".join(plan["notes"])
+        self.assertIn("a relay never takes those along (each VPS works on its own Claude account)", notes)
+        self.assertIn("which the key file of vps1 on this computer does not hold either", notes)
+        self.assertIn("vps2 has its own BRAVE_API_KEY: Space Facts's jobs there use the one of vps1", notes)
+        r = fleet.load_relays(self.cfg)
+        self.assertEqual([(x["channel"], x["from"], x["to"], x["keys"], x["why"], x["by"]) for x in r["relays"]],
+                         [("Space Facts", ["vps1"], ["vps2", "vps3"], ["BRAVE_API_KEY"], "vps1 is at its weekly limit", "command")])
+        self.assertEqual([x["what"] for x in r["history"]],
+                         ["relayed Space Facts from vps1 to vps2, vps3 (vps1 is at its weekly limit)",
+                          "moved 2 queued video(s) of Space Facts"])
+        text = "\n".join(out)
+        self.assertIn("Space Facts is relayed: its new videos go to vps2, vps3 instead of vps1.", text)
+        self.assertIn("BRAVE_API_KEY went to ~/fleet/relay/space-facts/ on vps2, vps3, for Space Facts's jobs only", text)
+        self.assertIn("It lasts until you end it: fleet relay end vps1", text)
+        self.assertNotIn("bk-one", text + json.dumps(r))  # a key is never printed or written in the relay's file
+
+    def test_its_keys_follow_the_lab_and_the_key_files(self):
+        self.mcp(BRAVE_API_KEY="${BRAVE_API_KEY}")
+        self.keys("vps1", BRAVE_API_KEY="bk-one", NEWS_KEY="nk-one")
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps2,vps3")
+        self.pushed.clear()
+        uploaded = []
+        send = mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: uploaded.append(n.name))
+        with send:
+            rc, _, err = quietly(self.faked, fleet.dispatch_jobs, self.cfg, [{"prompt": "a", "channel": "Space Facts"}],
+                                 "auto", False, False)
+        self.assertEqual((rc, uploaded, self.pushed), (0, ["vps2"], []))  # the same keys: nothing to send
+        with fleet.lab_locked(self.cfg):  # the owner adds an MCP server that needs another key
+            d = fleet.load_lab(self.cfg)
+            fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="news", fields={
+                "command": "npx", "args": "-y news-mcp", "env": {"NEWS_KEY": "${NEWS_KEY}"}}))
+            fleet.save_lab(self.cfg, d)
+        with send:
+            rc, _, err = quietly(self.faked, fleet.dispatch_jobs, self.cfg, [{"prompt": "b", "channel": "Space Facts"},
+                                                                            {"prompt": "c", "channel": "Space Facts"}],
+                                 "auto", False, False)
+        both = "BRAVE_API_KEY=" + base64.b64encode(b"bk-one").decode() + "\nNEWS_KEY=" + base64.b64encode(b"nk-one").decode() + "\n"
+        self.assertEqual(self.pushed, [("vps2", "space-facts", both), ("vps3", "space-facts", both)])  # once, to each
+        self.assertIn("the relayed channel Space Facts now has the keys BRAVE_API_KEY, NEWS_KEY on vps2, vps3", err)
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["keys"], ["BRAVE_API_KEY", "NEWS_KEY"])
+        self.pushed.clear()  # a new key in vps1's key file: fleet secrets push gives the relay's VPSs the new one
+        self.keys("vps1", BRAVE_API_KEY="bk-new", NEWS_KEY="nk-one")
+        rc, out, _ = quietly(self.faked, fleet.relay_refresh_keys, self.cfg, ["vps1"])
+        self.assertEqual((rc, [p[0] for p in self.pushed]), (0, ["vps2", "vps3"]))
+        self.assertIn("BRAVE_API_KEY=" + base64.b64encode(b"bk-new").decode(), self.pushed[0][2])
+        self.assertIn("vps2: refreshed the keys of the relayed channel Space Facts: BRAVE_API_KEY, NEWS_KEY", out)
+        self.pushed.clear()
+        self.assertEqual(quietly(self.faked, fleet.relay_refresh_keys, self.cfg, ["vps3"])[0], 0)
+        self.assertEqual(self.pushed, [])  # no relay takes its keys from vps3
+
+    def test_what_stops_a_relay(self):
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        for what, to, why in (("vps1", "vps1", "cannot relay its work to itself"),
+                              ("vps1", "vps9", "unknown VPS 'vps9'"),
+                              ("vps1", "", "say where to"),
+                              ("", "vps2", "say whose work"),
+                              ("Gardening", "vps2", "Gardening"),
+                              ("History", "vps2", "History is made on vps2 already, so there is nothing to relay")):
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                self.faked(fleet.relay_start, self.cfg, what, to)
+        self.cfg.nodes["vps3"].enabled = False
+        with self.assertRaisesRegex(fleet.FleetError, "vps3 is not enabled"):
+            self.faked(fleet.relay_start, self.cfg, "vps1", "vps3")
+        self.cfg.nodes["vps3"].enabled = True
+        self.assertEqual([n.name for n in fleet.relay_targets(self.cfg, "all", {"vps1"})], ["vps2", "vps3"])
+        self.cfg.nodes["vps3"].channels = "all"
+        with self.assertRaisesRegex(fleet.FleetError, "vps3 makes no channel of its own"):
+            self.faked(fleet.relay_start, self.cfg, "vps3", "vps1")
+        old = self.ready(features=[], worker_version="1.11.0")
+        broken = self.ready(providers=[{"provider": "claude", "installed": True, "ok": False, "error": "no credentials"}])
+        for st, why in ((old, "vps2's worker (1.11.0) cannot keep a relayed channel in a folder of its own yet: run fleet sync vps2"),
+                        (broken, "on vps2, claude is not ok (no credentials): the videos would fail there"),
+                        ({"reachable": False, "error": "timed out"}, "vps2 does not answer (timed out)")):
+            self.looks["vps2"] = st
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                self.faked(fleet.relay_start, self.cfg, "vps1", "vps2")
+            plan, out, rc = self.faked(fleet.relay_start, self.cfg, "vps1", "vps2", dry=True)
+            self.assertIn("STOP: " + why, "\n".join(fleet.relay_plan_lines(plan)))
+        self.assertEqual((self.moved, self.pushed), ([], []))  # nothing moved, no key went anywhere
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"], [])
+        # a VPS skill a channel uses that the new VPS lacks: fix it first, or go on with --anyway
+        lacking = self.ready()
+        lacking["skills_report"]["skills"][0]["state"] = "missing"
+        self.looks["vps2"] = lacking
+        with self.assertRaisesRegex(fleet.FleetError, "lacks the VPS skill .* fleet skills install vps2"):
+            self.faked(fleet.relay_start, self.cfg, "vps1", "vps2")
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "vps1", "vps2", anyway=True)
+        self.assertEqual((rc, [m[2] for m in self.moved]), (0, ["fresh"]))
+        self.assertIn("note: vps2 lacks the VPS skill", "\n".join(out))
+
+    def test_a_silent_vps_keeps_its_queue_until_the_next_try(self):
+        self.silent = {"vps1"}
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "Space Facts", "vps3")
+        self.assertEqual((rc, self.moved), (0, []))
+        self.assertIn("vps1 does not answer, so its queued videos stay there for now; run the same fleet relay again later",
+                      "\n".join(out))
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["to"], ["vps3"])  # new videos go to vps3 already
+        self.silent = set()
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "Space Facts", "vps3")  # the same again: it moves now
+        self.assertEqual([m[2] for m in self.moved], ["fresh"])
+
+    def test_more_vps_and_a_relay_that_goes_on(self):
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps2")
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps3")  # vps1's work goes to vps3 as well
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["to"], ["vps2", "vps3"])
+        self.faked(fleet.relay_start, self.cfg, "vps2", "vps3")  # vps2 itself goes away: its own and what it took on
+        got = {r["channel"]: (r["from"], r["to"]) for r in fleet.load_relays(self.cfg)["relays"]}
+        self.assertEqual(got, {"Space Facts": (["vps1"], ["vps3"]), "History": (["vps2"], ["vps3"])})
+        with self.assertRaisesRegex(fleet.FleetError, "vps3 takes .* by a relay; end it by the channel's name"):
+            fleet.relay_end_plan(self.cfg, "vps3", fleet.load_relays(self.cfg), look=False)
+        self.assertIn("Space Facts: vps1 -> vps3", "\n".join(fleet.relay_lines(self.cfg, fleet.load_relays(self.cfg))))
+
+    def test_end_sends_back_only_what_the_relay_brought(self):
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps2,vps3")
+        self.pushed.clear()
+        self.jobs = [
+            {"node": "vps2", "id": "came", "state": "inbox", "channel": "Space Facts", "relay": "space-facts", "relay_from": "vps1"},
+            {"node": "vps3", "id": "routed", "state": "inbox", "channel": "Space Facts", "relay": "space-facts", "relay_from": "vps1"},
+            {"node": "vps2", "id": "making", "state": "running", "channel": "Space Facts", "relay": "space-facts"},
+            {"node": "vps2", "id": "own", "state": "inbox", "channel": "History"},
+            {"node": "vps3", "id": "by-name", "state": "inbox", "channel": "Space Facts"},  # sent there by name: it stays
+        ]
+        plan, out, rc = self.faked(fleet.relay_end, self.cfg, "Space Facts", dry=True)
+        self.assertEqual((rc, self.moved), (0, []))
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["channel"], "Space Facts")  # a look changes nothing
+        plan, out, rc = self.faked(fleet.relay_end, self.cfg, "Space Facts")
+        self.assertEqual(rc, 0)
+        self.assertEqual(sorted((m[0], m[1], m[2], m[3], m[4]) for m in self.moved),
+                         [("vps2", "vps1", "came", {"relay": None}, True), ("vps3", "vps1", "routed", {"relay": None}, True)])
+        self.assertEqual([(s["id"], s["why"]) for s in plan["stays"]], [("making", "it is being made there now, so it finishes there")])
+        self.assertEqual(self.pushed, [("vps2", "space-facts", None), ("vps3", "space-facts", None)])  # their keys go
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"], [])
+        self.assertIn("Space Facts: its new videos go to vps1 again", "\n".join(out))
+        with self.assertRaisesRegex(fleet.FleetError, "Space Facts is not relayed"):
+            fleet.relay_end(self.cfg, "Space Facts")
+        with self.assertRaisesRegex(fleet.FleetError, "no relay takes work away from vps1"):
+            fleet.relay_end(self.cfg, "vps1")
+
+    def test_hermes_proposes_and_only_the_owner_starts_it(self):
+        a = fleet.parse_cli(["relay", "propose", "vps1", "to", "vps2"])
+        with self.assertRaisesRegex(fleet.FleetError, "say why with --why"):
+            fleet.cmd_relay(self.cfg, a)
+        a = fleet.parse_cli(["relay", "propose", "vps1", "to", "vps9", "--why", "x"])
+        with self.assertRaisesRegex(fleet.FleetError, "unknown VPS 'vps9'"):  # checked before it waits
+            fleet.cmd_relay(self.cfg, a)
+        a = fleet.parse_cli(["relay", "propose", "vps1", "to", "vps2", "--why", "vps1 is at its limit until Friday"])
+        rc, out, _ = quietly(fleet.cmd_relay, self.cfg, a)
+        self.assertEqual(rc, 0)
+        self.assertIn("proposal 1 waits for the owner: relay vps1's work to vps2", out)
+        self.assertEqual((self.moved, fleet.load_relays(self.cfg)["relays"]), ([], []))  # nothing happened yet
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        said = self.faked(fleet.lab_decide, self.cfg, 1, True, "the lab")
+        self.assertIn("approved proposal 1:\nSpace Facts is relayed", said)
+        self.assertEqual([m[2] for m in self.moved], ["fresh"])
+        r = fleet.load_relays(self.cfg)["relays"][0]
+        self.assertEqual((r["by"], r["why"]), ("the lab (proposal 1)", "vps1 is at its limit until Friday"))
+        self.assertEqual(fleet.load_lab(self.cfg)["proposals"][0]["status"], "approved")
+        rc, out, _ = quietly(fleet.cmd_relay, self.cfg, fleet.parse_cli(["relay", "propose", "end", "vps1", "--why", "back"]))
+        self.assertEqual(fleet.load_lab(self.cfg)["proposals"][1]["line"], "end the relay of vps1")
+        self.looks["vps1"] = {"reachable": False, "error": "timed out"}  # a relay that cannot be made says so
+        self.jobs = [{"node": "vps2", "id": "back", "state": "inbox", "channel": "Space Facts", "relay": "space-facts"}]
+        said = self.faked(fleet.lab_decide, self.cfg, 2, True, "the lab")
+        self.assertIn("stays on vps2: back (Space Facts has no VPS of its own that answers now)", said)
+        with self.assertRaisesRegex(fleet.FleetError, "proposal 2 is already approved"):
+            fleet.lab_decide(self.cfg, 2, False, "the lab")
+
+    def test_the_lab_looks_first_then_starts_it(self):
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        got = self.faked(fleet.relay_post, self.cfg, {"op": "relay", "what": "vps1", "to": "all", "check": True})
+        self.assertEqual((got["ok"], got["check"], got["plan"]["to"]), (True, True, ["vps2", "vps3"]))
+        self.assertEqual([m["id"] for m in got["plan"]["moves"]], ["fresh"])
+        self.assertEqual((self.moved, self.pushed, fleet.load_relays(self.cfg)["relays"]), ([], [], []))
+        got = self.faked(fleet.relay_post, self.cfg, {"op": "relay", "what": "vps1", "to": ["vps2", "vps3"], "why": "busy"})
+        self.assertEqual((got["ok"], got["check"], [m[2] for m in self.moved]), (True, False, ["fresh"]))
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["by"], "the lab")
+        self.assertEqual(fleet.relay_summary(self.cfg)[0]["to"], ["vps2", "vps3"])
+        got = self.faked(fleet.relay_post, self.cfg, {"op": "relay-end", "what": "Space Facts"})
+        self.assertEqual((got["ok"], fleet.relay_summary(self.cfg)), (True, []))
+
+    def test_the_relay_file(self):
+        self.assertEqual(fleet.load_relays(self.cfg), {"version": 1, "relays": [], "history": []})
+        f = fleet.relay_file(self.cfg)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"relays": [
+            {"channel": "Space Facts", "from": ["vps1", "vps2"], "to": ["vps2", "BAD NAME"]},
+            {"channel": "space-facts", "from": ["vps3"], "to": ["vps3"]},  # the same channel again: the first counts
+            {"channel": "History", "to": []},  # nowhere to go: no relay
+            "junk"]}), encoding="utf-8")
+        self.assertEqual([(r["channel"], r["slug"], r["from"], r["to"]) for r in fleet.load_relays(self.cfg)["relays"]],
+                         [("Space Facts", "space-facts", ["vps1"], ["vps2"])])
+        f.write_text("{nope", encoding="utf-8")
+        with self.assertRaisesRegex(fleet.FleetError, "cannot be read"):
+            fleet.load_relays(self.cfg)
+        with self.assertRaisesRegex(fleet.FleetError, "cannot be read"):  # a dispatch waits for it to be fixed
+            fleet.dispatch_jobs(self.cfg, [{"prompt": "x", "channel": "History"}], "auto", True, False)
+        self.assertEqual(fleet.relay_summary(self.cfg), [])  # the studio still opens
+        self.assertEqual(fleet.relay_args(["Space", "Facts", "to", "vps2", "vps3"]), ("Space Facts", "vps2,vps3"))
+        with self.assertRaisesRegex(fleet.FleetError, "usage: fleet relay WHAT to TARGETS"):
+            fleet.relay_args(["vps1", "vps2"])
+
+
+# --------------------------------------------------------------------------- the stages' insides
+
+def pulled_job(cfg, jid, node="vps1", title="Black holes", finished="2026-12-01T10:00:00Z", size=4096) -> Path:
+    """A job that fleet pull brought to this computer."""
+    d = cfg.results_dir / node / jid
+    (d / "output").mkdir(parents=True, exist_ok=True)
+    (d / "job.json").write_text(json.dumps({"id": jid, "channel": "Space Facts", "title": title}), encoding="utf-8")
+    (d / "status.json").write_text(json.dumps({"state": "done", "finished_at": finished}), encoding="utf-8")
+    (d / "output" / "final.mp4").write_bytes(b"\0" * size)
+    return d
+
+
+class StageTest(TempDirTest):
+    """Inside a stage: a VPS's finished videos, where each one is, and deletes that never lose one:
+    this computer takes a video before its VPS lets it go, and keeps its copy in a bin for 30 days."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.vps = {}    # what vps1's worker holds: id -> state, pulled, kb
+        self.asked = []  # what vps1 was asked, without the worker's path
+
+    def here(self, jid, node="vps1", **kw) -> Path:
+        return pulled_job(self.cfg, jid, node, **kw)
+
+    def faked(self, fn, *args, **kw):
+        """fn with vps1's worker faked as fleet-worker answers: delete refuses a job that is not
+        finished (3) or not pulled (4); pull brings one finished job and marks it pulled."""
+        def fake_remote(c, n, command, **_):
+            words = command.split()
+            self.asked.append(" ".join(words[-2:]))
+            if words[-2] == "delete":
+                jid, j = words[-1], self.vps.get(words[-1])
+                if j is None:
+                    return ran(0, json.dumps({"id": jid, "deleted": False, "why": "there is no workspace for it here"}).encode())
+                if j["state"] in ("inbox", "outgoing", "running"):
+                    return ran(3, b"", f"job {jid} is running here: it is not finished\n".encode())
+                if not j["pulled"]:
+                    return ran(4, b"", f"job {jid} has not been pulled to the home machine, so it stays\n".encode())
+                del self.vps[jid]
+                return ran(0, json.dumps({"id": jid, "deleted": True, "kb": j["kb"]}).encode())
+            if words[-2:] == ["jobs", "--json"]:
+                return ran(0, json.dumps([{"id": k, "state": v["state"]} for k, v in self.vps.items()]).encode())
+            raise AssertionError(f"{n.name} was asked {command}")
+
+        def fake_pull(c, n, only=""):
+            j = self.vps.get(only)
+            if not j or j["pulled"] or j["state"] not in ("done", "failed"):
+                return []  # fleet-worker finished lists only finished jobs not pulled yet
+            if j.get("broken"):
+                (self.cfg.results_dir / n.name / only / "output").mkdir(parents=True, exist_ok=True)  # half a copy
+                return [{"id": only, "pull_error": "connection reset"}]
+            self.here(only, n.name)
+            j["pulled"] = True
+            return [{"id": only}]
+
+        def fake_fetch(c, n, jid, dest):
+            if jid not in self.vps:
+                raise fleet.FleetError(f"no workspace for {jid}")
+            self.here(jid, n.name)
+        with mock.patch.object(fleet, "remote", side_effect=fake_remote), \
+                mock.patch.object(fleet, "pull_node", side_effect=fake_pull), \
+                mock.patch.object(fleet, "fetch_workspace", side_effect=fake_fetch):
+            return fn(*args, **kw)
+
+    def test_where_each_video_is(self):
+        self.here("both")
+        self.here("here-only", title="Comets")
+        space = {"disk": {"total_kb": 100, "used_kb": 40, "free_kb": 60}, "jobs": [
+            {"id": "both", "state": "done", "pulled": True, "kb": 3, "finished_at": "2026-12-01T10:00:00Z"},
+            {"id": "vps-only", "state": "done", "pulled": False, "kb": 5, "title": "Nebulae", "channel": "Space Facts",
+             "finished_at": "2026-12-01T12:00:00Z", "videos": [{"bytes": 4000, "path": "final.mp4"}], "relay_from": "vps2"},
+            {"id": "failed", "state": "failed", "pulled": True, "kb": 1, "finished_at": "2026-12-01T11:00:00Z",
+             "check": {"ok": False, "problems": ["the video is 12 seconds long"]}},
+            {"id": "../evil", "state": "done"}, "junk"]}
+        rows = fleet.stage_videos(self.cfg, "vps1", space)
+        self.assertEqual([r["id"] for r in rows], ["vps-only", "failed", "here-only", "both"])  # the newest first
+        got = {r["id"]: r for r in rows}
+        self.assertEqual({k: got["both"][k] for k in ("on_vps", "pulled", "on_pc", "vps_bytes", "video", "title")},
+                         {"on_vps": True, "pulled": True, "on_pc": True, "vps_bytes": 3072,
+                          "video": "media/vps1/both/final.mp4", "title": "Black holes"})
+        self.assertEqual({k: got["vps-only"][k] for k in ("on_vps", "pulled", "on_pc", "video", "video_bytes", "relay_from", "title")},
+                         {"on_vps": True, "pulled": False, "on_pc": False, "video": None, "video_bytes": 4000,
+                          "relay_from": "vps2", "title": "Nebulae"})
+        self.assertEqual((got["failed"]["problems"], got["failed"]["on_pc"]), (["the video is 12 seconds long"], False))
+        on_disk = sum(f.stat().st_size for f in (self.cfg.results_dir / "vps1" / "here-only").rglob("*") if f.is_file())
+        self.assertEqual({k: got["here-only"][k] for k in ("on_vps", "pulled", "on_pc", "pc_bytes", "title")},
+                         {"on_vps": False, "pulled": True, "on_pc": True, "pc_bytes": on_disk, "title": "Comets"})
+        rows = fleet.stage_videos(self.cfg, "vps1", None)  # the VPS was not asked yet: unknown, not gone
+        self.assertEqual([(r["id"], r["on_vps"]) for r in rows], [("here-only", None), ("both", None)])
+        self.assertEqual((fleet.stage_number(self.cfg, "vps2"), fleet.size_words(4096 * 1024), fleet.size_words(15 << 30)),
+                         ("2", "4.0 MB", "15 GB"))
+
+    def test_a_delete_takes_the_video_here_first_and_keeps_it_in_the_bin(self):
+        self.vps = {"unpulled": {"state": "done", "pulled": False, "kb": 4096},
+                    "pulled": {"state": "done", "pulled": True, "kb": 2048},
+                    "lost-here": {"state": "failed", "pulled": True, "kb": 1024}}
+        self.here("pulled")
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "unpulled", by="the stage")
+        self.assertEqual(said, "vps1/unpulled: pulled unpulled from vps1 first; deleted from vps1 (4.0 MB freed there); "
+                               "this computer's copy is in the bin for 30 days: fleet videos restore vps1 unpulled")
+        self.assertEqual(self.asked, ["jobs --json", "delete unpulled"])
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "pulled")
+        self.assertIn("vps1/pulled: deleted from vps1 (2.0 MB freed there); this computer's copy is in the bin", said)
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "lost-here")  # this computer's copy went: it comes again
+        self.assertIn("vps1/lost-here: this computer took lost-here from vps1 again first; deleted from vps1", said)
+        self.assertEqual(self.vps, {})
+        self.assertEqual(sorted(x.name for x in (self.cfg.results_dir / "vps1").iterdir()), [])
+        items = fleet.bin_items(self.cfg, "vps1")
+        self.assertEqual(sorted((i["id"], i["title"], i["by"]) for i in items),
+                         [("lost-here", "Black holes", "command"), ("pulled", "Black holes", "command"),
+                          ("unpulled", "Black holes", "the stage")])
+        first = next(i for i in items if i["id"] == "unpulled")
+        self.assertEqual(first["vps"], "deleted from vps1 (4.0 MB freed there)")
+        self.assertEqual(fleet.parse_stamp(first["purge_at"]) - fleet.parse_stamp(first["binned_at"]), 30 * 86400)
+        self.assertGreater(first["bytes"], 4096)
+        # it comes back, on this computer only
+        self.assertIn("vps1/unpulled is back in", fleet.video_restore(self.cfg, "vps1", "unpulled"))
+        self.assertTrue((self.cfg.results_dir / "vps1" / "unpulled" / "output" / "final.mp4").is_file())
+        self.assertFalse((self.cfg.results_dir / "vps1" / "unpulled" / ".binned").exists())
+        with self.assertRaisesRegex(fleet.FleetError, "vps1/unpulled is not in the bin"):
+            fleet.video_restore(self.cfg, "vps1", "unpulled")
+        self.here("pulled")  # something of that name came here since: the bin's copy waits
+        with self.assertRaisesRegex(fleet.FleetError, "is there already"):
+            fleet.video_restore(self.cfg, "vps1", "pulled")
+
+    def test_what_a_delete_never_does(self):
+        self.vps = {"rolling": {"state": "running", "pulled": False, "kb": 10},
+                    "queued": {"state": "inbox", "pulled": False, "kb": 1},
+                    "flaky": {"state": "done", "pulled": False, "kb": 9, "broken": True}}
+        self.here("queued")  # even with something of its name here: the VPS refuses
+        for jid, why in (("rolling", "rolling is not finished on vps1: cancel it first (fleet cancel vps1 rolling)"),
+                         ("queued", "queued is not finished on vps1: cancel it first"),
+                         ("flaky", "vps1 could not send flaky to this computer: connection reset"),
+                         ("nowhere", "there is no nowhere on vps1 or on this computer")):
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                self.faked(fleet.video_delete, self.cfg, "vps1", jid)
+        self.assertEqual(set(self.vps), {"rolling", "queued", "flaky"})  # nothing was deleted on the VPS
+        self.assertFalse((self.cfg.results_dir / "vps1" / "flaky").exists())  # and half a copy is not kept as a whole one
+        self.assertTrue((self.cfg.results_dir / "vps1" / "queued").is_dir())
+        self.assertEqual(fleet.bin_items(self.cfg), [])
+        for name, jid in (("../vps1", "x"), ("vps1", "../x"), ("", "x"), ("vps1", "")):
+            with self.assertRaisesRegex(fleet.FleetError, "name the VPS and the job"):
+                fleet.video_delete(self.cfg, name, jid)
+        with self.assertRaisesRegex(fleet.FleetError, "name the VPS and the job"):
+            fleet.video_restore(self.cfg, "vps1", "../../x")
+
+    def test_free_only_frees_the_vps(self):
+        self.vps = {"keep": {"state": "done", "pulled": False, "kb": 2048}}
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "keep", keep_here=True)
+        here = self.cfg.results_dir / "vps1" / "keep"
+        self.assertEqual(said, f"vps1/keep: pulled keep from vps1 first; deleted from vps1 (2.0 MB freed there); "
+                               f"this computer keeps it in {here}")
+        self.assertTrue((here / "output" / "final.mp4").is_file())
+        self.assertEqual((self.vps, fleet.bin_items(self.cfg)), ({}, []))
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "keep", keep_here=True)  # once more: nothing there
+        self.assertEqual(said, f"vps1/keep: vps1 no longer had it; this computer keeps it in {here}")
+
+    def test_a_vps_that_is_off_and_the_bin_that_empties_itself(self):
+        self.cfg.nodes["vps2"].enabled = False
+        self.here("old", node="vps2")
+        with self.assertRaisesRegex(fleet.FleetError, "vps2 is not an enabled VPS .* there is no copy on it to free"):
+            fleet.video_delete(self.cfg, "vps2", "old", keep_here=True)
+        self.assertEqual(fleet.video_delete(self.cfg, "vps2", "old"),
+                         "vps2/old: vps2 is not an enabled VPS in fleet.ini, so it was not asked; this computer's copy is "
+                         "in the bin for 30 days: fleet videos restore vps2 old")
+        with self.assertRaisesRegex(fleet.FleetError, "there is no old of vps2 on this computer"):
+            fleet.video_delete(self.cfg, "vps2", "old")
+        self.here("older", node="vps2")
+        fleet.video_delete(self.cfg, "vps2", "older")
+        note = fleet.bin_root(self.cfg) / "vps2" / "older" / ".binned"
+        meta = json.loads(note.read_text(encoding="utf-8"))
+        note.write_text(json.dumps(dict(meta, at="2020-01-01T00:00:00Z")), encoding="utf-8")  # 30 days are over
+        self.assertEqual(fleet.bin_purge(self.cfg), 1)
+        self.assertEqual([i["id"] for i in fleet.bin_items(self.cfg)], ["old"])
+        self.assertEqual(fleet.bin_empty(self.cfg, "vps1"), (0, 0))  # another VPS's bin
+        count, size = fleet.bin_empty(self.cfg, "vps2", "old")
+        self.assertEqual((count, size > 4096, fleet.bin_items(self.cfg)), (1, True, []))
+
+    def test_the_stage_posts(self):
+        self.vps = {"a": {"state": "done", "pulled": True, "kb": 1024}, "b": {"state": "done", "pulled": False, "kb": 1}}
+        self.here("a")
+        looks = mock.Mock()
+        post = lambda body: self.faked(fleet.stage_post, self.cfg, looks, body)  # noqa: E731
+        self.assertIn("deleted from vps1", post({"vps": "vps1", "op": "delete", "id": "a"})["said"])
+        looks.stale.assert_called_with("vps1")  # the stage looks at the VPS again at once
+        self.assertIn("this computer keeps it", post({"vps": "vps1", "op": "free", "id": "b"})["said"])
+        self.assertIn("vps1/a is back in", post({"vps": "vps1", "op": "restore", "id": "a"})["said"])
+        self.faked(fleet.video_delete, self.cfg, "vps1", "a")
+        self.assertRegex(post({"vps": "vps1", "op": "purge", "id": "a"})["said"], r"^deleted vps1/a for good \(\d")
+        with self.assertRaisesRegex(fleet.FleetError, "vps1/a is not in the bin"):
+            post({"vps": "vps1", "op": "purge", "id": "a"})
+        self.assertEqual(post({"vps": "vps1", "op": "empty-bin"})["said"], "the bin was empty")
+        self.assertEqual(post({"vps": "vps1", "op": "look"})["said"], "looking at it now")
+        for body, why in (({"vps": "vps9", "op": "look"}, "there is no VPS vps9 in fleet.ini"),
+                          ({"vps": "vps1", "op": "format-disk"}, "which change?"),
+                          ({"vps": "vps1"}, "which change?")):
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                post(body)
+
+    def test_looks_happen_in_the_background(self):
+        report = {"node": "vps1", "disk": {"total_kb": 10, "used_kb": 4, "free_kb": 6}, "jobs": []}
+        calls = []
+
+        def fake_space(c, n):
+            calls.append(n.name)
+            if n.name == "vps2":
+                raise fleet.FleetError("vps2: its worker is older than this fleet command: run fleet sync vps2")
+            return report
+        looks = fleet.StageLooks(self.cfg, fresh=60)
+
+        def settled(name):
+            for _ in range(200):
+                d = looks.get(name)
+                if not d["busy"]:
+                    return d
+                time.sleep(0.01)
+            self.fail("the look did not end")
+        with mock.patch.object(fleet, "fetch_space", side_effect=fake_space):
+            self.assertTrue(looks.get("vps1")["busy"])  # the page never waits on SSH
+            self.assertEqual(settled("vps1")["space"], report)
+            self.assertEqual(calls, ["vps1"])  # a minute old at most: not asked again
+            looks.stale("vps1")
+            self.assertTrue(looks.get("vps1")["busy"])
+            settled("vps1")
+            self.assertEqual(calls, ["vps1", "vps1"])
+            d = settled("vps2")
+            self.assertEqual((d["space"], d["error"][:5]), (None, "vps2:"))
+
+    def test_fleet_videos(self):
+        self.here("here-only")
+        space = {"disk": {"total_kb": 50 << 20, "used_kb": 20 << 20, "free_kb": 30 << 20},
+                 "mem": {"total_kb": 8 << 20, "available_kb": 6 << 20}, "jobs": [
+                     {"id": "made", "state": "done", "pulled": False, "kb": 2048, "title": "Comets", "channel": "Space Facts",
+                      "finished_at": "2026-12-02T10:00:00Z"}]}
+
+        def fake_space(c, n):
+            if n.name == "vps2":
+                raise fleet.FleetError("vps2: no answer (exit 255)")
+            return space
+        with mock.patch.object(fleet, "fetch_space", side_effect=fake_space):
+            rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos"]))
+            self.assertEqual(rc, 1)  # vps2 did not answer
+            self.assertIn("vps1: disk 20 GB used of 50 GB, 30 GB free; memory 2.0 GB used of 8.0 GB", out)
+            self.assertRegex(out, r"made\s+done\s+2\.0 MB\s+on the VPS, NOT PULLED yet\s+Space Facts: Comets")
+            self.assertIn("here-only  done", out)
+            self.assertIn("here only", out)
+            self.assertIn("vps2:  (vps2: no answer (exit 255))", out)
+            rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "vps1", "--json"]))
+            self.assertEqual((rc, [v["id"] for v in json.loads(out)["vps1"]["videos"]]), (0, ["made", "here-only"]))
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "delete", "vps1", "here-only"]))
+        self.assertEqual(rc, 2)  # without --yes it only says what it would do
+        self.assertIn("Add --yes to do it.", out)
+        self.assertTrue((self.cfg.results_dir / "vps1" / "here-only").is_dir())
+        self.vps = {"here-only": {"state": "done", "pulled": True, "kb": 8}}
+        rc, out, err = self.faked(quietly, fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "delete", "vps1", "here-only",
+                                                                                         "zz", "--yes"]))
+        self.assertEqual(rc, 1)
+        self.assertIn("vps1/here-only: deleted from vps1", out)
+        self.assertIn("vps1/zz: there is no zz on vps1 or on this computer", err)
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "bin"]))
+        self.assertIn("vps1/here-only", out)
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "bin", "--empty"]))
+        self.assertEqual((rc, len(fleet.bin_items(self.cfg))), (2, 1))
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "bin", "--empty", "--yes"]))
+        self.assertEqual((rc, fleet.bin_items(self.cfg)), (0, []))
+        self.assertIn("Deleted 1 video(s) from the bin for good", out)
+        with self.assertRaisesRegex(fleet.FleetError, "usage: fleet videos restore VPS JOB_ID"):
+            fleet.cmd_videos(self.cfg, fleet.parse_cli(["videos", "restore", "vps1"]))
 
 
 STUB = REPO / "tests" / "lib" / "hermes-stub.py"

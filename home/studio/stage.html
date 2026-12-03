@@ -1,0 +1,1592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hermes Fleet Stage</title>
+<meta name="description" content="Inside a stage of your video fleet: the videos its VPS made, what it is making now, its memory and disk, and a bin for the videos you delete.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Inside a stage: one VPS's videos, what it makes now, its machine, and a bin. Every stage is the
+   same room: only its colour and its number change, the same as on the lot. Nothing here starts
+   or stops a job. A delete takes a video off its VPS once this computer has it, and this computer
+   keeps its copy in the bin for 30 days. */
+:root {
+  --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
+  --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
+  --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --stage: #3b82d6;
+  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #13120f; --panel: #1d1b17; --ink: #f0eadc; --ink-soft: #aaa192; --edge: #403a30; --hole: #2b271f;
+    --gold: #ebc061; --on: #4cc184; --off: #8b918d; --some: #f0b23e; --bad: #ff5b4b;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+* { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.eyebrow { font: 600 12px/1 var(--font-pixel); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
+h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
+h1 .no { color: var(--stage); }
+.lede { margin-top: 6px; color: var(--ink-soft); max-width: 70ch; }
+.views { display: inline-flex; border: 2px solid var(--ink); background: var(--panel); box-shadow: 3px 3px 0 var(--ink); }
+.views a, .views span { font: 600 15px/1 var(--font-pixel); padding: 9px 14px; color: var(--ink); text-decoration: none; }
+.views a:hover { background: var(--hole); }
+.views span[aria-current] { background: var(--stage); color: #fff; }
+.notice { padding: 9px 12px; border: 2px dashed var(--edge); background: var(--panel); font-size: 13px; }
+.notice.lost { border: 2px solid var(--bad); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1120px) { .stage { grid-template-columns: minmax(0, 1.05fr) minmax(420px, 1fr); } .bay { position: sticky; top: 12px; } }
+
+/* The bay: the pixel stage in a dark frame. */
+.bay { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.film { position: relative; background: var(--film); padding: 12px; border-radius: 4px; border: 2px solid #000; }
+.screen { position: relative; margin: 0 auto; width: fit-content; max-width: 100%; }
+#room { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: manipulation; }
+#room.point { cursor: pointer; }
+.hud { position: absolute; top: 8px; display: flex; gap: 5px; align-items: center; }
+.hud-l { left: 8px; } .hud-r { right: 8px; }
+.badge { font: 600 12px/1 var(--font-pixel); background: #111; color: #fff; padding: 5px 7px 4px; border: 2px solid #fff; letter-spacing: .06em; text-transform: uppercase; }
+.badge.live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: #7dffb0; animation: blink 1.2s steps(2, jump-none) infinite; }
+.badge.lost { background: #6b1d16; }
+.hbtn { font: 600 12px/1 var(--font-pixel); color: #fff; background: #111; border: 2px solid #fff; padding: 5px 7px 4px; cursor: pointer; white-space: nowrap; }
+.hbtn:hover { background: #2a2a2a; }
+.hbtn[aria-pressed="true"] { background: #fff; color: #111; }
+.hbtn.exit { border-color: #f2c230; color: #f2c230; }
+.hbtn.exit:hover { background: #f2c230; color: #111; }
+@media (max-width: 560px) { .hud .badge, .hud .hbtn { font-size: 10px; padding: 3px 5px 2px; } .hud { gap: 3px; } .hud-r { flex-direction: column; align-items: flex-end; } }
+.nametag { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap;
+  font: 600 12px/1.1 var(--font-pixel); background: #0c1114; color: #e9fbfc; border: 2px solid var(--stage); padding: 4px 6px 3px; }
+.nametag span { color: #7dffb0; font-weight: 500; }
+.caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; color: var(--ink-soft); font-size: 12.5px; }
+.caption b { font: 600 13px/1.2 var(--font-pixel); color: var(--ink); letter-spacing: .04em; }
+@keyframes blink { 50% { opacity: .15; } }
+/* Full screen, as on the lot: the stage fills the screen, and the console is under it, a scroll away. */
+html.stage-full .wrap { max-width: none; padding: 0 0 40px; }
+html.stage-full .top { display: none; }
+html.stage-full .stage { display: contents; }
+html.stage-full .bay { position: static; order: -1; }
+html.stage-full .wrap > :not(.stage), html.stage-full .console, html.stage-full .caption { width: min(1448px, calc(100% - 32px)); justify-self: center; }
+html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+
+/* The console: a tab for each part of the stage. */
+.console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--hole); }
+.tabs button { font: 600 14px/1 var(--font-pixel); padding: 9px 12px 8px; border: 0; border-right: 2px solid var(--edge); background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tabs button:hover { background: var(--panel); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); box-shadow: inset 0 -4px 0 var(--stage); }
+.tabs .n { font: 600 11px/1 var(--font-mono); background: var(--bad); color: #fff; padding: 2px 5px; border-radius: 8px; }
+.tabs .n.calm { background: var(--edge); color: var(--ink); }
+.body { padding: 14px; min-width: 0; max-height: min(78vh, 900px); overflow: auto; scrollbar-width: thin; }
+.pane { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.pane h2 { font: 700 20px/1.1 var(--font-pixel); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.pane h2 small { font: 500 12.5px/1.3 var(--font-mono); color: var(--ink-soft); }
+.pane h3.sec { font: 700 16px/1.1 var(--font-pixel); margin-top: 6px; padding-bottom: 5px; border-bottom: 2px solid var(--edge); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.intro { color: var(--ink-soft); font-size: 13px; }
+.intro code, .hint code, .card code, .meta code, .about code { font-size: .95em; background: var(--hole); padding: 0 3px; overflow-wrap: anywhere; }
+.list { display: grid; gap: 8px; }
+.empty { color: var(--ink-soft); font-size: 13px; padding: 10px; border: 2px dashed var(--edge); }
+.card { border: 2px solid var(--edge); background: var(--page); padding: 9px 10px; display: grid; gap: 6px; min-width: 0; }
+.card.focus { border-color: var(--stage); box-shadow: 0 0 0 2px var(--stage); }
+.card .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.card .name { font: 700 15px/1.15 var(--font-pixel); overflow-wrap: anywhere; }
+.card .about { font-size: 13px; overflow-wrap: anywhere; }
+.card .meta { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.card .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.dot { width: 11px; height: 11px; background: var(--c, var(--stage)); flex: none; border: 1px solid var(--ink); }
+.state { font: 600 11px/1 var(--font-pixel); padding: 3px 6px 2px; border: 2px solid currentColor; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.state.on { color: var(--on); } .state.off { color: var(--off); } .state.some { color: var(--some); } .state.bad { color: var(--bad); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.chip { font: 500 12px/1 var(--font-mono); padding: 5px 8px; border: 1px solid var(--edge); background: transparent; cursor: pointer; color: var(--ink-soft); }
+.chip:hover { border-color: var(--ink); color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--stage); border-color: var(--stage); color: #fff; }
+.btn { font: 600 13px/1 var(--font-pixel); padding: 7px 10px 6px; border: 2px solid var(--ink); background: var(--panel); cursor: pointer; box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--hole); }
+.btn:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.go { background: var(--ink); color: var(--page); }
+.btn.go:hover:not(:disabled) { background: var(--stage); border-color: var(--stage); }
+.btn.warn { border-color: var(--bad); color: var(--bad); box-shadow: 2px 2px 0 var(--bad); }
+.btn.warn.sure { background: var(--bad); color: #fff; }
+.btn.small { font-size: 12px; padding: 5px 7px 4px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.bar { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+details.body-text summary { cursor: pointer; font-size: 12.5px; color: var(--ink-soft); }
+details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--font-mono); background: var(--hole); padding: 8px; }
+.err { color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
+.hint { color: var(--ink-soft); font-size: 12.5px; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; }
+.kv dt { color: var(--ink-soft); }
+.kv dd { overflow-wrap: anywhere; }
+.vps { display: inline-block; font: 600 12px/1 var(--font-pixel); padding: 3px 6px 2px; color: #fff; background: var(--c, var(--stage)); white-space: nowrap; }
+/* Videos: how many, where each one is, and what can be done with it. */
+.sum { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); }
+.sum b { font: 700 19px/1 var(--font-pixel); color: var(--ink); margin-right: 5px; }
+.sum .warn b, .sum .warn { color: var(--bad); }
+.where { display: flex; flex-wrap: wrap; gap: 4px; }
+.loc { font: 500 11.5px/1 var(--font-mono); padding: 4px 6px 3px; border: 1px solid var(--edge); color: var(--ink-soft); white-space: nowrap; }
+.loc.vps { border-color: var(--stage); color: var(--ink); }
+.loc.pc { border-color: var(--on); color: var(--ink); }
+.loc.warn { border-color: var(--bad); color: var(--bad); font-weight: 600; }
+.loc.gone { border-style: dashed; }
+.loc.relay { border-color: var(--some); color: var(--ink); }
+/* Now: the stage's lamp, as on the lot's doors. */
+.lamp { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 2px solid var(--ink); background: var(--page); }
+.lamp i { width: 16px; height: 16px; background: var(--off); flex: none; border: 2px solid var(--ink); }
+.lamp b { font: 700 19px/1.1 var(--font-pixel); }
+.lamp.rolling i { background: #e0402f; animation: blink 1.2s steps(2, jump-none) infinite; }
+.lamp.standby i { background: var(--on); } .lamp.hold i, .lamp.trouble i, .lamp.pending i { background: var(--some); } .lamp.offline i { background: var(--bad); }
+/* Machine: a meter for each, and what takes the disk. */
+.meters { display: grid; gap: 10px; }
+.meter { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 10px; align-items: center; font-size: 13px; }
+.meter b { font: 600 14px/1.2 var(--font-pixel); }
+.meter .track { height: 16px; border: 2px solid var(--ink); background: var(--hole); position: relative; overflow: hidden; }
+.meter .track i { position: absolute; inset: 0 auto 0 0; background: var(--stage); }
+.meter.warn .track i { background: var(--some); } .meter.bad .track i { background: var(--bad); }
+.meter .num { grid-column: 2; color: var(--ink-soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.stack { display: flex; height: 20px; border: 2px solid var(--ink); background: var(--hole); overflow: hidden; }
+.stack i { display: block; height: 100%; background: var(--c); min-width: 0; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 5px 14px; font-size: 12.5px; }
+.legend span { display: flex; gap: 7px; align-items: baseline; }
+.legend span::before { content: ""; width: 10px; height: 10px; background: var(--c); flex: none; border: 1px solid var(--ink); align-self: center; }
+.legend b { font-weight: 600; margin-left: auto; white-space: nowrap; }
+/* The stages, when none was named. */
+.picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.picker a { display: grid; gap: 5px; padding: 12px; border: 2px solid var(--ink); background: var(--page); color: var(--ink); text-decoration: none; box-shadow: 4px 4px 0 var(--c); }
+.picker a:hover { background: var(--hole); }
+.picker a b { font: 700 22px/1 var(--font-pixel); color: var(--c); }
+.foot { color: var(--ink-soft); font-size: 12.5px; }
+.foot code { font-size: .95em; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .badge.live::before, .lamp.rolling i { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow" id="eyebrow">Hermes Fleet Studio · a stage</p>
+      <h1 id="h1">A stage</h1>
+      <p class="lede">The videos this VPS made, what it is making now, its memory and its disk. Delete a video here: its VPS lets it go once this computer has it, and this computer keeps its copy in the bin for 30 days.</p>
+    </div>
+    <nav class="views" aria-label="Views">
+      <a href="index.html" id="to-board">Board</a>
+      <a href="pixel.html" id="to-lot">Pixel lot</a>
+      <span aria-current="page" id="here">Stage</span>
+    </nav>
+  </header>
+  <p class="notice" id="notice" hidden></p>
+  <div class="stage">
+    <figure class="bay">
+      <div class="film">
+        <div class="screen" id="screen">
+          <canvas id="room" width="288" height="236" role="img" aria-label="The stage, drawn in pixel art. The console lists everything in it."></canvas>
+          <div class="hud hud-l"><span class="badge" id="badge">Example</span></div>
+          <div class="hud hud-r">
+            <button type="button" class="hbtn" id="s-sound" aria-pressed="false" title="The sounds of the airlock and the stage, as on the pixel lot">Sound off</button>
+            <button type="button" class="hbtn" id="full" aria-pressed="false" title="Full screen (F): the console is under the stage, scroll down">Full screen</button>
+            <button type="button" class="hbtn exit" id="exit" title="Back out through the doors, to the lot or the board you came from">Exit</button>
+          </div>
+          <div class="nametag" id="nametag" hidden></div>
+        </div>
+      </div>
+      <figcaption class="caption"><b id="take">A stage</b><span id="looked">Looking at the stage…</span></figcaption>
+    </figure>
+    <section class="console" aria-label="The stage's console">
+      <div class="tabs" role="tablist" id="tabs" aria-label="Parts of the stage"></div>
+      <div class="body" id="body"><div class="pane" id="pane" role="tabpanel"></div></div>
+    </section>
+  </div>
+  <p class="foot" id="foot">The same works with the <code>fleet videos</code> command on your PC. A video leaves its VPS only once this computer has it, and this computer keeps a deleted video in the bin for 30 days.</p>
+</div>
+<script src="studio-data.js"></script>
+<script src="airlock.js"></script>
+<script>
+(function () {
+  "use strict";
+  const FS = window.FleetStudio || {};
+  const LIVE = FS.LIVE === true;
+  const AL = window.FleetAirlock || null;
+  const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const hueOf = FS.hueOf || (() => "#2aa198");
+  const stageHue = FS.stageHue || (() => "#3b82d6");
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const NAME_OK = /^[a-z0-9][a-z0-9-]{0,62}$/;
+  function agoIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 48 * 3600) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  }
+  function whenIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const d = new Date(t), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " " + hm;
+  }
+  const dayIso = (iso) => { const t = Date.parse(iso || ""); return Number.isNaN(t) ? "" : new Date(t).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }); };
+  function size(b) {  // the same words as fleet videos
+    b = Math.max(0, Number(b) || 0);
+    for (const [u, k] of [["GB", 1073741824], ["MB", 1048576], ["KB", 1024]]) if (b >= k) return (b < 10 * k ? (b / k).toFixed(1) : String(Math.round(b / k))) + " " + u;
+    return Math.round(b) + " bytes";
+  }
+  function upFor(s) { s = Math.max(0, Number(s) || 0); const d = Math.floor(s / 86400), h = Math.floor(s / 3600) % 24; return d ? plural(d, "day", "days") + (h ? ", " + plural(h, "hour", "hours") : "") : h ? plural(h, "hour", "hours") : Math.round(s / 60) + " min"; }
+
+  // ---------------------------------------------------------------- which stage
+  // stage.html?vps=vps2: the lot's door to a stage names its VPS. Its number and its colour are the
+  // ones on the lot: the digits its name ends with (or its place), and the colour of that number.
+  const asked = String(new URLSearchParams(location.search).get("vps") || "").trim().toLowerCase();
+  const NAME = NAME_OK.test(asked) ? asked : "";
+  let NO = (/(\d+)$/.exec(NAME) || [])[1] || "";
+  let SC = stageHue(NO || 1);
+  function identity() {
+    SC = stageHue(NO || 1);
+    document.documentElement.style.setProperty("--stage", SC);
+    const n = NO || "?";
+    document.title = NAME ? "Stage " + n + " · " + NAME + " · Hermes Fleet" : "The stages · Hermes Fleet";
+    $("h1").innerHTML = NAME ? 'Stage <span class="no">' + esc(n) + "</span>" : "The stages";
+    $("eyebrow").textContent = "Hermes Fleet Studio · " + (NAME ? NAME + "'s stage" : "the stages");
+    $("here").textContent = NAME ? "Stage " + n : "Stages";
+  }
+  const lookNow = () => (AL && AL.stageLook ? AL.stageLook(NO || "?", NAME, SC) : null);
+
+  // ---------------------------------------------------------------- the key
+  // As in the lab: fleet studio gives this computer the lab's key; another device brings it in the
+  // address it printed (#key=...). It is kept for this tab only. Without it the stage only shows.
+  let KEY = "";
+  (function readKey() {
+    const h = String(location.hash || ""), m = /(?:^#|&)key=([A-Za-z0-9_-]{8,})/.exec(h);
+    if (m) {
+      KEY = m[1];
+      try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page only */ }
+      const rest = h.replace(/^#/, "").split("&").filter((x) => x && !/^key=/.test(x)).join("&");
+      try { history.replaceState(null, "", location.pathname + location.search + (rest ? "#" + rest : "")); } catch (e) { /* a plain file */ }
+    } else {
+      try { KEY = sessionStorage.getItem("fleet-lab-key") || ""; } catch (e) { KEY = ""; }
+    }
+  })();
+  const keyed = () => (KEY ? { "X-Fleet-Lab": KEY } : {});
+
+  // ---------------------------------------------------------------- the example stage
+  // Opened as a plain file, or anywhere but fleet studio, each stage of the example lot shows made-up
+  // videos and numbers. You can delete, free, restore and empty the bin: it changes this page only.
+  function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const MB = 1048576, GB = 1073741824;
+  function exampleId(minAgo, ch, k) {
+    const d = new Date(Date.now() - minAgo * 60000), p = (x) => String(x).padStart(2, "0");
+    return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + "-" + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds()) +
+      "-" + ch.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + (hash(ch + k) % 60466176).toString(36).padStart(5, "0").slice(-5);
+  }
+  const exBinned = new Map();  // what the example's bin holds, to put back as it was
+  function exampleStage(name) {
+    const lot = FS.exampleLot ? FS.exampleLot() : { nodes: [] };
+    const i = (lot.nodes || []).findIndex((n) => n.name === name);
+    if (i < 0) return null;
+    const n = lot.nodes[i], t = Date.now(), iso = (min) => new Date(t - min * 60000).toISOString();
+    const vid = (j, k, o) => {
+      const big = j.state === "done" ? (24 + hash(j.id) % 50) * MB : (3 + hash(j.id) % 6) * MB, pulled = j.pulled !== false, onVps = k < 5;
+      return Object.assign({ id: j.id, title: j.title, channel: j.channel, state: j.state, finished_at: j.finished_at, relay_from: null,
+        videos: j.state === "done" ? 1 : 0, video: null, video_bytes: j.state === "done" ? big - 3 * MB : 0, poster: null,
+        problems: j.state === "failed" ? [j.reason || "the job failed"] : [], on_vps: onVps, pulled, vps_bytes: onVps ? big : 0,
+        on_pc: pulled, pc_bytes: pulled ? big - MB : 0, example: true }, o || {});
+    };
+    const done = (n.jobs || []).filter((j) => j.state === "done" || j.state === "failed")
+      .sort((a, b) => Date.parse(b.finished_at) - Date.parse(a.finished_at));
+    let videos = done.map((j, k) => vid(j, k));
+    const myst = { channel: "Mysteries", slug: "mysteries", from: ["vps5"], to: ["vps4"], since: iso(130), why: "vps5 is at its weekly usage limit until Friday", keys: [], by: "the lab" };
+    const relays = { in: [], out: [] };
+    let makes = (n.channels || []).slice();
+    if (name === "vps4") {  // vps4 makes Mysteries for vps5 while vps5 is away
+      relays.in.push(myst);
+      makes = makes.concat(["Mysteries"]);
+      videos.unshift(vid({ id: exampleId(70, "Mysteries", 1), title: "The lights of Hessdalen", channel: "Mysteries", state: "done", finished_at: iso(70), pulled: false }, 0, { relay_from: "vps5" }));
+      n.jobs.push({ id: exampleId(20, "Mysteries", 2), channel: "Mysteries", state: "inbox", title: "The lost colony of Roanoke", submitted_at: iso(20), relay: { from: "vps5", channel: "Mysteries" } });
+    }
+    if (name === "vps5") {  // out of reach: only what this computer pulled before shows
+      relays.out.push(myst);
+      videos = [["The Dyatlov Pass", 1500], ["The Mary Celeste", 2900], ["The Wow! signal", 4300]].map(([title, min], k) =>
+        vid({ id: exampleId(min, "Mysteries", k), title, channel: "Mysteries", state: "done", finished_at: iso(min), pulled: true }, 99, { on_vps: null }));
+    }
+    const st = n.status || null;
+    let space = null;
+    if (st) {
+      const freeKb = Math.round((st.disk_free_gb || 0) * 1048576), totalKb = Math.round(freeKb / Math.max(0.01, (st.disk_free_pct || 50) / 100));
+      const workKb = Math.round(videos.reduce((a, v) => a + (v.vps_bytes || 0), 0) / 1024) + (n.jobs || []).filter((j) => j.state === "running").length * 310 * 1024;
+      space = { node: name, time: iso(0), disk: { total_kb: totalKb, used_kb: totalKb - freeKb, free_kb: freeKb },
+        mem: { total_kb: st.mem_total_mb * 1024, available_kb: st.mem_available_mb * 1024, swap_total_kb: 2 * 1048576, swap_free_kb: Math.round(1.86 * 1048576) },
+        cpus: st.cpus || 2, uptime_s: st.uptime_s || 0, load: [st.load1, Math.round(st.load1 * 80) / 100, Math.round(st.load1 * 60) / 100],
+        folders: { work_kb: workKb, relay_kb: name === "vps4" ? 96 * 1024 : 0, logs_kb: (12 + hash(name) % 9) * 1024, app_kb: Math.round(1.38 * 1048576) }, jobs: [] };
+    }
+    const bin = [];
+    const binOld = (title, ch, daysAgo, k) => {
+      const id = exampleId(daysAgo * 1440 + 600, ch, "bin" + k), at = t - daysAgo * 86400e3, bytes = (30 + hash(id) % 30) * MB;
+      const v = { id, title, channel: ch, state: "done", finished_at: new Date(at - 7200e3).toISOString(), relay_from: null, videos: 1, video: null, video_bytes: bytes - 2 * MB,
+        poster: null, problems: [], on_vps: false, pulled: true, vps_bytes: 0, on_pc: true, pc_bytes: bytes, example: true };
+      exBinned.set(id, v);
+      bin.push({ node: name, id, title, channel: ch, binned_at: new Date(at).toISOString(), purge_at: new Date(at + 30 * 86400e3).toISOString(), bytes, by: "the stage", vps: "deleted from " + name });
+    };
+    if (name === "vps1") binOld("Why stars twinkle (first cut)", "Space Facts", 3, 1);
+    if (name === "vps2") { binOld("The Silk Road (too long)", "History", 9, 1); binOld("Roman roads, take one", "History", 2, 2); }
+    const d = { example: true, generated_at: iso(0), fleet_version: "1.12.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
+      enabled: true, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
+      space_at: st ? iso(0.4) : null, space_error: st ? null : n.error || "out of reach", looking: false, videos, bin, bin_days: 30,
+      pc: { bytes: 0, bin_bytes: 0, disk: { total: 512 * GB, used: 301 * GB, free: 211 * GB }, folder: "fleet-results/" + name } };
+    exampleCount(d);
+    return d;
+  }
+  function exampleCount(d) {
+    d.pc.bytes = d.videos.reduce((a, v) => a + (v.on_pc ? v.pc_bytes || 0 : 0), 0);
+    d.pc.bin_bytes = d.bin.reduce((a, b) => a + (b.bytes || 0), 0);
+    if (d.space) {
+      const was = d.space.folders.work_kb, now = Math.round(d.videos.reduce((a, v) => a + (v.vps_bytes || 0), 0) / 1024) +
+        ((d.live && d.live.jobs) || []).filter((j) => j.state === "running").length * 310 * 1024;
+      d.space.folders.work_kb = now;
+      d.space.disk.used_kb += now - was; d.space.disk.free_kb -= now - was;
+    }
+  }
+  function exampleOp(d, b) {  // what fleet studio would do, on the example's own data
+    const v = d.videos.find((x) => x.id === b.id), name = d.name;
+    let said = "";
+    if (b.op === "look") said = "looked at " + name + " again";
+    else if (b.op === "pull") {
+      const got = d.videos.filter((x) => x.on_vps === true && !x.pulled);
+      for (const x of got) { x.pulled = true; x.on_pc = true; x.pc_bytes = Math.max(MB, x.vps_bytes - MB); }
+      said = got.length ? "pulled " + plural(got.length, "finished job", "finished jobs") + " from " + name : name + " has nothing new to pull";
+    } else if (b.op === "free") {
+      if (!v) throw new Error("there is no such video on " + name);
+      if (v.on_vps !== true) throw new Error(name + " no longer has it: there is nothing to free there");
+      const first = !v.pulled ? "pulled it first; " : "", freed = v.vps_bytes;
+      v.pulled = true; v.on_pc = true; v.pc_bytes = v.pc_bytes || Math.max(MB, v.vps_bytes - MB); v.on_vps = false; v.vps_bytes = 0;
+      said = name + "/" + v.id + ": " + first + "deleted from " + name + " (" + size(freed) + " freed there); this computer keeps it";
+    } else if (b.op === "delete") {
+      if (!v) throw new Error("there is no such video on " + name);
+      const first = v.on_vps === true && !v.pulled ? "pulled it first; " : "", freed = v.vps_bytes, bytes = v.pc_bytes || Math.max(MB, v.vps_bytes - MB);
+      d.videos = d.videos.filter((x) => x !== v);
+      exBinned.set(v.id, Object.assign({}, v, { on_vps: false, vps_bytes: 0, on_pc: true, pulled: true, pc_bytes: bytes }));
+      d.bin.push({ node: name, id: v.id, title: v.title, channel: v.channel, binned_at: new Date().toISOString(), purge_at: new Date(Date.now() + 30 * 86400e3).toISOString(),
+        bytes, by: "the stage", vps: "deleted from " + name });
+      said = name + "/" + v.id + ": " + first + (v.on_vps === true ? "deleted from " + name + " (" + size(freed) + " freed there)" : name + " no longer had it") +
+        "; this computer's copy is in the bin for 30 days";
+    } else if (b.op === "restore") {
+      const it = d.bin.find((x) => x.id === b.id);
+      if (!it) throw new Error(name + "/" + b.id + " is not in the bin");
+      d.bin = d.bin.filter((x) => x !== it);
+      d.videos.push(exBinned.get(it.id) || { id: it.id, title: it.title, channel: it.channel, state: "done", finished_at: it.binned_at, on_vps: false, pulled: true, on_pc: true, pc_bytes: it.bytes, vps_bytes: 0, problems: [], example: true });
+      d.videos.sort((a, c) => String(c.finished_at || "").localeCompare(String(a.finished_at || "")));
+      said = name + "/" + it.id + ": back with the stage's other videos on this computer";
+    } else if (b.op === "purge") {
+      const it = d.bin.find((x) => x.id === b.id);
+      if (!it) throw new Error(name + "/" + b.id + " is not in the bin");
+      d.bin = d.bin.filter((x) => x !== it);
+      said = "deleted " + name + "/" + it.id + " for good (" + size(it.bytes) + ")";
+    } else if (b.op === "empty-bin") {
+      const n = d.bin.length, bytes = d.bin.reduce((a, x) => a + x.bytes, 0);
+      d.bin = [];
+      said = n ? "deleted " + plural(n, "video", "videos") + " of " + name + " from the bin for good (" + size(bytes) + ")" : "the bin was empty";
+    } else throw new Error("which change?");
+    d.space_at = new Date().toISOString();
+    exampleCount(d);
+    return said;
+  }
+
+  // ---------------------------------------------------------------- talking to fleet studio
+  let snap = null, contact = true, failed = "", example = null, stages = null, timer = 0, refreshing = null;
+  const writable = () => !!(snap && snap.writable);
+  async function fetchStage() {
+    if (!LIVE) {
+      if (!example) example = exampleStage(NAME);
+      if (!example) { const e = new Error("there is no " + NAME + " in the example lot"); e.code = 404; throw e; }
+      example.generated_at = new Date().toISOString();
+      return example;
+    }
+    const r = await fetch("api/stage?vps=" + encodeURIComponent(NAME), { cache: "no-store", headers: keyed() });
+    let d = null;
+    try { d = await r.json(); } catch (e) { d = null; }
+    if (!r.ok) { const e = new Error((d && d.error) || "fleet studio said HTTP " + r.status); e.code = r.status; throw e; }
+    return d;
+  }
+  async function loadStages() {  // for the picker: the stages of the lot
+    if (stages) return;
+    try {
+      let nodes;
+      if (!LIVE) nodes = (FS.exampleLot ? FS.exampleLot().nodes : []);
+      else { const r = await fetch("api/studio", { cache: "no-store" }); nodes = r.ok ? ((await r.json()).nodes || []) : []; }
+      stages = nodes.map((n, i) => ({ name: n.name, no: FS.stageNo ? FS.stageNo(n.name, i) : String(i + 1) }));
+    } catch (e) { stages = []; }
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!LIVE || !NAME) return;
+    timer = setTimeout(refresh, document.hidden ? 30000 : snap && snap.looking && !snap.space ? 1500 : 5000);
+  }
+  async function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+      if (!NAME) { await loadStages(); draw(); return; }
+      try {
+        const d = await fetchStage();
+        snap = d; contact = true; failed = "";
+        if (d.key && !KEY) { KEY = d.key; try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page */ } }
+        if (d.no != null && String(d.no) !== NO) { NO = String(d.no); identity(); built = ""; }
+      } catch (e) {
+        if (e.code) { failed = e.message; contact = true; if (e.code === 404) { snap = null; await loadStages(); } }
+        else contact = false;
+      }
+      draw();
+      schedule();
+    })();
+    try { await refreshing; } finally { refreshing = null; }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && LIVE && NAME) refresh(); });
+  async function post(body) {  // one change, then a fresh look; the answer says what was done
+    body = Object.assign({ vps: NAME }, body);
+    let said;
+    if (!LIVE) said = exampleOp(example, body);
+    else {
+      const r = await fetch("api/stage", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, keyed()), body: JSON.stringify(body) });
+      let d = {};
+      try { d = await r.json(); } catch (e) { d = {}; }
+      if (!r.ok) throw new Error(d.error || "fleet studio said HTTP " + r.status);
+      said = d.said;
+    }
+    await refresh();
+    return said;
+  }
+
+  // ---------------------------------------------------------------- the pixel stage
+  // One tile is 16 x 8 pixels, as on the lot and in the lab, and the room is the lab's size. Every
+  // stage is built the same way: only its colour and its number change. Each part of it opens a tab.
+  const RW = 18, RD = 14, WALL = 76, W = 288, H = 236, OX = 16 + RD * 8, OY = 14 + WALL;
+  const P = (gx, gy, z) => [Math.round(OX + (gx - gy) * 8), Math.round(OY + (gx + gy) * 4 - (z || 0))];
+  const cv = $("room"), ctx = cv.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  function mk(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return [c, g]; }
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hex = (r, g, b) => "#" + ((1 << 24) | (clamp(r) << 16) | (clamp(g) << 8) | clamp(b)).toString(16).slice(1);
+  function shade(h, f) { const [r, g, b] = rgb(h); return f >= 0 ? hex(r + (255 - r) * f, g + (255 - g) * f, b + (255 - b) * f) : hex(r * (1 + f), g * (1 + f), b * (1 + f)); }
+  function px(g, x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); }
+  function poly(g, pts, col) {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    g.fillStyle = col;
+    for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
+      const yc = y + 0.5, xs = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.round(xs[k]), xb = Math.round(xs[k + 1]); if (xb > xa) g.fillRect(xa, y, xb - xa, 1); }
+    }
+  }
+  function line(g, x0, y0, x1, y1, col) {
+    g.fillStyle = col;
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let n = 0; n < 2000; n++) {
+      g.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  const seg = (g, a, b, col) => line(g, a[0], a[1], b[0], b[1], col);
+  const flat = (g, x0, y0, x1, y1, col, z) => poly(g, [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], col);
+  const wallR = (x0, x1, z0, z1, y) => [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)];  // a patch of the right wall (or a face that looks the same way)
+  const wallL = (y0, y1, z0, z1, x) => [P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)];  // a patch of the left wall
+  function box(g, x0, y0, x1, y1, z0, z1, top, left, right) {
+    poly(g, [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], left);
+    poly(g, [P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], right);
+    poly(g, [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], top);
+  }
+  const box3 = (g, x0, y0, x1, y1, z0, z1, col) => box(g, x0, y0, x1, y1, z0, z1, shade(col, 0.18), col, shade(col, -0.22));
+  function ellipse(g, cx, cy, rx, ry, col) {
+    const pts = [];
+    for (let i = 0; i < 28; i++) { const t = (i / 28) * Math.PI * 2; pts.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry]); }
+    poly(g, pts, col);
+  }
+  function disc(g, cx, cy, r, col) { g.fillStyle = col; for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))); g.fillRect(cx - w, cy + dy, 2 * w + 1, 1); } }
+  function bbox(pts) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  const F3 = {  // 3 x 5 letters, one octal digit per row (the lot's own)
+    "0": "75557", "1": "26227", "2": "71747", "3": "71317", "4": "55711", "5": "74717", "6": "74757", "7": "71222",
+    "8": "75757", "9": "75717", A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553",
+    H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644",
+    Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222",
+    Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
+    "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", "$": "37676", " ": "00000",
+    "<": "12421", ">": "42124",
+  };
+  // On a wall (sh 1 or -1) each letter steps 2 pixels down or up, so it stays upright and readable.
+  function text(g, str, x, y, col, sh) {
+    g.fillStyle = col;
+    let cx = 0;
+    for (const chr of String(str).toUpperCase()) {
+      const gl = F3[chr], dy = Math.round(cx * (sh || 0) / 2);
+      if (gl) for (let r = 0; r < 5; r++) { const bits = parseInt(gl[r], 8); for (let c = 0; c < 3; c++) if (bits & (1 << (2 - c))) g.fillRect(Math.round(x) + cx + c, Math.round(y) + r + dy, 1, 1); }
+      cx += 4;
+    }
+  }
+  const textW = (s) => String(s).length * 4 - 1;
+  // Big letters painted on the right wall: each pixel of a letter is s x s, slanted with the wall.
+  function wallBig(g, str, gx, z, s, col) {
+    let cx = 0;
+    for (const chr of String(str).toUpperCase()) {
+      const gl = F3[chr];
+      if (gl) for (let r = 0; r < 5; r++) {
+        const bits = parseInt(gl[r], 8);
+        for (let c = 0; c < 3; c++) if (bits & (1 << (2 - c))) { const a = gx + (cx + c) * s / 8; poly(g, wallR(a, a + s / 8, z - (r + 1) * s, z - r * s, 0.03), col); }
+      }
+      cx += 4;
+    }
+  }
+  // A small picture on a face that looks the way the right wall does (the screen, a monitor): column
+  // by column, each half a pixel lower than the last, as the wall slants.
+  function slant(g, c, gx, gy, ztop) {
+    const X0 = Math.round(OX + (gx - gy) * 8);
+    for (let i = 0; i < c.width; i++) { const X = X0 + i; g.drawImage(c, i, 0, 1, c.height, X, Math.round(OY + (X - OX) / 2 + 8 * gy - ztop), 1, c.height); }
+  }
+
+  const C = {
+    floorA: "#2a2e35", floorB: "#30353d", wallL: "#3b404b", wallR: "#333843", seamL: "#31363f", seamR: "#2b2f38",
+    base: "#1c1f25", cap: "#555c69", capD: "#40464f", slab: "#16181d", slab2: "#101216",
+    steel: "#8d9ba2", dark: "#15181c", wood: "#7a5a3c", wood2: "#5d432b", wood3: "#99734f",
+    amber: "#ffcf4a", red: "#ff4b3e", green: "#7dffb0", cream: "#efe6cf",
+  };
+  // The parts: the tab each opens, its name on the tag.
+  const STATIONS = {
+    vault: { tab: "videos", name: "The vault" },
+    screen: { tab: "videos", name: "The screen" },
+    ident: { tab: "now", name: "Stage" },
+    onair: { tab: "now", name: "The ON AIR sign" },
+    machine: { tab: "machine", name: "The machine room" },
+    relay: { tab: "now", name: "The relay light", sec: "relay" },
+    meters: { tab: "machine", name: "The meters" },
+    door: { tab: null, name: "The door" },
+    set: { tab: "now", name: "The set" },
+    camera: { tab: "now", name: "The camera" },
+    lights: { tab: "now", name: "The lights" },
+    desk: { tab: "now", name: "The editing desk" },
+    bin: { tab: "bin", name: "The bin" },
+  };
+  let bgC = null, objs = [], hits = [], spots = {}, leds = [], dials = {}, scr = null, onair = null, relayBox = null, monitors = [], lamps = [], tallyAt = null, deskD = 0;
+  function layer() { const [c, g] = mk(W, H); return { c, g }; }
+  function obj(key, d, f) { const L = layer(); f(L.g); objs.push({ key, d, c: L.c }); }
+  function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
+
+  function buildRoom() {
+    let g;
+    [bgC, g] = mk(W, H);
+    objs = []; hits = []; leds = []; monitors = []; lamps = []; dials = {};
+    // the floor: dark boards, and the camera's marks in tape of the stage's colour
+    poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], C.slab);
+    poly(g, [P(RW, 0, 0), P(RW, RD, 0), P(RW, RD, -7), P(RW, 0, -7)], C.slab2);
+    for (let x = 0; x < RW; x++) for (let y = 0; y < RD; y++) flat(g, x, y, x + 1, y + 1, (x + y) % 2 ? C.floorA : C.floorB);
+    flat(g, 9.2, 10.6, 10.6, 10.75, shade(SC, -0.1)); flat(g, 9.83, 10.75, 9.97, 11.5, shade(SC, -0.1));
+    flat(g, 5.6, 7.35, 6.6, 7.5, shade(SC, -0.1));
+    // the walls, with a band in the stage's colour
+    poly(g, [P(0, 0, 0), P(0, RD, 0), P(0, RD, WALL), P(0, 0, WALL)], C.wallL);
+    poly(g, [P(0, 0, 0), P(RW, 0, 0), P(RW, 0, WALL), P(0, 0, WALL)], C.wallR);
+    for (let y = 2; y < RD; y += 2) seg(g, P(0, y, 5), P(0, y, WALL), C.seamL);
+    for (let x = 2; x < RW; x += 2) seg(g, P(x, 0, 5), P(x, 0, WALL), C.seamR);
+    poly(g, wallL(0, RD, 0, 5, 0), C.base);
+    poly(g, wallR(0, RW, 0, 5, 0), C.base);
+    poly(g, wallL(0, RD, 66, 68, 0), shade(SC, -0.15));
+    poly(g, wallR(0, RW, 66, 68, 0), SC);
+    poly(g, [P(-0.8, -0.8, WALL), P(RW, -0.8, WALL), P(RW, 0, WALL), P(0, 0, WALL)], C.cap);
+    poly(g, [P(-0.8, -0.8, WALL), P(0, 0, WALL), P(0, RD, WALL), P(-0.8, RD, WALL)], C.cap);
+    poly(g, [P(RW, -0.8, -7), P(RW, 0, -7), P(RW, 0, WALL), P(RW, -0.8, WALL)], C.capD);
+    poly(g, [P(-0.8, RD, -7), P(0, RD, -7), P(0, RD, WALL), P(-0.8, RD, WALL)], shade(C.capD, 0.12));
+    // the sign along the top: STAGE N, and its VPS
+    const word = "STAGE " + (NO || "?"), s0 = P(2.2, 0.02, 75);
+    text(g, word, s0[0], s0[1], shade(SC, 0.35), 1);
+    const s1 = P(2.2 + (textW(word) + 8) / 8, 0.02, 75);
+    text(g, NAME.slice(0, 16), s1[0], s1[1], "#9aa3ad", 1);
+    // lamps along the top of the walls (their light is drawn with the glows)
+    for (let x = 3; x < RW; x += 5) { const q = P(x, 0.02, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); lamps.push(q); }
+    for (let y = 3; y < RD; y += 5) { const q = P(0.02, y, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); lamps.push(q); }
+    wallIdent(g); wallScreen(g); wallMachine(g); wallVault(g); wallMeters(g); wallDoor(g);
+    floorSet(); floorCamera(); floorLights(); floorDesk(); floorBin();
+    objs.sort((a, b) => a.d - b.d);
+  }
+
+  function wallIdent(g) {  // the right wall, left: the stage's number, big, in its colour, and the ON AIR sign over it
+    const x0 = 0.8, x1 = 4.4, z0 = 10, z1 = 55, y = 0.03;
+    poly(g, wallR(x0 - 0.12, x1 + 0.12, z0 - 1, z1 + 1, y), shade(SC, -0.3));
+    poly(g, wallR(x0, x1, z0, z1, y), shade(SC, -0.66));
+    const t = P(x0 + (x1 - x0 - textW("STAGE") / 8) / 2, y, z1 - 3);
+    text(g, "STAGE", t[0], t[1], shade(SC, 0.4), 1);
+    const no = String(NO || "?").slice(0, 3), s = no.length <= 1 ? 5 : no.length === 2 ? 3 : 2, w = (no.length * 4 - 1) * s / 8;
+    const a = x0 + (x1 - x0 - w) / 2;
+    wallBig(g, no, a + 0.125, 45, s, shade(SC, -0.85));  // its shadow
+    wallBig(g, no, a, 46, s, SC);
+    const nm = NAME.toUpperCase().slice(0, 7), q = P(x0 + (x1 - x0 - textW(nm) / 8) / 2, y, 17);
+    text(g, nm, q[0], q[1], "#d9dee6", 1);
+    hit("ident", wallR(x0, x1, z0, z1, y), 6);
+    spots.ident = [2.6, 1.6];
+    onair = { x0: 1.0, x1: 4.2, z0: 57, z1: 64 };
+    poly(g, wallR(0.9, 4.3, 56, 65, y), "#0d0f12");
+    hit("onair", wallR(0.9, 4.3, 56, 65, y), 5);
+    spots.onair = [2.6, 1.6];
+  }
+  function wallScreen(g) {  // the right wall: a tall screen (the videos are shorts) that shows the newest one
+    const x0 = 5.2, x1 = 9.2, z0 = 6, z1 = 62, y = 0.03;
+    poly(g, wallR(x0 - 0.15, x1 + 0.15, z0 - 2, z1 + 2, y), "#596270");
+    poly(g, wallR(x0, x1, z0, z1, y), "#07080a");
+    const w = Math.round((x1 - x0 - 0.5) * 8), h = (z1 - 2) - (z0 + 2);
+    const [c, sg] = mk(w, h);
+    scr = { gx: x0 + 0.25, y, z: z1 - 2, w, h, c, g: sg };
+    box(g, x0 + 0.4, 0, x1 - 0.4, 0.45, z0 - 5, z0 - 3, "#3a3f48", "#2a2e35", "#202329");  // the shelf under it
+    hit("screen", wallR(x0, x1, z0, z1, y), 4);
+    spots.screen = [7.4, 2.3];
+  }
+  function wallMachine(g) {  // the right wall, right: a window on the machine room, its lights blinking with the load
+    const x0 = 10.2, x1 = 17.4, z0 = 10, z1 = 50, y = 0.03;
+    poly(g, wallR(x0 - 0.15, x1 + 0.15, z0 - 2, z1 + 2, y), "#6f7d84");
+    poly(g, wallR(x0, x1, z0, z1, y), "#0b1216");
+    for (let k = 0; k < 3; k++) {
+      const a = x0 + 0.45 + k * 2.3, b = a + 1.75;
+      poly(g, wallR(a, b, z0 + 2, z1 - 3, y), "#1a2127");
+      for (let r = 0; r < 9; r++) {
+        const zz = z1 - 6 - r * 3.7;
+        poly(g, wallR(a + 0.1, b - 0.1, zz - 2, zz, y), "#27313a");
+        for (const [dx, k2] of [[0.3, 0], [0.62, 1], [1.3, 2]]) { const q = P(a + dx, y, zz - 0.6); leds.push({ x: q[0], y: q[1], seed: hash(NAME + ":" + k + ":" + r + ":" + k2), k: k2 }); }
+      }
+    }
+    g.globalAlpha = 0.13;
+    poly(g, wallR(x0 + 0.4, x0 + 1.1, z0, z1, y).map((p, i) => (i > 1 ? [p[0] + 10, p[1]] : p)), "#d7eef5");
+    poly(g, wallR(x0 + 3.9, x0 + 4.2, z0, z1, y).map((p, i) => (i > 1 ? [p[0] + 10, p[1]] : p)), "#d7eef5");
+    g.globalAlpha = 1;
+    const t0 = P(x0 + 0.2, y, 57);
+    text(g, "MACHINES", t0[0], t0[1], "#9aa3ad", 1);
+    relayBox = { x0: 14.9, x1: 17.5, z0: 54, z1: 61 };
+    poly(g, wallR(14.8, 17.6, 53, 62, y), "#0d0f12");
+    hit("machine", wallR(x0, x1, z0, z1, y), 5);
+    hit("relay", wallR(14.8, 17.6, 53, 62, y), 4);
+    spots.machine = [13.8, 2.0]; spots.relay = [16.2, 2.0];
+  }
+  function wallVault(g) {  // the left wall: the vault, a reel for each video, the newest at the top
+    const y0 = 0.9, y1 = 5.7, zs = [40, 24, 8], top = 56;
+    poly(g, wallL(y0, y1, 4, top, 0.03), "#1f1b17");
+    for (const z of zs.concat([top - 2])) box(g, 0, y0, 0.95, y1, z - 2, z, C.wood3, C.wood, C.wood2);
+    const vs = (snap && snap.videos) || [];
+    vs.slice(0, 21).forEach((v, i) => {
+      const z = zs[Math.floor(i / 7)], gy = y1 - 0.45 - (i % 7) * 0.66;
+      const col = v.state === "failed" ? "#6b6f72" : hueOf(v.channel || ""), c = P(0.5, gy, z + 3);
+      disc(g, c[0], c[1], 2, v.on_vps === false ? shade(col, -0.5) : col);  // a reel only this computer has is dark
+      px(g, c[0], c[1], 1, 1, "#14110e");
+      if (v.on_vps === true && !v.pulled) px(g, c[0] - 1, c[1] - 5, 3, 2, C.red);  // not on this computer yet
+    });
+    if (vs.length > 21) { const q = P(0.95, y0 + 0.2, zs[2] + 1); text(g, "+" + (vs.length - 21), q[0] - 2, q[1] - 6, "#e9f4f5"); }
+    if (!vs.length) { const q = P(0.5, y1 - 0.6, zs[1] + 2); text(g, "EMPTY", q[0], q[1] - 4, "#8a929c", -1); }
+    box(g, 0, y1, 0.95, y1 + 0.14, 4, top, C.wood3, C.wood, C.wood2);
+    box(g, 0, y0 - 0.14, 0.95, y0, 4, top, C.wood3, C.wood, C.wood2);
+    const q = P(0.03, y1 - 0.4, top + 7);
+    text(g, "VAULT", q[0], q[1] - 2, shade(SC, 0.35), -1);
+    hit("vault", [P(0, y0 - 0.2, 0), P(0.95, y1 + 0.2, 0), P(0, y0, top + 9), P(0.95, y1 + 0.2, top)], 6);
+    spots.vault = [1.6, 3.3];
+  }
+  const dialAngle = (f) => Math.PI * (0.75 + 1.5 * clamp01(f));  // from down-left (empty), round over the top, to down-right (full)
+  function wallMeters(g) {  // the left wall: a meter for the disk and one for the memory
+    const y0 = 6.3, y1 = 9.5, z0 = 8, z1 = 60, mid = (y0 + y1) / 2;
+    poly(g, wallL(y0, y1, z0, z1, 0.04), "#596270");
+    poly(g, wallL(y0 + 0.14, y1 - 0.14, z0 + 2, z1 - 2, 0.05), "#1e2329");
+    for (const [k, z, label] of [["disk", 47, "DISK"], ["mem", 25, "MEM"]]) {
+      const c = P(0.06, mid, z), d = { x: c[0], y: c[1], r: 7, v: 0 };
+      dials[k] = d;
+      disc(g, d.x, d.y, d.r + 1, "#0c0e10"); disc(g, d.x, d.y, d.r, C.cream);
+      for (let i = 0; i <= 10; i++) { const a = dialAngle(i / 10); px(g, Math.round(d.x + Math.cos(a) * (d.r - 1)), Math.round(d.y + Math.sin(a) * (d.r - 1)), 1, 1, i >= 9 ? "#c0392b" : "#3a3f48"); }
+      text(g, label, d.x - (textW(label) >> 1), d.y + d.r + 3, "#cfd6dd");
+    }
+    hit("meters", wallL(y0, y1, z0, z1, 0.04), 5);
+    spots.meters = [1.6, 7.9];
+  }
+  function wallDoor(g) {  // the left wall, near the front: the door back to the lot, striped in the stage's colour
+    const y0 = 10.4, y1 = 13.3, z1 = 46, mid = (y0 + y1) / 2;
+    poly(g, wallL(y0 - 0.25, y1 + 0.25, 0, z1 + 5, 0.02), SC);
+    for (let y = y0 - 0.25; y < y1 + 0.2; y += 0.42) poly(g, [P(0.025, y, z1 + 5), P(0.025, y + 0.2, z1 + 5), P(0.025, y + 0.2 + 0.25, z1 - 2), P(0.025, y + 0.25, z1 - 2)], "#26241f");
+    for (let z = 2; z < z1; z += 8) { poly(g, wallL(y0 - 0.25, y0, z, z + 4, 0.025), "#26241f"); poly(g, wallL(y1, y1 + 0.25, z + 4, z + 8, 0.025), "#26241f"); }
+    poly(g, wallL(y0, y1, 0, z1, 0.04), "#6f7d84");
+    poly(g, wallL(y0 + 0.15, mid - 0.04, 2, z1 - 2, 0.045), "#7f8d94");
+    poly(g, wallL(mid + 0.04, y1 - 0.15, 2, z1 - 2, 0.045), "#75838a");
+    seg(g, P(0.045, mid, 0), P(0.045, mid, z1), "#20272b");
+    const w = P(0.05, mid, 22);
+    ellipse(g, w[0], w[1], 6, 7, "#3a454b"); ellipse(g, w[0], w[1], 4, 5, "#7f8d94");
+    seg(g, [w[0] - 5, w[1]], [w[0] + 5, w[1]], "#3a454b"); seg(g, [w[0], w[1] - 6], [w[0], w[1] + 6], "#3a454b");
+    disc(g, w[0], w[1], 1, "#c9d4d8");
+    const e = P(0.03, mid + 0.8, z1 + 12);
+    px(g, e[0] - 1, e[1] - 2, 19, 9, "#0d3b22"); text(g, "EXIT", e[0] + 1, e[1] - 4, C.green, -1);
+    hit("door", [P(0.02, y0 - 0.3, 0), P(0.02, y1 + 0.3, 0), P(0.02, y1 + 0.3, z1 + 16), P(0.02, y0 - 0.3, z1 + 16)], 4);
+    spots.door = [1.4, mid];
+  }
+  function floorSet() {  // the set: a riser, a backdrop in the stage's colour, and the presenter's desk
+    const x0 = 3.4, x1 = 8.6, y0 = 3.6, y1 = 7.0;
+    obj("set", 7.0, (g) => {
+      box(g, x0, y0, x1, y1, 0, 3, "#4a3b2e", "#3a2e23", "#2e241b");
+      for (let x = x0 + 0.55; x < x1; x += 0.6) seg(g, P(x, y0, 3), P(x, y1, 3), "#43352a");
+    });
+    obj("set", 7.6, (g) => {
+      box(g, x0 + 0.1, y0, x1 - 0.1, y0 + 0.2, 3, 27, shade(SC, -0.2), shade(SC, -0.42), shade(SC, -0.6));
+      for (let k = 0; k < 4; k++) { const a = x0 + 0.5 + k * 1.25; poly(g, [P(a + 0.5, y0 + 0.21, 26), P(a + 0.8, y0 + 0.21, 26), P(a + 0.3, y0 + 0.21, 4), P(a, y0 + 0.21, 4)], shade(SC, -0.32)); }
+      const q = P(x0 + 1.4, y0 + 0.21, 22);
+      text(g, "STAGE " + (NO || "?"), q[0], q[1], shade(SC, 0.55), 1);
+    });
+    obj("set", 11.4, (g) => {
+      box(g, 5.0, 5.0, 7.2, 5.8, 3, 11, "#e4ddcc", shade(SC, -0.12), shade(SC, -0.4));
+      poly(g, wallR(5.0, 7.2, 7, 8, 5.81), shade(SC, 0.35));
+    });
+    hit("set", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 27), P(x1, y0, 27)], 6);
+    spots.set = [6.2, 8.2];
+  }
+  function floorCamera() {  // a studio camera on its tripod, looking at the set; its light is red while it records
+    const gx = 9.9, gy = 9.7;
+    obj("camera", gx + gy, (g) => {
+      const top = P(gx, gy, 13);
+      for (const [dx, dy] of [[-0.7, 0.5], [0.7, 0.3], [0.1, -0.8]]) seg(g, top, P(gx + dx, gy + dy, 0), "#1b1e23");
+      box(g, gx - 0.95, gy - 0.75, gx - 0.4, gy - 0.25, 14, 18, "#2a2e35", "#1f2228", "#16181c");  // the lens, toward the set
+      box(g, gx - 0.45, gy - 0.35, gx + 0.5, gy + 0.4, 12, 19, "#4a505a", "#383d46", "#2a2e35");  // the body
+      box(g, gx + 0.1, gy + 0.4, gx + 0.45, gy + 0.55, 14, 18, "#15171a", "#0c0d0f", "#0c0d0f");  // the viewfinder
+      seg(g, P(gx + 0.5, gy + 0.1, 15), P(gx + 1.2, gy + 0.5, 13), "#596270");  // the handle
+    });
+    tallyAt = P(gx - 0.1, gy, 20);
+    hit("camera", [P(gx - 1, gy + 0.6, 0), P(gx + 0.8, gy + 0.6, 0), P(gx - 1, gy - 0.8, 20), P(gx + 0.8, gy - 0.8, 20)], 5);
+    spots.camera = [10.9, 10.7];
+  }
+  const LIGHTS = [[11.3, 4.3], [4.3, 10.1]];  // where the two lights stand
+  function floorLights() {  // two lights on stands, aimed at the set; they shine while a video is made
+    for (const [gx, gy] of LIGHTS) {
+      obj("lights", gx + gy, (g) => {
+        seg(g, P(gx, gy, 0), P(gx, gy, 25), "#6a737d");
+        for (const [dx, dy] of [[-0.45, 0.35], [0.45, 0.25], [0.05, -0.5]]) seg(g, P(gx, gy, 5), P(gx + dx, gy + dy, 0), "#3a3f48");
+        box(g, gx - 0.38, gy - 0.38, gx + 0.38, gy + 0.38, 24, 31, "#30353d", "#22262c", "#191c21");
+        px(g, P(gx, gy, 31)[0] - 1, P(gx, gy, 31)[1] - 3, 3, 2, "#596270");
+      });
+      hit("lights", [P(gx - 0.5, gy + 0.5, 0), P(gx + 0.5, gy - 0.5, 0), P(gx - 0.5, gy - 0.5, 32), P(gx + 0.5, gy + 0.5, 32)], 6);
+    }
+    spots.lights = [10.4, 6.0];
+  }
+  function floorDesk() {  // the editing desk: three monitors, where a video is cut together
+    const x0 = 12.4, x1 = 16.6, y0 = 8.4, y1 = 9.6;
+    deskD = (x0 + x1) / 2 + (y0 + y1) / 2;
+    obj("desk", deskD, (g) => {
+      box(g, x0, y0, x1, y1, 0, 10, "#4a5058", "#3a3f47", "#2c3036");
+      for (let k = 0; k < 3; k++) {
+        const a = x0 + 0.22 + k * 1.37, b = a + 1.24;
+        box(g, a + 0.5, y0 + 0.3, b - 0.5, y0 + 0.5, 10, 12, "#2a2e35", "#1f2228", "#16181c");
+        box(g, a, y0 + 0.25, b, y0 + 0.45, 12, 20, "#2a2e35", "#15171a", "#101215");
+        monitors.push({ gx: a + 0.08, gy: y0 + 0.46, z: 19, k, c: mk(Math.round((b - a - 0.16) * 8), 6) });
+      }
+      flat(g, 13.6, 9.0, 15.0, 9.35, "#22262c", 10);  // the keyboard
+    });
+    obj("desk", 25.2, (g) => {  // the chair
+      box(g, 14.1, 10.0, 14.9, 10.7, 6, 8, "#3a3f48", "#2a2e35", "#202329");
+      box(g, 14.1, 10.55, 14.9, 10.75, 8, 16, "#3a3f48", "#2a2e35", "#202329");
+      seg(g, P(14.5, 10.35, 6), P(14.5, 10.35, 0), "#15171a");
+    });
+    hit("desk", [P(x0, y1 + 1.2, 0), P(x1, y1, 0), P(x0, y0, 20), P(x1, y0, 20)], 5);
+    spots.desk = [14.6, 11.2];
+  }
+  function floorBin() {  // the bin: the videos you delete wait in it, on this computer, for 30 days
+    const gx = 16.9, gy = 11.9, n = ((snap && snap.bin) || []).length;
+    obj("bin", gx + gy, (g) => {
+      box(g, gx - 0.5, gy - 0.5, gx + 0.5, gy + 0.5, 0, 9, "#8a949e", "#68727d", "#4f5862");
+      for (let k = 0; k < 3; k++) seg(g, P(gx - 0.35 + k * 0.35, gy + 0.51, 1), P(gx - 0.35 + k * 0.35, gy + 0.51, 8), "#59636d");
+      box(g, gx - 0.56, gy - 0.56, gx + 0.56, gy + 0.56, 9, 10, "#a8b1b9", "#8a949e", "#68727d");
+      for (let i = 0; i < Math.min(6, n * 2); i++) {  // film and reels poking out of the top
+        const h = hash(NAME + "bin" + i), q = P(gx - 0.35 + (h % 7) / 10, gy - 0.3 + ((h >> 3) % 6) / 10, 10);
+        px(g, q[0], q[1] - 2 - (h % 3), 2, 2 + (h % 3), i % 2 ? "#2a2520" : hueOf(String(h)));
+      }
+      const m = P(gx, gy + 0.52, 5); px(g, m[0] - 1, m[1] - 1, 3, 3, SC);
+    });
+    hit("bin", [P(gx - 0.6, gy + 0.6, 0), P(gx + 0.6, gy - 0.6, 0), P(gx - 0.6, gy - 0.6, 13), P(gx + 0.6, gy + 0.6, 13)], 4);
+    spots.bin = [15.7, 12.6];
+  }
+
+  // ---------------------------------------------------------------- what moves
+  // The ON AIR sign says what the stage does, as the lot's doors do. While a video is made, the
+  // presenter talks on the set, the camera's light is red, the lights shine and the editing
+  // monitors run. The screen shows the newest video (its picture, if it left one), the meters point
+  // at the disk and the memory, and the machine room blinks as fast as the VPS works.
+  const LIGHT = { rolling: 1, standby: 0.95, pending: 0.85, trouble: 0.85, hold: 0.72, dark: 0.62, off: 0.62, offline: 0.5 };
+  let lampNow = { state: "pending", sign: "Checking", note: "looking at it now" };
+  function lamp() {
+    if (!snap) return { state: "pending", sign: "Checking", note: "looking at it now" };
+    if (snap.enabled === false) return { state: "off", sign: "Not enabled", note: "enabled = false in fleet.ini" };
+    if (!snap.live) return { state: "pending", sign: "Checking", note: "the studio is looking at it" };
+    return FS.stageState ? FS.stageState(snap.live) : { state: "standby", sign: "Standing by", note: "" };
+  }
+  function machine() {  // memory and load from the studio's look (seconds old), the disk from the stage's own (a minute)
+    const st = (snap && snap.live && snap.live.reachable && snap.live.status) || null, sp = (snap && snap.space) || null;
+    const m = { mem: null, memUsed: 0, memTotal: 0, swap: null, swapUsed: 0, swapTotal: 0, disk: null, diskUsed: 0, diskTotal: 0, diskFree: 0, load: null, loads: null, cpus: 1, up: 0 };
+    if (sp && sp.mem && sp.mem.total_kb) { m.memTotal = sp.mem.total_kb * 1024; m.memUsed = (sp.mem.total_kb - (sp.mem.available_kb || 0)) * 1024; }
+    if (st && st.mem_total_mb) { m.memTotal = st.mem_total_mb * MB; m.memUsed = (st.mem_total_mb - (st.mem_available_mb || 0)) * MB; }
+    if (m.memTotal) m.mem = m.memUsed / m.memTotal;
+    if (sp && sp.mem && sp.mem.swap_total_kb) { m.swapTotal = sp.mem.swap_total_kb * 1024; m.swapUsed = (sp.mem.swap_total_kb - (sp.mem.swap_free_kb || 0)) * 1024; m.swap = m.swapUsed / m.swapTotal; }
+    if (sp && sp.disk && sp.disk.total_kb) { m.diskTotal = sp.disk.total_kb * 1024; m.diskUsed = sp.disk.used_kb * 1024; m.diskFree = sp.disk.free_kb * 1024; }
+    else if (st && st.disk_free_gb != null && st.disk_free_pct > 0) { m.diskFree = st.disk_free_gb * GB; m.diskTotal = m.diskFree / (st.disk_free_pct / 100); m.diskUsed = m.diskTotal - m.diskFree; }
+    if (m.diskTotal) m.disk = m.diskUsed / Math.max(1, m.diskUsed + m.diskFree);
+    m.cpus = Math.max(1, Number((st && st.cpus) || (sp && sp.cpus) || 1));
+    if (sp && Array.isArray(sp.load)) m.loads = sp.load.map(Number);
+    m.load = st && st.load1 != null ? Number(st.load1) : m.loads ? m.loads[0] : null;
+    m.up = Number((st && st.uptime_s) || (sp && sp.uptime_s) || 0);
+    return m;
+  }
+  let poster = null, posterSrc = "";
+  function posterFor() {  // the newest video's picture, for the screen
+    const v = ((snap && snap.videos) || []).find((x) => x.poster), src = v ? v.poster : "";
+    if (src === posterSrc) return;
+    posterSrc = src; poster = null;
+    if (!src) return;
+    const im = new Image();
+    im.decoding = "async";
+    im.onload = () => { if (posterSrc === src) poster = im; };
+    im.src = src;
+  }
+  function runningJob() { return (((snap && snap.live && snap.live.jobs) || []).find((j) => j.state === "running")) || null; }
+  function drawScreen(g, t, ls) {
+    if (!scr) return;
+    const s = scr.g, w = scr.w, h = scr.h;
+    s.clearRect(0, 0, w, h);
+    if (ls.state === "offline" || !snap) {
+      s.fillStyle = "#0b0c0e"; s.fillRect(0, 0, w, h);
+      for (let i = 0; i < 70; i++) { const k = hash((reduced ? 1 : Math.floor(t / 90)) * 977 + i); s.fillStyle = k % 3 ? "#262a30" : "#4a4f57"; s.fillRect(k % w, (k >>> 8) % h, 1, 1); }
+      text(s, "NO", (w - textW("NO")) >> 1, 19, "#8a929c"); text(s, "SIGNAL", (w - textW("SIGNAL")) >> 1, 27, "#8a929c");
+    } else if (ls.state === "rolling") {  // the camera's picture: the set, the presenter, REC and the take's time
+      s.fillStyle = shade(SC, -0.5); s.fillRect(0, 0, w, h);
+      s.fillStyle = shade(SC, -0.3); for (let k = 0; k < 4; k++) s.fillRect(2 + k * 7, 0, 2, h);
+      const bob = reduced ? 0 : Math.round(Math.sin(t / 500));
+      s.fillStyle = "#2b2f45"; s.fillRect(8, 24 + bob, 12, 14);
+      s.fillStyle = "#f2f2f2"; s.fillRect(12, 24 + bob, 4, 5);
+      s.fillStyle = "#e8b98f"; s.fillRect(10, 15 + bob, 8, 9);
+      s.fillStyle = "#3b2a20"; s.fillRect(10, 14 + bob, 8, 3);
+      if (!reduced && Math.floor(t / 140) % 2) { s.fillStyle = "#7a3b2a"; s.fillRect(13, 21 + bob, 2, 1); }
+      s.fillStyle = "#e4ddcc"; s.fillRect(2, 36, w - 4, 10); s.fillStyle = SC; s.fillRect(2, 40, w - 4, 2);
+      if (reduced || Math.floor(t / 600) % 2) { s.fillStyle = "#ff3b30"; s.fillRect(2, 3, 3, 3); }
+      text(s, "REC", 7, 2, "#ffffff");
+      const j = runningJob(), st = j && Date.parse(j.started_at || "");
+      if (st) { const sec = Math.max(0, Math.floor((Date.now() - st) / 1000)), tc = String(Math.floor(sec / 60) % 100).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); text(s, tc, w - textW(tc) - 2, h - 6, "#ffffff"); }
+    } else if (poster && poster.naturalWidth) {
+      const r = Math.max(w / poster.naturalWidth, h / poster.naturalHeight), dw = poster.naturalWidth * r, dh = poster.naturalHeight * r;
+      s.imageSmoothingEnabled = true;
+      s.drawImage(poster, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      s.imageSmoothingEnabled = false;
+      s.fillStyle = "rgba(0,0,0,.55)"; s.fillRect(w - 9, h - 9, 7, 7);
+      s.fillStyle = "#ffffff"; for (let k = 0; k < 3; k++) s.fillRect(w - 7 + k, h - 8 + k, 1, 5 - 2 * k);
+    } else {  // colour bars
+      const cols = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"], bw = w / 7;
+      cols.forEach((c, i) => { s.fillStyle = c; s.fillRect(Math.round(i * bw), 0, Math.ceil(bw), Math.round(h * 0.66)); });
+      ["#0000c0", "#131313", "#c000c0", "#131313", "#00c0c0", "#131313", "#c0c0c0"].forEach((c, i) => { s.fillStyle = c; s.fillRect(Math.round(i * bw), Math.round(h * 0.66), Math.ceil(bw), Math.round(h * 0.08)); });
+      s.fillStyle = "#0e0e10"; s.fillRect(0, Math.round(h * 0.74), w, h);
+      const tag = "N" + (NO || "?"); text(s, tag, (w - textW(tag)) >> 1, h - 9, SC);
+    }
+    if (ls.state === "hold" || ls.state === "dark" || ls.state === "off") { s.fillStyle = "rgba(0,0,0,.5)"; s.fillRect(0, 0, w, h); }
+    slant(g, scr.c, scr.gx, scr.y, scr.z);
+  }
+  function drawOnAir(g, t, ls) {
+    if (!onair) return;
+    const o = onair;
+    let bg = "#2a0f0d", ink = "#6b2a24", word = "ON AIR";
+    if (ls.state === "rolling") { bg = "#c62f22"; ink = "#fff3e8"; }
+    else if (ls.state === "hold") { bg = "#5a3e00"; ink = C.amber; word = "HOLD"; }
+    else if (ls.state === "trouble") { const on = reduced || Math.floor(t / 500) % 2; bg = on ? "#7a1f17" : "#2a0f0d"; ink = on ? "#ffd0c8" : "#6b2a24"; word = "CHECK"; }
+    else if (ls.state === "dark" || ls.state === "off") { bg = "#16181c"; ink = "#555b64"; word = ls.state === "dark" ? "DARK" : "OFF"; }
+    else if (ls.state === "standby") { bg = "#0f2418"; ink = "#46a36c"; word = "READY"; }
+    else if (ls.state === "offline") { bg = "#121315"; ink = "#30333a"; word = "- - -"; }
+    poly(g, wallR(o.x0, o.x1, o.z0, o.z1, 0.03), bg);
+    const q = P(o.x0 + (o.x1 - o.x0 - textW(word) / 8) / 2, 0.03, o.z1 - 1);
+    text(g, word, q[0], q[1], ink, 1);
+  }
+  function drawRelayBox(g, t) {
+    if (!relayBox) return;
+    const r = (snap && snap.relays) || {}, inn = (r.in || []).length, out = (r.out || []).length, o = relayBox;
+    const showIn = inn && (!out || reduced || Math.floor(t / 1200) % 2 === 0);
+    const bg = showIn ? "#0f3020" : out ? "#3a2a06" : "#141619", ink = showIn ? C.green : out ? C.amber : "#383c43";
+    poly(g, wallR(o.x0, o.x1, o.z0, o.z1, 0.03), bg);
+    const q = P(o.x0 + (o.x1 - o.x0 - textW("RELAY") / 8) / 2, 0.03, o.z1 - 1);
+    text(g, "RELAY", q[0], q[1], ink, 1);
+  }
+  function drawDials(g, dt) {
+    const m = machine(), k = reduced ? 1 : Math.min(1, dt / 400);
+    for (const [key, v] of [["disk", m.disk], ["mem", m.mem]]) {
+      const d = dials[key];
+      if (!d) continue;
+      d.v += ((v == null ? 0 : clamp01(v)) - d.v) * k;
+      const a = dialAngle(d.v);
+      line(g, d.x, d.y, d.x + Math.cos(a) * (d.r - 2), d.y + Math.sin(a) * (d.r - 2), v != null && v >= 0.9 ? "#c0392b" : "#1d2428");
+      px(g, d.x, d.y, 1, 1, "#c0392b");
+    }
+  }
+  function drawMonitors(g, t, ls) {
+    const rolling = ls.state === "rolling";
+    for (const mo of monitors) {
+      const [c, s] = mo.c, w = c.width, h = c.height;
+      s.fillStyle = rolling ? "#0d1b2a" : ls.state === "offline" ? "#050607" : "#0b1520"; s.fillRect(0, 0, w, h);
+      if (rolling) {
+        const step = reduced ? 0 : Math.floor(t / 160);
+        if (mo.k === 0) { for (let x = 0; x < w; x++) { const hh = 1 + (hash(x + step) % 4); s.fillStyle = "#7dffb0"; s.fillRect(x, h - hh, 1, hh); } }
+        else if (mo.k === 1) { for (let i = 0; i < 3; i++) { s.fillStyle = [SC, C.amber, "#5aa0ff"][i]; s.fillRect((i * 5 - step) % (w + 6) + (i * 5 - step < 0 ? w + 6 : 0) - 3, i * 2, 4, 1); } s.fillStyle = "#ffffff"; s.fillRect((step >> 1) % w, 0, 1, h); }
+        else { s.fillStyle = shade(SC, -0.4); s.fillRect(0, 0, w, h); s.fillStyle = "#e8b98f"; s.fillRect((w >> 1) - 1, 1, 2, 2); s.fillStyle = "#2b2f45"; s.fillRect((w >> 1) - 2, 3, 4, 3); }
+      } else if (ls.state !== "offline" && (reduced || Math.floor(t / 700) % 2)) { s.fillStyle = "#2f5d7a"; s.fillRect(1, 1, 1, 2); }
+      slant(g, c, mo.gx, mo.gy, mo.z);
+    }
+  }
+  function drawPresenter(g, t) {  // on the set while a video is made
+    if (lampNow.state !== "rolling") return;
+    const p = P(6.1, 4.55, 3), x = p[0], y = p[1], talk = !reduced && Math.floor(t / 130) % 3 !== 0, arm = reduced ? 0 : Math.floor(t / 900) % 2;
+    px(g, x - 3, y - 13, 7, 9, "#2b2f45");  // the jacket
+    px(g, x - 1, y - 13, 3, 4, "#f2f2f2");
+    px(g, x - 2, y - 19, 5, 6, "#e8b98f");  // the head
+    px(g, x - 2, y - 20, 5, 2, "#3b2a20");
+    px(g, x - 1, y - 17, 1, 1, "#1d1a15"); px(g, x + 1, y - 17, 1, 1, "#1d1a15");
+    px(g, x - 1, y - 15, 3, 1, talk ? "#7a3b2a" : "#c98f6a");
+    if (arm) { px(g, x + 4, y - 15, 1, 4, "#2b2f45"); px(g, x + 4, y - 16, 1, 1, "#e8b98f"); }
+  }
+  const crew = { gx: 13.6, gy: 11.4, to: null, flip: true };
+  function goTo(key) { const s = spots[key]; if (s) crew.to = s.slice(); }
+  function drawCrew(g, t) {  // a crew member in the stage's colour, with a headset
+    const p = P(crew.gx, crew.gy, 0), x = p[0], y = p[1], step = crew.to && !reduced ? Math.floor(t / 160) % 2 : 0, f = crew.flip ? -1 : 1;
+    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
+    px(g, x - 2, y - 4, 2, 4 - step, "#22252b"); px(g, x + 1, y - 4, 2, 3 + step, "#22252b");
+    px(g, x - 3, y - 12, 7, 9, SC); px(g, x - 3, y - 12, 1, 9, shade(SC, -0.25));
+    px(g, x - 2, y - 17, 5, 5, "#c99a74"); px(g, x - 2, y - 18, 5, 2, "#2a1f18");
+    px(g, x + (f > 0 ? 2 : -2), y - 15, 1, 1, "#1d1a15");
+    px(g, x + (f > 0 ? -3 : 3), y - 17, 1, 3, "#15171a"); px(g, x + (f > 0 ? -2 : 1), y - 14, 3, 1, "#15171a");  // the headset
+    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 3, "#c99a74");
+  }
+  function moveCrew(dt) {
+    if (!crew.to) return;
+    const dx = crew.to[0] - crew.gx, dy = crew.to[1] - crew.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
+    if (d <= v || reduced) { crew.gx = crew.to[0]; crew.gy = crew.to[1]; crew.to = null; return; }
+    crew.gx += dx / d * v; crew.gy += dy / d * v;
+    crew.flip = (dx - dy) < 0;
+  }
+  // Light: dark until the stage powers up as its doors open, then its lamps; what shines adds onto it.
+  const power = { t0: 0, on: true };
+  function lightAt(t) {
+    if (power.on) return 1;
+    const e = t - power.t0;
+    if (e < 250) return 0;
+    if (e < 1300) { const f = (e - 250) / 1050, flick = [0.25, 0, 0.6, 0.1, 0.85, 0.5, 1][Math.min(6, Math.floor(f * 7))]; return flick * (0.6 + 0.4 * f); }
+    power.on = true;
+    return 1;
+  }
+  function glows(g, t, L, ls) {
+    const rolling = ls.state === "rolling", lit = ls.state !== "offline";
+    g.save(); g.globalCompositeOperation = "lighter";
+    for (const q of lamps) { g.globalAlpha = 0.45 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.05 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#fff3d6"); }
+    if (rolling && L > 0.3) {  // the lights on the set, and the ON AIR sign's glow
+      const aim = P(6.1, 4.8, 12);
+      for (const [gx, gy] of LIGHTS) { const h = P(gx, gy, 28); g.globalAlpha = 0.09 * L; poly(g, [[h[0] - 2, h[1] - 2], [h[0] + 2, h[1] + 2], [aim[0] + 14, aim[1] + 10], [aim[0] - 14, aim[1] - 6]], "#fff1c9"); g.globalAlpha = 0.8; px(g, h[0] - 1, h[1] - 1, 3, 3, "#fff6dd"); }
+      g.globalAlpha = 0.16; poly(g, wallR(onair.x0 - 0.6, onair.x1 + 0.6, onair.z0 - 4, onair.z1 + 4, 0.03), "#c62f22");
+    }
+    if (tallyAt) { const on = rolling && (reduced || Math.floor(t / 700) % 4 !== 0); g.globalAlpha = on ? 1 : 0.5; px(g, tallyAt[0] - 1, tallyAt[1], 2, 2, on ? "#ff3b30" : "#3a1412"); if (on) { g.globalAlpha = 0.25; disc(g, tallyAt[0], tallyAt[1], 4, "#ff3b30"); } }
+    const m = machine(), busy = m.load == null ? 0 : clamp01(m.load / m.cpus);
+    for (const l of leds) {  // faster the harder the VPS works; dark when it cannot be reached
+      g.globalAlpha = 1;
+      if (!lit) { px(g, l.x, l.y, 1, 1, "#3a1414"); continue; }
+      const period = 900 - busy * 760, on = reduced || (Math.floor(t / (period + l.seed % 200)) + l.seed) % (l.k === 2 ? 7 : 3) !== 0;
+      px(g, l.x, l.y, 1, 1, !on ? "#123222" : l.k === 2 && busy > 0.85 ? C.amber : C.green);
+    }
+    g.restore();
+  }
+  function arrow(g, x, y, t) {  // over the part you opened
+    const b = reduced ? 0 : Math.round(Math.sin(t / 220) * 2);
+    x = Math.round(x); y = Math.round(y) + b;
+    for (let i = 0; i < 4; i++) px(g, x - 4 + i, y - 6 + i, 9 - 2 * i, 1, "#0d1214");
+    px(g, x - 4, y - 7, 9, 1, "#0d1214");
+    for (let i = 0; i < 3; i++) px(g, x - 3 + i, y - 6 + i, 7 - 2 * i, 1, "#f2c230");
+  }
+  let sparks = [];
+  function zap(key) {  // a change was made: sparks fly from its part
+    const r = hits.find((h) => h.key === key);
+    if (!r || reduced) return;
+    for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: i % 3 ? SC : "#ffffff" });
+  }
+  let last = 0, picked = null;
+  function frame(t) {
+    const dt = last ? Math.min(100, t - last) : 16;
+    last = t;
+    moveCrew(dt);
+    const ls = lampNow, L = lightAt(t), S = LIGHT[ls.state] || 0.9;
+    ctx.clearRect(0, 0, W, H);
+    if (bgC) ctx.drawImage(bgC, 0, 0);
+    if (L > 0.05) { drawScreen(ctx, t, ls); drawOnAir(ctx, t, ls); drawRelayBox(ctx, t); }
+    drawDials(ctx, dt);
+    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
+    things.push({ d: deskD + 0.01, f: () => { if (L > 0.05) drawMonitors(ctx, t, ls); } });
+    things.push({ d: 10.65, f: () => drawPresenter(ctx, t) });
+    things.push({ d: crew.gx + crew.gy, f: () => drawCrew(ctx, t) });
+    things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
+    const dark = 1 - L * S;
+    if (dark > 0.01) { ctx.globalAlpha = Math.min(0.94, dark * 0.95); ctx.fillStyle = "#030405"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+    glows(ctx, t, L, ls);
+    const sel = picked && hits.find((h) => h.key === picked);
+    if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
+    sparks = sparks.filter((s) => (s.t += dt) < 900);
+    for (const s of sparks) { s.x += s.vx * dt / 16; s.y += s.vy * dt / 16; s.vy += 0.06 * dt / 16; ctx.globalAlpha = 1 - s.t / 900; px(ctx, s.x, s.y, 1, 1, s.col); }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- the frame's size and the mouse
+  const screenEl = $("screen"), tagEl = $("nametag");
+  let scale = 1;
+  function fit() {
+    const box = screenEl.parentElement, dpr = window.devicePixelRatio || 1, full = isFull();
+    const cw = full ? box.clientWidth : Math.max(240, box.clientWidth - 24), ch = full ? box.clientHeight : Math.max(200, window.innerHeight * 0.8);
+    const k = Math.max(1, Math.min(Math.floor((cw * dpr) / W), Math.floor((ch * dpr) / H)));
+    let s = k / dpr;
+    if (k < 2) s = Math.min(cw / W, ch / H);
+    scale = s;
+    cv.style.width = (W * s).toFixed(2) + "px"; cv.style.height = (H * s).toFixed(2) + "px";
+  }
+  window.addEventListener("resize", fit);
+  function pickAt(e) {
+    const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+    const on = hits.filter((h) => x >= h.x - 1 && x <= h.x + h.w + 1 && y >= h.y - 1 && y <= h.y + h.h + 1).sort((a, b) => a.pri - b.pri);
+    return on[0] || null;
+  }
+  const notPulled = (v) => v.on_vps === true && !v.pulled;
+  function tagFor(h) {
+    if (!h || !snap) return h && h.key === "door" ? { name: "The door", role: "back to the lot" } : null;
+    const st = STATIONS[h.key];
+    if (!st) return null;
+    const vs = snap.videos || [], m = machine(), r = snap.relays || {}, ls = lampNow;
+    let name = st.name, role = "";
+    if (h.key === "vault") { const n = vs.filter(notPulled).length; role = plural(vs.length, "video", "videos") + (n ? ", " + n + " not pulled yet" : ""); }
+    else if (h.key === "screen") role = vs.length ? "plays the newest video" : "nothing to play yet";
+    else if (h.key === "ident") { name = "Stage " + (NO || "?"); role = NAME + ((snap.channels || []).length ? ": " + snap.channels.join(", ") : ""); }
+    else if (h.key === "onair" || h.key === "set" || h.key === "camera") role = ls.sign + (ls.note ? ": " + ls.note : "");
+    else if (h.key === "lights") role = ls.state === "rolling" ? "on: a video is being made" : "on while a video is made";
+    else if (h.key === "desk") { const j = runningJob(), a = j && snap.live && snap.live.activity ? (FS.activityText ? FS.activityText(snap.live.activity[j.id]) : "") : ""; role = j ? a || "cutting " + (j.title || "a video") : "nothing to cut now"; }
+    else if (h.key === "machine") role = m.load == null ? "not looked at yet" : "load " + m.load.toFixed(2) + " on " + plural(m.cpus, "core", "cores");
+    else if (h.key === "relay") { const a = (r.in || []).map((x) => x.channel + " from " + x.from.join(", ")), b = (r.out || []).map((x) => x.channel + " to " + x.to.join(", ")); role = a.length || b.length ? (a.length ? "makes " + a.join("; ") : "") + (a.length && b.length ? "; " : "") + (b.length ? "sends " + b.join("; ") : "") : "no relay on"; }
+    else if (h.key === "meters") role = (m.disk == null ? "disk ?" : "disk " + Math.round(m.disk * 100) + "% full") + ", " + (m.mem == null ? "memory ?" : "memory " + Math.round(m.mem * 100) + "% used");
+    else if (h.key === "door") role = "back to the lot";
+    else if (h.key === "bin") { const b = snap.bin || []; role = b.length ? plural(b.length, "video", "videos") + ", " + size(b.reduce((a, x) => a + (x.bytes || 0), 0)) + ", kept " + (snap.bin_days || 30) + " days" : "empty"; }
+    return { name, role };
+  }
+  cv.addEventListener("pointermove", (e) => {
+    const h = pickAt(e), t = tagFor(h);
+    cv.classList.toggle("point", !!t);
+    if (!t) { tagEl.hidden = true; return; }
+    tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
+    tagEl.style.left = (h.x + h.w / 2) * scale + "px";
+    tagEl.style.top = h.y * scale + "px";
+    tagEl.hidden = false;
+  });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("click", (e) => {
+    const h = pickAt(e);
+    if (!h) return;
+    if (h.key === "door") return leave("back");
+    if (!snap) return;
+    if (h.key === "screen") {  // the newest video that can play here
+      const v = (snap.videos || []).find((x) => x.video) || (!LIVE ? (snap.videos || [])[0] : null);
+      openTab("videos", null, "screen");
+      if (v) watch(v.id);
+      return;
+    }
+    const st = STATIONS[h.key];
+    if (st && st.tab) openTab(st.tab, st.sec || null, h.key);
+    if (isFull()) document.querySelector(".console").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  });
+
+  // ---------------------------------------------------------------- the console
+  const TABS = [["videos", "Videos"], ["now", "Now"], ["machine", "Machine"], ["bin", "Bin"]];
+  const TAB_STATION = { videos: "vault", now: "set", machine: "meters", bin: "bin" };
+  let tab = "videos", section = null;
+  const tabsEl = $("tabs"), paneEl = $("pane"), bodyEl = $("body");
+  tabsEl.innerHTML = TABS.map(([k, label]) => '<button type="button" role="tab" id="tab-' + k + '" data-tab="' + k + '" aria-controls="pane">' + esc(label) + '<span class="n" hidden></span></button>').join("");
+  tabsEl.addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) openTab(b.dataset.tab); });
+  tabsEl.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = TABS.findIndex((x) => x[0] === tab), j = (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+    openTab(TABS[j][0]); $("tab-" + TABS[j][0]).focus(); e.preventDefault();
+  });
+  function openTab(k, sec, station) {
+    tab = k; section = sec || null;
+    picked = station || TAB_STATION[k];
+    goTo(station || TAB_STATION[k]);
+    renderConsole();
+    if (sec) { const el = paneEl.querySelector('[data-sec="' + sec + '"]'); if (el) el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" }); }
+    if (window.innerWidth < 1120 && !isFull()) tabsEl.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }
+  function renderTabs() {
+    for (const [k] of TABS) {
+      const b = $("tab-" + k), n = b.querySelector(".n");
+      b.setAttribute("aria-selected", String(k === tab));
+      b.tabIndex = k === tab ? 0 : -1;
+      let c = 0, calm = true;
+      if (snap && k === "videos") { const u = (snap.videos || []).filter(notPulled).length; c = u || (snap.videos || []).length; calm = !u; }
+      else if (snap && k === "bin") c = (snap.bin || []).length;
+      else if (snap && k === "now") c = ((snap.live && snap.live.jobs) || []).filter((j) => j.state === "running").length;
+      else if (snap && k === "machine") { const st = snap.live && snap.live.status; if (st && st.low_disk) { c = "!"; calm = false; } }
+      n.hidden = !c; n.textContent = String(c); n.classList.toggle("calm", calm);
+    }
+  }
+  const empty = (s) => '<p class="empty">' + s + "</p>";
+  const sec = (title, key, right) => '<h3 class="sec"' + (key ? ' data-sec="' + key + '"' : "") + "><span>" + title + "</span>" + (right || "") + "</h3>";
+  // The buttons that change something: busy while it works, and a second press for what deletes.
+  const busy = new Map(), armed = new Map();
+  const SURE = { free: "Sure? Free " + (NAME || "it"), delete: "Sure? Delete", purge: "Sure? Delete for good", "empty-bin": "Sure? Empty it" };
+  const BUSY = { pull: "Pulling…", free: "Freeing…", delete: "Deleting…", restore: "Restoring…", purge: "Deleting…", "empty-bin": "Emptying…", look: "Looking…" };
+  function act(a, id, label, cls, title) {
+    const k = a + ":" + (id || ""), b = busy.get(k), sure = (armed.get(k) || 0) > Date.now();
+    return '<button type="button" class="btn small' + (cls ? " " + cls : "") + (sure ? " sure" : "") + '" data-act="' + a + '" data-id="' + esc(id || "") + '"' +
+      (title ? ' title="' + esc(title) + '"' : "") + (b || !writable() ? " disabled" : "") + ">" + esc(b || (sure ? SURE[a] : label)) + "</button>";
+  }
+  const VF = { filter: "all", shown: 40 };
+  const FILTERS = [["all", "All"], ["unpulled", "Not pulled yet"], ["vps", "On the VPS"], ["here", "Only here"], ["failed", "Failed"]];
+  const fits = (v, f) => f === "all" || (f === "unpulled" ? notPulled(v) : f === "vps" ? v.on_vps === true : f === "here" ? !!v.on_pc && v.on_vps === false : f === "failed" ? v.state === "failed" : true);
+  function paneVideos() {
+    const vs = snap.videos || [], onV = vs.filter((v) => v.on_vps === true), un = vs.filter(notPulled), here = vs.filter((v) => v.on_pc);
+    let h = "<h2>Videos <small>Everything stage " + esc(NO || "?") + " made, on " + esc(NAME) + " and on this computer</small></h2>";
+    h += '<div class="sum"><span><b>' + vs.length + "</b>" + (vs.length === 1 ? "video" : "videos") + "</span>" + (snap.space == null ? "<span><b>?</b>on " + esc(NAME) + " (not looked at)</span>"
+      : "<span><b>" + onV.length + "</b>on " + esc(NAME) + " (" + size(onV.reduce((a, v) => a + (v.vps_bytes || 0), 0)) + ")</span>") + "<span><b>" + here.length + "</b>here (" + size(here.reduce((a, v) => a + (v.pc_bytes || 0), 0)) + ")</span>" +
+      (un.length ? '<span class="warn"><b>' + un.length + "</b>not pulled yet</span>" : "") + "</div>";
+    if (snap.space == null) h += '<p class="hint">' + (snap.looking || !snap.space_error ? "Looking at " + esc(NAME) + " for its videos…" : "Could not look at " + esc(NAME) + " (" + esc(snap.space_error) + "). Only the videos on this computer show.") + "</p>";
+    if (un.length) h += '<div class="bar">' + act("pull", "", un.length === 1 ? "Pull it now" : "Pull them now", "go", "Bring the finished videos to this computer, as fleet pull " + NAME + " does") +
+      '<span class="hint">A video stays on ' + esc(NAME) + " until this computer has it.</span></div>";
+    if (vs.length) h += '<div class="chips" role="group" aria-label="Show">' + FILTERS.map(([k, label]) => '<button type="button" class="chip" data-act="filter" data-f="' + k + '" aria-pressed="' + (VF.filter === k) + '">' +
+      esc(label) + " (" + vs.filter((v) => fits(v, k)).length + ")</button>").join("") + "</div>";
+    const list = vs.filter((v) => fits(v, VF.filter));
+    h += '<div class="list">' + (list.length ? list.slice(0, VF.shown).map(videoCard).join("") : empty(vs.length ? "None of them." : "No videos yet. They show here once " + esc(NAME) + " finishes one.")) + "</div>";
+    if (list.length > VF.shown) h += '<div class="bar"><button type="button" class="btn small" data-act="more">Show ' + Math.min(40, list.length - VF.shown) + " more</button></div>";
+    return h;
+  }
+  const joinPath = (dir, id) => String(dir || "") + (/\\/.test(dir || "") ? "\\" : "/") + id;
+  function videoCard(v) {
+    const col = v.state === "failed" ? "#6b6f72" : hueOf(v.channel || ""), where = [];
+    if (v.on_vps === true) where.push('<span class="loc vps">On ' + esc(NAME) + " · " + size(v.vps_bytes) + "</span>");
+    else if (v.on_vps === false) where.push('<span class="loc gone">Gone from ' + esc(NAME) + "</span>");
+    else where.push('<span class="loc">' + esc(NAME) + ": not looked at yet</span>");
+    if (v.on_pc) where.push('<span class="loc pc">Here · ' + size(v.pc_bytes) + "</span>");
+    if (notPulled(v)) where.push('<span class="loc warn">Not pulled yet</span>');
+    if (v.relay_from) where.push('<span class="loc relay">Relayed from ' + esc(v.relay_from) + "</span>");
+    const meta = [v.channel, v.finished_at ? (v.state === "failed" ? "failed " : "finished ") + whenIso(v.finished_at) : "", v.video_bytes ? "the video is " + size(v.video_bytes) : v.state === "done" ? "no video file" : ""].filter(Boolean).join(" · ");
+    const more = ["Job: " + v.id];
+    if (v.on_pc && snap.pc && snap.pc.folder) more.push("On this computer: " + joinPath(snap.pc.folder, v.id));
+    if (v.problems && v.problems.length) more.push("The check found:\n- " + v.problems.join("\n- "));
+    const canWatch = !!v.video || (!LIVE && v.state === "done");
+    const watchB = '<button type="button" class="btn small go" data-act="watch" data-id="' + esc(v.id) + '"' + (canWatch ? "" : " disabled") +
+      ' title="' + esc(canWatch ? "Play it here" : v.on_pc ? "It left no video file the studio can play" : "Pull it to watch it here") + '">Watch</button>';
+    const acts = [watchB];
+    if (notPulled(v)) acts.push(act("pull", v.id, "Pull", "", "Bring it to this computer now"));
+    if (v.on_vps === true) acts.push(act("free", v.id, "Free " + NAME, "", "Delete it from " + NAME + " to free its disk. This computer keeps its copy (it takes one first)."));
+    acts.push(act("delete", v.id, "Delete", "warn", "Delete it from " + NAME + " (this computer takes it first if it has not) and keep this computer's copy in the bin for " + (snap.bin_days || 30) + " days."));
+    return '<article class="card vid" data-card="v:' + esc(v.id) + '"><div class="row"><span class="dot" style="--c:' + col + '"></span><span class="name">' + esc(v.title || v.id) + "</span>" +
+      (v.state === "failed" ? '<span class="state bad">failed</span>' : v.state === "moved" ? '<span class="state off">handed over</span>' : "") + "</div>" +
+      '<p class="meta">' + esc(meta) + '</p><div class="where">' + where.join("") + "</div>" +
+      '<details class="body-text"><summary>Details</summary><pre>' + esc(more.join("\n")) + "</pre></details>" +
+      '<div class="row"><span class="acts">' + acts.join("") + "</span></div></article>";
+  }
+  function paneNow() {
+    const ls = lampNow, live = snap.live, jobs = (live && live.jobs) || [], acts = (live && live.activity) || {}, st = (live && live.status) || {};
+    let h = "<h2>Now <small>What stage " + esc(NO || "?") + " is doing</small></h2>";
+    h += '<div class="lamp ' + esc(ls.state) + '"><i></i><div><b>' + esc(ls.sign) + '</b><p class="hint">' + esc(cap(ls.note || "")) + "</p></div></div>";
+    if (live && !live.reachable && live.error) h += '<p class="err">' + esc(live.error) + "</p>";
+    const running = jobs.filter((j) => j.state === "running"), waiting = jobs.filter((j) => j.state === "inbox"), out = jobs.filter((j) => j.state === "outgoing");
+    const job = (j, extra) => '<article class="card"><div class="row"><span class="dot" style="--c:' + hueOf(j.channel || "") + '"></span><span class="name">' + esc(j.title || j.id) + "</span>" +
+      (j.relay && j.relay.from ? '<span class="loc relay">Relayed from ' + esc(j.relay.from) + "</span>" : "") + '</div><p class="meta">' + esc([j.channel, extra].filter(Boolean).join(" · ")) + "</p>" +
+      (j.state === "running" && acts[j.id] && FS.activityText ? '<p class="about">' + esc(FS.activityText(acts[j.id]) || "") + "</p>" : "") + "</article>";
+    h += sec("On the set");
+    h += running.length ? '<div class="list">' + running.map((j) => job(j, j.started_at ? "started " + agoIso(j.started_at) : "")).join("") + "</div>" : empty(live && live.reachable ? "Nothing is being made now." : "Nothing to show: the studio cannot see " + esc(NAME) + " now.");
+    h += sec("Next in the queue");
+    h += waiting.length ? '<div class="list">' + waiting.slice(0, 12).map((j) => job(j, j.reason ? j.reason : j.submitted_at ? "sent " + agoIso(j.submitted_at) : "")).join("") + "</div>" +
+      (waiting.length > 12 ? '<p class="hint">And ' + (waiting.length - 12) + " more.</p>" : "") : empty("The queue is empty.");
+    if (out.length) h += sec("Being handed over") + '<div class="list">' + out.map((j) => job(j, j.reason || "")).join("") + "</div>";
+    const own = snap.channels || [], extra = (snap.makes || []).filter((c) => !own.includes(c));
+    h += sec("Channels");
+    h += '<p class="about">' + (own.length ? "Makes the videos of " + own.map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ") + "." : "No channel of its own in fleet.ini.") +
+      (extra.length ? " Also makes " + extra.map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ") + " while it is relayed here." : "") + "</p>";
+    h += sec("Relay", "relay");
+    const r = snap.relays || {}, rin = r.in || [], rout = r.out || [];
+    if (!rin.length && !rout.length) h += empty("No relay on. To move this stage's next videos to another VPS for a while, use the relay switchboard in the lab.");
+    for (const x of rin) h += '<p class="about"><b>' + esc(x.channel) + "</b> comes in from " + esc(x.from.join(", ") || "its own VPS") + " since " + esc(whenIso(x.since) || "?") +
+      (x.why ? ": " + esc(x.why) : "") + ". Those jobs run in their own folder here, <code>relay/" + esc(x.slug || "") + "</code>, with what the lab gives that channel" +
+      ((x.keys || []).length ? ", and the keys they need from " + esc(x.from.join(", ")) + " (" + esc(x.keys.join(", ")) + ") wait in that folder only" : "") + ".</p>";
+    for (const x of rout) h += '<p class="about"><b>' + esc(x.channel) + "</b>'s next videos go to " + esc(x.to.join(", ")) + " since " + esc(whenIso(x.since) || "?") + (x.why ? ": " + esc(x.why) : "") +
+      ". What " + esc(NAME) + " had started stays and finishes here.</p>";
+    if (rin.length || rout.length) h += '<p class="hint">Every relay goes through this computer: the VPSs never talk to each other. End it in the lab, or with <code>fleet relay end</code>.</p>';
+    h += sec("Schedule and limits");
+    const sch = FS.scheduleOf ? FS.scheduleOf(st) : null, lim = FS.limitOf ? FS.limitOf(st) : null;
+    const rows = [["Schedule", sch ? esc(sch.summary || "on a schedule") + (sch.open === false && FS.offNote ? " (now: " + esc(FS.offNote(sch)) + ")" : "") : "around the clock"],
+      ["At once", plural(Number(snap.sessions || st.max_parallel || 1), "video", "videos")]];
+    if (lim) rows.push(["Usage limit", "reached; it goes on at " + esc(FS.clock ? FS.clock(Number(lim.until)) : "")]);
+    if (st.paused) rows.push(["Paused", esc(st.paused_reason || "yes")]);
+    h += '<dl class="kv">' + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + v + "</dd>").join("") + "</dl>";
+    return h;
+  }
+  function meterRow(label, f, words) {
+    if (f == null) return '<div class="meter"><b>' + esc(label) + '</b><div class="track"></div><span class="num">not looked at yet</span></div>';
+    const cls = f >= 0.9 ? " bad" : f >= 0.75 ? " warn" : "";
+    return '<div class="meter' + cls + '"><b>' + esc(label) + '</b><div class="track" role="meter" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(clamp01(f) * 100) +
+      '"><i style="width:' + (clamp01(f) * 100).toFixed(1) + '%"></i></div><span class="num">' + esc(words) + "</span></div>";
+  }
+  function paneMachine() {
+    const m = machine(), sp = snap.space, st = (snap.live && snap.live.status) || {};
+    let h = "<h2>Machine <small>" + esc(NAME) + "'s memory, disk and processor</small></h2>";
+    const looked = snap.looking ? "Looking at " + NAME + " now…" : snap.space_at ? "Its disk was looked at " + agoIso(snap.space_at) + "; memory and load at each look of the studio." : snap.space_error ? "Could not look at " + NAME + ": " + snap.space_error : "";
+    h += '<div class="bar"><span class="hint">' + esc(looked) + "</span>" + act("look", "", "Look again", "", "Ask " + NAME + " again now") + "</div>";
+    h += '<div class="meters">' +
+      meterRow("Memory", m.mem, m.mem == null ? "" : Math.round(m.mem * 100) + "% used: " + size(m.memUsed) + " of " + size(m.memTotal)) +
+      (m.swapTotal ? meterRow("Swap", m.swap, Math.round(m.swap * 100) + "% used: " + size(m.swapUsed) + " of " + size(m.swapTotal)) : "") +
+      meterRow("Disk", m.disk, m.disk == null ? "" : Math.round(m.disk * 100) + "% used: " + size(m.diskUsed) + " of " + size(m.diskTotal) + ", " + size(m.diskFree) + " free") +
+      meterRow("Processor", m.load == null ? null : clamp01(m.load / m.cpus), m.load == null ? "" : "load " + (m.loads || [m.load]).map((x) => Number(x).toFixed(2)).join(" / ") + " (1, 5 and 15 min) on " + plural(m.cpus, "core", "cores")) +
+      "</div>";
+    if (st.low_disk) h += '<p class="err">It is low on disk, so new jobs wait. Free some: delete or free videos it no longer needs (Videos), after this computer has them.</p>';
+    h += sec("What takes its disk");
+    if (sp && sp.folders && sp.disk && sp.disk.used_kb) {
+      const f = sp.folders, used = sp.disk.used_kb, total = sp.disk.used_kb + sp.disk.free_kb, known = f.work_kb + f.relay_kb + f.logs_kb + f.app_kb;
+      const parts = [["Videos and their work", f.work_kb, SC, "the jobs' folders: each stays until this computer pulls it, and a week after"], ["Relayed work", f.relay_kb, "#e89a2c", "jobs made here for another VPS's channel"],
+        ["Logs", f.logs_kb, "#9b59d0", "what the worker and the jobs wrote down"], ["The fleet's tools", f.app_kb, "#1fb5a8", "Claude Code, Node.js and the skills"],
+        ["The system and the rest", Math.max(0, used - known), "#8a929c", "Linux and everything else"], ["Free", sp.disk.free_kb, "transparent", ""]];
+      h += '<div class="stack" role="img" aria-label="' + esc(parts.filter((p) => p[1] > 0).map((p) => p[0] + " " + size(p[1] * 1024)).join(", ")) + '">' +
+        parts.filter((p) => p[2] !== "transparent").map((p) => '<i style="--c:' + p[2] + ";width:" + (100 * p[1] / Math.max(1, total)).toFixed(2) + '%"></i>').join("") + "</div>";
+      h += '<div class="legend">' + parts.map((p) => '<span style="--c:' + p[2] + '" title="' + esc(p[3]) + '">' + esc(p[0]) + "<b>" + size(p[1] * 1024) + "</b></span>").join("") + "</div>";
+    } else h += empty(snap.looking || !snap.space_error ? "Looking…" : "Could not look at its disk: " + esc(snap.space_error));
+    h += sec("On this computer");
+    const pc = snap.pc || {}, dk = pc.disk || {};
+    h += '<dl class="kv"><dt>Its videos here</dt><dd>' + size(pc.bytes) + (pc.folder ? " in <code>" + esc(pc.folder) + "</code>" : "") + "</dd>" +
+      "<dt>Its bin</dt><dd>" + size(pc.bin_bytes) + "</dd>" + (dk.total ? "<dt>This drive</dt><dd>" + size(dk.free) + " free of " + size(dk.total) + "</dd>" : "") + "</dl>";
+    h += sec("The machine");
+    const cl = FS.claudeOf ? FS.claudeOf(st) : null;
+    const rows = [["Up for", m.up ? upFor(m.up) : "?"], ["Worker", st.worker_version || "?"], ["Claude Code", cl ? (cl.version || "installed") + (cl.ok === false ? " (not ready" + (cl.error ? ": " + cl.error : "") + ")" : "") : "?"],
+      ["Restart", st.reboot_required ? "a system update waits for a restart (fleet reboot " + NAME + ")" : "not needed"]];
+    h += '<dl class="kv">' + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl>";
+    return h;
+  }
+  function paneBin() {
+    const items = (snap.bin || []).slice().reverse(), days = snap.bin_days || 30;
+    let h = "<h2>Bin <small>Deleted videos of stage " + esc(NO || "?") + ", kept on this computer for " + days + " days</small></h2>";
+    h += '<p class="intro">A deleted video is gone from ' + esc(NAME) + " at once. This computer keeps its copy here for " + days + " days, then deletes it for good. Restore puts it back with the stage's other videos on this computer.</p>";
+    if (items.length) h += '<div class="bar"><span class="hint">' + plural(items.length, "video", "videos") + ", " + size(items.reduce((a, b) => a + (b.bytes || 0), 0)) + "</span>" +
+      act("empty-bin", "", "Empty the bin", "warn", "Delete every video of this stage in the bin, for good") + "</div>";
+    h += '<div class="list">' + (items.length ? items.map((b) => '<article class="card" data-card="b:' + esc(b.id) + '"><div class="row"><span class="dot" style="--c:' + hueOf(b.channel || "") + '"></span><span class="name">' +
+      esc(b.title || b.id) + '</span></div><p class="meta">' + esc([b.channel, "deleted " + agoIso(b.binned_at), "goes for good " + dayIso(b.purge_at), size(b.bytes)].filter(Boolean).join(" · ")) + "</p>" +
+      '<div class="row"><span class="acts">' + act("restore", b.id, "Restore", "", "Put it back with the stage's videos on this computer") + act("purge", b.id, "Delete for good", "warn", "Delete this computer's copy now") + "</span></div></article>").join("")
+      : empty("The bin is empty.")) + "</div>";
+    return h;
+  }
+  function panePicker() {
+    let h = "<h2>Which stage? <small>Each VPS has its own stage on the lot</small></h2>";
+    if (failed) h += '<p class="err">' + esc(cap(failed)) + "</p>";
+    h += stages && stages.length ? '<div class="picker">' + stages.map((s) => '<a href="stage.html?vps=' + encodeURIComponent(s.name) + '" style="--c:' + stageHue(s.no) + '"><b>Stage ' + esc(s.no) + "</b><span>" + esc(s.name) + "</span></a>").join("") + "</div>"
+      : empty(stages ? "There is no stage to show." : "Looking for the stages…");
+    return h;
+  }
+  function renderConsole() {
+    renderTabs();
+    tabsEl.hidden = !NAME || !snap;
+    if (NAME && !snap && !failed) { paneEl.innerHTML = empty("Looking at " + esc(NAME) + "…"); return; }
+    if (!NAME || !snap) { paneEl.innerHTML = panePicker(); return; }
+    const keep = document.activeElement && paneEl.contains(document.activeElement) ? document.activeElement : null;
+    const sig = keep ? [keep.dataset.act, keep.dataset.id, keep.dataset.f].join("|") : null;
+    const opened = Array.from(paneEl.querySelectorAll("details[open]")).map((d) => (d.closest("[data-card]") || { dataset: {} }).dataset.card);
+    const top = bodyEl.scrollTop;
+    paneEl.setAttribute("aria-labelledby", "tab-" + tab);
+    paneEl.innerHTML = tab === "videos" ? paneVideos() : tab === "now" ? paneNow() : tab === "machine" ? paneMachine() : paneBin();
+    for (const c of opened) { const d = c && paneEl.querySelector('[data-card="' + CSS.escape(c) + '"] details'); if (d) d.open = true; }
+    bodyEl.scrollTop = top;
+    if (sig) { const el = Array.from(paneEl.querySelectorAll("[data-act]")).find((b) => [b.dataset.act, b.dataset.id, b.dataset.f].join("|") === sig); if (el) el.focus({ preventScroll: true }); }
+  }
+  function watch(id) {
+    const v = ((snap && snap.videos) || []).find((x) => x.id === id);
+    if (!v || !FS.play) return;
+    FS.play({ id: v.id, title: v.title, channel: v.channel, node: NAME, finished_at: v.finished_at, video: v.video, poster: v.poster, example: !LIVE });
+  }
+  const OP_PART = { pull: "vault", free: "vault", delete: "bin", restore: "vault", purge: "bin", "empty-bin": "bin", look: "meters" };
+  paneEl.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b || b.disabled) return;
+    const a = b.dataset.act, id = b.dataset.id || "", k = a + ":" + id;
+    if (a === "filter") { VF.filter = b.dataset.f; VF.shown = 40; renderConsole(); return; }
+    if (a === "more") { VF.shown += 40; renderConsole(); return; }
+    if (a === "watch") { watch(id); return; }
+    if (SURE[a] && !((armed.get(k) || 0) > Date.now())) {  // a second press within 4 seconds does it
+      armed.set(k, Date.now() + 4000);
+      renderConsole();
+      setTimeout(() => { if (armed.has(k) && armed.get(k) <= Date.now()) { armed.delete(k); renderConsole(); } }, 4100);
+      return;
+    }
+    armed.delete(k);
+    busy.set(k, BUSY[a] || "…");
+    renderConsole();
+    try {
+      const said = await post({ op: a, id });
+      busy.delete(k);
+      toast(said, true);
+      zap(OP_PART[a] || "vault");
+      sfx(a);
+    } catch (err) {
+      busy.delete(k);
+      toast(err.message, false);
+      sfx("no");
+    }
+    renderConsole();
+  });
+  let toastT = 0;
+  function toast(msg, ok) {  // a short note at the foot of the console after a change
+    let el = $("toast");
+    if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere"; bodyEl.appendChild(el); }
+    const m = String(msg || "");  // a VPS name or a job id stays as it is written: "vps4/…", not "Vps4/…"
+    el.textContent = (m.startsWith(NAME) || /^[a-z0-9][a-z0-9-]*\//.test(m) ? m : cap(m)) + (LIVE ? "" : " (the example: nothing really changed)");
+    el.style.background = ok ? "var(--ink)" : "var(--bad)";
+    el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 5000 : 9000);
+  }
+
+  // ---------------------------------------------------------------- sound
+  // The stage can be heard when the lot's sound is on (one switch, on the lot, in the lab or here):
+  // the room's air and the machine room's fans (louder the harder the VPS works), and a film reel
+  // running while a video is made. A record button clicks when a video starts, a chime sounds when
+  // one is done, and a drawer shuts on a deleted video. Lumina SFX recordings (sounds/, see
+  // sounds/CREDITS.md), loaded when the stage is first heard; until a short one is in, or where none
+  // can load (the page opened as a plain file), the airlock's own sounds stand in.
+  const sndBtn = $("s-sound");
+  const ACtx = window.AudioContext || window.webkitAudioContext;
+  const FILES = { air: "lab-air", fans: "lab-fans", reel: "stage-reel", arm: "stage-arm", done: "lot-done", fail: "lot-fail", bin: "stage-bin",
+    back: "stage-back", free: "stage-free", lights: "stage-lights", print: "lab-print", no: "lab-off", on: "lab-on" };
+  const BEDS = { air: 0.42, fans: 0.12, reel: 0.2 };
+  const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
+  const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
+  function soundUI() { const on = soundOn(); sndBtn.textContent = on ? "Sound on" : "Sound off"; sndBtn.setAttribute("aria-pressed", String(on)); }
+  function audioCtx() {
+    if (SND.ac || !ACtx) return SND.ac;
+    try {
+      const ac = new ACtx(), comp = ac.createDynamicsCompressor(), out = ac.createGain();
+      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4;
+      out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      SND.ac = ac; SND.out = out;
+      loadSounds(ac);
+    } catch (e) { SND.ac = null; }
+    return SND.ac;
+  }
+  function loadSounds(ac) {
+    if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
+    for (const [name, file] of Object.entries(FILES)) {
+      fetch("sounds/" + file + ".mp3")
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
+        .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })
+        .catch(() => { /* the airlock's sounds stand in */ });
+    }
+  }
+  function seamless(ac, buf) {  // a loop that joins without a seam, whatever the decoder left at the ends
+    const r = buf.sampleRate, trim = Math.round(0.06 * r), fade = Math.round(0.4 * r), m = buf.length - 2 * trim;
+    if (m < fade * 3) return buf;
+    const n = m - fade, out = ac.createBuffer(buf.numberOfChannels, n, r);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c), o = out.getChannelData(c);
+      for (let i = 0; i < n; i++) o[i] = d[trim + i];
+      for (let i = 0; i < fade; i++) { const x = (i / fade) * Math.PI / 2; o[i] = d[trim + i] * Math.sin(x) + d[trim + n + i] * Math.cos(x); }
+    }
+    return out;
+  }
+  function bed(ac, name, buf) {
+    const g = ac.createGain(), src = ac.createBufferSource();
+    g.gain.value = 0; g.connect(SND.out);
+    src.buffer = seamless(ac, buf); src.loop = true; src.connect(g); src.start(0, Math.random() * src.buffer.duration);
+    SND.beds[name] = g;
+    ambience();
+  }
+  function ambience() {  // the room wakes with its lights; the fans follow the load, the reel the camera
+    if (!SND.ac || SND.ac.state !== "running") return;
+    const t = SND.ac.currentTime, lit = power.on || performance.now() >= power.t0, m = machine(), ls = lampNow;
+    const busyNow = m.load == null ? 0.2 : clamp01(m.load / m.cpus), away = ls.state === "offline";
+    for (const name of Object.keys(BEDS)) {
+      const g = SND.beds[name];
+      if (!g) continue;
+      const v = !lit ? 0 : name === "fans" ? (away ? 0 : BEDS.fans + 0.22 * busyNow) : name === "reel" ? (ls.state === "rolling" ? BEDS.reel : 0) : BEDS[name];
+      g.gain.setTargetAtTime(v, t, 1.2);
+    }
+  }
+  function clip(name, level) {
+    const ac = SND.ac, b = SND.buf[name];
+    if (!ac || !b || ac.state !== "running") return false;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    g.gain.value = level; src.buffer = b; src.connect(g); g.connect(SND.out); src.start();
+    return true;
+  }
+  function startSound() {
+    if (!soundOn() || document.hidden) return;
+    const ac = audioCtx();
+    if (!ac) return;
+    const go = () => {
+      SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0.85, ac.currentTime, 0.25);
+      clearInterval(SND.timer); SND.timer = setInterval(ambience, 400); ambience();
+    };
+    if (ac.state === "running") go(); else ac.resume().then(go, () => { /* it waits for a click */ });
+  }
+  function hushSound() {
+    clearInterval(SND.timer); SND.timer = 0;
+    if (!SND.ac) return;
+    const ac = SND.ac;
+    SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0, ac.currentTime, 0.06);
+    setTimeout(() => { if ((!soundOn() || document.hidden) && ac.state === "running") ac.suspend().catch(() => {}); }, 400);
+  }
+  sndBtn.addEventListener("click", () => {
+    const on = !soundOn();
+    try { localStorage.setItem("fleet-lot-sound", on ? "on" : "off"); } catch (e) { /* this visit */ }
+    soundUI();
+    if (on) { startSound(); sfx("on"); } else hushSound();
+  });
+  const firstTouch = () => { if (soundOn() && !document.hidden && (!SND.ac || SND.ac.state !== "running")) startSound(); };
+  for (const ev of ["pointerdown", "pointerup", "touchend", "keydown"]) document.addEventListener(ev, firstTouch, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hushSound(); else if (SND.ac) startSound(); });
+  function sfx(kind) {
+    if (!soundOn()) return;
+    const file = { pull: "free", free: "free", delete: "bin", purge: "bin", "empty-bin": "bin", restore: "back", look: "print", no: "no", on: "on", arm: "arm", done: "done", fail: "fail", lights: "lights" }[kind];
+    if (file && clip(file, kind === "lights" ? 0.8 : 0.9)) return;
+    if (!AL || !AL.sfx) return;
+    if (kind === "no" || kind === "fail") AL.sfx.sealed();
+    else if (kind === "lights") AL.sfx.power();
+    else if (kind === "arm" || kind === "delete" || kind === "purge" || kind === "empty-bin") AL.sfx.bolts();
+    else AL.sfx.granted();
+  }
+  soundUI();
+  startSound();
+
+  // ---------------------------------------------------------------- leaving, the page around
+  // In a frame over the lot (airlock.js), the page around closes the stage: these links go through
+  // it, and the stage never loads another view inside its frame.
+  const framed = !!(AL && AL.embedded);
+  // Exit and the door go back where you came in from: the lot, or the board. On a page of its own, to the lot.
+  function leave(to) { if (AL) AL.leave({ href: "pixel.html", to: to || "back", look: lookNow() }); else location.href = "pixel.html"; }
+  $("exit").addEventListener("click", () => leave("back"));
+  $("to-lot").addEventListener("click", (e) => { if (AL && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); leave("lot"); } });
+  $("to-board").addEventListener("click", (e) => {
+    if (!framed || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault(); AL.leave({ href: $("to-board").getAttribute("href"), to: "board" });
+  });
+
+  // ---------------------------------------------------------------- full screen
+  // As in the lab: the stage fills the screen, and the page scrolls on to the console under it. In
+  // its frame over the lot, the button asks the page around (airlock.js). Where a browser has no
+  // full screen (an iPhone), the stage fills the window the same way.
+  const fullBtn = $("full"), fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let fullFromY = 0, inWindow = false;
+  function isFull() { return document.documentElement.classList.contains("stage-full"); }
+  function setFull(on) {
+    if (on === isFull()) return;
+    if (on) fullFromY = window.scrollY;
+    document.documentElement.classList.toggle("stage-full", on);
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullBtn.setAttribute("aria-pressed", String(on));
+    fit();
+    window.scrollTo(0, on ? 0 : fullFromY);
+  }
+  function toggleFull() {
+    if (framed && AL.askFull()) return;
+    const root = document.documentElement;
+    if (fsEl() || inWindow) {
+      inWindow = false;
+      if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
+      setFull(false);
+      return;
+    }
+    const req = root.requestFullscreen || root.webkitRequestFullscreen, fallback = () => { inWindow = true; setFull(true); };
+    if (!req) { fallback(); return; }
+    try { const pr = req.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(fallback); } catch (e) { fallback(); }
+  }
+  if (!framed) for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => setFull(fsEl() === document.documentElement || inWindow));
+  fullBtn.addEventListener("click", toggleFull);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target, typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t.isContentEditable);
+    if (e.target && e.target.closest && e.target.closest("dialog[open]")) return;  // the player's keys
+    if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { toggleFull(); e.preventDefault(); }
+    else if (e.key === "Escape" && inWindow && !e.defaultPrevented) toggleFull();
+  });
+
+  // ---------------------------------------------------------------- the words around the stage
+  function chrome() {
+    const badge = $("badge"), note = $("notice");
+    let msg = "", lost = false;
+    if (!NAME) msg = "Which stage? Open one from the pixel lot, or pick it here.";
+    else if (!LIVE) msg = "This is an example stage with made-up videos. Changes stay on this page. On your PC, run fleet studio to step into your own stages.";
+    else if (!contact) { msg = "Lost contact with fleet studio on your PC. If you closed it, start it again with fleet studio."; lost = true; }
+    else if (failed) msg = cap(failed);
+    else if (snap && !snap.writable) msg = "You can look, but not change: this device needs the lab's key. Open the lab address that fleet studio printed, the one that ends in #key=…, then come to this stage from there.";
+    note.hidden = !msg; note.textContent = msg; note.classList.toggle("lost", lost);
+    badge.textContent = !LIVE ? "Example" : contact ? "Live" : "Lost contact";
+    badge.className = "badge" + (LIVE && contact ? " live" : "") + (lost ? " lost" : "");
+    if (snap) {
+      const vs = snap.videos || [], un = vs.filter(notPulled).length, m = machine();
+      $("take").textContent = "Stage " + (NO || "?") + " · " + NAME + " · " + lampNow.sign;
+      $("looked").textContent = plural(vs.length, "video", "videos") + (un ? ", " + un + " not pulled" : "") + (m.disk != null ? " · disk " + Math.round(m.disk * 100) + "% full" : "") +
+        (m.mem != null ? " · memory " + Math.round(m.mem * 100) + "%" : "") + (LIVE ? " · looked " + (agoIso(snap.generated_at) || "just now") : " · an example");
+      cv.setAttribute("aria-label", "Stage " + (NO || "?") + " (" + NAME + "), drawn in pixel art: " + lampNow.sign + ", " + plural(vs.length, "video", "videos") + " in its vault. The console lists everything in it.");
+    } else {
+      $("take").textContent = NAME ? "Stage " + (NO || "?") + " · " + NAME : "The stages";
+      $("looked").textContent = NAME && !failed ? "Looking at the stage…" : "";
+    }
+  }
+  let built = "", seen = null, lastState = "";
+  function draw() {
+    lampNow = lamp();
+    if (snap) {  // what happened since the last look, to be heard: a video starts, one is done or failed
+      const vs = snap.videos || [], fresh = (v) => Date.now() - (Date.parse(v.finished_at || "") || 0) < 15 * 60000;
+      if (seen) {
+        if (vs.some((v) => !seen.has(v.id) && v.state === "done" && fresh(v))) sfx("done");
+        else if (vs.some((v) => !seen.has(v.id) && v.state === "failed" && fresh(v))) sfx("fail");
+      }
+      seen = new Set(vs.map((v) => v.id).concat(seen ? Array.from(seen) : []));
+      if (lastState && lastState !== "rolling" && lampNow.state === "rolling") sfx("arm");
+      lastState = lampNow.state;
+      posterFor();
+    }
+    const sig = JSON.stringify([NO, SC, snap && (snap.videos || []).slice(0, 21).map((v) => [v.id, v.state, v.on_vps, v.pulled, v.channel]), snap && (snap.videos || []).length, snap && (snap.bin || []).length]);
+    if (sig !== built) { built = sig; buildRoom(); }
+    chrome();
+    renderConsole();
+  }
+
+  // ---------------------------------------------------------------- start
+  // Opened as a plain file from the repository, the board sits next to this page as studio.html.
+  if (location.protocol === "file:") document.querySelectorAll('a[href="index.html"]').forEach((a) => { a.href = "studio.html"; });
+  identity();
+  fit();
+  (async () => {
+    const arriving = framed || (AL && AL.arrival && AL.arrival() === "enter");
+    if (arriving && !reduced) { power.on = false; power.t0 = performance.now() + 1e9; }  // dark until the doors open
+    await refresh();
+    fit();
+    requestAnimationFrame(frame);
+    const doors = { opening: () => { power.t0 = performance.now(); setTimeout(() => sfx("lights"), 250); }, opened: (skipped) => { if (skipped) power.on = true; }, full: setFull };
+    if (framed) AL.ready(doors);  // the page around opens its doors on this stage
+    else if (AL) AL.arrive("stage", Object.assign({ look: lookNow() }, doors));
+    if (NAME) openTab("videos");
+  })();
+})();
+</script>
+</body>
+</html>

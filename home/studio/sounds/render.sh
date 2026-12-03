@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Render the pixel lot's and the lab's sounds with Lumina SFX, then save them here as small MP3 files.
-#   bash home/studio/sounds/render.sh /path/to/lumina-sfx [lot-|lab-]
+# Render the pixel lot's, the lab's and the stages' sounds with Lumina SFX, then save them here as
+# small MP3 files.
+#   bash home/studio/sounds/render.sh /path/to/lumina-sfx [lot-|lab-|stage-]
 # The second argument renders only the files whose names start with it.
 # Needs Node.js 22.20+ and ffmpeg (with libmp3lame). See CREDITS.md.
 set -euo pipefail
 
-LUMINA="$(cd "${1:?usage: render.sh /path/to/lumina-sfx [lot-|lab-]}" && pwd)"
+LUMINA="$(cd "${1:?usage: render.sh /path/to/lumina-sfx [lot-|lab-|stage-]}" && pwd)"
 ONLY="${2:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 [[ -f "$LUMINA/scripts/remix.mjs" ]] || { echo "not a Lumina SFX clone: $LUMINA" >&2; exit 1; }
@@ -46,4 +47,10 @@ lab-beep      device-connect-beep                                       96k
 lab-print     desktop-printer-paper-feed-engagement                     96k
 lab-on        layer-visibility-toggled-on                               96k
 lab-off       layer-visibility-toggled-off                              96k
+stage-reel    projector-reel-running-loop                               64k
+stage-arm     demo-record-armed                                         96k
+stage-bin     metal-desk-drawer-shut-with-paper-inside                  96k
+stage-back    steel-drawer-open                                         96k
+stage-free    reel-deck-eject-release                                   96k
+stage-lights  physical-light-switch                                     96k
 LIST

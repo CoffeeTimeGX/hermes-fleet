@@ -48,6 +48,10 @@
   const TRAILER = ["#d6402f", "#2e86c1", "#27ae60", "#8e44ad", "#e67e22", "#16a085", "#c0392b", "#d4ac0d"];
   const hueOf = (s) => { let h = 2166136261; s = String(s || ""); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return TRAILER[(h >>> 0) % TRAILER.length]; };
   const stageNo = (name, i) => { const m = /(\d+)$/.exec(name || ""); return m ? m[1] : String(i + 1); };
+  // A stage's own colour, by its number: its number on the lot, its interior, its socket on the
+  // lab's relay switchboard. Five stages, five colours; a sixth starts them again.
+  const STAGE_HUES = ["#e0533d", "#3b82d6", "#2fae66", "#9b59d0", "#e89a2c", "#1fb5a8", "#d94f8a", "#b8a12a"];
+  const stageHue = (no) => { const k = parseInt(no, 10); return STAGE_HUES[((Number.isFinite(k) && k > 0 ? k : 1) - 1) % STAGE_HUES.length]; };
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
 
   const VERBS = { Bash: "Running", Write: "Writing", Edit: "Editing", MultiEdit: "Editing", Read: "Reading",
@@ -488,6 +492,6 @@
     }
   }
 
-  window.FleetStudio = { LIVE, POLL_MS, DAY_MS, now, setNow, when, ago, span, timecode, clock, localTimes, hueOf, stageNo, plural,
+  window.FleetStudio = { LIVE, POLL_MS, DAY_MS, now, setNow, when, ago, span, timecode, clock, localTimes, hueOf, stageNo, stageHue, STAGE_HUES, plural,
     VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, at, spans, strip, play, exampleLot, watch };
 })();

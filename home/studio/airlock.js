@@ -1,14 +1,17 @@
-/* Hermes Fleet Studio: the airlock between the pixel lot (or the board) and the lab.
-   Going in, the lot dives into the lab's door, two blast doors slam shut, a scan checks you
-   and says ACCESS GRANTED, then the doors open on a dark lab that powers up. Going out, the
-   doors seal and the lot opens again around the lab. Any key or click skips it. With reduced
-   motion it is a short fade. Its sounds play only when the lot's sound is on (the "Sound on"
-   button on the pixel lot), and they are made here, nothing is loaded.
-   The lab opens in the same page, in a frame over the lot or the board, so nothing reloads:
-   full screen stays, and the doors show in it. Full screen belongs to the page around: the lab
-   asks it, and hears when it changes. Back closes the lab. Where no frame can open, the lab
-   opens as a page of its own (lab.html#enter), as from a link opened in a new tab.
-   Used by pixel.html, the board and lab.html; it needs nothing else and works from a plain file too. */
+/* Hermes Fleet Studio: the airlock between the pixel lot (or the board) and a room: the lab, or
+   the inside of a stage. Going in, the lot dives into the room's door, two blast doors slam shut,
+   a scan checks you and lets you in, then the doors open on a dark room that powers up. Going
+   out, the doors seal and the lot opens again around the room's door. Any key or click skips
+   it. With reduced motion it is a short fade. Its sounds play only when the lot's sound is on
+   (the "Sound on" button on the pixel lot), and they are made here, nothing is loaded.
+   The doors wear the room's look: LAB in green on hazard stripes for the lab, a stage's number
+   in its own colour for a stage (stageLook). The room opens in the same page, in a frame over
+   the lot or the board, so nothing reloads: full screen stays, and the doors show in it. Full
+   screen belongs to the page around: the room asks it, and hears when it changes. Back closes
+   the room. Where no frame can open, the room opens as a page of its own (lab.html#enter,
+   stage.html?vps=vps2#enter), as from a link opened in a new tab.
+   Used by pixel.html, the board, lab.html and stage.html; it needs nothing else and works from a
+   plain file too. */
 (function () {
   "use strict";
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -34,16 +37,16 @@
 .al-r { right: 0; transform: translateX(101%); box-shadow: inset 10px 0 0 #2a3136; }
 .airlock.shut .al-l, .airlock.shut .al-r { transform: none; }
 .airlock.opening .al-l, .airlock.opening .al-r { transition: transform .8s cubic-bezier(.45,0,.2,1); }
-.al-stripe { position: absolute; top: 0; bottom: 0; width: 34px; background: repeating-linear-gradient(-45deg, #f2c230 0 16px, #26241f 16px 32px); }
+.al-stripe { position: absolute; top: 0; bottom: 0; width: 34px; background: repeating-linear-gradient(-45deg, var(--al-stripe, #f2c230) 0 16px, #26241f 16px 32px); }
 .al-l .al-stripe { right: 10px; } .al-r .al-stripe { left: 10px; }
 .al-band { position: absolute; left: 0; right: 0; height: 22px; background: repeating-linear-gradient(90deg, #2a3136 0 6px, #3a444a 6px 12px); }
 .al-band.t { top: 14%; } .al-band.b { bottom: 14%; }
 .al-emblem { position: absolute; top: 50%; width: 260px; height: 260px; margin-top: -130px; border-radius: 50%;
-  background: conic-gradient(#f2c230 0 12.5%, #26241f 0 25%, #f2c230 0 37.5%, #26241f 0 50%, #f2c230 0 62.5%, #26241f 0 75%, #f2c230 0 87.5%, #26241f 0);
+  background: conic-gradient(var(--al-stripe, #f2c230) 0 12.5%, #26241f 0 25%, var(--al-stripe, #f2c230) 0 37.5%, #26241f 0 50%, var(--al-stripe, #f2c230) 0 62.5%, #26241f 0 75%, var(--al-stripe, #f2c230) 0 87.5%, #26241f 0);
   box-shadow: 0 0 0 8px #2a3136; }
 .al-l .al-emblem { right: -130px; } .al-r .al-emblem { left: -130px; }
 .al-emblem::after { content: ""; position: absolute; inset: 26px; border-radius: 50%; background: #1b2226; box-shadow: inset 0 0 0 4px #3a444a; }
-.al-word { position: absolute; top: 50%; z-index: 1; font: 700 64px/1 "Pixelify Sans", "Courier New", monospace; color: #7dffb0; letter-spacing: .06em; text-shadow: 0 0 14px rgba(125,255,176,.55); white-space: nowrap; }
+.al-word { position: absolute; top: 50%; z-index: 1; font: 700 64px/1 "Pixelify Sans", "Courier New", monospace; color: var(--al-ink, #7dffb0); letter-spacing: .06em; text-shadow: 0 0 14px var(--al-ink, rgba(125,255,176,.55)); white-space: nowrap; }
 .al-l .al-word { right: 0; transform: translate(50%, -50%); } .al-r .al-word { left: 0; transform: translate(-50%, -50%); }
 .al-bolt { position: absolute; left: 50%; width: 96px; height: 20px; margin-left: -48px; z-index: 2; background: linear-gradient(180deg, #c7d0d5 0 30%, #8e999f 30% 70%, #5b666c 70%); border: 2px solid #20272b; transform: translateX(64px); opacity: 0; transition: transform .12s steps(3), opacity .1s; }
 .airlock.locked .al-bolt { transform: none; opacity: 1; }
@@ -86,23 +89,42 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     s.id = "airlock-style"; s.textContent = CSS;
     document.head.appendChild(s);
   }
-  function door(side) {
-    return '<div class="al-door al-' + side + '"><div class="al-band t"></div><div class="al-band b"></div><div class="al-stripe"></div>' +
-      '<div class="al-emblem"></div><div class="al-word">LAB</div></div>';
+  // ---------------------------------------------------------------- the rooms
+  // What the doors and their plate say, by room. The lab's is the default; a stage's comes from
+  // stageLook(number, VPS name, colour), the same on the lot and inside the stage.
+  const LAB_LOOK = { word: "LAB", ink: "", stripe: "", title: "The lab", scan: "Decontaminating",
+    scanSub: "Hold still: the lab keeps the fleet's tools clean", granted: "Access granted", welcome: "Welcome to the lab",
+    opening: "Opening the lab", sealing: "Sealing the lab", sealingSub: "Your changes are saved: the next jobs get them",
+    cleared: "Exit cleared", from: "from-lab" };
+  const lookOf = (o) => Object.assign({}, LAB_LOOK, (o && o.look) || {});
+  function stageLook(no, name, color) {
+    const n = String(no || "").slice(0, 4), v = String(name || "").replace(/[^a-z0-9-]/g, "").slice(0, 63);
+    return { word: "STAGE " + n, ink: color || "", stripe: color || "", title: "Stage " + n, scan: "Checking your pass",
+      scanSub: "Quiet on the set: stage " + n + " (" + v + ") is through these doors", granted: "Welcome to stage " + n,
+      welcome: v + ": its videos, its disk and its memory", opening: "Opening stage " + n, sealing: "Closing stage " + n,
+      sealingSub: "Its videos stay as you left them", cleared: "Exit cleared", from: "from-stage-" + v };
   }
-  function build(say, sub, host) {
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  function door(side, look) {
+    return '<div class="al-door al-' + side + '"><div class="al-band t"></div><div class="al-band b"></div><div class="al-stripe"></div>' +
+      '<div class="al-emblem"></div><div class="al-word">' + esc(look.word) + "</div></div>";
+  }
+  function build(say, sub, host, look) {
     addStyle();
+    look = look || LAB_LOOK;
     const el = document.createElement("div");
     el.className = "airlock";
+    if (look.ink) el.style.setProperty("--al-ink", look.ink);
+    if (look.stripe) el.style.setProperty("--al-stripe", look.stripe);
     el.setAttribute("role", "status");
     el.setAttribute("aria-live", "polite");
-    el.innerHTML = '<div class="al-shade"></div>' + door("l") + door("r") +
+    el.innerHTML = '<div class="al-shade"></div>' + door("l", look) + door("r", look) +
       '<div class="al-bolt b1"></div><div class="al-bolt b2"></div><div class="al-bolt b3"></div><div class="al-bolt b4"></div>' +
       '<div class="al-beacon l"></div><div class="al-beacon r"></div><div class="al-scan"></div>' +
       '<div class="al-steam"><i style="--dx:-160px"></i><i style="--dx:150px"></i><i style="--dx:-60px"></i><i style="--dx:70px"></i></div>' +
       '<div class="al-plate"><p class="al-say"></p><p class="al-sub"></p><div class="al-bar">' + "<i></i>".repeat(14) + "</div></div>" +
       '<p class="al-skip">Press any key to skip</p>';
-    text(el, say, sub);  // the emblem and the word LAB sit across the seam: each door shows its half
+    text(el, say, sub);  // the emblem and the room's word sit across the seam: each door shows its half
     (host || fsHost()).appendChild(el);
     return el;
   }
@@ -230,7 +252,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   }
 
   // Going in: the dive into the door, the doors, the scan. A skip cuts it short.
-  async function closeIn(el, o, g) {
+  async function closeIn(el, o, g, look) {
     if (o.x != null) { el.style.setProperty("--fx", o.x + "px"); el.style.setProperty("--fy", o.y + "px"); }
     // 1. Dive into the door, while the door comes to the middle of the view.
     let dive = null, toMiddle = "";
@@ -266,17 +288,17 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     const t0 = performance.now();
     while (performance.now() - t0 < 1700) {
       bar(el, (performance.now() - t0) / 1700);
-      text(el, "Decontaminating" + ".".repeat(1 + (Math.floor((performance.now() - t0) / 300) % 3)), "Hold still: the lab keeps the fleet's tools clean");
+      text(el, look.scan + ".".repeat(1 + (Math.floor((performance.now() - t0) / 300) % 3)), look.scanSub);
       await wait(60);
       if (g.skipped) return;
     }
     bar(el, 1);
-    text(el, "Access granted", "Welcome to the lab", true);
+    text(el, look.granted, look.welcome, true);
     SFX.granted();
     await wait(520);
   }
   // Going out: the doors seal. A skip cuts it short.
-  async function sealIn(el, g) {
+  async function sealIn(el, g, look, back) {
     reflow(el);
     el.classList.add("dim");
     SFX.roll();
@@ -293,7 +315,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       if (g.skipped) return;
     }
     bar(el, 1);
-    text(el, "Exit cleared", "Back to the lot", true);
+    text(el, look.cleared, back || "Back to the lot", true);
     SFX.sealed();
     await wait(450);
   }
@@ -345,7 +367,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
         }
         await wait(dive ? 1020 : 820);
         if (over) return;
-        if (kind === "lab") SFX.power();
+        if (kind !== "lot") SFX.power();
         finish(false);
       })();
     });
@@ -362,12 +384,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   function tell(frame, what, more) { try { frame.contentWindow.postMessage(Object.assign({ fleetLab: what }, more || {}), "*"); } catch (e) { /* the lab is gone */ } }
   // The lab's frame, under the shut doors: it resolves once the lab has drawn itself, or with null
   // where no frame opens here (a page that may not be framed, or a frame that stays silent).
-  function openLayer(page, host, el) {
+  function openLayer(page, host, el, title) {
     return new Promise((done) => {
       const frame = document.createElement("iframe");
       frame.className = "al-layer";
       frame.name = LAYER;
-      frame.title = "The lab";
+      frame.title = title || "The lab";
       frame.setAttribute("allow", "microphone; autoplay");
       let over = false, here = false, quiet = 0;
       const finish = (title) => {
@@ -426,15 +448,15 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     const page = o.href || "lab.html";
     if (running || layer) return;
     running = "enter";
-    const host = o.host || fsHost();
-    const el = build("Decontaminating", "Hold still: the lab keeps the fleet's tools clean", host);
+    const host = o.host || fsHost(), look = lookOf(o);
+    const el = build(look.scan, look.scanSub, host, look);
     let skipNow = () => {};
     const g = guard(el, () => skipNow());
-    if (reduced) { shutNow(el, "Access granted", "Opening the lab"); await wait(250); }
-    else { await closeIn(el, o, g); shutNow(el, "Access granted", "Opening the lab"); }
-    const got = o.from ? await openLayer(page, host, el) : null;
-    if (!got) { g.stop(); go(page + "#enter"); return; }  // no frame here: the lab opens as a page of its own
-    layer = { frame: got.frame, host, from: o.from, o, title: document.title, token: Date.now() + ":" + Math.random(), pushed: false };
+    if (reduced) { shutNow(el, look.granted, look.opening); await wait(250); }
+    else { await closeIn(el, o, g, look); shutNow(el, look.granted, look.opening); }
+    const got = o.from ? await openLayer(page, host, el, look.title) : null;
+    if (!got) { g.stop(); go(page + "#enter"); return; }  // no frame here: the room opens as a page of its own
+    layer = { frame: got.frame, host, from: o.from, o, look, title: document.title, token: Date.now() + ":" + Math.random(), pushed: false };
     document.documentElement.classList.add("al-in-lab");
     fullChanged();  // the lab lays itself out for full screen, or not, behind the shut doors
     if (got.title) document.title = got.title;
@@ -451,18 +473,18 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   async function closeLayer(to, boardHref, fromHistory) {
     if (!layer || running) return;
     running = "leave";
-    const L = layer;
-    const el = build("Sealing the lab", "Your changes are saved: the next jobs get them", L.host);
+    const L = layer, look = L.look || LAB_LOOK;
+    const el = build(look.sealing, look.sealingSub, L.host, look);
     let skipNow = () => {};
     const g = guard(el, () => skipNow());
     const back = to === "board" ? "Back to the board" : "Back to the lot";
-    if (reduced) { shutNow(el, "Exit cleared", back); await wait(250); }
-    else { await sealIn(el, g); shutNow(el, "Exit cleared", back); }
+    if (reduced) { shutNow(el, look.cleared, back); await wait(250); }
+    else { await sealIn(el, g, look, back); shutNow(el, look.cleared, back); }
     L.frame.remove();
     layer = null;
     document.documentElement.classList.remove("al-in-lab");
     document.title = L.title;
-    if (to !== L.from) { g.stop(); go(to === "lot" ? "pixel.html#from-lab" : boardHref); return; }
+    if (to !== L.from) { g.stop(); go(to === "lot" ? "pixel.html#" + look.from : boardHref); return; }
     if (!fromHistory) popLab(L);
     if (L.o.closed) L.o.closed();
     await openDoors(el, g, (fn) => { skipNow = fn; }, "lot", { hold: 200, door: L.o.door });
@@ -471,7 +493,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   window.addEventListener("message", (e) => {
     if (!layer || !e.data || e.source !== layer.frame.contentWindow) return;
     const what = e.data.fleetLab;
-    if (what === "leave") closeLayer(e.data.to === "board" ? "board" : "lot", e.data.href === "studio.html" ? "studio.html" : "index.html", false);
+    if (what === "leave") closeLayer(e.data.to === "back" ? layer.from : e.data.to === "board" ? "board" : "lot",
+      e.data.href === "studio.html" ? "studio.html" : "index.html", false);
     else if (what === "full" && !running) toggleFull(layer.o);  // the lab's Full screen button or F key
     else if (what === "ready" && !running) { fullChanged(); tell(layer.frame, "opened", { skipped: true }); }  // the lab loaded again in its frame
   });
@@ -482,19 +505,19 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   // Out of the lab, back to the lot. In the lab's frame, the page around does it (closeLayer).
   async function leave(o) {
     o = o || {};
-    if (embedded()) { toParent({ fleetLab: "leave", to: o.to === "board" ? "board" : "lot", href: String(o.href || "") }); return; }
-    const href = (o.href || "pixel.html") + "#from-lab";
+    if (embedded()) { toParent({ fleetLab: "leave", to: o.to === "board" || o.to === "back" ? o.to : "lot", href: String(o.href || "") }); return; }
+    const look = lookOf(o), href = (o.href || "pixel.html") + "#" + look.from;
     if (running) return;
     running = "leave";
-    const el = build("Sealing the lab", "Your changes are saved: the next jobs get them");
+    const el = build(look.sealing, look.sealingSub, null, look);
     if (reduced) {
-      shutNow(el, "Exit cleared", "Back to the lot");
+      shutNow(el, look.cleared, "Back to the lot");
       await wait(250);
       go(href);
       return;
     }
     const g = guard(el, () => go(href));
-    await sealIn(el, g);
+    await sealIn(el, g, look);
     if (g.skipped) return;
     g.stop();
     go(href);
@@ -521,11 +544,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   }
 
   // The second half, on a page of its own: the doors stand shut, then open.
-  // kind "lab": opened by lab.html#enter. kind "lot": opened by pixel.html#from-lab, where
-  // door() says where the lab's door is on the screen, for the lot to zoom out from it.
+  // kind "lab" or "stage": opened by lab.html#enter or stage.html?vps=vps2#enter. kind "lot":
+  // opened by pixel.html#from-lab or #from-stage-vps2, where door() says where that room's door
+  // is on the screen, for the lot to zoom out from it. opts.look: the room's look.
   function arrival() {
     const h = String(window.location.hash || "");
-    const m = /(?:^#|&)(enter|from-lab)(?=&|$)/.exec(h);
+    const m = /(?:^#|&)(enter|from-lab|from-stage-[a-z0-9][a-z0-9-]{0,62})(?=&|$)/.exec(h);
     return m ? m[1] : null;
   }
   function clearHash(word) {
@@ -534,12 +558,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   }
   async function arrive(kind, opts) {
     opts = opts || {};
-    const word = kind === "lab" ? "enter" : "from-lab";
-    if (arrival() !== word) return false;
+    const word = arrival(), look = lookOf(opts);
+    if (!word || (kind === "lot") !== word.startsWith("from-")) return false;
     clearHash(word);
     running = "arrive";
-    const el = build();
-    text(el, kind === "lab" ? "Access granted" : "Exit cleared", kind === "lab" ? "Opening the lab" : "Opening the lot", true);
+    const el = build("", "", null, look);
+    text(el, kind === "lot" ? look.cleared : look.granted, kind === "lot" ? "Opening the lot" : look.opening, true);
     bar(el, 1);
     el.classList.add("shut", "locked", "dim");
     let skipNow = () => {};
@@ -564,6 +588,6 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   // In the lab's frame, the Full screen button asks the page around (its answer comes as full(on)).
   function askFull() { if (!embedded()) return false; toParent({ fleetLab: "full" }); return true; }
 
-  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, sfx: SFX,
+  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, sfx: SFX,
     get busy() { return !!running; }, get inLab() { return !!layer; }, get embedded() { return embedded(); } };
 })();
