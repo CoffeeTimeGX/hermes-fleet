@@ -265,7 +265,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       [29 * 60, 303, 1, ["Mysteries: YouTube said HTTP 503: the service is busy, try again later"]], [34 * 60, 404, 2, []]]
       .map(([back, units, rising, errors]) => ({ at: new Date(last - back * 60000).toISOString(), units, rising, errors }));
     const analysis = FS.exampleBox && FS.boxZeppelin ? FS.boxZeppelin(FS.exampleBox(lot)) : { last_look: null, every_hours: 3, channels: [] };
-    return { example: true, generated_at: iso(0), fleet_version: "1.14.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
+    return { example: true, generated_at: iso(0), fleet_version: "1.15.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
       search_hours: 48, pitch_hours: 48, quiet_hours: 20, analysis };
   }
   function exampleOp(d, b) {  // what fleet studio would do, on the example's own data

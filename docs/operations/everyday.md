@@ -28,7 +28,9 @@ On Sundays Hermes also sends you next week's topics to approve. See
 niches, Hermes pitches you a video on it: answer *go 3* to make it next, or *shift 3* to
 turn the rest of today's videos to that subject too. See [Trend looker](trends.md).
 Every 3 hours the [box office](box-office.md) counts how your own videos do on YouTube,
-TikTok and Instagram, and Hermes leans on what works when it pitches and plans.
+TikTok and Instagram, and Hermes leans on what works when it pitches and plans. Each
+morning the [niche scout](niches.md) scores niches on YouTube beyond your own channels,
+and Hermes tells you when one climbs into the top three or rises fast.
 
 ## What to ask, and what Hermes runs
 
@@ -55,6 +57,8 @@ TikTok and Instagram, and Hermes leans on what works when it pitches and plans.
 | *"Go 3."* or *"Drop 3."* | `fleet trends go 3` or `fleet trends drop 3` |
 | *"Shift 3."* | `fleet trends shift 3` |
 | *"How are my videos doing?"* or *"What works on Space Facts?"* | `fleet boxoffice` or `fleet boxoffice --channel "Space Facts"` |
+| *"Which niches work?"* | `fleet niches` |
+| *"Scout volcanoes too."* | `fleet niches add "Volcanoes" --words "volcano, eruption, lava"` |
 | *"Put that video on YouTube and TikTok."* | `fleet publish vps1 <job-id> --to youtube,tiktok` |
 | *"vps1 should only work 8 to 11 pm."* | `fleet schedule set vps1 --hours 20:00-23:00` |
 | *"Let vps1 work for two more hours."* | `fleet schedule open vps1 --for 2h` |
@@ -270,7 +274,7 @@ jobs for its channel wait there too, unless you move them with `fleet handover` 
 
 - [The studio](studio.md): watch every VPS at work in your browser.
 - [Work schedule](schedule.md): the hours each VPS works.
-- [Week plan](week-plan.md), [Trend looker](trends.md), [Box office](box-office.md), [Video check](video-check.md) and [Publishing](publishing.md).
+- [Week plan](week-plan.md), [Trend looker](trends.md), [Box office](box-office.md), [Niche scout](niches.md), [Video check](video-check.md) and [Publishing](publishing.md).
 - [Job format](job-format.md): every setting a job can have.
 - [Scheduled checks](scheduled-checks.md): what Hermes checks and when it messages you.
 - [Runbooks](../runbooks/index.md): what to do when something goes wrong.

@@ -173,13 +173,19 @@ fleet trends watch "Cooking" --words "air fryer, one pan dinners"
 
 ## How much it costs
 
-Nothing. Google gives each Cloud project 10,000 units of YouTube quota a day, and starts
-again at midnight, Pacific time. A look at one channel uses 101 units: a search (100) and
-the videos' numbers (1). Three looks a day at 5 channels use about 1,500.
+Nothing. Google gives each Cloud project 100 YouTube searches a day, and 10,000 quota
+units a day for the rest (see Google's
+[quota costs](https://developers.google.com/youtube/v3/determine_quota_cost)). Both start
+again at midnight, Pacific time. A look at one channel takes one search, and 1 unit for
+the videos' numbers. Three looks a day at 5 channels take 15 searches.
 
-The trend looker stops at 2,000 units a day, so the rest of the project's quota stays for
-uploads if you [publish](publishing.md) from the same project. Change the limit with
+The trend looker keeps its own count, from when a search cost 100 units: 101 for a look
+at one channel, and it stops at 2,000 a day, so at 19 looks. Change the limit with
 `trends_budget` in the `[defaults]` part of `fleet.ini`.
+
+The [niche scout](niches.md) uses the same key, and so the same 100 searches a day. It
+keeps to 30 of them, unless you change `niche_searches`: see
+[Its YouTube searches](niches.md#its-youtube-searches).
 
 ## Good to know
 

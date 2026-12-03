@@ -68,7 +68,7 @@ fleet boxoffice key
 ```
 
 Paste the key and press Enter. It stays hidden while you paste. It is the same as
-`fleet trends key`: the trend looker gets it too.
+`fleet trends key`: the trend looker and the [niche scout](niches.md) get it too.
 
 **2. Each channel's handle.** In the safe, under the channel, type its YouTube handle (like
 `@spacefacts`), the link to the channel or its channel id, and press **Save**. Or:

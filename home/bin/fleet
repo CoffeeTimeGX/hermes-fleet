@@ -81,6 +81,7 @@ import hashlib
 import hmac
 import io
 import json
+import math
 import os
 import random
 import re
@@ -99,7 +100,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.14.0"
+VERSION = "1.15.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -149,6 +150,7 @@ class Config:
     nodes: dict
     timezone: str = ""  # [defaults] timezone: the zone `fleet schedule` times are in
     trends_budget: int = 2000  # [defaults] trends_budget: YouTube quota units a day for the trend looker
+    niche_searches: int = 30  # [defaults] niche_searches: YouTube searches a day for the niche scout
 
 
 def _expand(v: str) -> Path:
@@ -190,6 +192,13 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
     except ValueError as e:
         raise FleetError(f"bad trends_budget in [defaults] of {path}: {e}. It is the YouTube quota units "
                          "a day the trend looker may use, like 2000") from None
+    try:
+        searches = int(d.get("niche_searches", "").strip() or "30")
+        if not 0 <= searches <= 100:
+            raise ValueError("it is 0 to 100: Google gives each project 100 searches a day")
+    except ValueError as e:
+        raise FleetError(f"bad niche_searches in [defaults] of {path}: {e}. It is the YouTube searches a day the "
+                         "niche scout may use, like 30") from None
     return Config(
         path=path,
         remote_root=d.get("remote_root", "/home/fleet/fleet"),
@@ -201,6 +210,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
         nodes=nodes,
         timezone=d.get("timezone", "").strip(),
         trends_budget=budget,
+        niche_searches=searches,
     )
 
 
@@ -1657,6 +1667,10 @@ def report_data(cfg: Config, hours: float) -> dict:
     box = boxoffice_report(cfg, since)
     if box.get("error"):
         needs.append(f"Box office: {box['error']}")
+    niches = niches_report(cfg, since)
+    if niches.get("error"):
+        needs.append(f"Niche scout: {niches['error']}")
+    needs += [f"Niche scout: {e}" for e in niches.get("problems", [])]
     needs += [f"Box office: {x}. Fix it in the box office's safe (fleet studio)" for x in box.get("problems", [])[:3]]
     lab = lab_summary(cfg)
     if lab.get("error"):
@@ -1670,6 +1684,7 @@ def report_data(cfg: Config, hours: float) -> dict:
             "published": publish_summary(cfg, since),
             "trends": {k: len(v) if isinstance(v, list) else v for k, v in trends.items() if k != "problems"},
             "boxoffice": {k: len(v) if k == "problems" else v for k, v in box.items()},
+            "niches": {k: len(v) if k == "problems" else v for k, v in niches.items()},
             "relays": relay_summary(cfg)}
 
 
@@ -1737,6 +1752,13 @@ def report_text(d: dict) -> str:
             lines.append(line)
         elif d["hours"] >= 24:
             lines.append("Box office: no look in that time. Is its Hermes job there? (fleet hermes-cron)")
+    ns = d.get("niches") or {}
+    if ns.get("key") and ns.get("niches") and not ns.get("error"):
+        if ns.get("best"):
+            lines.append("Niche scout, the best niches now: " + ", ".join(f"{x['niche']} ({x['score']})" for x in ns["best"])
+                         + " (fleet niches)")
+        if not ns.get("looks") and d["hours"] >= 24:
+            lines.append("Niche scout: no look in that time. Is its Hermes job there? (fleet hermes-cron)")
     if d["needs"]:
         lines.append("Needs you:")
         lines += [f"- {x}" for x in d["needs"][:12]]
@@ -6508,6 +6530,705 @@ def boxoffice_post(cfg: Config, body: dict, local: bool, signins=None) -> dict:
     raise FleetError("which change? look, youtube-key, youtube-channel, tiktok-app, tiktok-sign-in, instagram-token or forget")
 
 
+# --------------------------------------------------------------------------- the niche scout
+
+# The niche scout flies over the town, past the studio's lot: it runs on this computer, beside
+# Hermes, never on a VPS, and it looks beyond the fleet's own channels. For each niche on its list
+# it makes one YouTube search for the most watched videos of the last two weeks, then reads their
+# numbers and the size of the channels that made them, and works out whether the niche works:
+# many views a day, small channels among its top videos, and many channels sharing them. Each
+# morning Hermes' fleet-niches job sends it; Hermes wakes only when a niche comes into the top
+# three or rises fast, and tells the owner. It reads YouTube only, through Google's official
+# YouTube Data API: TikTok and Instagram give no official way to read how other people's videos
+# do (the scout's cabin links TikTok's own Creative Center instead). It changes nothing in the
+# fleet: no channel, plan or job comes from it without the owner.
+NICHE_DAYS = 14             # how far back a look searches
+NICHE_ASK = 50              # videos asked for per niche and look: one page of a search
+NICHE_SMALL = 100_000       # a channel under this many subscribers is small
+NICHE_EVERY_HOURS = 20      # a niche is looked at once a day at most
+NICHE_MAX = 60              # niches on the list
+NICHE_BY_HERMES_MAX = 12    # of them added by Hermes
+NICHE_WORDS_MAX = 6
+NICHE_HISTORY = 30          # days of numbers kept for each niche
+NICHE_EXAMPLES = 4          # example videos kept for each niche
+NICHE_NEARBY = 5            # phrases its top videos share, kept as nearby niches to try
+NICHE_RISE = 0.5            # views a day up this much (+50%) since the niche's last look: rising
+NICHE_TOP = 3               # a niche that comes into the top three wakes Hermes
+NICHE_THIN = 10             # fewer videos than this in two weeks: too few to judge well
+NICHE_TOLD_DAYS = 7         # a rising niche is news again after a week
+NICHE_AT = 7                # Hermes' fleet-niches job sends the scout each morning at 07:00
+NICHE_LOOKS_KEEP = 30
+NICHE_LENGTHS = {"short": "short videos (under 4 minutes)", "medium": "videos of 4 to 20 minutes",
+                 "long": "videos over 20 minutes", "any": "videos of any length"}
+NICHE_GENERIC = frozenset("""
+    shorts short viral fyp foryou foryoupage trending trend video videos youtube subscribe new top best most
+    facts fact part full official watch like how why what who when where which will can amazing incredible
+    insane crazy shocking unbelievable must see ever world day days time year years people thing things
+    """.split())
+TIKTOK_TRENDS_URL = "https://ads.tiktok.com/business/creativecenter/inspiration/popular/hashtag/"
+NICHE_STARTER = [  # what `fleet niches starter` adds: well-known niches for videos without a face on screen
+    ("Space facts", ["space facts", "universe", "planets"]),
+    ("Animal facts", ["animal facts", "wild animals"]),
+    ("Ocean life", ["deep sea", "ocean creatures"]),
+    ("Dinosaurs", ["dinosaurs", "prehistoric animals"]),
+    ("Ancient history", ["ancient history", "ancient civilizations"]),
+    ("Military history", ["military history", "famous battles"]),
+    ("Mythology", ["mythology", "greek gods", "norse mythology"]),
+    ("Geography", ["geography", "maps", "countries explained"]),
+    ("Megaprojects", ["megaprojects", "engineering marvels"]),
+    ("How things work", ["how it works", "how it's made"]),
+    ("Science experiments", ["science experiment", "physics explained"]),
+    ("Human body", ["human body facts", "how the body works"]),
+    ("Psychology", ["psychology facts", "human behavior"]),
+    ("Unsolved mysteries", ["unsolved mysteries", "unexplained"]),
+    ("Natural disasters", ["natural disasters", "volcano", "tornado"]),
+    ("Aviation", ["aviation", "airplanes", "pilots"]),
+    ("Cars", ["car facts", "supercars"]),
+    ("Rockets and space travel", ["rocket launch", "space exploration"]),
+    ("AI news", ["AI news", "artificial intelligence"]),
+    ("Personal finance", ["personal finance", "money tips"]),
+    ("Easy recipes", ["easy recipes", "quick meals"]),
+    ("Life hacks", ["life hacks", "useful tips"]),
+    ("Survival skills", ["survival skills", "bushcraft"]),
+    ("Weird history", ["weird history", "history facts"]),
+]
+NICHES_PROMPT = (
+    "The niche scout looked at niches on YouTube beyond the owner's channels; what changed is listed above. Follow "
+    "\"Scout niches\" in the fleet-ops skill. Tell the owner in a few short lines which niches work now and why: the "
+    "views a day, how many of the top videos come from small channels, and one example video with its link for each. "
+    "Say whether one would suit a new channel, or one of the fleet's channels listed there. You may add up to three "
+    "of the nearby niches listed above that look promising, with `fleet niches add \"<niche>\" --words \"<words>\" "
+    "--by hermes --why \"<one sentence>\"`, and say which you added. Never start a channel, plan a video or queue "
+    "anything from this yourself. If nothing is worth saying, answer with only [SILENT].")
+
+
+def niches_file(cfg: Config) -> Path:
+    return cfg.path.parent / "niches.json"
+
+
+def niches_locked(cfg: Config):
+    return file_lock(niches_file(cfg).with_name("niches.lock"), "the niche scout")
+
+
+def niche_words(raw) -> list:
+    """What a niche searches for: words or short phrases, any of them (YouTube's |)."""
+    words = [" ".join(str(x).split()) for x in (re.split(r"[,|\n]", raw) if isinstance(raw, str) else raw or [])]
+    words = [w for w in words if w]
+    if len(words) > NICHE_WORDS_MAX or any(len(w) > 40 for w in words):
+        raise FleetError(f"at most {NICHE_WORDS_MAX} words or short phrases (40 characters each), separated by commas")
+    return words
+
+
+def niche_example(v):
+    """One example video as niches.json keeps it, or None."""
+    if not (isinstance(v, dict) and isinstance(v.get("id"), str) and isinstance(v.get("title"), str)):
+        return None
+    out = {k: str(v[k])[:200] for k in ("id", "title", "by", "url", "published") if isinstance(v.get(k), str)}
+    for k in ("views", "subs", "vpd"):
+        n = box_count(v.get(k))
+        if n is not None:
+            out[k] = n
+    if isinstance(v.get("days"), (int, float)) and not isinstance(v.get("days"), bool):
+        out["days"] = round(float(v["days"]), 1)
+    out["small"] = v.get("small") is True
+    return out
+
+
+def niche_entry(raw):
+    """One niche of niches.json, checked, or None."""
+    if not (isinstance(raw, dict) and isinstance(raw.get("niche"), str) and raw["niche"].strip()):
+        return None
+    try:
+        words = niche_words(raw.get("words") if isinstance(raw.get("words"), list) else [])
+    except FleetError:
+        words = []
+    st = raw.get("stats") if isinstance(raw.get("stats"), dict) else None
+    hist = [h for h in raw.get("history") or [] if isinstance(h, list) and len(h) == 3 and DAY_RE.match(str(h[0]))
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in h[1:])]
+    return {
+        "niche": " ".join(raw["niche"].split())[:60], "words": words or [" ".join(raw["niche"].split())[:40]],
+        "region": str(raw.get("region") or "")[:2], "language": str(raw.get("language") or "")[:12],
+        "length": raw.get("length") if raw.get("length") in NICHE_LENGTHS else "short",
+        "by": "hermes" if raw.get("by") == "hermes" else "owner", "why": str(raw.get("why") or "")[:300],
+        "added_at": str(raw.get("added_at") or ""), "looked_at": str(raw.get("looked_at") or ""),
+        "stats": st, "change": raw.get("change") if isinstance(raw.get("change"), (int, float))
+        and not isinstance(raw.get("change"), bool) else None,
+        "history": hist[-NICHE_HISTORY:],
+        "examples": [e for e in map(niche_example, raw.get("examples") or []) if e][:NICHE_EXAMPLES],
+        "nearby": [str(x)[:40] for x in raw.get("nearby") or [] if isinstance(x, str) and x.strip()][:NICHE_NEARBY],
+        "error": str(raw.get("error") or "")[:300],
+    }
+
+
+def load_niches(cfg: Config) -> dict:
+    """What the niche scout keeps in niches.json next to fleet.ini: the niches it looks at, what
+    each one's last look found, a month of their numbers, the day's searches, and what Hermes was
+    last told."""
+    p, d = niches_file(cfg), {}
+    if p.exists():
+        try:
+            d = json.loads(p.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as e:
+            raise FleetError(f"{p}: {e}. Fix it, or move it away to start the niche scout afresh") from None
+        if not isinstance(d, dict):
+            raise FleetError(f"{p} should hold one JSON object; move it away to start the niche scout afresh")
+    part = lambda k, kind: d.get(k) if isinstance(d.get(k), kind) else kind()  # noqa: E731
+    niches = {}
+    for raw in part("niches", dict).values():
+        n = niche_entry(raw)
+        if n:
+            niches.setdefault(channel_key(n["niche"]), n)
+    q, told = part("quota", dict), part("told", dict)
+    return {"version": 1, "niches": niches,
+            "looks": [x for x in part("looks", list) if isinstance(x, dict) and isinstance(x.get("at"), str)][-NICHE_LOOKS_KEEP:],
+            "quota": {"day": str(q.get("day") or ""), "searches": int(number(q.get("searches"), 0))},
+            "told": {"top": [str(k) for k in told.get("top") or [] if isinstance(k, str)][:NICHE_TOP],
+                     "rising": {k: v for k, v in (told.get("rising") or {}).items()
+                                if isinstance(k, str) and isinstance(v, (int, float)) and not isinstance(v, bool)}
+                     if isinstance(told.get("rising"), dict) else {}}}
+
+
+def save_niches(cfg: Config, d: dict) -> None:
+    now = time.time()
+    d["told"]["rising"] = {k: v for k, v in d["told"]["rising"].items() if now - v < NICHE_TOLD_DAYS * 86400}
+    d["looks"] = d["looks"][-NICHE_LOOKS_KEEP:]
+    p = niches_file(cfg)
+    tmp = p.with_name(p.name + ".tmp")
+    write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, p)
+
+
+def niche_score(views_day: float, room: float, spread: float) -> int:
+    """How well a niche works, 0 to 100: half its demand (the views a day of its top videos: 100 a
+    day is nothing, 100,000 is the most), three tenths its room for newcomers (the share of its top
+    videos from small channels), and a fifth how widely its views are shared (channels per video)."""
+    demand = min(1.0, max(0.0, (math.log10(max(0.0, views_day) + 1) - 2) / 3))
+    room, spread = min(1.0, max(0.0, room)), min(1.0, max(0.0, spread))
+    return int(round(100 * (0.5 * demand + 0.3 * room + 0.2 * spread)))
+
+
+def niche_nearby(rows: list, words: list) -> list:
+    """Phrases that the niche's top videos share and its own words do not have: nearby niches to try.
+    Pairs of words first ("black hole"), then single words; each in three videos or more, from two
+    channels or more."""
+    own = {w for x in words for w in re.findall(r"[^\W_]+", x.casefold())}
+    skip = own | BOX_STOP | NICHE_GENERIC
+    pairs, singles = {}, {}
+    for r in rows:
+        toks = [w for w in re.findall(r"[^\W_]+", str(r.get("title") or "").casefold()) if len(w) >= 3 and not w.isdigit()]
+        seen_p, seen_s = set(), set()
+        for a, b in zip(toks, toks[1:]):
+            if a not in skip and b not in skip and a != b:
+                seen_p.add(f"{a} {b}")
+        for w in toks:
+            if w not in skip:
+                seen_s.add(w)
+        for k in seen_p:
+            pairs.setdefault(k, set()).add((r["id"], r.get("channel_id")))
+        for k in seen_s:
+            singles.setdefault(k, set()).add((r["id"], r.get("channel_id")))
+
+    def ok(hits):
+        return len(hits) >= 3 and len({c for _, c in hits}) >= 2
+    out = [k for k, h in sorted(pairs.items(), key=lambda x: (-len(x[1]), x[0])) if ok(h)][:NICHE_NEARBY]
+    taken = {w for k in out for w in k.split()}
+    out += [k for k, h in sorted(singles.items(), key=lambda x: (-len(x[1]), x[0])) if ok(h) and k not in taken]
+    return out[:NICHE_NEARBY]
+
+
+def niche_numbers(key: str, n: dict) -> dict:
+    """One look at one niche: a search for the most watched videos of the last NICHE_DAYS (one of the
+    day's searches), then the videos' numbers and their channels' subscribers (2 quota units)."""
+    from html import unescape
+    now = time.time()
+    since = datetime.fromtimestamp(now - NICHE_DAYS * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    q = {"part": "snippet", "type": "video", "order": "viewCount", "publishedAfter": since, "maxResults": NICHE_ASK,
+         "q": "|".join(n["words"])}
+    if n["length"] != "any":
+        q["videoDuration"] = n["length"]
+    if n["region"]:
+        q["regionCode"] = n["region"]
+    if n["language"]:
+        q["relevanceLanguage"] = n["language"]
+    ids = []
+    for i in youtube_data(key, "search", **q).get("items") or []:
+        v = i.get("id") if isinstance(i, dict) else None
+        if isinstance(v, dict) and isinstance(v.get("videoId"), str) and v["videoId"] not in ids:
+            ids.append(v["videoId"])
+    rows = []
+    if ids:
+        for v in youtube_data(key, "videos", part="snippet,statistics", id=",".join(ids[:NICHE_ASK])).get("items") or []:
+            if not (isinstance(v, dict) and isinstance(v.get("id"), str)):
+                continue
+            sn = v.get("snippet") if isinstance(v.get("snippet"), dict) else {}
+            st = v.get("statistics") if isinstance(v.get("statistics"), dict) else {}
+            t = parse_stamp(stamp_of(sn.get("publishedAt")))
+            days = round(max(1.0, (now - t) / 86400), 1) if t else float(NICHE_DAYS)
+            views = box_count(st.get("viewCount")) or 0
+            rows.append({"id": v["id"], "title": unescape(str(sn.get("title") or v["id"]))[:200],
+                         "by": unescape(str(sn.get("channelTitle") or "someone"))[:100],
+                         "channel_id": str(sn.get("channelId") or ""), "views": views, "days": days,
+                         "vpd": int(views / days), "published": stamp_of(sn.get("publishedAt")),
+                         "url": f"https://www.youtube.com/watch?v={v['id']}"})
+    chans = sorted({r["channel_id"] for r in rows if r["channel_id"]})
+    subs = {}
+    if chans:
+        for c in youtube_data(key, "channels", part="statistics", id=",".join(chans[:50]), maxResults=50).get("items") or []:
+            st = c.get("statistics") if isinstance(c, dict) and isinstance(c.get("statistics"), dict) else {}
+            if isinstance(c, dict) and isinstance(c.get("id"), str) and not st.get("hiddenSubscriberCount"):
+                k = box_count(st.get("subscriberCount"))
+                if k is not None:
+                    subs[c["id"]] = k
+    for r in rows:
+        r["subs"] = subs.get(r["channel_id"])
+        r["small"] = r["subs"] is not None and r["subs"] < NICHE_SMALL
+    known = [r for r in rows if r["subs"] is not None]
+    small = [r for r in known if r["small"]]
+    vpd = median([r["vpd"] for r in rows])
+    room = len(small) / len(known) if known else 0.0
+    spread = len({r["channel_id"] or r["by"] for r in rows}) / len(rows) if rows else 0.0
+    stats = {"videos": len(rows), "views_day": int(round(vpd)), "channels": len({r["channel_id"] or r["by"] for r in rows}),
+             "small": len(small), "known": len(known),
+             "small_views_day": int(round(median([r["vpd"] for r in small]))) if small else 0,
+             "score": niche_score(vpd, room, spread) if rows else 0, "thin": len(rows) < NICHE_THIN,
+             "parts": {"demand": round(min(1.0, max(0.0, (math.log10(vpd + 1) - 2) / 3)), 2),
+                       "room": round(room, 2), "spread": round(spread, 2)}}
+    top = sorted(rows, key=lambda r: -r["views"])
+    picks = top[:1] + sorted((r for r in small if r not in top[:1]), key=lambda r: -r["vpd"])[:NICHE_EXAMPLES - 1]
+    if len(picks) < NICHE_EXAMPLES:
+        picks += [r for r in top[1:] if r not in picks][:NICHE_EXAMPLES - len(picks)]
+    return {"stats": stats, "examples": [niche_example(r) for r in picks],
+            "nearby": niche_nearby(rows, n["words"])}
+
+
+def niche_rank(d: dict) -> list:
+    """The niches that were looked at, the best first: by score, then by views a day."""
+    looked = [(k, n) for k, n in d["niches"].items() if isinstance(n["stats"], dict)]
+    return sorted(looked, key=lambda kn: (-int(number(kn[1]["stats"].get("score"), 0)),
+                                          -int(number(kn[1]["stats"].get("views_day"), 0)), kn[0]))
+
+
+def niche_due(d: dict, now: float, every: bool = False) -> list:
+    """The niches a look takes, the ones looked at longest ago first (never, first of all)."""
+    out = [(k, n) for k, n in d["niches"].items()
+           if every or now - (parse_stamp(n["looked_at"]) or 0) >= NICHE_EVERY_HOURS * 3600]
+    return sorted(out, key=lambda kn: (parse_stamp(kn[1]["looked_at"]) or 0, kn[0]))
+
+
+def niche_pct(change) -> str:
+    return "" if change is None else f"{'+' if change >= 0 else '-'}{abs(int(round(change * 100)))}%"
+
+
+def niche_line(n: dict, rank=None) -> str:
+    """A niche as the terminal and Hermes read it."""
+    st = n["stats"] or {}
+    head = (f"{rank}. " if rank else "") + n["niche"]
+    if not st:
+        return head + ": " + (f"the last look failed: {n['error']}" if n["error"] else "not looked at yet")
+    if not st.get("videos"):
+        return head + f": no video found in the last {NICHE_DAYS} days. Try other words (fleet niches add)"
+    out = (f"{head}: {st['score']} of 100. Its top {st['videos']} videos get {st['views_day']:,} views a day each "
+           f"(the middle one); {st['small']} of {st['known'] or st['videos']} come from small channels (under "
+           f"{NICHE_SMALL // 1000}k subscribers); {st['channels']} channels share them")
+    ch = n.get("change")
+    if ch is not None:
+        out += f". {niche_pct(ch)} views a day since its last look" + (", RISING" if ch >= NICHE_RISE else "")
+    if st.get("thin"):
+        out += ". Few videos: try broader words"
+    return out
+
+
+def niche_example_line(e: dict) -> str:
+    who = f"{e.get('by')}" + (f" ({e['subs']:,} subscribers)" if isinstance(e.get("subs"), int) else "")
+    return (f"\"{e['title']}\" by {who}: {e.get('views', 0):,} views in {e.get('days', 0):g} days. "
+            f"{e.get('url', '')}")
+
+
+def niches_text(cfg: Config, d: dict, limit: int = 0) -> str:
+    lines = [] if trends_key(cfg) else ["No YouTube API key yet: make one in Google Cloud (docs/operations/trends.md), "
+                                        "then run: fleet trends key. The scout shares it with the trend looker."]
+    last = d["looks"][-1] if d["looks"] else None
+    used = d["quota"]["searches"] if d["quota"]["day"] == quota_day() else 0
+    lines.append((f"Last look: {short_time(parse_stamp(last['at']))}" if last else "No look yet (fleet niches look)")
+                 + f". YouTube searches used today by the niche scout: {used} of {cfg.niche_searches}.")
+    if not d["niches"]:
+        lines.append("No niche to look at yet. Add some: fleet niches add \"<niche>\" --words \"a, b\", or "
+                     f"fleet niches starter for {len(NICHE_STARTER)} well-known ones.")
+        return "\n".join(lines)
+    ranked = niche_rank(d)
+    for i, (_k, n) in enumerate(ranked[:limit or None], 1):
+        lines.append(niche_line(n, i) + (" (added by Hermes)" if n["by"] == "hermes" else ""))
+        for e in n["examples"][:2]:
+            lines.append(f"   {'small channel' if e.get('small') else 'top video'}: {niche_example_line(e)}")
+        if n["nearby"]:
+            lines.append("   nearby: " + ", ".join(n["nearby"]))
+    waiting = [n for k, n in d["niches"].items() if not isinstance(n["stats"], dict)]
+    if waiting:
+        lines.append("Not looked at yet: " + ", ".join(n["niche"] + (f" (failed: {n['error']})" if n["error"] else "")
+                                                       for n in waiting))
+    if last and last.get("errors"):
+        lines.append("The last look had problems:")
+        lines += [f"  {e}" for e in last["errors"][:5]]
+    return "\n".join(lines)
+
+
+def niches_show(cfg: Config, a) -> int:
+    if a.json:
+        print(json.dumps(niches_snapshot(cfg, False), indent=2, ensure_ascii=False))
+    else:
+        print(niches_text(cfg, load_niches(cfg)))
+    return 0
+
+
+def niches_look(cfg: Config, a) -> int:
+    """Look at the niches that are due. With --wake (Hermes' fleet-niches job) it prints only what
+    is news, for Hermes to tell the owner, or else the line that lets Hermes sleep."""
+    if not a.wake:
+        return niche_look_once(cfg, a)
+    try:
+        return niche_look_once(cfg, a)
+    except FleetError as e:
+        print(f"fleet: niche scout: {e}", file=sys.stderr)
+        print(WAKE_NOT)
+        return 0
+
+
+def niche_look(cfg: Config, every: bool = False) -> tuple:
+    """One look: the niches that are due, within the day's searches, counted before each call so two
+    looks at once cannot overspend. Returns (the look, what changed: {"entered", "rising"}, the data)."""
+    key = trends_key(cfg)
+    if not key:
+        raise FleetError("no YouTube API key yet. Make one in Google Cloud (docs/operations/trends.md), then run: "
+                         "fleet trends key (the trend looker and the niche scout share it)")
+    look = {"at": now_iso(), "searches": 0, "looked": 0, "waits": 0, "errors": []}
+    now = time.time()
+    with niches_locked(cfg):
+        d = load_niches(cfg)
+        if d["quota"]["day"] != quota_day():
+            d["quota"] = {"day": quota_day(), "searches": 0}
+        todo = []
+        for k, n in niche_due(d, now, every):
+            if d["quota"]["searches"] + 1 > cfg.niche_searches:
+                look["waits"] += 1  # today's searches are used: tomorrow's look takes it
+                continue
+            d["quota"]["searches"] += 1
+            todo.append((k, n))
+        day = d["quota"]["day"]
+        save_niches(cfg, d)
+    found, failed, unused = {}, {}, 0
+    for i, (k, n) in enumerate(todo):  # no lock while Google answers
+        try:
+            found[k] = niche_numbers(key, n)
+            look["searches"] += 1
+        except FleetError as e:
+            failed[k] = str(e)[:300]
+            look["errors"].append(f"{n['niche']}: {e}")
+            look["searches"] += 1  # a call that fails can still cost quota: count it
+            if re.search(r"HTTP 403|HTTP 400: .*\bkey\b", str(e), re.I):
+                unused = len(todo) - i - 1  # the API not on, the quota spent, or a bad key: the rest would fail too
+                break
+    news = {"entered": [], "rising": []}
+    with niches_locked(cfg):
+        d = load_niches(cfg)
+        if unused and d["quota"]["day"] == day:
+            d["quota"]["searches"] = max(0, d["quota"]["searches"] - unused)
+        today = datetime.now().date().isoformat()
+        for k, got in found.items():
+            n = d["niches"].get(k)
+            if n is None:  # removed while the scout looked
+                continue
+            st = got["stats"]
+            before = [h for h in n["history"] if h[0] != today]
+            n["change"] = (round(st["views_day"] / before[-1][2] - 1, 2) if before and before[-1][2] > 0
+                           and st["videos"] else None)
+            n["history"] = (before + [[today, st["score"], st["views_day"]]])[-NICHE_HISTORY:]
+            n.update(stats=st, examples=got["examples"], nearby=got["nearby"], looked_at=look["at"], error="")
+            look["looked"] += 1
+            if (n["change"] or 0) >= NICHE_RISE and st["score"] >= 40 and not st.get("thin") \
+                    and k not in d["told"]["rising"]:
+                news["rising"].append(k)
+        for k, why in failed.items():
+            if k in d["niches"]:
+                d["niches"][k].update(error=why, looked_at=look["at"])
+        top = [k for k, n in niche_rank(d) if n["stats"].get("videos") and not n["stats"].get("thin")][:NICHE_TOP]
+        news["entered"] = [k for k in top if k not in d["told"]["top"] and k in found]
+        d["looks"].append(look)
+        save_niches(cfg, d)
+    return look, news, d
+
+
+def niche_look_once(cfg: Config, a) -> int:
+    if a.wake and not trends_key(cfg):
+        print(WAKE_NOT)
+        return 0
+    look, news, d = niche_look(cfg, getattr(a, "all", False))
+    if a.json:
+        print(json.dumps({"look": look, "news": news}, indent=2, ensure_ascii=False))
+    elif a.wake:
+        if not news["entered"] and not news["rising"]:
+            print(WAKE_NOT)
+            return 0
+        print(niches_wake(cfg, d, news))
+        with niches_locked(cfg):  # told: the same news does not wake Hermes again
+            d = load_niches(cfg)
+            top = [k for k, n in niche_rank(d) if n["stats"].get("videos") and not n["stats"].get("thin")][:NICHE_TOP]
+            d["told"]["top"] = top
+            for k in news["rising"]:
+                d["told"]["rising"][k] = time.time()
+            save_niches(cfg, d)
+        return 0
+    elif look["looked"] or look["errors"]:
+        print(niches_text(cfg, d))
+        if look["waits"]:
+            print(niche_waits(cfg, look))
+    elif look["waits"]:
+        print(niche_waits(cfg, look))
+    else:
+        nxt = min((parse_stamp(n["looked_at"]) or 0 for n in d["niches"].values()), default=0)
+        print("Nothing to look at now: " + ("no niche yet (fleet niches add, or fleet niches starter)" if not d["niches"]
+                                            else f"each niche is looked at once in {NICHE_EVERY_HOURS} hours; the next "
+                                                 f"one is due at {short_time(nxt + NICHE_EVERY_HOURS * 3600)}"))
+    for e in look["errors"]:
+        print(f"fleet: niche scout: {e}", file=sys.stderr)
+    return 1 if look["errors"] else 0
+
+
+def niche_waits(cfg: Config, look: dict) -> str:
+    return (f"{look['waits']} niche(s) wait for tomorrow: the scout has used today's {cfg.niche_searches} YouTube "
+            "searches (niche_searches in fleet.ini)")
+
+
+def niches_wake(cfg: Config, d: dict, news: dict) -> str:
+    """What wakes Hermes: the news, the board's best niches with an example each and what lies near
+    them, and the fleet's own channels, so Hermes can say which niche would suit which."""
+    name = lambda k: d["niches"][k]["niche"]  # noqa: E731
+    lines = [f"The niche scout looked at niches on YouTube: the most watched {NICHE_LENGTHS['short']} of the last "
+             f"{NICHE_DAYS} days in each, unless a niche says another length."]
+    if news["entered"]:
+        lines.append("New in the top " + str(NICHE_TOP) + ": " + ", ".join(name(k) for k in news["entered"]) + ".")
+    if news["rising"]:
+        lines.append("Rising fast: " + ", ".join(f"{name(k)} ({niche_pct(d['niches'][k]['change'])} views a day since "
+                                                   "its last look)" for k in news["rising"]) + ".")
+    lines.append("The best niches now:")
+    for i, (_k, n) in enumerate(niche_rank(d)[:5], 1):
+        lines.append("  " + niche_line(n, i) + (f" (added by Hermes: {n['why']})" if n["by"] == "hermes" and n["why"] else ""))
+        for e in n["examples"][:2]:
+            lines.append(f"     {'small channel' if e.get('small') else 'top video'}: {niche_example_line(e)}")
+        if n["nearby"]:
+            lines.append("     nearby, not on the list: " + ", ".join(x for x in n["nearby"]
+                                                                       if channel_key(x) not in d["niches"]))
+    chans = plan_channels(cfg)
+    lines.append("The fleet's channels: " + (", ".join(f"{c} (made on {made_on(cfg, c)})" for c in chans) or "none yet") + ".")
+    mine = sum(1 for n in d["niches"].values() if n["by"] == "hermes")
+    room = min(3, NICHE_BY_HERMES_MAX - mine, NICHE_MAX - len(d["niches"]))
+    lines.append(f"You may add up to {max(0, room)} nearby niche(s) to the list: fleet niches add \"<niche>\" --words "
+                 f"\"<words>\" --by hermes --why \"<one sentence>\" ({mine} of {NICHE_BY_HERMES_MAX} niches added by "
+                 "Hermes so far; the owner removes any).")
+    return "\n".join(lines)
+
+
+def niche_name(raw) -> str:
+    name = " ".join(str(raw or "").split())
+    if not name or len(name) > 60 or not re.search(r"[^\W_]", name):
+        raise FleetError("give the niche a name of at most 60 characters, like \"Space facts\"")
+    return name
+
+
+def niche_set(cfg: Config, name: str, words=None, region=None, language=None, length=None, by=None, why=None) -> tuple:
+    """Add a niche to the scout's list, or change one. Returns (the niche, whether it is new)."""
+    name = niche_name(name)
+    k = channel_key(name)
+    with niches_locked(cfg):
+        d = load_niches(cfg)
+        n, new = d["niches"].get(k), k not in d["niches"]
+        if new:
+            if len(d["niches"]) >= NICHE_MAX:
+                raise FleetError(f"the scout already looks at {NICHE_MAX} niches, its most: remove one first "
+                                 "(fleet niches remove \"<niche>\")")
+            if by == "hermes" and sum(1 for x in d["niches"].values() if x["by"] == "hermes") >= NICHE_BY_HERMES_MAX:
+                raise FleetError(f"Hermes has added {NICHE_BY_HERMES_MAX} niches already, its most: the owner removes "
+                                 "some first")
+            n = niche_entry({"niche": name, "by": "hermes" if by == "hermes" else "owner", "added_at": now_iso()})
+        elif by == "hermes" and n["by"] != "hermes":  # Hermes only adds: the owner's niches stay as the owner set them
+            raise FleetError(f"the owner already has {n['niche']} on the scout's list: Hermes leaves it as it is")
+        search = (list(n["words"]), n["region"], n["language"], n["length"])
+        if words is not None:
+            w = niche_words(words)
+            n["words"] = w or [name[:40]]
+        elif new:
+            n["words"] = [name[:40]]
+        if region is not None:
+            r = region.strip().upper()
+            if r and not re.fullmatch(r"[A-Z]{2}", r):
+                raise FleetError("--region is a two-letter country code, like US or FR (\"\" for anywhere)")
+            n["region"] = r
+        if language is not None:
+            lang = language.strip().lower()
+            if lang and not re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})?", lang):
+                raise FleetError("--language is a language code, like en or fr (\"\" for any)")
+            n["language"] = lang
+        if length is not None:
+            if length not in NICHE_LENGTHS:
+                raise FleetError("--length is short, medium, long or any")
+            n["length"] = length
+        if why is not None:
+            n["why"] = " ".join(why.split())[:300]
+        if not new and search != (n["words"], n["region"], n["language"], n["length"]):
+            n.update(looked_at="", history=[], change=None)  # it searches for something else: look again soon, afresh
+        d["niches"][k] = n
+        save_niches(cfg, d)
+    return n, new
+
+
+def niche_what(n: dict) -> str:
+    where = [f"in {n['region']}"] if n["region"] else []
+    where += [f"in the language {n['language']}"] if n["language"] else []
+    return (f"{n['niche']}: looking for " + " | ".join(n["words"]) + f", {NICHE_LENGTHS[n['length']]}"
+            + (" " + " ".join(where) if where else ""))
+
+
+def niches_add(cfg: Config, a) -> int:
+    if len(a.args) != 1:
+        raise FleetError("fleet niches add \"<niche>\" [--words \"a, b\"] [--region US] [--language en] "
+                         "[--length short|medium|long|any] [--by hermes --why \"...\"]")
+    n, new = niche_set(cfg, a.args[0], a.words, a.region, a.language, a.length, a.by, a.why)
+    print(("added " if new else "changed ") + niche_what(n) + ". The next look takes it (fleet niches look).")
+    return 0
+
+
+def niche_remove(cfg: Config, name) -> str:
+    k = channel_key(niche_name(name))
+    with niches_locked(cfg):
+        d = load_niches(cfg)
+        if k not in d["niches"]:
+            raise FleetError(f"the scout does not look at {name!r} (fleet niches lists what it looks at)")
+        n = d["niches"].pop(k)
+        d["told"]["top"] = [x for x in d["told"]["top"] if x != k]
+        save_niches(cfg, d)
+    return f"removed {n['niche']} from the scout's list"
+
+
+def niches_remove(cfg: Config, a) -> int:
+    if len(a.args) != 1:
+        raise FleetError("fleet niches remove \"<niche>\"")
+    print(niche_remove(cfg, a.args[0]))
+    return 0
+
+
+def niche_starter(cfg: Config) -> str:
+    added, had = [], 0
+    with niches_locked(cfg):
+        d = load_niches(cfg)
+        for name, words in NICHE_STARTER:
+            k = channel_key(name)
+            if k in d["niches"]:
+                had += 1
+                continue
+            if len(d["niches"]) >= NICHE_MAX:
+                break
+            d["niches"][k] = niche_entry({"niche": name, "words": words, "by": "owner", "added_at": now_iso()})
+            added.append(name)
+        save_niches(cfg, d)
+    if not added:
+        return "the starter niches are all on the list already" if had else f"the list is full ({NICHE_MAX} niches)"
+    return (f"added {len(added)} niche(s): {', '.join(added)}. The next look takes them, up to "
+            f"{cfg.niche_searches} a day (fleet niches look)")
+
+
+def niches_starter(cfg: Config, a) -> int:
+    print(niche_starter(cfg))
+    return 0
+
+
+def cmd_niches(cfg: Config, a) -> int:
+    return {"show": niches_show, "look": niches_look, "add": niches_add, "remove": niches_remove,
+            "starter": niches_starter}[a.action](cfg, a)
+
+
+def niche_row(k: str, n: dict, rank=None) -> dict:
+    return {"key": k, "rank": rank, "niche": n["niche"], "words": n["words"], "region": n["region"],
+            "language": n["language"], "length": n["length"], "by": n["by"], "why": n["why"],
+            "looked_at": n["looked_at"] or None, "stats": n["stats"], "change": n["change"],
+            "rising": (n["change"] or 0) >= NICHE_RISE, "history": n["history"], "examples": n["examples"],
+            "nearby": [x for x in n["nearby"]], "error": n["error"]}
+
+
+def niches_summary(cfg: Config) -> dict:
+    """The niche scout as the studio's lot shows it: its best niches, and when it last looked."""
+    try:
+        d = load_niches(cfg)
+    except FleetError as e:
+        return {"niches": {"error": str(e)[:300]}}
+    last = d["looks"][-1] if d["looks"] else {}
+    top = [{"niche": n["niche"], "score": n["stats"].get("score"), "views_day": n["stats"].get("views_day"),
+            "change": n["change"], "rising": (n["change"] or 0) >= NICHE_RISE}
+           for k, n in niche_rank(d) if n["stats"].get("videos")][:3]
+    return {"niches": {"key": bool(trends_key(cfg)), "count": len(d["niches"]), "last_look": last.get("at"),
+                       "errors": (last.get("errors") or [])[:2], "top": top,
+                       "searches": {"used": d["quota"]["searches"] if d["quota"]["day"] == quota_day() else 0,
+                                    "most": cfg.niche_searches}}}
+
+
+def niches_snapshot(cfg: Config, writable: bool) -> dict:
+    """Everything the scout's cabin shows: every niche, the best first, with its numbers, examples
+    and nearby niches; the looks; the day's searches; and where else to look."""
+    out = {"generated_at": now_iso(), "fleet_version": VERSION, "writable": writable, "youtube_key": bool(trends_key(cfg)),
+           "days": NICHE_DAYS, "small": NICHE_SMALL, "every_hours": NICHE_EVERY_HOURS, "at_hour": NICHE_AT,
+           "most": NICHE_MAX, "by_hermes_most": NICHE_BY_HERMES_MAX, "rise": NICHE_RISE, "lengths": NICHE_LENGTHS,
+           "starter": [name for name, _ in NICHE_STARTER], "tiktok_trends": TIKTOK_TRENDS_URL,
+           "channels": [{"channel": c, "on": made_on(cfg, c)} for c in plan_channels(cfg)]}
+    try:
+        d = load_niches(cfg)
+    except FleetError as e:
+        return dict(out, error=str(e)[:400])
+    ranked = niche_rank(d)
+    rows = [niche_row(k, n, i) for i, (k, n) in enumerate(ranked, 1)]
+    rows += [niche_row(k, n) for k, n in sorted(d["niches"].items()) if not isinstance(n["stats"], dict)]
+    out.update(niches=rows, last_look=d["looks"][-1]["at"] if d["looks"] else None,
+               looks=[{"at": x.get("at"), "searches": int(number(x.get("searches"), 0)),
+                       "looked": int(number(x.get("looked"), 0)), "waits": int(number(x.get("waits"), 0)),
+                       "errors": [str(e)[:300] for e in x.get("errors") or []][:4]} for x in reversed(d["looks"][-12:])],
+               searches={"used": d["quota"]["searches"] if d["quota"]["day"] == quota_day() else 0,
+                         "most": cfg.niche_searches})
+    return out
+
+
+def niches_report(cfg: Config, since: float) -> dict:
+    """The niche scout's part of the daily report."""
+    try:
+        d = load_niches(cfg)
+    except FleetError as e:
+        return {"error": str(e)}
+    looks = [x for x in d["looks"] if (parse_stamp(x.get("at")) or 0) >= since]
+    return {"key": bool(trends_key(cfg)), "niches": len(d["niches"]), "looks": len(looks),
+            "best": [{"niche": n["niche"], "score": n["stats"].get("score")} for k, n in niche_rank(d)
+                     if n["stats"].get("videos")][:3],
+            "problems": [str(e) for e in looks[-1].get("errors") or []][:2] if looks else []}
+
+
+def niches_post(cfg: Config, body: dict) -> dict:
+    """One change from the scout's cabin: a look now, or a niche added, changed or removed. The
+    owner's own, from its own page, with the lab's key."""
+    op = body.get("op")
+    s = lambda k: body.get(k) if isinstance(body.get(k), str) else None  # noqa: E731
+    if op == "look":
+        look, _, _ = niche_look(cfg)
+        said = (f"looked at {look['looked']} niche{'' if look['looked'] == 1 else 's'}" if look["looked"] else
+                "nothing was looked at" if look["waits"] or look["errors"] else
+                f"nothing was due: each niche is looked at once in {NICHE_EVERY_HOURS} hours")
+        more = look["errors"][:3] + ([niche_waits(cfg, look)] if look["waits"] else [])
+        return {"ok": True, "said": said + ("; " + "; ".join(more) if more else "")}
+    if op == "add":
+        n, new = niche_set(cfg, s("niche") or "", s("words"), s("region"), s("language"),
+                           s("length") if s("length") in NICHE_LENGTHS else None)
+        return {"ok": True, "said": ("added " if new else "changed ") + niche_what(n)}
+    if op == "remove":
+        return {"ok": True, "said": niche_remove(cfg, s("niche") or "")}
+    if op == "starter":
+        return {"ok": True, "said": niche_starter(cfg)}
+    raise FleetError("which change? look, add, remove or starter")
+
+
 # --------------------------------------------------------------------------- maintenance
 
 def cmd_list(cfg: Config, a) -> int:
@@ -6897,6 +7618,7 @@ CRON_SCRIPTS = {  # the no-agent scripts in the director profile's scripts/ fold
     "fleet_plan.py": ["plan", "run", "--quiet"],
     "fleet_trends.py": ["trends", "look", "--wake"],  # before the fleet-trends agent job: what to pitch
     "fleet_boxoffice.py": ["boxoffice", "look", "--quiet"],
+    "fleet_niches.py": ["niches", "look", "--wake"],  # before the fleet-niches agent job: what is news
 }
 WEEK_PLAN_PROMPT = (
     "Plan next week's videos for the owner to approve. Follow \"Plan a week ahead\" in the fleet-ops skill: run "
@@ -7145,6 +7867,9 @@ def cmd_hermes_cron(cfg: Config, a) -> int:
         # The trend looker: Hermes only wakes when its script finds something new and rising.
         ("fleet-trends", [f"0 {','.join(map(str, TRENDS_AT))} * * *", TRENDS_PROMPT, "--script", "fleet_trends.py", "--skill", "fleet-ops",
                           "--workdir", REPO_ROOT.as_posix()]),
+        # The niche scout: each morning; Hermes only wakes when a niche comes into the top three or rises fast.
+        ("fleet-niches", [f"0 {NICHE_AT} * * *", NICHES_PROMPT, "--script", "fleet_niches.py", "--skill", "fleet-ops",
+                          "--workdir", REPO_ROOT.as_posix()]),
     ]
     rc = 0
     for old, new in REPLACED_CRON_JOBS.items():
@@ -7319,7 +8044,7 @@ def studio_snapshot(cfg: Config, every: int) -> dict:
         screenings = []
     return dict({"generated_at": now_iso(), "every": every, "fleet_version": VERSION, "nodes": out,
                  "screenings": screenings, "lab": lab_summary(cfg), "relays": relay_summary(cfg)},
-                **studio_ideas(cfg), **studio_trends(cfg), **boxoffice_summary(cfg))
+                **studio_ideas(cfg), **studio_trends(cfg), **boxoffice_summary(cfg), **niches_summary(cfg))
 
 
 # The screening room: the finished videos `fleet pull` collected, which the studio plays from
@@ -7928,6 +8653,7 @@ def studio_files() -> dict:
              "/stage.html": ((STUDIO_DIR / "stage.html").read_bytes(), html),
              "/zeppelin.html": ((STUDIO_DIR / "zeppelin.html").read_bytes(), html),
              "/boxoffice.html": ((STUDIO_DIR / "boxoffice.html").read_bytes(), html),
+             "/biplane.html": ((STUDIO_DIR / "biplane.html").read_bytes(), html),
              "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js)}
     for place in ("lot", "lab", "stage"):
         for f in sorted((STUDIO_DIR / "sounds").glob(f"{place}-*.mp3")):
@@ -8021,6 +8747,11 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                 if self.local() and desk is not None:
                     out["key"] = desk.key
                 return self.json(200, out)
+            if path == "/api/niches" and cfg is not None:
+                out = niches_snapshot(cfg, desk is not None and (self.local() or self.keyed()))
+                if self.local() and desk is not None:
+                    out["key"] = desk.key
+                return self.json(200, out)
             if path == "/api/hermes/events" and desk is not None and desk.link is not None:
                 q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
                 after = int(number((q.get("after") or ["0"])[0], 0))
@@ -8073,6 +8804,8 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                     return self.json(200, zeppelin_post(cfg, body))
                 if path == "/api/boxoffice":
                     return self.json(200, boxoffice_post(cfg, body, self.local(), signins))
+                if path == "/api/niches":
+                    return self.json(200, niches_post(cfg, body))
                 link = desk.link
                 if path.startswith("/api/hermes/") and link is None:
                     return self.json(409, {"error": "Hermes is not installed on this computer"})
@@ -8913,17 +9646,18 @@ def cmd_studio(cfg: Config, a) -> int:
     threading.Thread(target=look, daemon=True).start()
     url = f"http://{shown}:{srv.server_address[1]}/"
     print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
-          f"It looks at the VPSs every {a.every} seconds. Only four places change anything, and only\n"
+          f"It looks at the VPSs every {a.every} seconds. Only five places change anything, and only\n"
           "from this computer: the lab (what the next jobs get), the inside of a stage, where you\n"
           "can delete a video (its VPS lets it go once this computer has it, and this computer keeps\n"
-          f"its copy in a bin for {BIN_DAYS} days), the zeppelin, where you answer Hermes' pitches, and\n"
-          "the box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with.", flush=True)
+          f"its copy in a bin for {BIN_DAYS} days), the zeppelin, where you answer Hermes' pitches, the\n"
+          "box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with, and\n"
+          "the biplane, where you keep the niche scout's list.", flush=True)
     if a.tailnet:
-        print("To use the lab, the stages' insides, the zeppelin and the box office on another of your\n"
-              f"devices, open {url}lab.html#key={desk.key}\n"
+        print("To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another\n"
+              f"of your devices, open {url}lab.html#key={desk.key}\n"
               "and go on from there. Keep that address to yourself: it lets the device change the lab,\n"
-              "delete videos, answer pitches, fill the box office's safe and talk to Hermes (it works\n"
-              "until the studio stops).", flush=True)
+              "delete videos, answer pitches, fill the box office's safe, change the niche scout's list\n"
+              "and talk to Hermes (it works until the studio stops).", flush=True)
     print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser
@@ -9141,6 +9875,22 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ig-user-id", help="login instagram, if Instagram does not say which account it is")
     s.add_argument("--quiet", action="store_true", help="look: print only what newly went wrong (Hermes' job)")
     s.add_argument("--json", action="store_true")
+    s = sp.add_parser("niches", help="the niche scout: which niches work on YouTube, beyond your own channels")
+    s.add_argument("action", nargs="?", default="show", choices=["show", "look", "add", "remove", "starter"],
+                   help="show (the default): the niches, the best first; look: look at the niches that are due; "
+                        "add NICHE: add a niche or change one; remove NICHE; starter: add a list of well-known niches")
+    s.add_argument("args", nargs="*", metavar="NICHE")
+    s.add_argument("--words", help="add: what to search for, separated by commas (default: the niche's name)")
+    s.add_argument("--region", help="add: a two-letter country code, like US (\"\" for anywhere)")
+    s.add_argument("--language", help="add: a language code, like en (\"\" for any)")
+    s.add_argument("--length", choices=list(NICHE_LENGTHS),
+                   help="add: the videos to judge it by: short (under 4 minutes, the default), medium, long or any")
+    s.add_argument("--by", choices=["owner", "hermes"], help="add: who adds it (Hermes adds with --by hermes)")
+    s.add_argument("--why", help="add: why it is worth a look, in a sentence")
+    s.add_argument("--all", action="store_true", help=f"look: also the niches looked at in the last "
+                                                      f"{NICHE_EVERY_HOURS} hours")
+    s.add_argument("--wake", action="store_true", help="look: print only what is news, for Hermes")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("report", help="the daily report: what was made, what went wrong, what needs you")
     s.add_argument("--hours", type=float, default=24.0, help="how far back to look (default: %(default)s)")
     s.add_argument("--json", action="store_true")
@@ -9201,7 +9951,7 @@ COMMANDS = {
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
-    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "studio": cmd_studio,
+    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio,
     "exec": cmd_exec,
     "sync": cmd_sync, "restart": cmd_restart, "reboot": cmd_reboot, "bootstrap": cmd_bootstrap,
     "lockdown": cmd_lockdown, "provider": cmd_provider, "skills": cmd_skills, "secrets": cmd_secrets, "ssh-config": cmd_ssh_config,
@@ -9262,6 +10012,8 @@ def parse_cli(argv: list) -> argparse.Namespace:
         argv = argv[:i + 1] + words_first(argv[i + 1:], {"--yes", "--empty", "--json", "-h", "--help"})
     if i is not None and argv[i] == "boxoffice":
         argv = argv[:i + 1] + words_first(argv[i + 1:], {"--quiet", "--json", "-h", "--help"})
+    if i is not None and argv[i] == "niches":
+        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--all", "--wake", "--json", "-h", "--help"})
     a = build_parser().parse_args(argv)
     if a.cmd == "exec":
         a.command = command

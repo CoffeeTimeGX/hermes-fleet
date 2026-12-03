@@ -12,6 +12,7 @@ once and never overwrites them.
 | `~/.config/fleet/plan.json` | The week plan: the topics, approved or not. |
 | `~/.config/fleet/ideas.json` | Your ideas list, once you change it (`fleet ideas`). |
 | `~/.config/fleet/trends.json` | The trend looker's notes: what each channel watches, the last looks and finds, the day's YouTube quota, and the pitches (`fleet trends`). |
+| `~/.config/fleet/niches.json` | The niche scout's list: each niche with what it searches for, its score, numbers, example videos and nearby phrases, the last looks and the day's YouTube searches (`fleet niches`). `niches.lock` beside it keeps two changes from crossing. See [Niche scout](../operations/niches.md). |
 | `~/.config/fleet/boxoffice.json` | The box office's numbers: each channel's YouTube handle, its newest videos on YouTube, TikTok and Instagram with their views, the new views of the last 60 days, the last looks and the day's YouTube quota (`fleet boxoffice`). `boxoffice.lock` beside it keeps two looks from crossing. No key or token is in it. See [Box office](../operations/box-office.md). |
 | `~/.config/fleet/lab/lab.json` | The lab: the skills, subagents, standing orders, MCP servers, switches and harness settings the jobs get, Hermes' proposals and the last 300 changes (`fleet lab`). `lab.lock` beside it keeps two changes from crossing. See [The lab](../operations/lab.md). |
 | `~/.config/fleet/lab/hermes.json` | Which conversation the lab's hologram has with Hermes, so that it goes on after the studio restarts. |
@@ -36,6 +37,7 @@ ssh_key = ~/.ssh/fleet_ed25519
 connect_timeout = 10
 timezone =
 trends_budget = 2000
+niche_searches = 30
 
 [vps1]
 host = vps1
@@ -56,7 +58,8 @@ enabled = true
 | `ssh_key` | `~/.ssh/fleet_ed25519` | The private key `fleet` logs in with. |
 | `connect_timeout` | `10` | Seconds to wait for a VPS to answer. |
 | `timezone` | your PC's | The time zone of the hours you give `fleet schedule`, like `Europe/Paris`. Set it on Windows, where the fleet can only read your PC's offset from UTC, which does not follow summer time. See [Work schedule](../operations/schedule.md#time-zone). |
-| `trends_budget` | `2000` | The YouTube quota units a day the [trend looker](../operations/trends.md) may use, of the 10,000 Google gives your Cloud project. One look at one channel uses 101. |
+| `trends_budget` | `2000` | How much the [trend looker](../operations/trends.md) may look at YouTube in a day, in its own count: 101 for a look at one channel, so 2,000 is 19 looks. |
+| `niche_searches` | `30` | The YouTube searches a day the [niche scout](../operations/niches.md) may use, from 0 to 100. Google gives your Cloud project 100 searches a day, shared with the trend looker. Each niche it looks at takes one. With 0, it stops looking. |
 | `user` | `fleet` | The user `fleet` logs in as. Leave it. |
 | `remote_root` | `/home/fleet/fleet` | The fleet's folder on each VPS. The bootstrap creates this one; leave it. |
 
@@ -97,7 +100,7 @@ The secrets folder holds one folder per VPS, plus the files all VPSs share:
   tailscale.env              the Tailscale auth key for the bootstrap
   publish/                   the sign-ins for fleet publish and the box office (they stay on your PC)
     youtube-client.json      your Google app
-    youtube-api-key.json     the YouTube API key of the trend looker and the box office
+    youtube-api-key.json     the YouTube API key of the trend looker, the niche scout and the box office
     tiktok-app.json          your TikTok app's key and secret
     youtube-space-facts.json one file per platform and channel, written by --login or the box office's safe
 ```

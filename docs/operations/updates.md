@@ -42,6 +42,25 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.14 to 1.15
+
+Version 1.15 adds the [niche scout](niches.md), the banner biplane over the pixel lot's
+town: each morning it scores niches on YouTube beyond your own channels, and Hermes tells
+you when one climbs into the top three or rises fast. After `git pull`:
+
+```powershell
+fleet sync
+fleet hermes-cron
+fleet niches starter
+```
+
+- `fleet sync` keeps the VPSs on the same version number as your PC; nothing else
+  changes on them.
+- `fleet hermes-cron` adds the `fleet-niches` job and leaves your other jobs.
+- `fleet niches starter` gives the scout 24 well-known niches to start with. Add your own
+  with `fleet niches add`, or in the biplane. It uses the trend looker's YouTube key: see
+  [Start](niches.md#start). Restart `fleet studio` if it is running, to see the biplane.
+
 ### From version 1.13 to 1.14
 
 Version 1.14 adds the [box office](box-office.md), the cinema next to the pixel lot: every

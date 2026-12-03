@@ -58,14 +58,19 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   Hermes proposes lab changes with `fleet lab propose`; only the owner approves. No key
   sits in the lab: MCP env values and headers name a `${VARIABLE}` of the VPS's `claude.env`.
   The board and the pixel lot only read; the lab, the stages' insides (`stage.html`), the
-  zeppelin's (`zeppelin.html`: the owner's go, shift or drop) and the box office
-  (`boxoffice.html`: a look now, and its safe) post only from their own pages, with the
-  lab's key.
+  zeppelin's (`zeppelin.html`: the owner's go, shift or drop), the box office
+  (`boxoffice.html`: a look now, and its safe) and the biplane (`biplane.html`: a look
+  now, and the niche scout's list) post only from their own pages, with the lab's key.
 - The box office (`fleet boxoffice`) runs on the PC, never on a VPS, and reads only the
   channels' own numbers through each platform's official API. It never posts. Its safe
   keeps keys and sign-ins in `secrets_dir/publish`, shared with publishing, and never sends
   one back: not to a page, not to Hermes, not to a VPS. Its YouTube calls stay within
   `BOX_YT_DAY_MAX` quota units a day, counted before each call.
+- The niche scout (`fleet niches`) runs on the PC, never on a VPS, and reads only public
+  YouTube numbers through the official API, with the trend looker's key. It never posts.
+  Its searches stay within `niche_searches` a day, counted before each call: Google's 100
+  searches a day are shared with the trend looker. Hermes only adds niches (`--by hermes`,
+  12 at most) and never changes the owner's; nothing from the scout queues a video.
 - One Claude account per VPS, used openly. Do not add anything that hides the link
   between accounts or switches accounts to get around usage limits.
 - Bump `VERSION` in `home/bin/fleet` and `WORKER_VERSION` in `vps/worker/fleet-worker`

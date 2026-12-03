@@ -6,8 +6,8 @@ Tailscale, and every VPS is a sound stage with its channel's name on the roof. Y
 which VPSs are making a video, what each Claude session is doing right now, what waits,
 and what finished today.
 
-It has two views of the same fleet, a lab, an inside for each stage, a zeppelin and a box
-office, with links at the top of each page:
+It has two views of the same fleet, a lab, an inside for each stage, a zeppelin, a box
+office and a biplane, with links at the top of each page:
 
 - **Board**: the fleet as signs, slates and tables, for the facts at a glance.
 - **Pixel lot**: the fleet drawn as a pixel-art film lot, where everyone at work stands
@@ -24,6 +24,9 @@ office, with links at the top of each page:
 - **The box office**: the cinema next to the lot. You see how each channel's own videos do
   on YouTube, TikTok and Instagram, and you fill its safe with the keys and sign-ins it
   reads with. See [Inside the box office](#inside-the-box-office).
+- **The biplane**: the niche scout's cockpit, over the town. You see which niches work on
+  YouTube beyond your own channels, with their numbers and example videos, and you keep
+  its list of niches. See [Inside the biplane](#inside-the-biplane).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
@@ -32,10 +35,11 @@ can play back the last 24 hours.
 
 The board and the lot only watch: nothing on them changes the fleet. To act, ask the
 director, use the `fleet` commands, go into the lab, go inside a stage, board the
-zeppelin, or go to the box office. The lab changes what the next jobs get. Inside a stage
-you can pull and delete that VPS's videos. Inside the zeppelin you answer Hermes' pitches.
-In the box office you fill its safe, and count now. All four work only from your PC, or
-with the lab's key.
+zeppelin, go to the box office, or board the biplane. The lab changes what the next jobs
+get. Inside a stage you can pull and delete that VPS's videos. Inside the zeppelin you
+answer Hermes' pitches. In the box office you fill its safe, and count now. In the biplane
+you keep the niche scout's list, and look now. All five work only from your PC, or with
+the lab's key.
 
 ## Open it
 
@@ -47,11 +51,12 @@ fleet studio
 
 ```
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
-It looks at the VPSs every 20 seconds. Only four places change anything, and only
+It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
 can delete a video (its VPS lets it go once this computer has it, and this computer keeps
-its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, and
-the box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with.
+its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, the
+box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with, and
+the biplane, where you keep the niche scout's list.
 Press Ctrl+C to stop it.
 ```
 
@@ -151,6 +156,7 @@ Around the lot:
 | Nova, the head of development | At the easel by the pitch room, before stage 1 | Your ideas list: notes and features to build into the fleet later, best first. | Every idea in order, the one being pitched marked, `fleet ideas` |
 | The trend looker, a zeppelin | Over the lot | The trend looker on your PC: what is rising on YouTube in each channel's niche, and the videos Hermes pitches on it. | The last look, each channel's top find, the pitches, the day's quota, `fleet trends` |
 | The box office, a cinema | Across the boulevard, next to the lot | The box office on your PC: how your channels' own videos do on YouTube, TikTok and Instagram. Its marquee shows today's new views and the week's most watched video, and its queue grows with today's views. | The last count, what is set up, the videos counted, today's new views, the week's top video, `fleet boxoffice`, and **Enter the box office** |
+| The niche scout, a banner biplane | Circling over the town, lower than the zeppelin | The niche scout on your PC: which niches work on YouTube beyond your own channels. Its banner shows the best niches, one after another. | The last look, the niches on its list, today's searches, the three best niches, `fleet niches`, and **Board the biplane** |
 | Mira, the lab chief | At the door of the lab, the building with the glass dome after the last stage | The lab on your PC: what every job works with, and Hermes' proposals to change it. The lamp over the door blinks amber while a proposal waits. | What the lab holds, the proposals that wait, `fleet lab`, and **Enter the lab** |
 
 On each stage:
@@ -257,6 +263,26 @@ new views, the week's top video, and any problem. Then click **Enter the box off
 double-click the box office, to go in: see [Inside the box office](#inside-the-box-office).
 
 ![The box office's card on the pixel lot: the cinema across the boulevard, with its marquee and its queue, and what it counted](../assets/studio-pixel-boxoffice.png)
+
+### The niche scout
+
+The yellow biplane that circles the town, lower than the zeppelin, is the
+[niche scout](niches.md). It runs on your PC, beside Hermes, and each morning scores a
+list of niches on YouTube, beyond your own channels.
+
+- Its banner shows the three best niches, one after another, each with its score out of
+  100, like **1. DEEP SEA CREATURES 88**. A green arrow up marks a niche that rises fast.
+- Until the scout can tell, the banner says what it waits for: **NEEDS A YOUTUBE KEY**,
+  **ADD NICHES TO SCOUT** or **FIRST LOOK SOON**. **NO NICHE TO JUDGE YET** means its looks
+  found no videos for any niche on its list. **SEE THE NICHE SCOUT** means its list cannot
+  be read: its card says why.
+- After dark, a red light blinks on its wingtip and a white one shines on its tail.
+
+Click it to open its card: the last look, the niches on its list, today's YouTube
+searches, the three best niches, and any problem. Then click **Board the biplane**, or
+double-click the biplane, to go up: see [Inside the biplane](#inside-the-biplane).
+
+![The niche scout's card on the pixel lot: the biplane over the town with its banner, and the best niches](../assets/studio-pixel-biplane.png)
 
 ### All day and all night
 
@@ -511,8 +537,8 @@ To go in:
 
 - On the pixel lot, click the zeppelin, then **Board the zeppelin** on its card. Or
   double-click the zeppelin.
-- On the board, click **The zeppelin**, beside **Pixel lot**, **The lab** and **The box
-  office**.
+- On the board, click **The zeppelin**, beside **Pixel lot**, **The lab**, **The box
+  office** and **The biplane**.
 - Or open its address yourself: `http://127.0.0.1:8740/zeppelin.html`.
 
 You board through the clouds: the lot sinks under them, a brass porthole comes up with the
@@ -604,8 +630,8 @@ To go in:
 
 - On the pixel lot, click the box office, then **Enter the box office** on its card. Or
   double-click the box office.
-- On the board, click **The box office**, beside **Pixel lot**, **The lab** and **The
-  zeppelin**.
+- On the board, click **The box office**, beside **Pixel lot**, **The lab**, **The
+  zeppelin** and **The biplane**.
 - Or open its address yourself: `http://127.0.0.1:8740/boxoffice.html`.
 
 You go in as at the pictures: the lot dives toward the box office's doors, and red
@@ -683,6 +709,102 @@ To see the box office without a fleet, open `home/studio/boxoffice.html` from th
 repository in your browser. It shows an example with made-up numbers, and its safe takes
 nothing.
 
+## Inside the biplane
+
+The biplane over the town is the [niche scout](niches.md). Its cockpit is where you see
+which niches work on YouTube beyond your own channels, each with its score, its numbers
+and example videos, and where you keep the scout's list of niches.
+
+![Inside the biplane: the cockpit on the left, the best niches on the right](../assets/biplane.png)
+
+To go in:
+
+- On the pixel lot, click the biplane, then **Board the biplane** on its card. Or
+  double-click the biplane.
+- On the board, click **The biplane**, beside **Pixel lot**, **The lab**, **The zeppelin**
+  and **The box office**.
+- Or open its address yourself: `http://127.0.0.1:8740/biplane.html`.
+
+You go up through the clouds: the lot sinks under them, a pair of flying goggles comes
+down with the scout's name plate, the altimeter climbs and the propeller catches
+(**Contact!**). Then the lenses open on the cockpit (**Up and away**). Coming out, the
+goggles close (**Coming in to land**) and the altimeter winds down to the lot
+(**Landed**). Any key or click skips it.
+
+![The way into the biplane: flying goggles, the scout's name plate and the altimeter](../assets/way-in-biplane.png){ width="560" }
+
+Point at a part of the cockpit to see what it stands for, and click it to open its tab:
+
+| In the cockpit | It stands for | It opens |
+| --- | --- | --- |
+| The niche board, in the middle of the panel | The five best niches, with their scores. A niche that rises fast blinks. | **Niches** |
+| The binoculars | The nearby niches to try. | **Nearby** |
+| The compass | TikTok and Instagram: where else to look. | **Elsewhere** |
+| The fuel gauge | The YouTube searches left today. | **Scout** |
+| The clock | The time, and the hour of the next look. | **Scout** |
+| The radio | The YouTube key: its lamp is green with a key, red without. | **Scout** |
+| The logbook | The last looks. | **Scout** |
+| The throttle | Look now. | **Scout** |
+| The parachute, under the EXIT sign | The way out. | |
+
+The view outside follows your clock: the sky turns orange at dusk and dark at night, when
+the town below lights up. While the scout looks, the propeller spins faster.
+
+### Niches
+
+Every niche on the scout's list, the best first. Each one shows:
+
+- its rank, its name and its score out of 100, and **rising** when its views a day went up
+  50% or more since its last look. **thin** means fewer than 10 videos in two weeks, too
+  few to judge well. **by Hermes** means Hermes added it, with its reason;
+- what it searches for, and when it was looked at;
+- the views a day of a typical top video, how many of its top videos come from small
+  channels, how many channels share them, and the change since its last look;
+- its score in three bars, **Demand**, **Room** and **Spread** (see
+  [How it scores a niche](niches.md#how-it-scores-a-niche)), and a line of its views a day
+  over the days;
+- example videos, each with a link that opens it on YouTube, and the phrases its top
+  videos also talk about.
+
+**Change** puts a niche in the form under the list, to change what it searches for: its
+numbers then start afresh at the next look. **Remove** takes it off the list. It asks
+**Sure? Remove it** first: press it again within four seconds to do it.
+
+Under the list, **Add a niche** takes a name, the words to search for (up to 6, with
+commas), the length of the videos to compare, and, if you like, a country and a language.
+Type the name of a niche that is on the list, and the form changes that one instead.
+**Add the starter set** adds the 24 starter niches that are not on the list yet.
+
+### Nearby
+
+The phrases that come up again and again in a niche's top videos, from more than one
+channel, that its own words do not have. Some are niches of their own: **Add** puts one
+on the list, and the next look scores it. Under **Added by Hermes** are the niches Hermes
+added, each with its reason.
+
+### Elsewhere
+
+Why the scout reads only YouTube, and where to look on TikTok and Instagram yourself, with
+a link to TikTok's Creative Center. See [TikTok and Instagram](niches.md#tiktok-and-instagram).
+
+### Scout
+
+Whether the scout has its YouTube key, when Hermes sends it (at 07:00 on your PC's clock),
+and when the next look is. **Look now** looks at the niches that are due, as
+`fleet niches look` does. Under it: today's YouTube searches, the last looks with what
+each one found, and the rules the scout keeps.
+
+**Full screen**, or F, fills the screen with the cockpit: scroll down for the tabs. **Sound
+off** turns on its sounds: the wind and the engine, a chime when a niche is added, and
+another when a look comes back. It is the same switch as on the lot.
+
+From another device, the biplane shows its niches, but takes no change until the device
+has the lab's key, as with the stages. Open the lab's `#key=` address that
+`fleet studio --tailnet` printed, then go to the biplane from there.
+
+To see the biplane without a fleet, open `home/studio/biplane.html` from the repository in
+your browser. It shows an example with made-up niches, and changes stay on the page.
+
 ## Watch from your phone
 
 Start the studio on your PC's Tailscale address instead:
@@ -693,16 +815,17 @@ fleet studio --tailnet
 
 ```
 Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
-It looks at the VPSs every 20 seconds. Only four places change anything, and only
+It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
 can delete a video (its VPS lets it go once this computer has it, and this computer keeps
-its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, and
-the box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with.
-To use the lab, the stages' insides, the zeppelin and the box office on another of your
-devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, the
+box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with, and
+the biplane, where you keep the niche scout's list.
+To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another
+of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
 and go on from there. Keep that address to yourself: it lets the device change the lab,
-delete videos, answer pitches, fill the box office's safe and talk to Hermes (it works
-until the studio stops).
+delete videos, answer pitches, fill the box office's safe, change the niche scout's list
+and talk to Hermes (it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
@@ -711,8 +834,9 @@ devices on your tailnet too. With the fleet's
 [Tailscale policy](../tailscale.md), only your own devices can open it.
 
 Your phone can look at the lab and inside the stages with the first address. To change
-the lab, talk with Hermes, delete videos or fill the box office's safe from the phone, open
-the address with `#key=` instead, and go to the stages from the lab. See [The lab](lab.md#from-another-device).
+the lab, talk with Hermes, delete videos, fill the box office's safe or change the niche
+scout's list from the phone, open the address with `#key=` instead, and go to the stages
+from the lab. See [The lab](lab.md#from-another-device).
 
 The first time, Windows may ask whether Python may communicate on networks. Allow it on
 private networks: Tailscale marks its own network as private on Windows. If you
@@ -746,7 +870,7 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
 - The server answers only requests addressed to your PC by its own name or address, so
   a web page from somewhere else cannot read the studio through your browser.
 - The board and the lot only read. The lab, the inside of a stage, the inside of the
-  zeppelin and the box office are the only pages that send changes. The server takes them
+  zeppelin, the box office and the biplane are the only pages that send changes. The server takes them
   only from those pages, with the lab's key that only your PC gets (or the `#key=`
   address), as JSON. See [Security](../reference/security.md#the-lab).
 - Inside the zeppelin, an answer runs `fleet trends go`, `shift` or `drop` on your PC,
@@ -755,6 +879,9 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   its platform, saves it in the `publish` folder of your secrets, and never sends it back:
   the page only hears whether it is set. **Count now** runs `fleet boxoffice look` on your
   PC. The box office reads the platforms from your PC, never from a VPS.
+- In the biplane, a change runs `fleet niches add`, `remove` or `starter` on your PC, and
+  **Look now** runs `fleet niches look`. The niche scout reads YouTube from your PC, never
+  from a VPS.
 - Inside a stage, your PC asks the VPS once a minute for its disk (`fleet-worker space`),
   over the same SSH connection as `fleet status`. A delete runs `fleet-worker delete` on
   the VPS, which refuses a video that is not finished or not pulled yet. Your PC's copy
@@ -768,9 +895,10 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
 To see the studio without a fleet, open `home/studio/studio.html` (the board),
 `home/studio/pixel.html` (the pixel lot), `home/studio/lab.html` (the lab),
 `home/studio/stage.html` (inside a stage), `home/studio/zeppelin.html` (inside the
-zeppelin) or `home/studio/boxoffice.html` (the box office) from the repository in your
-browser. They show an example lot with made-up jobs, and an example lab, stages, zeppelin
-and box office whose changes stay on the page.
+zeppelin), `home/studio/boxoffice.html` (the box office) or `home/studio/biplane.html`
+(inside the biplane) from the repository in your browser. They show an example lot with
+made-up jobs, and an example lab, stages, zeppelin, box office and biplane whose changes
+stay on the page.
 
 ## If something looks wrong
 
@@ -794,4 +922,7 @@ and box office whose changes stay on the page.
 | The box office's marquee says **OPENING SOON** | Nothing is set up yet. Go in and fill the safe: see [Box office](box-office.md#set-it-up). |
 | Inside the box office: *Shut on this device* | This device has no lab key. Open the lab's `#key=` address, then go to the box office from there. |
 | Inside the box office: a problem in red under a channel | A sign-in ended or lost a permission. Do what it says, in the safe. See [Box office](box-office.md#if-something-goes-wrong). |
+| The biplane's banner says **NEEDS A YOUTUBE KEY** | The niche scout has no YouTube key yet. It uses the trend looker's: run `fleet trends key`. See [Niche scout](niches.md#start). |
+| The biplane's banner says **ADD NICHES TO SCOUT** | Its list is empty. Board it and add a niche or the starter set, or run `fleet niches starter`. |
+| Inside the biplane: *You can look, but not change anything* | This device has no lab key. Open the lab's `#key=` address, then go to the biplane from there. |
 | `Tailscale is not connected on this computer` | Open Tailscale on your PC and sign in, then run `fleet studio --tailnet` again. |

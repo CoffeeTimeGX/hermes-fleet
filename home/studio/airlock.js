@@ -1,5 +1,6 @@
 /* Hermes Fleet Studio: the way between the pixel lot (or the board) and a room: the lab, the
-   inside of a stage, the zeppelin's gondola or the box office. Each room has its own way in and out.
+   inside of a stage, the zeppelin's gondola, the box office or the biplane's cockpit. Each room has
+   its own way in and out.
    - The lab: the lot dives into its door, two blast doors slam shut, a scan checks you and lets
      you in, then the doors open on a dark room that powers up. Going out, the doors seal and the
      lot opens again around the lab's door.
@@ -14,15 +15,17 @@
    - The box office: the lot dives into its doors as red velvet curtains close, a ticket comes down
      and its stub is torn, the till rings, and the curtains part on the lobby. Going out, they close
      on THE END and part on the lot around the box office.
+   - The biplane: as the zeppelin, through flying goggles on a leather strap instead of a porthole,
+     with the scout's nameplate; the propeller catches, and both lenses open wide on the cockpit.
    Any key or click skips it. With reduced motion it is a short fade. Its sounds play only when the
    lot's sound is on (the "Sound on" button on the pixel lot), and they are made here, nothing is
    loaded. The room opens in the same page, in a frame over the lot or the board, so nothing
    reloads: full screen stays, and the way in shows in it. Full screen belongs to the page around:
    the room asks it, and hears when it changes. Back closes the room. Where no frame can open, the
    room opens as a page of its own (lab.html#enter, stage.html?vps=vps2#enter, zeppelin.html#enter,
-   boxoffice.html#enter), as from a link opened in a new tab.
-   Used by pixel.html, the board, lab.html, stage.html, zeppelin.html and boxoffice.html; it needs
-   nothing else and works from a plain file too. */
+   boxoffice.html#enter, biplane.html#enter), as from a link opened in a new tab.
+   Used by pixel.html, the board, lab.html, stage.html, zeppelin.html, boxoffice.html and
+   biplane.html; it needs nothing else and works from a plain file too. */
 (function () {
   "use strict";
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -160,7 +163,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   // ---------------------------------------------------------------- the rooms
   // What each way in says, by room. The lab's is the default; a stage's comes from stageLook(number,
   // VPS name, colour, channels), the zeppelin's from zeppelinLook(), the box office's from
-  // boxofficeLook(), the same on the lot and inside.
+  // boxofficeLook(), the biplane's from biplaneLook(), the same on the lot and inside.
   const LAB_LOOK = { style: "lab", word: "LAB", title: "The lab", scan: "Decontaminating",
     scanSub: "Hold still: the lab keeps the fleet's tools clean", granted: "Access granted", welcome: "Welcome to the lab",
     opening: "Opening the lab", sealing: "Sealing the lab", sealingSub: "Your changes are saved: the next jobs get them",
@@ -185,6 +188,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       welcome: "Each channel's numbers, what works, and the safe for your keys", opening: "Curtain up",
       sealing: "The end", sealingSub: "The numbers keep coming: Hermes sends the box office to count them every 3 hours",
       cleared: "Thanks for coming", from: "from-boxoffice" };
+  }
+  function biplaneLook() {
+    return { style: "sky", frame: "goggles", plate: "THE NICHE SCOUT", title: "The biplane", scan: "Goggles on",
+      scanSub: "The niche scout's biplane, over the town", granted: "Contact!",
+      welcome: "Which niches work on YouTube, beyond your own channels", opening: "Up and away",
+      sealing: "Coming in to land", sealingSub: "Back to the lot below", cleared: "Landed", from: "from-biplane" };
   }
 
   // ---------------------------------------------------------------- pixel letters
@@ -334,6 +343,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     bell() { for (const d of [0, 0.34]) { tone("sine", 1320, 1316, 1.1, 0.16, d); tone("sine", 2640, 2632, 0.6, 0.05, d); tone("sine", 3960, 3950, 0.3, 0.02, d); } },
     whoosh() { hiss(0.8, 0.5, "bandpass", 400, 3200, 0, 0.3); },
     thud() { tone("sine", 92, 38, 0.4, 0.7); hiss(0.2, 0.4, "lowpass", 600, 150); },
+    // the biplane: its propeller coughs, catches and runs
+    prop() {
+      let at = 0;
+      for (let i = 0; i < 22; i++) { tone("square", 58 + i * 2, 50 + i * 2, 0.05, 0.06 * Math.min(1, (i + 1) / 5), at); at += Math.max(0.045, 0.16 - i * 0.01); }
+      hiss(1.6, 0.2, "lowpass", 260, 900, 0.15, 0.5);
+    },
     // the box office: the curtains, a ticket torn at the door, the till, a fanfare and the end
     rustle() { hiss(1.1, 0.34, "lowpass", 900, 420, 0, 0.35); hiss(1.0, 0.16, "bandpass", 300, 760, 0.1, 0.45); },
     tear() {
@@ -712,8 +727,55 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       g.fillStyle = BRASS.rivet; g.fillRect(x - q, y - q, 2 * q, 2 * q);
     }
   }
+  // The biplane's goggles: two lenses on a leather strap, at X - D and X + D. Their frames go first,
+  // then their holes, so that the lenses, opened wide, merge into one view.
+  const LEATHER = { dark: "#2b180a", mid: "#5c3a1d", lit: "#7e5431", stitch: "#c09a62" };
+  function goggles(g, s, X, Y, R, T) {
+    if (!(R + T > 0.5)) return;
+    const k = Math.min(1, R / s.R0), D = s.D * k, xs = [X - D, X + D];
+    const sh = Math.max(1, Math.round(T * 0.85)), sy = Math.round(Y - sh);  // the strap round your head
+    g.globalAlpha = k;
+    g.fillStyle = LEATHER.dark; g.fillRect(0, sy - 1, s.W, 2 * sh + 2);
+    g.fillStyle = LEATHER.mid; g.fillRect(0, sy, s.W, 2 * sh);
+    g.fillStyle = LEATHER.lit; g.fillRect(0, sy, s.W, 1);
+    if (sh > 2) { g.fillStyle = LEATHER.stitch; for (let x = 1; x < s.W; x += 3) { g.fillRect(x, sy + 1, 1, 1); g.fillRect(x, sy + 2 * sh - 2, 1, 1); } }
+    g.globalAlpha = 1;
+    for (const x of xs) {  // a leather cup, then a brass rim
+      disc(g, x, Y, R + T + 1, LEATHER.dark);
+      disc(g, x, Y, R + T, LEATHER.mid);
+      disc(g, x - T * 0.2, Y - T * 0.25, R + T * 0.72, LEATHER.lit);
+      disc(g, x, Y, R + T * 0.5 + 1, BRASS.dark);
+      disc(g, x, Y, R + T * 0.5, BRASS.mid);
+      disc(g, x - T * 0.12, Y - T * 0.12, R + T * 0.32, BRASS.lit);
+      disc(g, x, Y, R + 1, BRASS.dark);
+    }
+    const bw = Math.round(2 * (D - R)), bh = Math.max(2, Math.round(T * 0.5)), by = Math.round(Y - T * 0.4 - bh / 2);
+    if (bw > 0) {  // the bridge over your nose
+      g.fillStyle = BRASS.dark; g.fillRect(Math.round(X - bw / 2), by - 1, bw, bh + 2);
+      g.fillStyle = BRASS.mid; g.fillRect(Math.round(X - bw / 2), by, bw, bh);
+      g.fillStyle = BRASS.lit; g.fillRect(Math.round(X - bw / 2), by, bw, 1);
+    }
+    for (const x of xs) {  // the screws on each rim
+      for (let i = 0; i < 4; i++) {
+        const a = (i + 0.5) * Math.PI / 2, rr = R + T * 0.25;
+        g.fillStyle = BRASS.rivet; g.fillRect(Math.round(x + Math.cos(a) * rr), Math.round(Y + Math.sin(a) * rr), 1, 1);
+      }
+    }
+    if (s.glass < 1) for (const x of xs) disc(g, x, Y, R, null);
+    if (s.glass > 0) {
+      g.globalAlpha = s.glass;
+      for (const x of xs) {
+        disc(g, x, Y, R, "#1f4048");
+        g.fillStyle = "rgba(196,232,226,.55)";
+        for (let i = 0; i < Math.round(R * 0.7); i++) g.fillRect(Math.round(x - R * 0.55 + i), Math.round(Y - i * 0.9), 2, 1);
+        for (let i = 0; i < Math.round(R * 0.3); i++) g.fillRect(Math.round(x - R * 0.1 + i), Math.round(Y + R * 0.25 - i), 1, 1);
+      }
+      g.globalAlpha = 1;
+    }
+  }
+  const lensXs = (s, X) => (s.D ? [X - s.D, X + s.D] : [X]);
   function nameplate(g, s, X, y, a) {
-    const t = "THE TREND LOOKER", big = lettersW(t, true) + 12 <= s.W - 4, tw = lettersW(t, big), w = tw + 10, h = big ? 13 : 11, x = Math.round(X - w / 2);
+    const t = s.plateText, big = lettersW(t, true) + 12 <= s.W - 4, tw = lettersW(t, big), w = tw + 10, h = big ? 13 : 11, x = Math.round(X - w / 2);
     g.globalAlpha = a;
     g.fillStyle = BRASS.dark; g.fillRect(x - 1, y - 1, w + 2, h + 2);
     g.fillStyle = BRASS.plate; g.fillRect(x, y, w, h);
@@ -749,19 +811,24 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       g.drawImage(c.c, Math.round(x - c.ox), Math.round(c.y + off - c.oy));
     }
     const X = Math.round(W / 2), Y = Math.round(H * 0.42);
-    if (s.hole + s.ring > 0.5) porthole(g, s, X, Y, s.hole, s.ring);
+    if (s.hole + s.ring > 0.5) (s.D ? goggles : porthole)(g, s, X, Y, s.hole, s.ring);
     if (s.plate > 0.01) {
       nameplate(g, s, X, Math.round(Y + s.R0 + s.T + 5), s.plate);
-      const ax = X + s.R0 + s.T + 16, bx = X - s.R0 - s.T - 16, ay = Math.round(Y + s.R0 * 0.3);
+      const ax = X + s.D + s.R0 + s.T + 16, bx = X - s.D - s.R0 - s.T - 16, ay = Math.round(Y + s.R0 * 0.3);
       if (ax + 12 < W) altimeter(g, s, ax, ay, s.plate); else if (bx - 12 > 0) altimeter(g, s, bx, ay, s.plate);
     }
-    if (s.flash > 0.01) { g.globalAlpha = s.flash; disc(g, X, Y, s.hole, "#ffffff"); g.globalAlpha = 1; }
+    if (s.flash > 0.01) { g.globalAlpha = s.flash; for (const x of lensXs(s, X)) disc(g, x, Y, s.hole, "#ffffff"); g.globalAlpha = 1; }
   }
   const SKY = {
     build(el, look, dir) {
       el.classList.add("al-sky");
       const s = Object.assign(screenCanvas(el), { pal: skyPal(), t0: performance.now(), flash: 0 });
-      s.R0 = Math.round(Math.min(s.W, s.H) * 0.22); s.T = Math.max(3, Math.round(s.R0 * 0.16));
+      s.plateText = String(look.plate || "THE TREND LOOKER").toUpperCase().slice(0, 24);
+      if (look.frame === "goggles") {  // two lenses side by side, a little gap between them
+        s.R0 = Math.max(6, Math.round(Math.min(s.W * 0.15, s.H * 0.2))); s.T = Math.max(3, Math.round(s.R0 * 0.2)); s.D = s.R0 + s.T + 3;
+      } else {
+        s.R0 = Math.round(Math.min(s.W, s.H) * 0.22); s.T = Math.max(3, Math.round(s.R0 * 0.16)); s.D = 0;
+      }
       s.far = Math.hypot(s.W, s.H);  // a hole this wide shows the whole room
       skySprites(s);
       if (dir === "out") Object.assign(s, { sky: 1, rise: 0, lift: 0, hole: s.far, ring: s.T * s.far / s.R0, glass: 0, plate: 0, alt: 1 });
@@ -778,8 +845,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       caption(el, true);
       skyDraw(el, performance.now());
     },
-    // Boarding: the lot dives toward the gondola as the clouds roll up; the porthole comes in, the
-    // altimeter climbs, the bell rings.
+    // Boarding: the lot dives toward the gondola (or the cockpit) as the clouds roll up; the porthole
+    // (or the goggles) comes in, the altimeter climbs, and the zeppelin's bell rings.
     async closeIn(el, o, g, look) {
       const s = el.sk, z = diveIn(el, o);
       SFX.wind();
@@ -793,26 +860,27 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       Object.assign(s, { rise: 0, sky: 1 });
       text(el, look.scan, look.scanSub);
       caption(el, true);
-      SFX.engine();
+      if (s.D) SFX.prop(); else SFX.engine();
       await tween(380, (k) => { const e = ease.back(k); s.hole = s.R0 * e; s.ring = s.T * e; s.plate = Math.min(1, k * 1.6); }, () => g.skipped);
       if (g.skipped) return;
       await tween(900, (k) => { s.alt = ease.io(k); }, () => g.skipped);
       if (g.skipped) return;
-      SFX.bell();
+      if (!s.D) SFX.bell();  // the zeppelin's bell; the biplane's propeller has caught by now
       text(el, look.granted, look.welcome, true);
       await wait(620);
     },
-    // Coming down: the porthole closes over the gondola, and the altimeter winds down to the lot.
+    // Coming down: the porthole (or the goggles) closes, and the altimeter winds down to the lot.
     async sealIn(el, g, look, back) {
       const s = el.sk;
       text(el, look.sealing, look.sealingSub);
       caption(el, true);
-      SFX.engine(); SFX.wind();
+      if (s.D) SFX.prop(); else SFX.engine();
+      SFX.wind();
       await tween(700, (k) => { const e = ease.out(k), R = s.far + (s.R0 - s.far) * e; s.hole = R; s.ring = s.T * R / s.R0; }, () => g.skipped);
       if (g.skipped) return;
       await tween(900, (k) => { s.glass = Math.min(1, k * 4); s.plate = Math.min(1, k * 3); s.alt = 1 - ease.io(k); }, () => g.skipped);
       if (g.skipped) return;
-      SFX.thud(); SFX.bell();
+      SFX.thud(); if (!s.D) SFX.bell();
       text(el, look.cleared, back || "Back to the lot", true);
       await wait(520);
     },
@@ -1300,6 +1368,6 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   // In the room's frame, the Full screen button asks the page around (its answer comes as full(on)).
   function askFull() { if (!embedded()) return false; toParent({ fleetLab: "full" }); return true; }
 
-  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, boxofficeLook, sfx: SFX,
+  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, boxofficeLook, biplaneLook, sfx: SFX,
     get busy() { return !!running; }, get inLab() { return !!layer; }, get embedded() { return embedded(); } };
 })();

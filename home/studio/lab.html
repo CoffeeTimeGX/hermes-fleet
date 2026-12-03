@@ -337,7 +337,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     const t = Date.now(), iso = (min) => new Date(t - min * 60000).toISOString();
     const part = (o) => Object.assign({ on: true, only: [], except: [], updated: iso(600) }, o);
     return {
-      example: true, generated_at: iso(0), fleet_version: "1.14.0", file: "lab/lab.json", writable: true, profile: "director",
+      example: true, generated_at: iso(0), fleet_version: "1.15.0", file: "lab/lab.json", writable: true, profile: "director",
       tools: CLAUDE_TOOLS.map(([name, about]) => ({ name, about })),
       vps_skills: [{ name: "lumina-sfx", about: "Sound effects made offline: ambience, foley, clicks, impacts, animals, weather, as WAV files", tag: "v1.5.0" }],
       parts: [

@@ -2350,6 +2350,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     ideasCast();
     trendsCast();
     boxofficeCast();
+    nichesCast();
     labCast();
     for (const st of stagesNow) stageCast(st, now, cut);
     scenery();
@@ -2627,6 +2628,128 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     add(Object.assign({ key: BOXOFFICE, name: "The box office", role: "Cinema", where: "Across the boulevard · on your PC, beside Hermes", group: LOT, order: 7,
       object: "boxoffice", stands: "how your channels' own videos do on YouTube, TikTok and Instagram, counted with each platform's official API",
       boxoffice: true, live: boxFacts }, boxFacts()));
+  }
+  // ---------------------------------------------------------------- the niche scout
+  // A banner biplane round and round over the town: the niche scout on your PC, beside Hermes, never
+  // on a VPS. Each morning it looks past your own channels at niches on YouTube and scores how well
+  // each one works; its banner shows the best three, one after another, with an arrow up on one that rises
+  // fast. "Board the biplane" goes up through flying goggles into its cockpit (biplane.html): every
+  // niche with its numbers and example videos, the niches nearby to try, and the list to add to.
+  const NICHES = "niches";
+  const nichesNow = () => (snap && snap.niches && typeof snap.niches === "object" ? snap.niches : null);
+  function nicheFacts() {
+    const s = nichesNow() || {}, top = (Array.isArray(s.top) ? s.top : []).filter((x) => x && x.niche), last = when(s.last_look), q = s.searches || {};
+    const errors = (Array.isArray(s.errors) ? s.errors : []).map(String), n = Number(s.count) || 0;
+    let quote;
+    if (s.error) quote = "I can't read my logbook on your PC, niches.json: " + sentence(short(s.error, 120));
+    else if (!s.key) quote = "I fly blind without a YouTube key. It's the trend looker's: run fleet trends key on your PC.";
+    else if (!n) quote = "No niche on my list yet. Board me to add some, or run fleet niches starter on your PC.";
+    else if (!last) quote = "All set. Hermes sends me up each morning, or board me and look now.";
+    else if (errors.length && !top.length) quote = "The last look hit a snag: " + sentence(short(errors[0].replace(/\bGET \S+: /, ""), 110));
+    else if (top.length) quote = "Best niche today: " + top[0].niche + ", " + Math.round(Number(top[0].score) || 0) + " of 100." + (top[0].rising ? " And it's rising fast." : "")
+      + (top.length > 1 ? " Then " + top.slice(1).map((x) => x.niche).join(" and ") + "." : "");
+    else quote = "Last look at " + clock(last / 1000) + ": no niche had enough videos to judge yet.";
+    const params = [["Runs on", "your PC, beside Hermes (never on a VPS)"]];
+    if (s.error) return { quote, params: params.concat([["Problem", short(s.error, 300)]]), cmd: "fleet niches" };
+    params.push(["Last look", last ? agoAt(last) : "not yet"], ["Looks", "each morning, when Hermes sends it (its fleet-niches job)"],
+      ["Niches on its list", String(n)],
+      ["YouTube searches", count(q.used) + " of " + count(q.most || 30) + " today (Google gives each project 100 a day, shared with the zeppelin)"]);
+    top.forEach((x, i) => params.push(["Best " + (i + 1), x.niche + ": " + Math.round(Number(x.score) || 0) + " of 100, " + brief(x.views_day)
+      + " views a day on its top videos" + (x.rising ? ", rising fast" : "")]));
+    for (const e of errors.slice(0, 2)) params.push(["Problem", short(e, 300)]);
+    return { quote, params, cmd: !s.key ? "fleet trends key" : !n ? "fleet niches starter" : "fleet niches" };
+  }
+  function nichesCast() {
+    add(Object.assign({ key: NICHES, name: "The niche scout", role: "Biplane", where: "Over the town · on your PC, beside Hermes", group: LOT, order: 8,
+      object: "biplane", stands: "which niches work on YouTube beyond your own channels: many views a day, room for small channels, views shared by many",
+      biplane: true, live: nicheFacts }, nicheFacts()));
+  }
+  // Letters the lot can draw: no accents, nothing it has no glyph for.
+  const plainCaps = (s, n) => {
+    s = String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9 .,!?'&#+()\/:-]/g, " ").replace(/\s+/g, " ").trim();
+    return s.length > n ? s.slice(0, n - 1).trimEnd() + "." : s;
+  };
+  function nicheBanner(s, tt) {  // what the banner says now: the best niches, one after another
+    if (!s) return "";
+    if (s.error) return "SEE THE NICHE SCOUT";
+    if (!s.key) return "NEEDS A YOUTUBE KEY";
+    if (!Number(s.count)) return "ADD NICHES TO SCOUT";
+    const top = (Array.isArray(s.top) ? s.top : []).filter((x) => x && x.niche);
+    if (!top.length) return s.last_look ? "NO NICHE TO JUDGE YET" : "FIRST LOOK SOON";
+    const k = reduced ? 0 : Math.floor(tt / 3800) % top.length, x = top[k];
+    return (k + 1) + ". " + plainCaps(x.niche, 18) + " " + Math.round(Number(x.score) || 0) + (x.rising ? "^" : "");
+  }
+  const UP_ARROW = ["..#..", ".###.", "#.#.#", "..#..", "..#.."];  // a niche that rises fast: drawn where the banner says ^
+  let planeDoor = null, planeHeld = 0, planeFrom = 0;  // its cockpit on the lot; how long it waited while you were aboard
+  function planeAt(t) {  // a wide oval over the town: to the right on the near side, back on the far side, slower in the turns
+    const tt = reduced ? 0 : t - planeHeld, ph = (((tt + 12000) % 84000) / 84000) * Math.PI * 2, amp = Math.max(0, Math.min(230, W / 2 - 96));
+    const y0 = Math.round(Math.max(54, MTN() * 0.8));  // under the zeppelin and the controls, over the hills
+    return { x: Math.round(OX + Math.sin(ph) * amp), y: Math.round(y0 + Math.cos(ph) * 7 + (reduced ? 0 : Math.sin(tt / 700) * 0.6)),
+      d: Math.cos(ph) >= 0 ? 1 : -1 };
+  }
+  function biplane(g, t, Lt) {  // what you can click on it: its banner, then the plane itself, where the marker points
+    if (!castBy.has(NICHES)) return [];
+    const s = nichesNow(), { x, y, d } = planeAt(t), tt = reduced ? 0 : t, night = clamp01((Lt.dark - 0.25) / 0.35), L = (c) => litCol(c, Lt);
+    const X = (dx) => x + d * dx;  // dx: forward along the way it flies
+    const col = (dx, y0, h, c) => px(g, X(dx), y0, 1, h, c);
+    const hull = L("#f2c230"), hullHi = L("#fbe08a"), hullLo = L("#c99a17"), wing = L("#e8b13a"), wingLo = L("#b9861d"), trim = L("#c0392b");
+    const metal = L("#8d949b"), edge = L("#4a3a1e"), dark = L("#2a2522");
+    // the banner first, behind it on a rope: the best niche now, the far end fluttering
+    const said = nicheBanner(s, tt), up = said.endsWith("^"), label = up ? said.slice(0, -1) : said;
+    const rs = [];
+    if (label) {
+      const w = textW(label) + 6 + (up ? 7 : 0), h = 7, tail = X(-11), x0 = d > 0 ? tail - 7 - w : tail + 7, flap = reduced ? 0 : Math.floor(tt / 380) % 2;
+      const cloth = mix(L("#f6f2e6"), "#f6f2e6", 0.35 * night);
+      const ink = s && (s.error || !s.key) ? mix(L("#d6402f"), "#ff6a55", 0.4 * night) : mix(L("#1f6f8b"), "#6fc8e6", 0.4 * night);
+      const near = d > 0 ? x0 + w : x0 - 1, far = d > 0 ? x0 : x0 + w - 1;
+      line(g, tail, y, near, y + 1, edge);
+      px(g, x0, y - 2, w, h, cloth);
+      px(g, near, y - 3, 1, h + 2, edge);  // the pole the rope pulls
+      px(g, far, y - 2 + flap, 1, h - 1, mix(cloth, edge, 0.35));
+      const tx = x0 + 3 + Math.floor((w - 5 - (up ? 7 : 0) - textW(label)) / 2);
+      text(g, label, tx, y - 1, ink);
+      if (up) UP_ARROW.forEach((row, k) => { for (let c = 0; c < 5; c++) if (row[c] === "#") px(g, tx + textW(label) + 3 + c, y - 1 + k, 1, 1, mix(L("#2e9a5e"), "#5fe08f", 0.4 * night)); });
+      rs.push({ x: x0 - 1, y: y - 3, w: w + 2, h: h + 2 });
+    }
+    // the tail: a red fin, the tailplane, a skid
+    col(-10, y - 5, 4, trim); col(-9, y - 4, 3, trim); col(-8, y - 3, 2, trim);
+    for (let dx = -11; dx <= -7; dx++) col(dx, y, 1, wingLo);
+    col(-10, y + 1, 1, edge);
+    // the fuselage, yellow, a red stripe down its side, the engine at the nose
+    for (let dx = -10; dx <= 7; dx++) {
+      const top = dx <= -8 ? y - 1 : dx <= -4 ? y - 1 : y - 2, bot = dx <= -8 ? y : y + 1;
+      col(dx, top, bot - top + 1, dx >= 6 ? metal : hull);
+      if (dx < 6 && top === y - 2) col(dx, top, 1, hullHi);
+      if (dx < 6) col(dx, bot, 1, hullLo);
+      if (dx >= -9 && dx <= 5) col(dx, y, 1, trim);
+    }
+    col(7, y - 1, 2, L("#6b7178"));
+    // the open cockpit, its pilot in a leather cap and goggles
+    col(-2, y - 2, 1, dark); col(-1, y - 2, 1, dark);
+    col(-2, y - 4, 2, L("#6b4a2c")); col(-1, y - 4, 2, L("#6b4a2c")); col(-1, y - 4, 1, night > 0.2 ? "#cfe8ff" : L("#9fd3ff"));
+    col(-3, y - 3, 1, L("#f6f2e6"));  // the scarf
+    planeDoor = [X(-1), y - 3];
+    // the wings: the top one on struts, the lower one under the fuselage
+    for (let dx = -4; dx <= 6; dx++) { col(dx, y - 7, 1, wing); col(dx, y - 6, 1, wingLo); }
+    col(-3, y - 5, 3, edge); col(4, y - 5, 3, edge);
+    for (let dx = -3; dx <= 5; dx++) col(dx, y + 2, 1, wingLo);
+    // the wheels, on two legs
+    col(1, y + 3, 2, edge); col(3, y + 3, 2, edge);
+    px(g, Math.min(X(1), X(3)), y + 5, 3, 2, dark); col(2, y + 5, 1, L("#8d949b"));
+    // the propeller: a blur that flickers
+    const spin = reduced ? 0 : Math.floor(tt / 60) % 3;
+    col(8, y - 1, 2, dark);
+    g.save(); g.globalAlpha = 0.55;
+    col(8, spin === 0 ? y - 5 : spin === 1 ? y - 3 : y - 4, spin === 0 ? 10 : spin === 1 ? 6 : 8, L("#d8dde2"));
+    g.restore();
+    // the lights after dark: red on the wingtip, white on the tail, and the banner lit from the plane
+    if (night > 0) {
+      const blink = reduced || Math.floor(tt / 650) % 2 === 0;
+      if (blink) col(6, y - 7, 1, "#ff4b3a");
+      col(-11, y - 1, 1, "#f4f7ff");
+    }
+    rs.push({ x: Math.min(X(-12), X(9)), y: y - 8, w: 22, h: 16 });
+    return rs;
   }
   // ---------------------------------------------------------------- the lab chief
   // Mira keeps the lab: what it holds, and the proposals from Hermes that wait for your answer.
@@ -3708,6 +3831,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     bulbs(ctx, city.bulbsF, t, Lt);
     for (const r of boxOfficeLive(ctx, t, Lt)) hits.push(Object.assign({ key: BOXOFFICE }, r));  // over the town in front, as it stands there
     flyers(ctx, t, Lt);
+    for (const r of biplane(ctx, t, Lt)) hits.push(Object.assign({ key: NICHES }, r));  // lower than the zeppelin, round the town
     const zr = zeppelin(ctx, t, Lt);  // the highest thing over the lot: drawn over it, picked first
     if (zr) hits.push(Object.assign({ key: TRENDS }, zr));
     veil(ctx, Lt, 0.2);
@@ -4002,8 +4126,9 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     }
     D.cmd.hidden = !m.cmd;
     D.watch.hidden = !m.film;
-    D.enter.hidden = !m.lab && !m.stage && !m.zeppelin && !m.boxoffice;
-    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : m.zeppelin ? "Board the zeppelin" : m.boxoffice ? "Enter the box office" : "Enter the lab";
+    D.enter.hidden = !m.lab && !m.stage && !m.zeppelin && !m.boxoffice && !m.biplane;
+    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : m.zeppelin ? "Board the zeppelin" : m.boxoffice ? "Enter the box office"
+      : m.biplane ? "Board the biplane" : "Enter the lab";
     if (D.code.textContent !== (m.cmd || "")) { D.code.textContent = m.cmd || ""; D.copy.textContent = "Copy"; }
     if (fresh || m.quote !== shownQuote) type(m.quote, fresh || !!m.reads);
     drawPortrait($("portrait"), m);
@@ -4150,9 +4275,29 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     AL.enter(Object.assign({ href: "boxoffice.html", from: "lot", look: AL.boxofficeLook(), door: boxDoorOnScreen, isFull, toggleFull,
       opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, boxDoorOnScreen() || {}));
   }
+  // Up into the biplane: the lot dives toward its cockpit, flying goggles come down, and their
+  // lenses open on the cockpit (biplane.html). The biplane waits where it is while you are aboard.
+  function planeDoorOnScreen() {
+    if (!planeDoor || !W) return null;
+    const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = planeDoor;
+    const clip = { left: Math.max(0, v.left), top: Math.max(0, v.top), right: Math.min(window.innerWidth, v.right), bottom: Math.min(window.innerHeight, v.bottom) };
+    if (clip.right - clip.left < 20 || clip.bottom - clip.top < 20) return null;
+    return { canvas: cv, clip: { left: clip.left, top: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+      x: Math.max(clip.left, Math.min(clip.right, r.left + (x / W) * r.width)), y: Math.max(clip.top, Math.min(clip.bottom, r.top + (y / H) * r.height)) };
+  }
+  function enterBiplane() {
+    const AL = window.FleetAirlock;
+    if (!AL || !AL.biplaneLook) { location.href = "biplane.html"; return; }
+    if (AL.busy || AL.inLab) return;
+    closeDialog();
+    AL.enter(Object.assign({ href: "biplane.html", from: "lot", look: AL.biplaneLook(), door: planeDoorOnScreen, isFull, toggleFull,
+      opened: () => { inLab = true; planeFrom = performance.now(); hush(); },
+      closed: () => { inLab = false; planeHeld += performance.now() - planeFrom; start(false); } }, planeDoorOnScreen() || {}));
+  }
   D.enter.addEventListener("click", () => {
     const m = selected && castBy.get(selected);
-    if (m && m.stage) enterStage(m.stage); else if (m && m.zeppelin) enterZeppelin(); else if (m && m.boxoffice) enterBoxOffice(); else enterLab();
+    if (m && m.stage) enterStage(m.stage); else if (m && m.zeppelin) enterZeppelin(); else if (m && m.boxoffice) enterBoxOffice();
+    else if (m && m.biplane) enterBiplane(); else enterLab();
   });
   $("to-lab").addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;  // a new tab or window: no airlock
@@ -4164,6 +4309,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     else if (m && m.stage) enterStage(m.stage);  // a double click on a stage goes in
     else if (key === TRENDS) enterZeppelin();  // and on the zeppelin, aboard
     else if (key === BOXOFFICE) enterBoxOffice();  // and on the box office, through its curtains
+    else if (key === NICHES) enterBiplane();  // and on the biplane, into its cockpit
   });
   $("d-prev").addEventListener("click", () => step(-1));
   $("d-next").addEventListener("click", () => step(1));
@@ -4194,6 +4340,10 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   // k its board and g the rising line on it, r its band, d the gondola.
   const ZEP_ICON = ["f.hhhhh..", "fbbbbbbb.", "bbkkkgbbb", "bbkggkbbb", "fbrrrrrb.", "f.lllll..", "...ddd..."];
   const ZEP_INK = { f: "#2f7f7a", h: "#f1f4f7", b: "#d3d9e0", k: "#16202c", g: "#4ff08a", l: "#9ba4b1", r: "#c0392b", d: "#4a515c" };
+  // The niche scout, small: the tail on the left, the propeller on the right. f its fin, w its wings, s
+  // the struts, b the fuselage and r its stripe, p the propeller, g the legs and o the wheel.
+  const PLANE_ICON = ["f..wwwww.", "f...s..s.", "fbbbbbbbp", ".bbrrrbbp", "...wwwww.", "....g.g..", ".....o..."];
+  const PLANE_INK = { f: "#c0392b", w: "#e8b13a", s: "#4a3a1e", b: "#f2c230", r: "#c0392b", p: "#8d949b", g: "#4a3a1e", o: "#2a2522" };
   function icon(g, kind, w, h) {
     const x = Math.floor(w / 2), y = h - (w > 9 ? 4 : 1);
     if (kind === "stage") { px(g, x - 4, y - 8, 9, 8, PAL.wall); px(g, x - 4, y - 10, 9, 2, PAL.roof); px(g, x - 3, y - 11, 7, 1, PAL.roof); px(g, x - 2, y - 5, 3, 5, PAL.door); px(g, x + 2, y - 7, 2, 3, PAL.number); }
@@ -4203,6 +4353,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     else if (kind === "clock") { px(g, x - 4, y - 8, 9, 6, "#1c1b1a"); px(g, x - 3, y - 6, 2, 2, "#f3a51f"); px(g, x + 1, y - 6, 2, 2, "#f3a51f"); px(g, x - 3, y - 2, 1, 2, "#3b3a37"); px(g, x + 3, y - 2, 1, 2, "#3b3a37"); }
     else if (kind === "screen") { px(g, x - 4, y - 14, 9, 12, "#1d1714"); px(g, x - 3, y - 13, 7, 10, "#4bb0ff"); px(g, x - 3, y - 6, 7, 3, "#2e86c1"); px(g, x - 2, y - 2, 1, 2, "#3a3530"); px(g, x + 2, y - 2, 1, 2, "#3a3530"); }
     else if (kind === "zeppelin") ZEP_ICON.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (ZEP_INK[row[c]]) px(g, x - 4 + c, y - 13 + r, 1, 1, ZEP_INK[row[c]]); });
+    else if (kind === "biplane") PLANE_ICON.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (PLANE_INK[row[c]]) px(g, x - 4 + c, y - 13 + r, 1, 1, PLANE_INK[row[c]]); });
     else if (kind === "boxoffice") {
       px(g, x - 4, y - 9, 9, 9, "#e9d5b0"); px(g, x - 1, y - 13, 3, 4, "#f3e4c4"); px(g, x, y - 14, 1, 1, "#d9a441");
       px(g, x - 4, y - 8, 9, 3, "#a3222f"); px(g, x - 3, y - 7, 7, 1, "#fff3d6"); px(g, x - 1, y - 4, 3, 4, "#3e3430"); px(g, x, y - 3, 1, 3, "#ffd58a");
@@ -4797,12 +4948,13 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   window.addEventListener("resize", fit);
   syncTime(true);
   requestAnimationFrame(loop);
-  // Back from the lab, a stage, the zeppelin or the box office: the way out opens and the lot zooms out of that door.
+  // Back from the lab, a stage, the zeppelin, the box office or the biplane: the way out opens and the lot zooms out of that door.
   if (window.FleetAirlock) {
     const AL = window.FleetAirlock, came = AL.arrival() || "", stage = /^from-stage-(.+)$/.exec(came);
     if (stage) AL.arrive("lot", { door: () => stageDoorOnScreen(stage[1]), look: stageLookOf(stage[1]), hold: 360 });
     else if (came === "from-zeppelin" && AL.zeppelinLook) AL.arrive("lot", { door: zepDoorOnScreen, look: AL.zeppelinLook(), hold: 360 });
     else if (came === "from-boxoffice" && AL.boxofficeLook) AL.arrive("lot", { door: boxDoorOnScreen, look: AL.boxofficeLook(), hold: 360 });
+    else if (came === "from-biplane" && AL.biplaneLook) AL.arrive("lot", { door: planeDoorOnScreen, look: AL.biplaneLook(), hold: 360 });
     else AL.arrive("lot", { door: labDoorOnScreen, hold: 360 });
   }
 })();
