@@ -365,7 +365,7 @@ To go in:
 You go in as on a film set. The picture closes in a circle on the stage, and its
 clapperboard comes up in the stage's colour: the stage's number, its VPS and its channels,
 in big letters. It claps (**Action!**), and the circle opens on the room. To leave, click
-**Exit** at the top right of the room, or the door in the room. The board comes up again
+**Exit** at the top right of the room, or the stage door in the room. The board comes up again
 with **Cut!**, then **That's a wrap**, and you are back where you came from, on the lot or
 on the board. Any key or click skips it.
 
@@ -387,7 +387,7 @@ room to see what it stands for, and click it to open its tab on the right:
 | The machine room | The VPS's processor, and how hard it works. | **Machine** |
 | The two dials, DISK and MEM | How full its disk and its memory are. | **Machine** |
 | The bin, by the desk | The videos you deleted, kept on your PC for 30 days. | **Bin** |
-| The door | The way out. | |
+| The stage door | The way out. Its red light flashes while a video is made. | |
 
 ### Videos
 
