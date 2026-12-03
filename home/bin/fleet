@@ -1882,7 +1882,7 @@ def save_plan(cfg: Config, plan: dict) -> None:
     p = plan_file(cfg)
     tmp = p.with_name(p.name + ".tmp")
     write_file(tmp, json.dumps(plan, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, p)
+    replace_file(tmp, p)
 
 
 @contextlib.contextmanager
@@ -2371,7 +2371,7 @@ def save_ideas(cfg: Config, d: dict) -> None:
     p = ideas_file(cfg)
     tmp = p.with_name(p.name + ".tmp")
     write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, p)
+    replace_file(tmp, p)
 
 
 def ideas_locked(cfg: Config):
@@ -2600,7 +2600,7 @@ def save_lab(cfg: Config, d: dict) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
     write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, p)
+    replace_file(tmp, p)
 
 
 def switch_applies(sw: dict, channel: str) -> bool:
@@ -3414,7 +3414,7 @@ def save_relays(cfg: Config, d: dict) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_name(p.name + ".tmp")
     write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, p)
+    replace_file(tmp, p)
 
 
 def relay_for(relays: list, channel: str):
@@ -4116,6 +4116,18 @@ def account_file(cfg: Config, platform: str, channel: str) -> Path:
     return publish_dir(cfg) / f"{platform}-{channel_key(channel)}.json"
 
 
+def replace_file(tmp: Path, path: Path) -> None:
+    """os.replace, waiting out a moment when Windows holds the old file open for a reader."""
+    for i in range(40):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if not IS_WINDOWS or i == 39:
+                raise
+            time.sleep(0.05)
+
+
 def save_private(cfg: Config, path: Path, data: dict) -> None:
     fresh = not publish_dir(cfg).is_dir()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -4123,7 +4135,7 @@ def save_private(cfg: Config, path: Path, data: dict) -> None:
     write_file(tmp, json.dumps(data, indent=2) + "\n")
     if not IS_WINDOWS:
         os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    replace_file(tmp, path)
     if fresh or not IS_WINDOWS:
         restrict_dir(path.parent)
 
@@ -4844,7 +4856,7 @@ def save_trends(cfg: Config, d: dict) -> None:
     p = trends_file(cfg)
     tmp = p.with_name(p.name + ".tmp")
     write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, p)
+    replace_file(tmp, p)
 
 
 def trends_locked(cfg: Config):
@@ -5629,7 +5641,7 @@ def save_boxoffice(cfg: Config, d: dict) -> None:
     p = boxoffice_file(cfg)
     tmp = p.with_name(p.name + ".tmp")
     write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, p)
+    replace_file(tmp, p)
 
 
 def box_entry(d: dict, channel: str) -> dict:
@@ -6695,7 +6707,7 @@ def save_niches(cfg: Config, d: dict) -> None:
     p = niches_file(cfg)
     tmp = p.with_name(p.name + ".tmp")
     write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
-    os.replace(tmp, p)
+    replace_file(tmp, p)
 
 
 def niche_score(views_day: float, room: float, spread: float) -> int:
