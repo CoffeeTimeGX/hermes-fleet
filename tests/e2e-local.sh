@@ -31,10 +31,16 @@ wait_for() { local n="$1"; shift; for _ in $(seq 1 "$n"); do "$@" >/dev/null 2>&
 # Capturing first avoids pipefail and SIGPIPE surprises from "CMD | grep -q".
 has() { local pat="$1" out; shift; out="$("$@" 2>&1 || true)"; grep -q -- "$pat" <<<"$out"; }
 
-export HOME="$T/home" FLEET_IGNORE_ENV_FILES=1 FLEET_STATE_DIR="$T/state" LIMIT_MARGIN_SECONDS=1
+# FLEET_SKILLS_ALLOW_ROOT: the VPS skills check answers as it does for the fleet user, also when
+# this test runs as root (it only reads here: nothing installs a skill).
+export HOME="$T/home" FLEET_IGNORE_ENV_FILES=1 FLEET_STATE_DIR="$T/state" LIMIT_MARGIN_SECONDS=1 FLEET_SKILLS_ALLOW_ROOT=1
 mkdir -p "$HOME" "$T/bin" "$T/secrets"/{vps1,vps2,vps3} "$T/jobs"
-# As if `fleet skills install` had put the listed lumina-sfx skill on the nodes.
-mkdir -p "$HOME/.claude/skills/lumina-sfx" && echo '{"name": "lumina-sfx"}' >"$HOME/.claude/skills/lumina-sfx/.fleet-skill.json"
+# As if `fleet skills install` had put the listed lumina-sfx skill on the nodes: the same marker,
+# with the tag and commit of vps/skills/skills.json, so the skills check finds it installed.
+mkdir -p "$HOME/.claude/skills/lumina-sfx"
+jq '.skills[] | select(.name == "lumina-sfx") | {name, repo, tag, commit, installed_at: "2026-01-01T00:00:00Z",
+  by: "hermes-fleet vps/skills/install.sh"}' "$REPO/vps/skills/skills.json" >"$HOME/.claude/skills/lumina-sfx/.fleet-skill.json"
+[[ "$(jq -r .commit "$HOME/.claude/skills/lumina-sfx/.fleet-skill.json")" =~ ^[0-9a-f]{40}$ ]] || fail "lumina-sfx is not in skills.json"
 install -m 755 "$REPO/tests/lib/claude-stub" "$T/bin/claude"
 export PATH="$T/bin:$PATH"
 
@@ -307,19 +313,19 @@ FC lab add mcp brave --command npx "--args=-y @brave/brave-search-mcp-server" --
   --channel "Space Facts" >/dev/null || fail "lab add mcp"
 printf 'ANTHROPIC_API_KEY=sk-test\nBRAVE_API_KEY=bk-from-vps1\n' >"$T/secrets/vps1/claude.env"
 F pause vps1 >/dev/null
-r1="$(FC dispatch --prompt "KEYS relayed one" --channel "Space Facts" --json 2>/dev/null | jq -r '.[0].id')"
-out="$(FC relay vps1 to vps2 --dry-run 2>&1)"
+r1="$(FC dispatch --prompt "KEYS relayed one" --channel "Space Facts" --json 2>/dev/null | jq -r '.[0].id')" || fail "dispatch r1"
+out="$(FC relay vps1 to vps2 --dry-run 2>&1)" || fail "relay --dry-run found a problem: $out"
 grep -q "moves: $r1 .*from vps1 to vps2" <<<"$out" && [[ -f "$W1/jobs/inbox/$r1.json" && ! -e "$W2/relay/space-facts" ]] \
   && pass "relay --dry-run says what would move, and changes nothing" || fail "relay dry run: $out"
-out="$(FC relay vps1 to vps2 --why "vps1 is paused for maintenance" 2>&1)"
+out="$(FC relay vps1 to vps2 --why "vps1 is paused for maintenance" 2>&1)" || fail "relay did not start: $out"
 grep -q "Space Facts is relayed: its new videos go to vps2 instead of vps1" <<<"$out" \
   && grep -q "moved $r1 (channel Space Facts) from vps1 to vps2" <<<"$out" \
   && pass "relay moves the videos that had not started, through this computer" || fail "relay: $out"
 check "the key the channel's MCP server names went to the relay's own folder, private" bash -c \
   "[[ \$(stat -c %a '$W2/relay/space-facts/keys.env') == 600 ]] && grep -q '^BRAVE_API_KEY=' '$W2/relay/space-facts/keys.env' \
    && ! grep -q BRAVE '$HOME/.config/fleet/providers/claude.env'"
-own="$(FC dispatch --prompt "KEYS own History" --channel History --json 2>/dev/null | jq -r '.[0].id')"
-out="$(FC dispatch --prompt "KEYS relayed two" --channel "space facts" 2>&1)"
+own="$(FC dispatch --prompt "KEYS own History" --channel History --json 2>/dev/null | jq -r '.[0].id')" || fail "dispatch own"
+out="$(FC dispatch --prompt "KEYS relayed two" --channel "space facts" 2>&1)" || fail "relay dispatch: $out"
 grep -q " on vps2 .*relayed from vps1" <<<"$out" && pass "the channel's new videos go to the relay's VPS" || fail "relay dispatch: $out"
 r2="$(awk '/^queued/{print $2}' <<<"$out")"
 wait_for 30 J --arg a "$r1" --arg b "$r2" --arg c "$own" \
@@ -333,9 +339,9 @@ check "vps2's own videos do not get the relay's key" bash -c "[[ ! -L '$W2/work/
 check "the job says where its work came from" J --arg id "$r2" '.[] | select(.id == $id) | .relay == "space-facts" and .relay_from == "vps1"'
 has "Space Facts: vps1 -> vps2" FC relay && pass "fleet relay shows the relay" || fail "relay show"
 F pause vps2 >/dev/null
-r3="$(FC dispatch --prompt "goes back home" --channel "Space Facts" --json 2>/dev/null | jq -r '.[0].id')"
+r3="$(FC dispatch --prompt "goes back home" --channel "Space Facts" --json 2>/dev/null | jq -r '.[0].id')" || fail "dispatch r3"
 F resume vps1 >/dev/null
-out="$(FC relay end vps1 2>&1)"
+out="$(FC relay end vps1 2>&1)" || fail "relay end: $out"
 grep -q "Space Facts: its new videos go to vps1 again" <<<"$out" && grep -q "moved $r3 (channel Space Facts) from vps2 to vps1" <<<"$out" \
   && pass "relay end sends the channel home, with the videos it had not started" || fail "relay end: $out"
 check "the relay's keys are gone from vps2" test ! -e "$W2/relay/space-facts/keys.env"
