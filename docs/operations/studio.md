@@ -6,8 +6,8 @@ Tailscale, and every VPS is a sound stage with its channel's name on the roof. Y
 which VPSs are making a video, what each Claude session is doing right now, what waits,
 and what finished today.
 
-It has two views of the same fleet, a lab, and an inside for each stage, with links at
-the top of each page:
+It has two views of the same fleet, a lab, an inside for each stage and a zeppelin, with
+links at the top of each page:
 
 - **Board**: the fleet as signs, slates and tables, for the facts at a glance.
 - **Pixel lot**: the fleet drawn as a pixel-art film lot, where everyone at work stands
@@ -18,6 +18,9 @@ the top of each page:
 - **Inside a stage**: the room where one VPS makes its videos. You see every video it
   made, its memory and its disk, and you can delete videos. See
   [Inside a stage](#inside-a-stage).
+- **The zeppelin**: the trend looker's gondola, over the lot. You see what rises on
+  YouTube in each channel's niche, and you answer Hermes' pitches. See
+  [Inside the zeppelin](#inside-the-zeppelin).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
@@ -25,9 +28,10 @@ can play back the last 24 hours.
 ![The studio board with an example fleet](../assets/studio.png)
 
 The board and the lot only watch: nothing on them changes the fleet. To act, ask the
-director, use the `fleet` commands, go into the lab, or go inside a stage. The lab changes
-what the next jobs get. Inside a stage you can pull and delete that VPS's videos. Both
-work only from your PC, or with the lab's key.
+director, use the `fleet` commands, go into the lab, go inside a stage, or board the
+zeppelin. The lab changes what the next jobs get. Inside a stage you can pull and delete
+that VPS's videos. Inside the zeppelin you answer Hermes' pitches. All three work only
+from your PC, or with the lab's key.
 
 ## Open it
 
@@ -39,10 +43,10 @@ fleet studio
 
 ```
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
-It looks at the VPSs every 20 seconds. Only two places change anything, and only
-from this computer: the lab (what the next jobs get) and the inside of a stage, where
-you can delete a video (its VPS lets it go once this computer has it, and this computer
-keeps its copy in a bin for 30 days).
+It looks at the VPSs every 20 seconds. Only three places change anything, and only
+from this computer: the lab (what the next jobs get), the inside of a stage, where you
+can delete a video (its VPS lets it go once this computer has it, and this computer keeps
+its copy in a bin for 30 days), and the zeppelin, where you answer Hermes' pitches.
 Press Ctrl+C to stop it.
 ```
 
@@ -215,7 +219,8 @@ channel's niche.
   stays dark until the trend looker has a YouTube key, and shows a red **!** when the
   last look had a problem.
 - While a pitch waits for your answer, a banner trails behind it: **PITCH 3**. Say *go 3*
-  to Hermes and the video is next on its channel's VPS.
+  to Hermes, or press **Go** inside the zeppelin, and the video is next on its channel's
+  VPS.
 - When the pitch can [shift the day](trends.md#shift-the-day), the banner also asks
   **SHIFT 3?**, and flyers flutter down from the gondola onto the roofs of the stages whose
   videos of today would turn to the trend. Each of those stages' cards says what would
@@ -223,7 +228,9 @@ channel's niche.
 - After dark its lights blink, and a searchlight sweeps the lot.
 
 Click it to open its card: the last look, each channel's top find and how fast it
-rises, the pitches and what became of them, and the YouTube quota used today.
+rises, the pitches and what became of them, and the YouTube quota used today. Then click
+**Board the zeppelin**, or double-click the zeppelin, to go inside: see
+[Inside the zeppelin](#inside-the-zeppelin).
 
 ![The trend looker's card: a pitch that can shift the day, and what each of today's other videos would become](../assets/studio-pixel-trends.png){ width="480" }
 
@@ -355,9 +362,14 @@ To go in:
 - On the board, click **Go inside** on the stage's roof.
 - Or open the stage's address yourself: `http://127.0.0.1:8740/stage.html?vps=vps2`.
 
-You go in through an airlock in the stage's colour. To leave, click **Exit** at the top
-right of the room, or the door in the room: you are back where you came from, on the lot
-or on the board.
+You go in as on a film set. The picture closes in a circle on the stage, and its
+clapperboard comes up in the stage's colour: the stage's number, its VPS and its channels,
+in big letters. It claps (**Action!**), and the circle opens on the room. To leave, click
+**Exit** at the top right of the room, or the door in the room. The board comes up again
+with **Cut!**, then **That's a wrap**, and you are back where you came from, on the lot or
+on the board. Any key or click skips it.
+
+![The way into stage 2: its clapperboard, before it claps](../assets/way-in-stage.png){ width="560" }
 
 Every stage has the same room, with everything in the same place. Only its colour and
 its number differ, so what you learn in one works in all of them. Point at a part of the
@@ -462,6 +474,86 @@ To see a stage without a fleet, open `home/studio/stage.html` from the repositor
 browser, and pick a stage. It shows an example stage with made-up videos, and changes
 stay on the page.
 
+## Inside the zeppelin
+
+The zeppelin over the lot is the [trend looker](trends.md). Its gondola is where you see
+what rises on YouTube in each channel's niche, and where you answer the videos Hermes
+pitches on it, without a message to Hermes.
+
+![Inside the zeppelin: the gondola on the left, a pitch that waits for your answer on the right](../assets/zeppelin.png)
+
+To go in:
+
+- On the pixel lot, click the zeppelin, then **Board the zeppelin** on its card. Or
+  double-click the zeppelin.
+- On the board, click **The zeppelin**, beside **Pixel lot** and **The lab**.
+- Or open its address yourself: `http://127.0.0.1:8740/zeppelin.html`.
+
+You board through the clouds: the lot sinks under them, a brass porthole comes up with the
+zeppelin's name plate, the altimeter climbs, a bell rings (**All aboard!**), and the
+porthole opens on the gondola. Coming out, it goes the other way down to the lot
+(**Landed**). Any key or click skips it.
+
+![Boarding the zeppelin: the porthole, its name plate and the altimeter](../assets/way-in-zeppelin.png){ width="560" }
+
+Point at a part of the gondola to see what it stands for, and click it to open its tab:
+
+| In the gondola | It stands for | It opens |
+| --- | --- | --- |
+| The pitch table, under the lamp | The pitches that wait for your answer. A marker hangs over it while one waits. | **Pitches** |
+| The flyer chute | A pitch that can shift the day: flyers flutter in it while one waits. | **Pitches** |
+| The glass in the floor | The lot far below, where the pitches become videos. | **Pitches** |
+| The trend board | A line for each channel's niche, bright while its top find rises. | **Rising** |
+| The windows | The niches the looker watches. The sky follows your clock. | **Rising** |
+| The spyglass | The last look, and when it was. | **Looker** |
+| The quota gauge | How much of today's YouTube quota the looker spent. | **Looker** |
+| The clock | The time, and the hour of the next look. | **Looker** |
+| The radio | The YouTube key: its lamp is green with a key, red without. | **Looker** |
+| The hatch | The way out. | |
+
+### Pitches
+
+Each pitch waits for your answer: its title, its channel and the VPS that makes it, what
+the video would show, and the video that rises. When the pitch can
+[shift the day](trends.md#shift-the-day), the card lists today's other videos and what
+each one would become.
+
+- **Go** makes the video next on its channel's VPS, first in its queue. It is the same as
+  saying *go 3* to Hermes.
+- **Go and shift the day** does that too, and turns today's other planned videos to the
+  same subject, each one on its own VPS and at its own time. It is the same as *shift 3*.
+- **Drop** lets the pitch go, like *drop 3*.
+
+Each answer takes two presses: the button asks **Sure?** first, and forgets after four
+seconds. The answers you gave stay under **Answered**, with what became of them. A pitch
+nobody answers fades after 48 hours.
+
+### Rising
+
+What the looker found in each channel's niche, the fastest first: each video's title, who
+made it, its views and its views an hour. A link opens the video on YouTube. Each channel
+says what the looker searches for, where and in which language, and from how many views
+an hour a video counts as rising. Change that with
+[`fleet trends watch`](trends.md#what-it-looks-for).
+
+### Looker
+
+When Hermes sends the looker (at 08:00, 13:00 and 18:00 on your PC's clock), how much of
+today's YouTube quota it spent, the last looks and what each one found, and the rules it
+keeps. It also says whether the looker has its YouTube key.
+
+**Full screen**, or F, fills the screen with the gondola: scroll down for the tabs.
+**Sound off** turns on its sounds: the wind outside, the engines, and a chime when a pitch
+comes in. It is the same switch as on the lot.
+
+From another device, the zeppelin shows but takes no answer until the device has the
+lab's key, as with the stages. Open the lab's `#key=` address that
+`fleet studio --tailnet` printed, then go to the zeppelin from there.
+
+To see the zeppelin without a fleet, open `home/studio/zeppelin.html` from the repository
+in your browser. It shows an example with made-up trends and pitches, and answers stay on
+the page.
+
 ## Watch from your phone
 
 Start the studio on your PC's Tailscale address instead:
@@ -472,13 +564,13 @@ fleet studio --tailnet
 
 ```
 Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
-It looks at the VPSs every 20 seconds. Only two places change anything, and only
-from this computer: the lab (what the next jobs get) and the inside of a stage, where
-you can delete a video (its VPS lets it go once this computer has it, and this computer
-keeps its copy in a bin for 30 days).
-To use the lab and the stages' insides on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
-and go to the stages from there. Keep that address to yourself: it lets the device change
-the lab, delete videos and talk to Hermes (it works until the studio stops).
+It looks at the VPSs every 20 seconds. Only three places change anything, and only
+from this computer: the lab (what the next jobs get), the inside of a stage, where you
+can delete a video (its VPS lets it go once this computer has it, and this computer keeps
+its copy in a bin for 30 days), and the zeppelin, where you answer Hermes' pitches.
+To use the lab, the stages' insides and the zeppelin on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+and go on from there. Keep that address to yourself: it lets the device change the lab,
+delete videos, answer pitches and talk to Hermes (it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
@@ -521,10 +613,12 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   devices on your tailnet can.
 - The server answers only requests addressed to your PC by its own name or address, so
   a web page from somewhere else cannot read the studio through your browser.
-- The board and the lot only read. The lab and the inside of a stage are the only pages
-  that send changes. The server takes them only from those pages, with the lab's key that
-  only your PC gets (or the `#key=` address), as JSON. See
+- The board and the lot only read. The lab, the inside of a stage and the inside of the
+  zeppelin are the only pages that send changes. The server takes them only from those
+  pages, with the lab's key that only your PC gets (or the `#key=` address), as JSON. See
   [Security](../reference/security.md#the-lab).
+- Inside the zeppelin, an answer runs `fleet trends go`, `shift` or `drop` on your PC,
+  as if you had typed it, and shows what it printed.
 - Inside a stage, your PC asks the VPS once a minute for its disk (`fleet-worker space`),
   over the same SSH connection as `fleet status`. A delete runs `fleet-worker delete` on
   the VPS, which refuses a video that is not finished or not pulled yet. Your PC's copy
@@ -536,10 +630,10 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   is uploaded anywhere. MP4 videos play in every common browser.
 
 To see the studio without a fleet, open `home/studio/studio.html` (the board),
-`home/studio/pixel.html` (the pixel lot), `home/studio/lab.html` (the lab) or
-`home/studio/stage.html` (inside a stage) from the repository in your browser. They show
-an example lot with made-up jobs, and an example lab and stages whose changes stay on the
-page.
+`home/studio/pixel.html` (the pixel lot), `home/studio/lab.html` (the lab),
+`home/studio/stage.html` (inside a stage) or `home/studio/zeppelin.html` (inside the
+zeppelin) from the repository in your browser. They show an example lot with made-up
+jobs, and an example lab, stages and zeppelin whose changes stay on the page.
 
 ## If something looks wrong
 
@@ -558,4 +652,6 @@ page.
 | Inside a stage: *vps2 does not answer, so nothing was deleted* | Your PC cannot reach the VPS now, and nothing changed. Try again later: [VPS unreachable](../runbooks/vps-unreachable.md). |
 | Inside a stage: *its worker is older than this fleet command* | Run `fleet sync vps2`, then try again. |
 | Inside a stage: *Could not look at vps2* | The VPS did not answer. Only the videos on your PC show until it does. Click **Look again** on the **Machine** tab later. |
+| Inside the zeppelin: *You can look, but not answer* | This device has no lab key. Open the lab's `#key=` address, then go to the zeppelin from there. |
+| Inside the zeppelin: *pitch 3 is already queued on vps1* | It was answered already, maybe in a message to Hermes. Look under **Answered**. |
 | `Tailscale is not connected on this computer` | Open Tailscale on your PC and sign in, then run `fleet studio --tailnet` again. |

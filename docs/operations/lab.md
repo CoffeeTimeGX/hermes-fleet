@@ -26,10 +26,10 @@ fleet studio
 
 ```
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
-It looks at the VPSs every 20 seconds. Only two places change anything, and only
-from this computer: the lab (what the next jobs get) and the inside of a stage, where
-you can delete a video (its VPS lets it go once this computer has it, and this computer
-keeps its copy in a bin for 30 days).
+It looks at the VPSs every 20 seconds. Only three places change anything, and only
+from this computer: the lab (what the next jobs get), the inside of a stage, where you
+can delete a video (its VPS lets it go once this computer has it, and this computer keeps
+its copy in a bin for 30 days), and the zeppelin, where you answer Hermes' pitches.
 Press Ctrl+C to stop it.
 ```
 
@@ -343,14 +343,14 @@ the lab too. They can look, but to change the lab or talk with Hermes they need 
 key. The studio prints an address with the key in it:
 
 ```
-To use the lab and the stages' insides on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
-and go to the stages from there. Keep that address to yourself: it lets the device change
-the lab, delete videos and talk to Hermes (it works until the studio stops).
+To use the lab, the stages' insides and the zeppelin on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+and go on from there. Keep that address to yourself: it lets the device change the lab,
+delete videos, answer pitches and talk to Hermes (it works until the studio stops).
 ```
 
 Open that address on the device. The lab keeps the key for that browser tab only, and
-takes it out of the address bar. The insides of the stages use the same key, when you go
-to them from the lab in that tab. Each time the studio starts, it makes a new key. Your
+takes it out of the address bar. The insides of the stages and of the zeppelin use the
+same key, when you go to them from the lab in that tab. Each time the studio starts, it makes a new key. Your
 PC itself needs no key.
 
 ## The `fleet lab` command

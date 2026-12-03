@@ -137,16 +137,18 @@ and routines. The jobs get the lab's parts when your PC sends them. Two things c
 the VPSs, from your PC and only when you ask: the lab's relay switchboard, which moves
 queued videos and a channel's keys through your PC (see [The relay](../operations/relay.md)),
 and the inside of a stage, where you delete a video (see
-[Inside a stage](../operations/studio.md#inside-a-stage)).
+[Inside a stage](../operations/studio.md#inside-a-stage)). Inside the zeppelin you answer
+Hermes' pitches, which can queue a video on a VPS (see
+[Inside the zeppelin](../operations/studio.md#inside-the-zeppelin)).
 
-**Who can change it.** The studio takes a change only from the lab's own page or the
-inside of a stage: addressed to the studio's own name, from a page of that same address
+**Who can change it.** The studio takes a change only from the lab's own page, the
+inside of a stage or the inside of the zeppelin: addressed to the studio's own name, from a page of that same address
 (its `Origin`), as JSON, and with the lab's key. Your PC gets the key with the page. Another device needs the address
 with `#key=` that `fleet studio --tailnet` prints, and the key is new each time the
 studio starts. A web page from anywhere else cannot send a change through your browser,
 and it cannot show the studio inside its own page to trick a click: the studio lets only
 its own pages do that, as the lot does with the lab. Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab,
-delete videos and talk to Hermes as you.
+delete videos, answer pitches and talk to Hermes as you.
 
 **Deleting videos.** A VPS deletes a video only once your PC has it: its worker refuses
 the rest. Your PC's copy goes to a bin for 30 days first. Only the studio's own pages,

@@ -4,7 +4,8 @@ The trend looker watches what is rising on YouTube in each channel's niche. When
 takes off, Hermes pitches you a video on the same subject, with its own angle. Answer
 *go 3* and that video is next in the channel's queue. Answer *shift 3* and the rest of
 today's videos turn to that subject too. On the studio's pixel lot, the trend looker is
-the zeppelin over the lot.
+the zeppelin over the lot, and you can board it to see what rises and answer the pitches:
+see [Inside the zeppelin](studio.md#inside-the-zeppelin).
 
 It runs on your PC, beside Hermes, never on a VPS. It only reads public YouTube data,
 with your own key, and it makes nothing without your *go* or *shift*.
@@ -41,6 +42,10 @@ with your own key, and it makes nothing without your *go* or *shift*.
     same, and also turns today's other videos to the trend: see
     [Shift the day](#shift-the-day). A pitch you do not answer expires after two days,
     because trends fade.
+
+    You can also answer inside the zeppelin, in `fleet studio`: **Go**, **Go and shift
+    the day** and **Drop** do the same as *go 3*, *shift 3* and *drop 3*, on your PC.
+    See [Inside the zeppelin](studio.md#inside-the-zeppelin).
 
 5. **Each morning**, the [daily report](scheduled-checks.md#the-daily-report) says how
    many looks and pitches there were, and which pitches still wait for your answer.

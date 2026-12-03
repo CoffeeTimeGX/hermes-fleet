@@ -429,7 +429,9 @@ and play the videos you have collected with `fleet pull`. Its **lab** (`/lab.htm
 where you change what the next jobs get, like `fleet lab`, and talk with Hermes. It
 looks at the VPSs every 20 seconds, changes nothing on them, and runs until you press
 Ctrl+C. Each stage has an inside (`/stage.html?vps=vps2`) with its videos, its memory
-and its disk, where you can pull and delete videos. With `--tailnet`, it also prints the
+and its disk, where you can pull and delete videos. The zeppelin has one too
+(`/zeppelin.html`), where you see what rises on YouTube and answer Hermes' pitches, like
+`fleet trends go`, `shift` and `drop`. With `--tailnet`, it also prints the
 lab's address with its key, for your other devices. See
 [The studio](../operations/studio.md) and [The lab](../operations/lab.md).
 

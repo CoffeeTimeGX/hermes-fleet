@@ -6,16 +6,7 @@ of its own channel. You talk to Hermes from the terminal or from Telegram on you
 phone. Hermes queues each video on its channel's VPS, watches the VPSs, collects the
 finished videos and tells you what happened.
 
-```mermaid
-flowchart LR
-  you["You<br/>(phone or PC)"] -- "Telegram or terminal" --> hermes["Hermes director<br/>on your home PC"]
-  hermes -- "fleet command, SSH over Tailscale" --> v1["vps1<br/>Claude session"]
-  hermes --> v2["vps2<br/>Claude session"]
-  hermes --> v3["vps3<br/>Claude session"]
-  hermes --> v4["vps4<br/>Claude session"]
-  hermes --> v5["vps5<br/>Claude session"]
-  v1 & v2 & v3 & v4 & v5 -- "fleet pull" --> results["fleet-results folder<br/>on your PC"]
-```
+![You tell Hermes "go 3" on Telegram or in the terminal. Hermes, on your home PC, directs the fleet with the fleet command, the studio and the lab, and keeps all the videos. A private Tailscale road, SSH only, takes the jobs out to five Hostinger VPSs and brings the videos back; the VPSs never meet. On each VPS, Claude Code makes one channel's videos on its own account, with your PC on or off. Above it all, the trend looker's zeppelin watches what rises on YouTube in each niche: Hermes pitches, you say go.](assets/readme/structure.png)
 
 ## The fleet at a glance
 
