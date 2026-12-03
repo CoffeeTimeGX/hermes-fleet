@@ -17,7 +17,9 @@ with your own key, and it makes nothing without your *go* or *shift*.
    the most views, and works out their views an hour.
 2. **When nothing new rises fast**, nothing happens: Hermes is not even woken.
 3. **When a video rises fast** (1,000 views an hour or more), Hermes decides whether it
-   would make a good video for that channel, and pitches you at most one per channel:
+   would make a good video for that channel, and pitches you at most one per channel.
+   It also reads how the channel's own videos do, from the [box office](box-office.md),
+   and leans toward what works there:
 
     ```
     New on YouTube for Space Facts: "Black hole spaghetti, explained" by Sky Lab,
@@ -192,3 +194,5 @@ uploads if you [publish](publishing.md) from the same project. Change the limit 
 - The pitches and the last looks are kept in `~/.config/fleet/trends.json`.
 - With no key yet, the zeppelin floats over the lot with its board dark, and its card
   says how to start it.
+- The [box office](box-office.md) reads your own channels' numbers with the same key. It
+  spends at most 600 units a day, apart from the trend looker's 2,000.

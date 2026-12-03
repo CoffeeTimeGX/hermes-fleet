@@ -6,8 +6,8 @@ Tailscale, and every VPS is a sound stage with its channel's name on the roof. Y
 which VPSs are making a video, what each Claude session is doing right now, what waits,
 and what finished today.
 
-It has two views of the same fleet, a lab, an inside for each stage and a zeppelin, with
-links at the top of each page:
+It has two views of the same fleet, a lab, an inside for each stage, a zeppelin and a box
+office, with links at the top of each page:
 
 - **Board**: the fleet as signs, slates and tables, for the facts at a glance.
 - **Pixel lot**: the fleet drawn as a pixel-art film lot, where everyone at work stands
@@ -19,8 +19,11 @@ links at the top of each page:
   made, its memory and its disk, and you can delete videos. See
   [Inside a stage](#inside-a-stage).
 - **The zeppelin**: the trend looker's gondola, over the lot. You see what rises on
-  YouTube in each channel's niche, and you answer Hermes' pitches. See
-  [Inside the zeppelin](#inside-the-zeppelin).
+  YouTube in each channel's niche and what works on your own channels, and you answer
+  Hermes' pitches. See [Inside the zeppelin](#inside-the-zeppelin).
+- **The box office**: the cinema next to the lot. You see how each channel's own videos do
+  on YouTube, TikTok and Instagram, and you fill its safe with the keys and sign-ins it
+  reads with. See [Inside the box office](#inside-the-box-office).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
@@ -28,10 +31,11 @@ can play back the last 24 hours.
 ![The studio board with an example fleet](../assets/studio.png)
 
 The board and the lot only watch: nothing on them changes the fleet. To act, ask the
-director, use the `fleet` commands, go into the lab, go inside a stage, or board the
-zeppelin. The lab changes what the next jobs get. Inside a stage you can pull and delete
-that VPS's videos. Inside the zeppelin you answer Hermes' pitches. All three work only
-from your PC, or with the lab's key.
+director, use the `fleet` commands, go into the lab, go inside a stage, board the
+zeppelin, or go to the box office. The lab changes what the next jobs get. Inside a stage
+you can pull and delete that VPS's videos. Inside the zeppelin you answer Hermes' pitches.
+In the box office you fill its safe, and count now. All four work only from your PC, or
+with the lab's key.
 
 ## Open it
 
@@ -43,10 +47,11 @@ fleet studio
 
 ```
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
-It looks at the VPSs every 20 seconds. Only three places change anything, and only
+It looks at the VPSs every 20 seconds. Only four places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
 can delete a video (its VPS lets it go once this computer has it, and this computer keeps
-its copy in a bin for 30 days), and the zeppelin, where you answer Hermes' pitches.
+its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, and
+the box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with.
 Press Ctrl+C to stop it.
 ```
 
@@ -145,6 +150,7 @@ Around the lot:
 | The screen | On the lawn, by the marquee | The videos you have collected with `fleet pull`. It shows the newest of each channel in turn. | The video on the screen, its channel and VPS, and **Watch** |
 | Nova, the head of development | At the easel by the pitch room, before stage 1 | Your ideas list: notes and features to build into the fleet later, best first. | Every idea in order, the one being pitched marked, `fleet ideas` |
 | The trend looker, a zeppelin | Over the lot | The trend looker on your PC: what is rising on YouTube in each channel's niche, and the videos Hermes pitches on it. | The last look, each channel's top find, the pitches, the day's quota, `fleet trends` |
+| The box office, a cinema | Across the boulevard, next to the lot | The box office on your PC: how your channels' own videos do on YouTube, TikTok and Instagram. Its marquee shows today's new views and the week's most watched video, and its queue grows with today's views. | The last count, what is set up, the videos counted, today's new views, the week's top video, `fleet boxoffice`, and **Enter the box office** |
 | Mira, the lab chief | At the door of the lab, the building with the glass dome after the last stage | The lab on your PC: what every job works with, and Hermes' proposals to change it. The lamp over the door blinks amber while a proposal waits. | What the lab holds, the proposals that wait, `fleet lab`, and **Enter the lab** |
 
 On each stage:
@@ -233,6 +239,23 @@ rises, the pitches and what became of them, and the YouTube quota used today. Th
 [Inside the zeppelin](#inside-the-zeppelin).
 
 ![The trend looker's card: a pitch that can shift the day, and what each of today's other videos would become](../assets/studio-pixel-trends.png){ width="480" }
+
+### The box office
+
+The cinema across the boulevard, next to the lot, is the [box office](box-office.md). It
+runs on your PC, beside Hermes, and every 3 hours counts how your channels' own videos do
+on YouTube, TikTok and Instagram.
+
+- Its marquee shows today's new views and the week's most watched video. Until a channel
+  is set up, it says **OPENING SOON**.
+- The longer the queue at its doors, the more new views came in today.
+- After dark, its marquee and its bulbs glow.
+
+Click it to open its card: the last count, how much is set up, the videos counted, today's
+new views, the week's top video, and any problem. Then click **Enter the box office**, or
+double-click the box office, to go in: see [Inside the box office](#inside-the-box-office).
+
+![The box office's card on the pixel lot: the cinema across the boulevard, with its marquee and its queue, and what it counted](../assets/studio-pixel-boxoffice.png)
 
 ### All day and all night
 
@@ -478,7 +501,8 @@ stay on the page.
 
 The zeppelin over the lot is the [trend looker](trends.md). Its gondola is where you see
 what rises on YouTube in each channel's niche, and where you answer the videos Hermes
-pitches on it, without a message to Hermes.
+pitches on it, without a message to Hermes. Its ticker brings the
+[box office](box-office.md)'s numbers: what works on your own channels.
 
 ![Inside the zeppelin: the gondola on the left, a pitch that waits for your answer on the right](../assets/zeppelin.png)
 
@@ -486,7 +510,8 @@ To go in:
 
 - On the pixel lot, click the zeppelin, then **Board the zeppelin** on its card. Or
   double-click the zeppelin.
-- On the board, click **The zeppelin**, beside **Pixel lot** and **The lab**.
+- On the board, click **The zeppelin**, beside **Pixel lot**, **The lab** and **The box
+  office**.
 - Or open its address yourself: `http://127.0.0.1:8740/zeppelin.html`.
 
 You board through the clouds: the lot sinks under them, a brass porthole comes up with the
@@ -505,6 +530,7 @@ Point at a part of the gondola to see what it stands for, and click it to open i
 | The glass in the floor | The lot far below, where the pitches become videos. | **Pitches** |
 | The trend board | A line for each channel's niche, bright while its top find rises. | **Rising** |
 | The windows | The niches the looker watches. The sky follows your clock. | **Rising** |
+| The ticker, under its glass dome | The box office's numbers: what works on your own channels. Its lamp is green with numbers, amber with none yet, and red when the box office cannot be read. | **What works** |
 | The spyglass | The last look, and when it was. | **Looker** |
 | The quota gauge | How much of today's YouTube quota the looker spent. | **Looker** |
 | The clock | The time, and the hour of the next look. | **Looker** |
@@ -536,6 +562,17 @@ says what the looker searches for, where and in which language, and from how man
 an hour a video counts as rising. Change that with
 [`fleet trends watch`](trends.md#what-it-looks-for).
 
+### What works
+
+How each channel's own videos do, from the [box office](box-office.md#what-works): a
+typical video on each platform, the best this week, the words in titles that do better or
+worse, and whether the channel is up or down. Hermes reads these same lines before it
+pitches. A pitch that waits shows them too, under **Pitches**: what does better on its
+channel, and how the videos from trend pitches did there. Every number, and the safe, are
+in the box office.
+
+![The zeppelin's What works tab: for Space Facts, a typical video on each platform, the best this week, and the words in titles that do better or worse](../assets/zeppelin-works.png)
+
 ### Looker
 
 When Hermes sends the looker (at 08:00, 13:00 and 18:00 on your PC's clock), how much of
@@ -554,6 +591,97 @@ To see the zeppelin without a fleet, open `home/studio/zeppelin.html` from the r
 in your browser. It shows an example with made-up trends and pitches, and answers stay on
 the page.
 
+## Inside the box office
+
+The cinema across the boulevard is the [box office](box-office.md). Its lobby is where you
+see how each channel's own videos do on YouTube, TikTok and Instagram, and what works on
+each channel, and where you fill the safe with the keys and sign-ins it reads with.
+
+![Inside the box office: the lobby on the left, the channels' numbers on the right](../assets/boxoffice.png)
+
+To go in:
+
+- On the pixel lot, click the box office, then **Enter the box office** on its card. Or
+  double-click the box office.
+- On the board, click **The box office**, beside **Pixel lot**, **The lab** and **The
+  zeppelin**.
+- Or open its address yourself: `http://127.0.0.1:8740/boxoffice.html`.
+
+You go in as at the pictures: the lot dives toward the box office's doors, and red
+curtains close (**Tickets, please**). A ticket comes down, its stub is torn off, and the
+till rings. Then the curtains part on the lobby (**Enjoy the show!**). Coming out, the
+curtains close on **The end**, then part on the lot (**Thanks for coming**). Any key or
+click skips it.
+
+![The way into the box office: the red curtains, and a ticket that says ADMIT ONE](../assets/way-in-boxoffice.png){ width="560" }
+
+Point at a part of the lobby to see what it stands for, and click it to open its tab:
+
+| In the lobby | It stands for | It opens |
+| --- | --- | --- |
+| The now showing board | The week's most watched videos. Its bulbs chase round it. | **Now showing** |
+| The chart, on the back wall | The new views of each day, by platform. | **Now showing** |
+| The posters | Your channels, and their numbers. | **Now showing** |
+| The queue, between the ropes | Today's new views: the more views, the longer the queue. | **Now showing** |
+| The doors under SCREEN | What works on each channel. | **What works** |
+| The popcorn machine | The hits: the videos that did 1.5x better than usual. It pops for each one. | **What works** |
+| The safe, in the wall | The keys and sign-ins the box office reads with. | **The safe** |
+| The ticket booth | The counts, and when the last one was. | **Counts** |
+| The till, on the booth | Count now. | **Counts** |
+| The clock | When the next count is. | **Counts** |
+| The quota dial | How much of today's YouTube quota the box office spent. | **Counts** |
+| The exit | The way out. | |
+
+### Now showing
+
+The week in numbers: the videos counted, the views this week, the new views today and the
+last count. Then the week's most watched video, a chart of the new views of each of the
+last 14 days by platform, and a card for each channel. The card says what each platform
+holds for the channel (its account, its videos, a typical video's views, this week's
+videos and views, its followers) and lists its newest videos. Each video says how it did
+against a typical one, like **2.1x**, or **new** while it is under two days old.
+
+### What works
+
+For each channel, what the box office found: a typical video on each platform, the best
+this week, the words in titles that do better or worse, the length that does best, how
+the videos from trend pitches did, and whether the channel is up or down. Then its hits
+and its misses, each with a link to the video. See [What works](box-office.md#what-works).
+
+### The safe
+
+What is set up for each channel on each platform, and boxes to put in more. A box is for
+writing only: what you type is checked with its platform, saved on your PC, and never
+shown again. See [The safe](box-office.md#the-safe).
+
+- **Put it in the safe** saves what you typed in the box beside it.
+- **Sign in with TikTok** opens TikTok's sign-in in your browser. It works only on your PC.
+- **Forget** takes a channel's sign-in out. It asks **Sure? Forget it** first: press it
+  again within four seconds to do it.
+
+When something needs a fix, or nothing is set up yet, the box office opens on this tab.
+A problem shows in red under its channel.
+
+### Counts
+
+**Count now** reads every channel that is set up, as `fleet boxoffice look` does. Under
+it: when Hermes sends the box office (every 3 hours), today's YouTube quota, and the last
+counts, with what each one read and found.
+
+**Full screen**, or F, fills the screen with the lobby: scroll down for the tabs. **Sound
+off** turns on its sounds: the town outside, the hall's air, a chime and flying tickets
+when a new count comes in, a printer when the safe takes something, and a drawer when it
+forgets a sign-in. It is the same switch as on the lot.
+
+From another device, the box office shows its numbers, but its safe stays shut until the
+device has the lab's key, as with the stages. Open the lab's `#key=` address that
+`fleet studio --tailnet` printed, then go to the box office from there. TikTok's sign-in
+still works only on your PC.
+
+To see the box office without a fleet, open `home/studio/boxoffice.html` from the
+repository in your browser. It shows an example with made-up numbers, and its safe takes
+nothing.
+
 ## Watch from your phone
 
 Start the studio on your PC's Tailscale address instead:
@@ -564,13 +692,16 @@ fleet studio --tailnet
 
 ```
 Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
-It looks at the VPSs every 20 seconds. Only three places change anything, and only
+It looks at the VPSs every 20 seconds. Only four places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
 can delete a video (its VPS lets it go once this computer has it, and this computer keeps
-its copy in a bin for 30 days), and the zeppelin, where you answer Hermes' pitches.
-To use the lab, the stages' insides and the zeppelin on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, and
+the box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with.
+To use the lab, the stages' insides, the zeppelin and the box office on another of your
+devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
 and go on from there. Keep that address to yourself: it lets the device change the lab,
-delete videos, answer pitches and talk to Hermes (it works until the studio stops).
+delete videos, answer pitches, fill the box office's safe and talk to Hermes (it works
+until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
@@ -579,8 +710,8 @@ devices on your tailnet too. With the fleet's
 [Tailscale policy](../tailscale.md), only your own devices can open it.
 
 Your phone can look at the lab and inside the stages with the first address. To change
-the lab, talk with Hermes or delete videos from the phone, open the address with `#key=`
-instead, and go to the stages from the lab. See [The lab](lab.md#from-another-device).
+the lab, talk with Hermes, delete videos or fill the box office's safe from the phone, open
+the address with `#key=` instead, and go to the stages from the lab. See [The lab](lab.md#from-another-device).
 
 The first time, Windows may ask whether Python may communicate on networks. Allow it on
 private networks: Tailscale marks its own network as private on Windows. If you
@@ -613,12 +744,16 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   devices on your tailnet can.
 - The server answers only requests addressed to your PC by its own name or address, so
   a web page from somewhere else cannot read the studio through your browser.
-- The board and the lot only read. The lab, the inside of a stage and the inside of the
-  zeppelin are the only pages that send changes. The server takes them only from those
-  pages, with the lab's key that only your PC gets (or the `#key=` address), as JSON. See
-  [Security](../reference/security.md#the-lab).
+- The board and the lot only read. The lab, the inside of a stage, the inside of the
+  zeppelin and the box office are the only pages that send changes. The server takes them
+  only from those pages, with the lab's key that only your PC gets (or the `#key=`
+  address), as JSON. See [Security](../reference/security.md#the-lab).
 - Inside the zeppelin, an answer runs `fleet trends go`, `shift` or `drop` on your PC,
   as if you had typed it, and shows what it printed.
+- In the box office, the safe sends what you typed to your PC once. Your PC checks it with
+  its platform, saves it in the `publish` folder of your secrets, and never sends it back:
+  the page only hears whether it is set. **Count now** runs `fleet boxoffice look` on your
+  PC. The box office reads the platforms from your PC, never from a VPS.
 - Inside a stage, your PC asks the VPS once a minute for its disk (`fleet-worker space`),
   over the same SSH connection as `fleet status`. A delete runs `fleet-worker delete` on
   the VPS, which refuses a video that is not finished or not pulled yet. Your PC's copy
@@ -631,9 +766,10 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
 
 To see the studio without a fleet, open `home/studio/studio.html` (the board),
 `home/studio/pixel.html` (the pixel lot), `home/studio/lab.html` (the lab),
-`home/studio/stage.html` (inside a stage) or `home/studio/zeppelin.html` (inside the
-zeppelin) from the repository in your browser. They show an example lot with made-up
-jobs, and an example lab, stages and zeppelin whose changes stay on the page.
+`home/studio/stage.html` (inside a stage), `home/studio/zeppelin.html` (inside the
+zeppelin) or `home/studio/boxoffice.html` (the box office) from the repository in your
+browser. They show an example lot with made-up jobs, and an example lab, stages, zeppelin
+and box office whose changes stay on the page.
 
 ## If something looks wrong
 
@@ -654,4 +790,7 @@ jobs, and an example lab, stages and zeppelin whose changes stay on the page.
 | Inside a stage: *Could not look at vps2* | The VPS did not answer. Only the videos on your PC show until it does. Click **Look again** on the **Machine** tab later. |
 | Inside the zeppelin: *You can look, but not answer* | This device has no lab key. Open the lab's `#key=` address, then go to the zeppelin from there. |
 | Inside the zeppelin: *pitch 3 is already queued on vps1* | It was answered already, maybe in a message to Hermes. Look under **Answered**. |
+| The box office's marquee says **OPENING SOON** | Nothing is set up yet. Go in and fill the safe: see [Box office](box-office.md#set-it-up). |
+| Inside the box office: *Shut on this device* | This device has no lab key. Open the lab's `#key=` address, then go to the box office from there. |
+| Inside the box office: a problem in red under a channel | A sign-in ended or lost a permission. Do what it says, in the safe. See [Box office](box-office.md#if-something-goes-wrong). |
 | `Tailscale is not connected on this computer` | Open Tailscale on your PC and sign in, then run `fleet studio --tailnet` again. |

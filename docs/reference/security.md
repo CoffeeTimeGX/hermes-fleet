@@ -27,7 +27,8 @@ says what protects what, and where the limits are.
 | Hostinger API tokens (optional) | The director's `.env` | Everything in that Hostinger account |
 | Tailscale auth key | Your PC (`~/.config/fleet/secrets/tailscale.env`) | Adding machines to your tailnet as `tag:fleet` |
 | The fleet SSH key | Your PC (`~/.ssh/fleet_ed25519`) | The `fleet` and `root` users on every VPS |
-| Publishing apps and sign-ins (optional) | Your PC only (`~/.config/fleet/secrets/publish/`) | Uploading to your channels' YouTube, TikTok and Instagram accounts |
+| Publishing apps and sign-ins (optional) | Your PC only (`~/.config/fleet/secrets/publish/`) | Uploading to your channels' YouTube, TikTok and Instagram accounts, and reading their videos' numbers for the box office |
+| The YouTube API key (optional) | Your PC only (`~/.config/fleet/secrets/publish/`) | Reading public YouTube data for the trend looker and the box office, within your Google Cloud project's quota |
 | Keys for the lab's MCP servers (optional) | Your PC (`~/.config/fleet/secrets/<vps>/claude.env`) and that VPS, in the same file as its Claude credential | The outside service, such as a search API |
 
 None of them is in the repository, and none passes through a chat: you type them into
@@ -123,6 +124,14 @@ a public link, so for those few minutes the fleet shares that one file with Tail
 Funnel, on a random secret path, and switches it off again. Nothing else on your PC is
 shared. See [Publishing](../operations/publishing.md).
 
+**The box office** reads your channels' numbers from your PC, with each platform's
+official API and the same sign-ins as publishing, and it never posts. Its safe, in the
+studio, takes keys and sign-ins. It checks them with the platform when it can, saves them
+in the same `publish/` folder, and never sends them back: not to the page, not to Hermes,
+not to a VPS. The page only learns whether each one is set. A TikTok sign-in starts only
+on your PC itself, because TikTok sends it back to `127.0.0.1`. See
+[Box office](../operations/box-office.md#the-safe).
+
 Hermes runs commands in your user account. Its guardrails are its instructions
 (`SOUL.md` and the skills), the approvals it asks for before risky steps, and a deny list
 that `fleet init` sets: no `fleet exec all ... rm -rf`, no reading the secrets folder or
@@ -139,16 +148,18 @@ queued videos and a channel's keys through your PC (see [The relay](../operation
 and the inside of a stage, where you delete a video (see
 [Inside a stage](../operations/studio.md#inside-a-stage)). Inside the zeppelin you answer
 Hermes' pitches, which can queue a video on a VPS (see
-[Inside the zeppelin](../operations/studio.md#inside-the-zeppelin)).
+[Inside the zeppelin](../operations/studio.md#inside-the-zeppelin)). The box office
+connects to no VPS: its safe keeps keys on your PC (see
+[Inside the box office](../operations/studio.md#inside-the-box-office)).
 
 **Who can change it.** The studio takes a change only from the lab's own page, the
-inside of a stage or the inside of the zeppelin: addressed to the studio's own name, from a page of that same address
+inside of a stage, the inside of the zeppelin or the box office: addressed to the studio's own name, from a page of that same address
 (its `Origin`), as JSON, and with the lab's key. Your PC gets the key with the page. Another device needs the address
 with `#key=` that `fleet studio --tailnet` prints, and the key is new each time the
 studio starts. A web page from anywhere else cannot send a change through your browser,
 and it cannot show the studio inside its own page to trick a click: the studio lets only
 its own pages do that, as the lot does with the lab. Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab,
-delete videos, answer pitches and talk to Hermes as you.
+delete videos, answer pitches, fill the box office's safe and talk to Hermes as you.
 
 **Deleting videos.** A VPS deletes a video only once your PC has it: its worker refuses
 the rest. Your PC's copy goes to a bin for 30 days first. Only the studio's own pages,

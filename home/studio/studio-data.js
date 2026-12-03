@@ -359,6 +359,171 @@
       ],
     };
   }
+  // ---------------------------------------------------------------- the example box office
+  // Each example channel's own videos on YouTube, TikTok and Instagram, made up, and what works,
+  // worked out as fleet works it out (box_analysis, box_lines). The box office's lobby shows it all;
+  // the lot's marquee reads boxSummary() of it, and the zeppelin's analysis boxZeppelin().
+  const BOX_PLATS = ["youtube", "tiktok", "instagram"];
+  const BOX_NAME = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
+  const views = (n) => Number(n || 0).toLocaleString("en-US");
+  const EX_TITLES = {
+    "Space Facts": ["Mars in a minute", "Black holes eat light", "Secrets of Saturn's rings", "Why the Moon is grey", "Rockets explained", "Secrets of the Sun",
+      "How big is the Sun?", "The coldest place in space", "Facts about Venus", "Secrets of Jupiter's storm", "What is a light year?", "Comet facts for kids",
+      "Europa's hidden ocean", "Why Mars is red"],
+    History: ["Roman roads", "The Silk Road", "Secrets of the pyramids", "Ancient Olympic games", "The first maps", "How the printing press spread",
+      "The first postal service", "Secrets of Roman coins", "Who built Stonehenge?", "Facts about Vikings", "The Library of Alexandria", "Why Rome fell"],
+    Cooking: ["Crispy roast potatoes", "Fluffy pancakes", "Tomato sauce from scratch", "One pan lemon chicken", "Bread in three ingredients",
+      "Secrets of crispy rice", "The perfect boiled egg", "Knife skills for beginners", "Easy dinners in 10 minutes", "One pan pasta"],
+    Nature: ["How octopuses change colour", "How whales sleep", "The secret life of bees", "Why leaves change colour", "Owls in a minute",
+      "Secrets of the deep sea", "Facts about frogs", "How ants build cities", "Why cats purr", "Octopus opens a jar", "Birds that talk"],
+    Mysteries: [],
+  };
+  // [YouTube, TikTok, Instagram]: a handle, true (set up), or what it still needs
+  const EX_SETUP = {
+    "Space Facts": ["@spacefacts", true, "@spacefacts"], History: ["@historyinminutes", "its TikTok sign-in", "@history.minutes"],
+    Cooking: ["@onepancooking", "a TikTok sign-in that may read its videos (video.list)", "its Instagram token"],
+    Nature: ["@wildminutes", true, "@wild.minutes"], Mysteries: ["the YouTube API key and its handle", "its TikTok sign-in", "its Instagram token"],
+  };
+  const EX_TYPICAL = { "Space Facts": [900, 2600, 700], History: [1400, 0, 520], Cooking: [2200, 0, 0], Nature: [3100, 9800, 1600] };
+  function rand(seed) { let x = (seed >>> 0) || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
+  function median(xs) { const s = xs.slice().sort((a, b) => a - b), n = s.length; return !n ? 0 : n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2; }
+  const STOP = new Set("a an and are as at be been but by can could did do does for from had has have he her his i if in into is it its just me my not of on or our she so than that the their them then there these they this those to too us was we were will with you your".split(" "));
+  const wordsOf = (t) => Array.from(new Set((String(t || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter((w) => w.length >= 3 && !STOP.has(w) && !/^\d+$/.test(w)))).sort();
+  // What works, as fleet works it out (box_analysis), for the example's own numbers.
+  function analyse(c, now) {
+    const plats = {}, videos = [];
+    for (const p of BOX_PLATS) {
+      const vids = c.raw[p] || [];
+      if (!vids.length) continue;
+      const hrs = (v) => (now - Date.parse(v.published)) / 3600000;
+      const judged = vids.filter((v) => hrs(v) >= 48).slice(0, 30), typical = judged.length >= 3 ? median(judged.map((v) => v.views)) : 0;
+      const week = vids.filter((v) => hrs(v) >= 0 && hrs(v) <= 168);
+      plats[p] = { videos: vids.length, judged: judged.length, typical: Math.round(typical), followers: c.followers[p], looked: c.looked[p],
+        week: { videos: week.length, views: week.reduce((a, v) => a + v.views, 0) } };
+      for (const v of vids) { const h = hrs(v); videos.push(Object.assign({}, v, { platform: p, hours: Math.round(h * 10) / 10, x: typical && h >= 48 ? Math.round((v.views / typical) * 100) / 100 : null })); }
+    }
+    const judged = videos.filter((v) => v.x != null && v.hours <= 60 * 24), week = videos.filter((v) => v.hours >= 0 && v.hours <= 168);
+    const scored = week.filter((v) => v.x != null);
+    const best = scored.length ? scored.reduce((a, b) => (b.x > a.x || (b.x === a.x && b.views > a.views) ? b : a)) : week.length ? week.reduce((a, b) => (b.views > a.views ? b : a)) : null;
+    const ranked = judged.slice().sort((a, b) => b.x - a.x);
+    const byWord = {};
+    for (const v of judged) for (const w of wordsOf(v.title)) (byWord[w] = byWord[w] || []).push(v.x);
+    const need = judged.length < 20 ? 2 : 3, r2 = (v) => Math.round(v * 100) / 100;
+    const rows = Object.entries(byWord).filter(([, xs]) => xs.length >= need).map(([word, xs]) => ({ word, x: r2(median(xs)), videos: xs.length }));
+    const better = rows.filter((r) => r.x >= 1.3).sort((a, b) => b.x - a.x || b.videos - a.videos || (a.word < b.word ? -1 : 1)).slice(0, 5);
+    const worse = rows.filter((r) => r.x <= 0.75).sort((a, b) => a.x - b.x || b.videos - a.videos || (a.word < b.word ? -1 : 1)).slice(0, 5);
+    const groups = {};
+    for (const v of judged) if (v.seconds > 0) (groups[v.seconds <= 60 ? "under a minute" : v.seconds <= 180 ? "of one to three minutes" : "over three minutes"] = groups[v.seconds <= 60 ? "under a minute" : v.seconds <= 180 ? "of one to three minutes" : "over three minutes"] || []).push(v.x);
+    const meds = Object.fromEntries(Object.entries(groups).filter(([, xs]) => xs.length >= 3).map(([k, xs]) => [k, median(xs)]));
+    let length = null;
+    if (Object.keys(meds).length >= 2) {
+      const top = Object.keys(meds).reduce((a, b) => (meds[b] > meds[a] ? b : a)), rest = median(Object.entries(groups).filter(([k]) => k !== top).flatMap(([, xs]) => xs));
+      if (rest > 0 && meds[top] >= 1.25 * rest) length = { best: top, x: Math.round((meds[top] / rest) * 10) / 10 };
+    }
+    const mine = judged.filter((v) => v.pitched).map((v) => v.x);
+    const recent = judged.filter((v) => v.hours <= 16 * 24).map((v) => v.x), before = judged.filter((v) => v.hours > 16 * 24 && v.hours <= 30 * 24).map((v) => v.x);
+    const pick = (v) => v && { id: v.id, title: v.title, url: v.url, platform: v.platform, views: v.views, x: v.x, hours: v.hours };
+    return { platforms: plats, best: pick(best), hits: ranked.filter((v) => v.x >= 1.5).slice(0, 3).map(pick), misses: ranked.slice().reverse().filter((v) => v.x <= 0.5).slice(0, 3).map(pick),
+      better, worse, length, pitched: mine.length ? { videos: mine.length, x: r2(median(mine)) } : null,
+      trend: recent.length >= 3 && before.length >= 3 && median(before) > 0 ? { pct: Math.round((median(recent) / median(before) - 1) * 100), recent: recent.length, before: before.length } : null,
+      judged: judged.length, videos };
+  }
+  // The same words as fleet's box_lines.
+  function linesOf(a) {
+    const out = [], typ = BOX_PLATS.filter((p) => a.platforms[p] && a.platforms[p].typical).map((p) => BOX_NAME[p] + " " + views(a.platforms[p].typical) + " views");
+    if (typ.length) out.push("A typical video: " + typ.join(", ") + ".");
+    const b = a.best;
+    if (b) out.push('Best this week: "' + b.title + '" on ' + BOX_NAME[b.platform] + ", " + views(b.views) + " views" + (b.x != null ? ", " + b.x + "x a typical one." : b.hours < 48 ? " (too new to judge)." : " (too few videos yet to judge)."));
+    for (const [k, w] of [["better", "Doing better"], ["worse", "Doing worse"]]) if (a[k].length) out.push(w + ": titles with " + a[k].slice(0, 4).map((r) => '"' + r.word + '" (' + r.x + "x, " + r.videos + " videos)").join(", ") + ".");
+    if (a.length) out.push("Videos " + a.length.best + " do " + a.length.x + "x better than the others.");
+    if (a.pitched) out.push("Videos from trend pitches: " + a.pitched.x + "x a typical one (" + a.pitched.videos + " video" + (a.pitched.videos === 1 ? "" : "s") + ").");
+    if (a.trend) out.push((a.trend.pct >= 0 ? "Up " : "Down ") + Math.abs(a.trend.pct) + "%: the videos of the last two weeks against the two weeks before.");
+    return out;
+  }
+  const dayKey = (t) => { const d = new Date(t), p = (x) => String(x).padStart(2, "0"); return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()); };
+  function exampleBox(lot) {
+    lot = lot || exampleLot();
+    const t = Date.now(), hr = 3600000, iso = (h) => new Date(t - h * hr).toISOString();
+    const chans = [];
+    for (const n of lot.nodes || []) for (const ch of n.channels || []) chans.push([ch, n.name]);
+    if (!chans.length) chans.push(["Space Facts", "vps1"]);
+    const out = { example: true, generated_at: iso(0), fleet_version: "1.14.0", writable: true, local: true, every_hours: 3, young_hours: 48,
+      kept_in: "~/.config/fleet/secrets/publish", keys: { youtube: true, tiktok_app: true }, tiktok_redirect: "http://127.0.0.1:8741/callback/",
+      last_look: iso(1.2), quota: { used: 36, most: 600 }, channels: [], looks: [] };
+    for (const [ch, on] of chans) {
+      const r = rand(Array.from(ch).reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)), su = EX_SETUP[ch] || [false, false, false];
+      const typ = EX_TYPICAL[ch] || [0, 0, 0], titles = EX_TITLES[ch] || [], c = { channel: ch, on, raw: {}, followers: {}, looked: {}, notes: {}, setup: {} };
+      BOX_PLATS.forEach((p, i) => {
+        const s = su[i], ready = s === true || (typeof s === "string" && s.startsWith("@"));
+        c.setup[p] = ready ? { ready: true, account: typeof s === "string" ? s : "", title: p === "youtube" ? ch : "", needs: "", since: iso(24 * 20), publishes: p === "tiktok" }
+          : { ready: false, needs: typeof s === "string" ? s : "", account: "" };
+        if (!ready || !typ[i] || !titles.length) return;
+        c.looked[p] = iso(1.2);
+        c.followers[p] = Math.round(typ[i] * (3 + r() * 6));
+        const vids = [];
+        for (let k = 0; k < Math.min(titles.length, 11 + Math.floor(r() * 3)); k++) {
+          const title = titles[(k * 5 + i) % titles.length], h = 9 + k * (26 + r() * 10);
+          let f = Math.exp((r() - 0.5) * 1.4);
+          if (/secret/i.test(title)) f *= 2.3; if (/facts/i.test(title)) f *= 0.35;
+          const pitched = ch === "Space Facts" && (k === 2 || k === 6);  // made from trend pitches: they do well here
+          if (pitched) f *= 3.6;
+          const seconds = p === "youtube" && k % 4 === 3 ? 420 + Math.floor(r() * 300) : k % 3 === 2 ? 75 + Math.floor(r() * 90) : 34 + Math.floor(r() * 25);
+          if (seconds <= 60) f *= 1.6;
+          vids.push({ id: (p === "youtube" ? "yt:" : p === "tiktok" ? "tt:" : "ig:") + ch.slice(0, 2).toLowerCase() + k, title, published: iso(h), url: "",
+            views: Math.max(12, Math.round(typ[i] * f * Math.min(1, h / 60))), likes: 0, seconds, pitched });
+        }
+        c.raw[p] = vids;
+      });
+      if (ch === "Nature") c.notes.instagram = { text: "Instagram said HTTP 400: Error validating access token: Session has expired", since: iso(5) };
+      const a = analyse(c, t), vids = a.videos;
+      delete a.videos;
+      const days = [];
+      for (let k = 13; k >= 0; k--) {
+        const row = {};
+        BOX_PLATS.forEach((p, i) => { if (c.raw[p]) row[p] = Math.round(typ[i] * (0.35 + r() * 0.6) * (1 + (13 - k) / 18) * (k === 0 ? 0.55 : 1)); });
+        days.push([dayKey(t - k * 24 * hr), row]);
+      }
+      out.channels.push({ channel: ch, on, setup: c.setup, notes: c.notes, followers: c.followers, looked: c.looked, days, analysis: a, lines: linesOf(a),
+        videos: Object.fromEntries(BOX_PLATS.map((p) => [p, vids.filter((v) => v.platform === p)])) });
+    }
+    for (let k = 0; k < 10; k++) {
+      const v = {}, g = {};
+      for (const c of out.channels) for (const p of BOX_PLATS) if ((c.videos[p] || []).length) { v[p] = (v[p] || 0) + c.videos[p].length; g[p] = (g[p] || 0) + Math.round(400 + ((k * 37) % 11) * 90); }
+      out.looks.push({ at: iso(1.2 + 3 * k), units: 3 * out.channels.filter((c) => c.setup.youtube.ready).length, videos: v, gained: k === 9 ? {} : g,
+        errors: k < 2 ? ["Instagram for Nature: Instagram said HTTP 400: Error validating access token: Session has expired"] : [] });
+    }
+    out.best = boxBest(out);
+    return out;
+  }
+  function boxBest(d) {
+    let best = null;
+    for (const c of d.channels || []) for (const p of BOX_PLATS) for (const v of ((c.videos || {})[p] || [])) {
+      if (v.hours >= 0 && v.hours <= 168 && (!best || v.views > best.views)) best = { channel: c.channel, platform: p, title: v.title, views: v.views, url: v.url || "", hours: v.hours };
+    }
+    return best;
+  }
+  // The lot's marquee and its queue, as fleet's boxoffice_summary.
+  function boxSummary(d) {
+    const chans = d.channels || [], today = dayKey(Date.now());
+    const notes = [];
+    for (const c of chans) for (const p of Object.keys(c.notes || {}).sort()) notes.push(BOX_NAME[p] + " for " + c.channel + ": " + c.notes[p].text);
+    let ready = 0, vids = 0, gained = 0;
+    for (const c of chans) {
+      for (const p of BOX_PLATS) { if (((c.setup || {})[p] || {}).ready) ready += 1; vids += ((c.videos || {})[p] || []).length; }
+      const row = (c.days || []).find((x) => x[0] === today);
+      if (row) for (const v of Object.values(row[1])) gained += v;
+    }
+    return { last_look: d.last_look || null, ready, of: BOX_PLATS.length * chans.length, every_hours: d.every_hours || 3, videos: vids, today: gained,
+      best: boxBest(d), problems: notes.length, note: notes.length ? notes[0].slice(0, 300) : "" };
+  }
+  // What the zeppelin's analysis reads, as fleet's boxoffice_zeppelin.
+  function boxZeppelin(d) {
+    return { last_look: d.last_look || null, every_hours: d.every_hours || 3, channels: (d.channels || []).map((c) => {
+      const has = BOX_PLATS.some((p) => ((c.videos || {})[p] || []).length);
+      return { channel: c.channel, on: c.on, ready: BOX_PLATS.filter((p) => ((c.setup || {})[p] || {}).ready),
+        lines: has ? c.lines.slice() : [], analysis: has ? JSON.parse(JSON.stringify(c.analysis)) : null, notes: has ? Object.assign({}, c.notes) : {} };
+    }) };
+  }
   function exampleLot() {
     const t = Date.now(), min = 60000, iso = (back) => new Date(t - back).toISOString();
     // a finished take: started a minutes ago, finished b minutes ago
@@ -367,11 +532,11 @@
     const claude = [{ provider: "claude", installed: true, ok: true, version: "2.1.300 (Claude Code)", auth: "oauth-token", credential_age_days: 23 }];
     const status = (o) => Object.assign({ service: "active", heartbeat_age_s: 2, paused: false, limit: null, low_disk: false,
       disk_free_gb: 71.3, disk_free_pct: 74, min_free_gb: 5, load1: 0.4, cpus: 2, mem_available_mb: 6100, mem_total_mb: 7900,
-      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.13.0",
+      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.14.0",
       providers: claude, queue: {} }, o);
     const SF = "Space Facts", HI = "History", CO = "Cooking", NA = "Nature";
     const snap = {
-      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.13.0",
+      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.14.0",
       ideas: IDEAS.map((i) => Object.assign({}, i)), ideas_starter: true,
       trends: exampleTrends(t, iso),
       lab: { skills: 3, agents: 2, rules: 2, mcp: 1, tools_off: 2, harness: true,
@@ -420,6 +585,7 @@
       for (const j of n.jobs) if (j.state === "done") snap.screenings.push(screening(n, j));
     }
     snap.screenings.sort((a, b) => when(b.finished_at) - when(a.finished_at));
+    snap.boxoffice = boxSummary(exampleBox(snap));  // the box office's marquee, from its own made-up numbers
     busy(snap);
     return snap;
   }
@@ -493,5 +659,5 @@
   }
 
   window.FleetStudio = { LIVE, POLL_MS, DAY_MS, now, setNow, when, ago, span, timecode, clock, localTimes, hueOf, stageNo, stageHue, STAGE_HUES, plural,
-    VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, at, spans, strip, play, exampleLot, watch };
+    VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, at, spans, strip, play, exampleLot, exampleBox, boxBest, boxSummary, boxZeppelin, watch };
 })();

@@ -42,6 +42,25 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.13 to 1.14
+
+Version 1.14 adds the [box office](box-office.md), the cinema next to the pixel lot: every
+3 hours it counts how each channel's own videos do on YouTube, TikTok and Instagram, and
+Hermes leans on what works there when it pitches and when it plans the week. After
+`git pull`:
+
+```powershell
+fleet sync
+fleet hermes-cron
+```
+
+- `fleet sync` keeps the VPSs on the same version number as your PC; nothing else
+  changes on them.
+- `fleet hermes-cron` adds the `fleet-boxoffice` job and leaves your other jobs.
+- Then set up what you use, in the box office's safe or with commands:
+  [Set it up](box-office.md#set-it-up). For TikTok, add the Display API to your TikTok
+  app first. Restart `fleet studio` if it is running, to see the box office.
+
 ### From version 1.10 to 1.11
 
 Version 1.11 gives every VPS the same Claude Code skills, from a list in the repository.

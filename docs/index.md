@@ -6,7 +6,7 @@ of its own channel. You talk to Hermes from the terminal or from Telegram on you
 phone. Hermes queues each video on its channel's VPS, watches the VPSs, collects the
 finished videos and tells you what happened.
 
-![You tell Hermes "go 3" on Telegram or in the terminal. Hermes, on your home PC, directs the fleet with the fleet command, the studio and the lab, and keeps all the videos. A private Tailscale road, SSH only, takes the jobs out to five Hostinger VPSs and brings the videos back; the VPSs never meet. On each VPS, Claude Code makes one channel's videos on its own account, with your PC on or off. Above it all, the trend looker's zeppelin watches what rises on YouTube in each niche: Hermes pitches, you say go.](assets/readme/structure.png)
+![You tell Hermes "go 3" on Telegram or in the terminal. Hermes, on your home PC, directs the fleet with the fleet command, the studio and the lab, and keeps all the videos. A private Tailscale road, SSH only, takes the jobs out to five Hostinger VPSs and brings the videos back; the VPSs never meet. On each VPS, Claude Code makes one channel's videos on its own account, with your PC on or off. Above it all, the trend looker's zeppelin watches what rises on YouTube in each niche: Hermes pitches, you say go. Beside it, the box office's ticket reads your own videos' views on YouTube, TikTok and Instagram, and works out what works on each channel.](assets/readme/structure.png)
 
 ## The fleet at a glance
 
@@ -29,6 +29,9 @@ finished videos and tells you what happened.
   lot seen from above: every VPS is a sound stage, with what its Claude session is
   doing right now. The pixel lot draws it as a pixel-art studio where everyone at work
   stands for something real. See [The studio](operations/studio.md).
+- **Know what works.** The [box office](operations/box-office.md), the cinema next to the
+  lot, counts how each channel's own videos do on YouTube, TikTok and Instagram, through
+  their official APIs. Hermes leans on what works when it pitches and plans.
 
 ## Where to start
 

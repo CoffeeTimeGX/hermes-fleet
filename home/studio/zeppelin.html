@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>Hermes Fleet Zeppelin</title>
-<meta name="description" content="Inside the zeppelin over your video fleet's lot: what rises on YouTube in your channels' niches, and Hermes' pitches on it, to answer go, shift or drop.">
+<meta name="description" content="Inside the zeppelin over your video fleet's lot: what rises on YouTube in your channels' niches, what works on your own channels, and Hermes' pitches on it, to answer go, shift or drop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
 <style>
 /* Inside the zeppelin: the trend looker's gondola. It runs on your PC beside Hermes, never on a
    VPS. What it found rising on YouTube in each channel's niche, the videos Hermes pitches on it,
-   and when it looks. An answer here is yours, the same as "go 3", "shift 3" or "drop 3" to Hermes;
-   nothing else here starts, stops or moves a job. */
+   and when it looks. Its ticker brings the box office's numbers: what works on the channels' own
+   videos, which Hermes reads before it pitches. An answer here is yours, the same as "go 3",
+   "shift 3" or "drop 3" to Hermes; nothing else here starts, stops or moves a job. */
 :root {
   --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
   --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
@@ -138,6 +139,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
 .looks th, .looks td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--edge); vertical-align: top; overflow-wrap: anywhere; }
 .looks th { font: 600 12px/1.2 var(--font-pixel); color: var(--ink-soft); }
 .looks td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.said { margin: 0; padding: 7px 10px 7px 26px; font-size: 13px; display: grid; gap: 4px; background: var(--panel); border: 1px dashed var(--edge); border-left: 4px solid var(--zep); }
+.said li { overflow-wrap: anywhere; }
 .foot { color: var(--ink-soft); font-size: 12.5px; }
 .foot code { font-size: .95em; }
 @media (prefers-reduced-motion: reduce) { .badge.live::before { animation: none; } }
@@ -149,7 +152,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     <div>
       <p class="eyebrow">Hermes Fleet Studio · the zeppelin</p>
       <h1>The <span class="no">zeppelin</span></h1>
-      <p class="lede">The trend looker's gondola, over the lot. Three times a day it looks at what rises on YouTube in each channel's niche; when something does, Hermes pitches you a video on it. Answer here: go makes it next on its channel's VPS, shift also turns today's other videos to it, drop lets it go.</p>
+      <p class="lede">The trend looker's gondola, over the lot. Three times a day it looks at what rises on YouTube in each channel's niche; when something does, Hermes pitches you a video on it, leaning on what works on your own channels (its ticker brings the box office's numbers). Answer here: go makes it next on its channel's VPS, shift also turns today's other videos to it, drop lets it go.</p>
     </div>
     <nav class="views" aria-label="Views">
       <a href="index.html" id="to-board">Board</a>
@@ -261,8 +264,9 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     tr.looks = [[0, 404, 5, []], [5 * 60, 404, 3, []], [10 * 60, 404, 2, []], [24 * 60, 404, 4, []],
       [29 * 60, 303, 1, ["Mysteries: YouTube said HTTP 503: the service is busy, try again later"]], [34 * 60, 404, 2, []]]
       .map(([back, units, rising, errors]) => ({ at: new Date(last - back * 60000).toISOString(), units, rising, errors }));
-    return { example: true, generated_at: iso(0), fleet_version: "1.13.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
-      search_hours: 48, pitch_hours: 48, quiet_hours: 20 };
+    const analysis = FS.exampleBox && FS.boxZeppelin ? FS.boxZeppelin(FS.exampleBox(lot)) : { last_look: null, every_hours: 3, channels: [] };
+    return { example: true, generated_at: iso(0), fleet_version: "1.14.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
+      search_hours: 48, pitch_hours: 48, quiet_hours: 20, analysis };
   }
   function exampleOp(d, b) {  // what fleet studio would do, on the example's own data
     const tr = d.trends, x = (tr.pitches || []).find((p) => p.n === b.n);
@@ -352,6 +356,14 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       key: !!tr.key, broken: !!tr.error, last: Date.parse(tr.last_look || "") || 0 };
   }
   const zep = () => zepOf(snap);
+  const PNAME = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
+  function worksOf(d) {  // the box office's numbers, as its ticker brings them (fleet: boxoffice_zeppelin)
+    const a = (d && d.analysis && typeof d.analysis === "object") ? d.analysis : {}, chans = Array.isArray(a.channels) ? a.channels : [], notes = [];
+    for (const c of chans) for (const p of Object.keys(c.notes || {}).sort()) notes.push((PNAME[p] || p) + " for " + c.channel + ": " + ((c.notes[p] || {}).text || "?"));
+    return { a, chans, notes, error: a.error ? String(a.error) : "", known: chans.filter((c) => (c.lines || []).length), last: Date.parse(a.last_look || "") || 0 };
+  }
+  const works = () => worksOf(snap);
+  const worksFor = (ch) => ((works().chans.find((c) => c.channel === ch) || {}).lines || []);
   const madeOn = (z, ch) => (z.chans.find((c) => c.channel === ch) || {}).on || "its VPS";
   function nextLook() {
     const hrs = ((snap && snap.at_hours) || [8, 13, 18]).map(Number).filter((h) => h >= 0 && h < 24).sort((a, b) => a - b);
@@ -466,6 +478,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   // The parts: the tab each opens, its name on the tag.
   const STATIONS = {
     table: { tab: "pitches", name: "The pitch table" },
+    ticker: { tab: "works", name: "The ticker" },
     chute: { tab: "pitches", name: "The flyer chute", sec: "shift" },
     floorwin: { tab: "pitches", name: "The lot below" },
     board: { tab: "rising", name: "The trend board" },
@@ -477,10 +490,11 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     hatch: { tab: null, name: "The hatch" },
   };
   let bgC = null, objs = [], hits = [], spots = {}, wins = [], board = null, gauge = null, clockAt = null, nextAt = null, radioLamp = null, lensAt = null, chuteAt = null, below = null;
+  let tape = [], tickerLamp = null, tickerWheel = null;
   function obj(key, d, f) { const [c, g] = mk(W, H); f(g); objs.push({ key, d, c }); }
   function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
   const WINS = [[3.6, 7.0], [8.0, 11.4], [12.4, 15.8]], WZ0 = 26, WZ1 = 62;
-  const TABLE = { x0: 6.3, x1: 10.5, y0: 4.4, y1: 6.8 }, FW = { x0: 11.6, x1: 15.6, y0: 7.6, y1: 10.4 };
+  const TABLE = { x0: 6.3, x1: 10.5, y0: 4.4, y1: 6.8 }, FW = { x0: 11.6, x1: 15.6, y0: 7.6, y1: 10.4 }, TICK = { x: 4.85, y: 7.05 };
 
   function buildRoom() {
     let g;
@@ -513,7 +527,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const s0 = P(4.6, 0.02, 75);  // its name along the top, in brass
     text(g, "THE TREND LOOKER", s0[0], s0[1], C.brassL, 1);
     wallWindows(g); wallClock(g); wallBoard(g); wallGauge(g); wallHatch(g); floorWindow(g);
-    floorRadio(); floorTable(); floorSpyglass(); floorChute();
+    floorRadio(); floorTable(); floorSpyglass(); floorChute(); floorTicker();
     objs.sort((a, b) => a.d - b.d);
   }
 
@@ -665,6 +679,40 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     hit("chute", [P(x0, y1, 0), P(x1 + 0.8, y1, 0), P(x1 + 0.8, y0, 14), P(x0, y0, 14)], 5);
     spots.chute = [4.7, 11.0];
   }
+  function floorTicker() {  // the ticker under its glass dome: the box office's numbers come in on its paper tape
+    const cx = TICK.x, cy = TICK.y, bx0 = cx - 0.45, bx1 = cx + 0.1, by0 = cy + 0.62, by1 = cy + 1.12;
+    tape = [];
+    obj("ticker", cx + cy + 0.9, (g) => {
+      box(g, cx - 0.42, cy - 0.42, cx + 0.42, cy + 0.42, 0, 2, C.brass, C.brassD, shade(C.brassD, -0.25));  // its foot
+      box(g, cx - 0.14, cy - 0.14, cx + 0.14, cy + 0.14, 2, 13, C.wood3, C.wood, C.wood2);  // the column
+      box(g, cx - 0.4, cy - 0.32, cx + 0.4, cy + 0.32, 13, 15, C.brassL, C.brass, C.brassD);  // the stand
+      box(g, cx - 0.28, cy - 0.2, cx + 0.28, cy + 0.2, 15, 19, "#454b55", "#2a2e35", "#202329");  // the machine
+      const w = P(cx + 0.05, cy - 0.05, 22);
+      disc(g, w[0], w[1], 2, C.brass); px(g, w[0], w[1], 1, 1, C.brassD);  // its type wheel
+      const b = P(cx, cy, 15);  // the glass dome over it, a glint on its side and a knob on top
+      g.globalAlpha = 0.24;
+      for (let dy = 0; dy <= 12; dy++) { const hw = Math.round(7 * Math.sqrt(Math.max(0, 1 - (dy / 12.5) ** 2))); px(g, b[0] - hw, b[1] - dy, 2 * hw + 1, 1, "#cfeaff"); }
+      g.globalAlpha = 0.8;
+      for (let dy = 3; dy <= 9; dy++) px(g, b[0] - 5 + Math.floor(dy / 5), b[1] - dy, 1, 1, "#ffffff");
+      g.globalAlpha = 1;
+      px(g, b[0] - 1, b[1] - 13, 3, 1, C.brassL);
+      box(g, bx0, by0, bx1, by1, 0, 5, "#e2c27a", "#c9a058", "#a47d3e");  // the wicker basket in front, where the tape curls up
+      flat(g, bx0 + 0.08, by0 + 0.08, bx1 - 0.08, by1 - 0.08, "#4a3520", 5);
+      for (let z = 1; z < 5; z += 2) { seg(g, P(bx0, by1 + 0.01, z), P(bx1, by1 + 0.01, z), "#ecd393"); seg(g, P(bx1 + 0.01, by0, z), P(bx1 + 0.01, by1, z), "#c49a54"); }
+      const o = P(cx - 0.1, cy + 0.33, 15), e = P((bx0 + bx1) / 2, (by0 + by1) / 2, 6), c = [o[0] - 7, o[1] + 3];  // the tape, out from under the dome
+      for (let i = 0; i <= 24; i++) {
+        const u = i / 24, v = 1 - u;
+        tape.push([Math.round(v * v * o[0] + 2 * v * u * c[0] + u * u * e[0]), Math.round(v * v * o[1] + 2 * v * u * c[1] + u * u * e[1])]);
+      }
+      for (const [x, y] of tape) px(g, x, y + 1, 2, 1, "#cdbf98");
+      for (const [x, y] of tape) px(g, x, y, 2, 1, "#f6efd8");
+      px(g, e[0] - 2, e[1] - 2, 3, 1, "#f6efd8"); px(g, e[0] + 1, e[1] - 1, 2, 1, "#e8dfc2");
+    });
+    tickerLamp = P(cx + 0.29, cy - 0.05, 17);
+    tickerWheel = P(cx + 0.05, cy - 0.05, 22);
+    hit("ticker", [P(bx0, by1, 0), P(cx + 0.45, cy - 0.45, 0), P(cx - 0.45, cy - 0.45, 29), P(cx + 0.45, by1, 29)], 5);
+    spots.ticker = [cx + 1.0, cy - 0.2];
+  }
 
   // ---------------------------------------------------------------- what moves
   // The sky in the windows follows this device's clock, with clouds drifting past and the engine's
@@ -798,6 +846,13 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       px(g, x - 1, y, Math.floor(age / 160) % 2 ? 3 : 1, 2, FLY_PAPER[(i + Math.floor((t + i * 470) / 1400)) % 4]);
     }
   }
+  function drawTicker(g, t) {  // while the box office's numbers are fresh, the tape runs and the type wheel turns
+    if (!tape.length || !snap) return;
+    const w = works(), every = Number(w.a.every_hours) || 3;
+    const run = !reduced && !w.error && w.known.length > 0 && w.last > 0 && Date.now() - w.last < 2 * every * 3600000, k = run ? Math.floor(t / 110) : 0;
+    for (let i = k % 3; i < tape.length - 2; i += 3) px(g, tape[i][0] + ((i >> 1) % 2), tape[i][1], 1, 1, "#5b4a33");
+    if (tickerWheel) { const a = run ? t / 160 : 0.6; px(g, Math.round(tickerWheel[0] + Math.cos(a) * 2), Math.round(tickerWheel[1] + Math.sin(a)), 1, 1, C.brassL); }
+  }
   const crew = { gx: 9.0, gy: 9.4, to: null, flip: true };
   function goTo(key) { const s = spots[key]; if (s) crew.to = s.slice(); }
   function drawCrew(g, t) {  // the navigator: a teal coat, brass buttons and a captain's cap
@@ -831,6 +886,11 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if (on) { g.globalAlpha = 0.25; disc(g, radioLamp[0], radioLamp[1], 3, ok ? "#4ff08a" : "#ff4b3e"); }
     }
     if (lensAt && z.last && Date.now() - z.last < 3600000 && (reduced || Math.floor(t / 900) % 3 === 0)) { g.globalAlpha = 0.9; px(g, lensAt[0], lensAt[1] - 1, 1, 1, "#ffffff"); }
+    if (tickerLamp && snap) {  // the ticker's lamp: green with numbers, amber with none yet, red when the box office can't be read
+      const w = works(), col = w.error ? "#ff4b3e" : w.known.length ? "#4ff08a" : "#ffcf4a", on = !w.error || reduced || Math.floor(t / 600) % 2 === 0;
+      g.globalAlpha = 1; px(g, tickerLamp[0], tickerLamp[1] - 1, 1, 2, on ? col : "#5a1a14");
+      if (on) { g.globalAlpha = 0.22; disc(g, tickerLamp[0], tickerLamp[1], 2, col); }
+    }
     g.restore();
   }
   function arrow(g, x, y, t) {  // over the part you opened
@@ -857,6 +917,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
     things.push({ d: TABLE.x1 + TABLE.y1 + 0.2, f: () => drawLamp(ctx, t) });
     things.push({ d: 14.3, f: () => drawFlyers(ctx, t) });
+    things.push({ d: TICK.x + TICK.y + 0.95, f: () => drawTicker(ctx, t) });
     things.push({ d: crew.gx + crew.gy, f: () => drawCrew(ctx, t) });
     things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
     glows(ctx, t);
@@ -893,7 +954,11 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     if (!st || !snap) return null;
     const z = zep(), q = z.tr.quota || {}, nx = nextLook();
     let role = "";
-    if (z.broken && h.key !== "floorwin") role = "can't read trends.json";
+    if (h.key === "ticker") {
+      const w = works();
+      role = w.error ? "can't read the box office's numbers" : w.known.length ? "what works on " + plural(w.known.length, "channel", "channels") + ", from the box office"
+        : "no numbers yet: set up the box office";
+    } else if (z.broken && h.key !== "floorwin") role = "can't read trends.json";
     else if (h.key === "table") role = z.waiting.length ? plural(z.waiting.length, "pitch waits", "pitches wait") + " for your answer" : "no pitch waits";
     else if (h.key === "chute") role = z.shift ? "shift " + z.shift.n + " would turn " + plural(z.shift.swaps.length, "of today's videos", "of today's videos") + " to its trend" : "no shift waits";
     else if (h.key === "floorwin") role = "pitches become videos on the stages down there";
@@ -927,8 +992,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   });
 
   // ---------------------------------------------------------------- the console
-  const TABS = [["pitches", "Pitches"], ["rising", "Rising"], ["looker", "Looker"]];
-  const TAB_STATION = { pitches: "table", rising: "board", looker: "spyglass" };
+  const TABS = [["pitches", "Pitches"], ["rising", "Rising"], ["works", "What works"], ["looker", "Looker"]];
+  const TAB_STATION = { pitches: "table", rising: "board", works: "ticker", looker: "spyglass" };
   let tab = "pitches", section = null;
   const tabsEl = $("tabs"), paneEl = $("pane"), bodyEl = $("body");
   tabsEl.innerHTML = TABS.map(([k, label]) => '<button type="button" role="tab" id="tab-' + k + '" data-tab="' + k + '" aria-controls="pane">' + esc(label) + '<span class="n" hidden></span></button>').join("");
@@ -955,6 +1020,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       let c = 0, calm = true;
       if (snap && k === "pitches") { c = z.waiting.length; calm = !c; }
       else if (snap && k === "rising") c = z.rising.length;
+      else if (snap && k === "works") { const w = works(); if (w.error || w.notes.length) { c = "!"; calm = false; } else c = w.known.length; }
       else if (snap && k === "looker" && (!z.key || z.broken || z.errors.length)) { c = "!"; calm = false; }
       n.hidden = !c; n.textContent = String(c); n.classList.toggle("calm", calm);
     }
@@ -982,6 +1048,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     h += '<p class="meta">' + esc(meta) + "</p>";
     if (x.brief && x.status === "waiting") h += '<p class="about">' + esc(x.brief) + "</p>";
     if (src) h += '<p class="meta">Rising: ' + link(src.url, "“" + src.title + "”") + esc(" by " + (src.by || "someone") + ", " + count(src.views) + " views in " + num(src.hours) + " h") + "</p>";
+    const box = x.status === "waiting" ? worksFor(x.channel).filter((l) => /^(Doing better|Videos from trend pitches)/.test(l)) : [];
+    if (box.length) h += '<p class="meta">' + esc("The box office, for " + x.channel + ": " + box.join(" ")) + "</p>";
     if (can) {
       h += '<p class="meta">' + esc((x.status === "go" ? "Shift " + x.n + " still turns" : "Shift " + x.n + " also turns") + " today's " + plural(x.swaps.length, "other video", "other videos") + " to it, each on its VPS and at its time:") + "</p>";
       h += '<ul class="swaps">' + x.swaps.map((w) => { const was = w.was || {}; return "<li>#" + esc(w.id) + " " + esc([was.time, was.channel, was.on ? "on " + was.on : ""].filter(Boolean).join(" ")) +
@@ -1034,6 +1102,32 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     h += '<p class="hint">To change what it looks for: <code>fleet trends watch "Cooking" --words "easy dinners, one pan"</code>. Add <code>--region US</code>, <code>--language en</code>, <code>--min 2000</code> (the views an hour that count as rising), or <code>--off</code>.</p>';
     return h;
   }
+  function worksCard(c) {
+    const lines = c.lines || [], a = c.analysis || null, tr = a && a.trend, ready = Array.isArray(c.ready) ? c.ready : [];
+    const st = tr ? '<span class="state ' + (tr.pct >= 0 ? "on" : "bad") + '">' + (tr.pct >= 0 ? "up " : "down ") + esc(Math.abs(tr.pct)) + "%</span>"
+      : lines.length ? "" : '<span class="state off">no numbers</span>';
+    let k = '<article class="card" data-card="w:' + esc(c.channel) + '"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel || "") + '"></span><span class="name">' + esc(c.channel || "?") + "</span>" +
+      st + '<span class="loc">made on ' + esc(c.on || "?") + "</span></div>";
+    k += '<p class="meta">' + esc(ready.length ? "Reads " + andList(ready.map((p) => PNAME[p] || p)) + (a && a.judged ? ", " + plural(a.judged, "video", "videos") + " old enough to judge" : "")
+      : "Not set up in the box office yet") + "</p>";
+    k += lines.length ? '<ul class="said">' + lines.map((l) => "<li>" + esc(l) + "</li>").join("") + "</ul>"
+      : '<p class="hint">' + esc(ready.length ? "No numbers yet: they come in at the box office's next look." : "Give the box office its YouTube handle, TikTok sign-in or Instagram token, in its safe.") + "</p>";
+    for (const p of Object.keys(c.notes || {}).sort()) k += '<p class="err">' + esc((PNAME[p] || p) + ": " + ((c.notes[p] || {}).text || "?")) + "</p>";
+    return k + "</article>";
+  }
+  function paneWorks() {
+    const w = works(), every = Number(w.a.every_hours) || 3;
+    let h = "<h2>What works <small>How each channel's own videos do, from the box office</small></h2>";
+    h += '<p class="intro">The box office, the cinema next to the lot, reads each channel\'s own numbers on YouTube, TikTok and Instagram every ' + esc(every) +
+      " hours, through their official APIs, and its ticker prints them here. Each video counts against a typical one of its own platform. Hermes reads these same lines before it pitches, and leans on what works.</p>";
+    if (w.error) return h + '<p class="err">' + esc(w.error) + "</p>";
+    h += '<div class="sum"><span><b>' + w.known.length + "</b>" + (w.known.length === 1 ? "channel with numbers" : "channels with numbers") + "</span><span>" +
+      esc(w.last ? "last look " + agoIso(w.a.last_look) : "no look yet") + "</span></div>";
+    if (w.notes.length) h += '<p class="err">' + esc(w.notes[0] + (w.notes.length > 1 ? " (and " + plural(w.notes.length - 1, "more problem", "more problems") + ")" : "")) + "</p>";
+    h += '<div class="list">' + (w.chans.length ? w.chans.map(worksCard).join("") : empty("No channel yet: the box office reads the channels in fleet.ini.")) + "</div>";
+    h += '<p class="hint">Every number, and the safe for each channel\'s sign-ins, is in the box office: <a href="boxoffice.html" target="_blank" rel="noopener">open it</a>, or walk over to it on the lot. On your PC: <code>fleet boxoffice</code>.</p>';
+    return h;
+  }
   function meterRow(label, f, words) {
     const cls = f >= 0.9 ? " bad" : f >= 0.75 ? " warn" : "";
     return '<div class="meter' + cls + '"><b>' + esc(label) + '</b><div class="track" role="meter" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(clamp01(f) * 100) +
@@ -1074,7 +1168,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const keep = document.activeElement && paneEl.contains(document.activeElement) ? document.activeElement : null;
     const sig = keep ? [keep.dataset.act, keep.dataset.n].join("|") : null, top = bodyEl.scrollTop;
     paneEl.setAttribute("aria-labelledby", "tab-" + tab);
-    paneEl.innerHTML = tab === "pitches" ? panePitches() : tab === "rising" ? paneRising() : paneLooker();
+    paneEl.innerHTML = tab === "pitches" ? panePitches() : tab === "rising" ? paneRising() : tab === "works" ? paneWorks() : paneLooker();
     bodyEl.scrollTop = top;
     if (sig) { const el = Array.from(paneEl.querySelectorAll("[data-act]")).find((b) => [b.dataset.act, b.dataset.n].join("|") === sig); if (el) el.focus({ preventScroll: true }); }
   }

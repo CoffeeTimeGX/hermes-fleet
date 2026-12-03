@@ -292,7 +292,7 @@ fleet report [--hours HOURS] [--json]
 ```
 
 The daily report: what each VPS made, the videos with problems, the failed jobs, the
-week plan, what was published, and what needs you. `--hours` looks further back than
+week plan, what was published, the box office's new views, and what needs you. `--hours` looks further back than
 the last 24 hours. Hermes sends it every morning at 9.
 
 ### fleet plan
@@ -358,6 +358,27 @@ for the key with the text hidden. `pitch` is how Hermes adds a pitch: at most 10
 characters of title, and one waiting pitch per channel. Each `--swap` gives one of
 today's videos that no VPS has yet (its week plan number) a new title and brief on the
 pitch's subject, for `shift`. See [Trend looker](../operations/trends.md).
+
+### fleet boxoffice
+
+```
+fleet boxoffice [--channel C] [--json]
+fleet boxoffice look [--quiet] [--json]
+fleet boxoffice youtube CHANNEL HANDLE
+fleet boxoffice login tiktok|instagram --channel C [--port PORT] [--ig-user-id ID]
+fleet boxoffice forget youtube|tiktok|instagram --channel C
+fleet boxoffice key
+```
+
+The box office, on your PC: how each channel's own videos do on YouTube, TikTok and
+Instagram, and what works on each channel. `fleet boxoffice` shows what it knows, from its
+last look. `look` reads the numbers now, through each platform's official API; `--quiet`
+is for Hermes' `fleet-boxoffice` job and prints only a problem that is new. `youtube` says
+which YouTube channel is the channel's: its handle, its link or its channel id, checked
+with YouTube (`""` stops reading it). `login` signs a channel in to TikTok, or saves its
+Instagram token; publishing uses the same sign-ins. `forget` deletes a channel's sign-in on
+one platform, on your PC. `key` saves the YouTube API key, like `fleet trends key`. See
+[Box office](../operations/box-office.md).
 
 ### fleet lab
 
@@ -431,8 +452,10 @@ looks at the VPSs every 20 seconds, changes nothing on them, and runs until you 
 Ctrl+C. Each stage has an inside (`/stage.html?vps=vps2`) with its videos, its memory
 and its disk, where you can pull and delete videos. The zeppelin has one too
 (`/zeppelin.html`), where you see what rises on YouTube and answer Hermes' pitches, like
-`fleet trends go`, `shift` and `drop`. With `--tailnet`, it also prints the
-lab's address with its key, for your other devices. See
+`fleet trends go`, `shift` and `drop`. The box office has one too (`/boxoffice.html`),
+with each channel's numbers and the safe for the keys and sign-ins it reads with, like
+`fleet boxoffice`. With `--tailnet`, it also prints the lab's address with its key, for
+your other devices. See
 [The studio](../operations/studio.md) and [The lab](../operations/lab.md).
 
 | Option | Meaning |
@@ -485,7 +508,7 @@ not fail it.
 fleet hermes-cron [--deliver TARGET]
 ```
 
-Creates the six scheduled Hermes jobs in the `director` profile, unless they already
+Creates the seven scheduled Hermes jobs in the `director` profile, unless they already
 exist (`hermes -p director cron list` shows them). `--deliver` says where their messages
 go; the default is `telegram`. See [Scheduled checks](../operations/scheduled-checks.md).
 

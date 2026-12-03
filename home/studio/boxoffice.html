@@ -1,0 +1,1553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hermes Fleet Box Office</title>
+<meta name="description" content="Inside the box office next to your video fleet's lot: how each channel's own videos do on YouTube, TikTok and Instagram, what works, and the safe for its keys and sign-ins.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Inside the box office: the cinema next to the lot. It runs on your PC beside Hermes, never on a
+   VPS. Every 3 hours it reads how each channel's own videos do on YouTube, TikTok and Instagram,
+   with each platform's official API, and says what works. Its safe takes the keys and sign-ins it
+   reads with: they go into files only you can read on this computer, and never come out, not to
+   this page, not to Hermes, not to a VPS. Nothing here posts, comments or changes a video. */
+:root {
+  --page: #ece3d6; --panel: #fbf7ef; --ink: #1f1517; --ink-soft: #62555a; --edge: #c2b29f;
+  --film: #120a0c; --hole: #f1e5d5; --gold: #e3b54b;
+  --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --bo: #a3222f;
+  --yt: #e0302b; --tt: #1aa6b8; --ig: #c2368f;
+  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #141011; --panel: #1e1819; --ink: #f2e8e0; --ink-soft: #ae9fa2; --edge: #43373a; --hole: #2c2224;
+    --gold: #ebc061; --on: #4cc184; --off: #8b918d; --some: #f0b23e; --bad: #ff5b4b; --bo: #e0505c;
+    --yt: #ff5a4f; --tt: #3fd0e0; --ig: #ef5fb5;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+* { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.eyebrow { font: 600 12px/1 var(--font-pixel); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
+h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
+h1 .no { color: var(--bo); }
+.lede { margin-top: 6px; color: var(--ink-soft); max-width: 74ch; }
+.views { display: inline-flex; border: 2px solid var(--ink); background: var(--panel); box-shadow: 3px 3px 0 var(--ink); }
+.views a, .views span { font: 600 15px/1 var(--font-pixel); padding: 9px 14px; color: var(--ink); text-decoration: none; }
+.views a:hover { background: var(--hole); }
+.views span[aria-current] { background: var(--bo); color: #fff; }
+.notice { padding: 9px 12px; border: 2px dashed var(--edge); background: var(--panel); font-size: 13px; }
+.notice.lost { border: 2px solid var(--bad); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1120px) { .stage { grid-template-columns: minmax(0, 1.05fr) minmax(440px, 1fr); } .bay { position: sticky; top: 12px; } }
+.bay { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.film { position: relative; background: var(--film); padding: 12px; border-radius: 4px; border: 2px solid #000; }
+.screen { position: relative; margin: 0 auto; width: fit-content; max-width: 100%; }
+#room { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: manipulation; }
+#room.point { cursor: pointer; }
+.hud { position: absolute; top: 8px; display: flex; gap: 5px; align-items: center; }
+.hud-l { left: 8px; } .hud-r { right: 8px; }
+.badge { font: 600 12px/1 var(--font-pixel); background: #111; color: #fff; padding: 5px 7px 4px; border: 2px solid #fff; letter-spacing: .06em; text-transform: uppercase; }
+.badge.live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: #7dffb0; animation: blink 1.2s steps(2, jump-none) infinite; }
+.badge.lost { background: #6b1d16; }
+.hbtn { font: 600 12px/1 var(--font-pixel); color: #fff; background: #111; border: 2px solid #fff; padding: 5px 7px 4px; cursor: pointer; white-space: nowrap; }
+.hbtn:hover { background: #2a2a2a; }
+.hbtn[aria-pressed="true"] { background: #fff; color: #111; }
+.hbtn.exit { border-color: #f2c230; color: #f2c230; }
+.hbtn.exit:hover { background: #f2c230; color: #111; }
+@media (max-width: 560px) { .hud .badge, .hud .hbtn { font-size: 10px; padding: 3px 5px 2px; } .hud { gap: 3px; } .hud-r { flex-direction: column; align-items: flex-end; } }
+.nametag { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap;
+  font: 600 12px/1.1 var(--font-pixel); background: #14090b; color: #fff1dc; border: 2px solid var(--gold); padding: 4px 6px 3px; }
+.nametag span { color: #ffcf4a; font-weight: 500; }
+.caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; color: var(--ink-soft); font-size: 12.5px; }
+.caption b { font: 600 13px/1.2 var(--font-pixel); color: var(--ink); letter-spacing: .04em; }
+@keyframes blink { 50% { opacity: .15; } }
+html.stage-full .wrap { max-width: none; padding: 0 0 40px; }
+html.stage-full .top { display: none; }
+html.stage-full .stage { display: contents; }
+html.stage-full .bay { position: static; order: -1; }
+html.stage-full .wrap > :not(.stage), html.stage-full .console, html.stage-full .caption { width: min(1448px, calc(100% - 32px)); justify-self: center; }
+html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+
+.console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--hole); }
+.tabs button { font: 600 14px/1 var(--font-pixel); padding: 9px 12px 8px; border: 0; border-right: 2px solid var(--edge); background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tabs button:hover { background: var(--panel); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); box-shadow: inset 0 -4px 0 var(--bo); }
+.tabs .n { font: 600 11px/1 var(--font-mono); background: var(--bad); color: #fff; padding: 2px 5px; border-radius: 8px; }
+.tabs .n.calm { background: var(--edge); color: var(--ink); }
+.body { padding: 14px; min-width: 0; max-height: min(78vh, 900px); overflow: auto; scrollbar-width: thin; }
+.pane { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.pane h2 { font: 700 20px/1.1 var(--font-pixel); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.pane h2 small { font: 500 12.5px/1.3 var(--font-mono); color: var(--ink-soft); }
+.pane h3.sec { font: 700 16px/1.1 var(--font-pixel); margin-top: 6px; padding-bottom: 5px; border-bottom: 2px solid var(--edge); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.intro { color: var(--ink-soft); font-size: 13px; }
+.intro code, .hint code, .card code, .meta code, .about code, .err code, .ok code { font-size: .95em; background: var(--hole); padding: 0 3px; overflow-wrap: anywhere; }
+.list { display: grid; gap: 8px; }
+.empty { color: var(--ink-soft); font-size: 13px; padding: 10px; border: 2px dashed var(--edge); }
+.card { border: 2px solid var(--edge); background: var(--page); padding: 9px 10px; display: grid; gap: 6px; min-width: 0; }
+.card.focus { border-color: var(--bo); box-shadow: 0 0 0 2px var(--bo); }
+.card .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.card .name { font: 700 15px/1.15 var(--font-pixel); overflow-wrap: anywhere; }
+.card .about { font-size: 13px; overflow-wrap: anywhere; }
+.card .meta, p.meta { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.card .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.dot { width: 11px; height: 11px; background: var(--c, var(--bo)); flex: none; border: 1px solid var(--ink); }
+.state { font: 600 11px/1 var(--font-pixel); padding: 3px 6px 2px; border: 2px solid currentColor; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.state.on { color: var(--on); } .state.off { color: var(--off); } .state.some { color: var(--some); } .state.bad { color: var(--bad); }
+.loc { font: 500 11.5px/1 var(--font-mono); padding: 4px 6px 3px; border: 1px solid var(--edge); color: var(--ink-soft); white-space: nowrap; }
+.btn { font: 600 13px/1 var(--font-pixel); padding: 7px 10px 6px; border: 2px solid var(--ink); background: var(--panel); cursor: pointer; box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--hole); }
+.btn:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.go { background: var(--ink); color: var(--page); }
+.btn.go:hover:not(:disabled) { background: var(--bo); border-color: var(--bo); color: #fff; }
+.btn.warn { border-color: var(--bad); color: var(--bad); box-shadow: 2px 2px 0 var(--bad); }
+.btn.warn.sure { background: var(--bad); color: #fff; border-color: var(--bad); }
+.btn.small { font-size: 12px; padding: 5px 7px 4px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.err { color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
+.ok { color: var(--on); font-size: 13px; overflow-wrap: anywhere; }
+.hint { color: var(--ink-soft); font-size: 12.5px; }
+.sum { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); }
+.sum b { font: 700 19px/1 var(--font-pixel); color: var(--ink); margin-right: 5px; }
+.rules { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.meter { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 10px; align-items: center; font-size: 13px; }
+.meter b { font: 600 14px/1.2 var(--font-pixel); }
+.meter .track { height: 16px; border: 2px solid var(--ink); background: var(--hole); position: relative; overflow: hidden; }
+.meter .track i { position: absolute; inset: 0 auto 0 0; background: var(--bo); }
+.meter.warn .track i { background: var(--some); } .meter.bad .track i { background: var(--bad); }
+.meter .num { grid-column: 2; color: var(--ink-soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.looks { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.looks th, .looks td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--edge); vertical-align: top; overflow-wrap: anywhere; }
+.looks th { font: 600 12px/1.2 var(--font-pixel); color: var(--ink-soft); }
+.looks td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.foot { color: var(--ink-soft); font-size: 12.5px; }
+.foot code { font-size: .95em; }
+/* the chart: the views each day, stacked by platform */
+.chart { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; align-items: end; height: 132px; padding: 8px 6px 0; border: 2px solid var(--ink); background: var(--hole); }
+.chart .col { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: 100%; gap: 3px; min-width: 0; }
+.chart .bar { display: flex; flex-direction: column-reverse; justify-content: flex-start; min-height: 0; }
+.chart .bar i { display: block; width: 100%; }
+.chart .d { font: 500 10.5px/1 var(--font-mono); color: var(--ink-soft); text-align: center; padding-bottom: 4px; }
+.chart .col.today .d { color: var(--ink); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink-soft); }
+.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; border: 1px solid var(--ink); }
+/* a channel's platforms and videos */
+.plat { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; align-items: baseline; font-size: 12.5px; padding-top: 5px; border-top: 1px dashed var(--edge); }
+.plat .pl, .vid .pl { font: 700 11px/1 var(--font-pixel); color: #fff; background: var(--c); padding: 3px 5px 2px; letter-spacing: .04em; white-space: nowrap; }
+.plat .what { overflow-wrap: anywhere; }
+.plat .what .err, .plat .what .hint { font-size: 12px; }
+.vids { display: grid; gap: 3px; }
+.vid { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 6px; align-items: baseline; font-size: 12.5px; }
+.vid .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vid .v { font-variant-numeric: tabular-nums; text-align: right; }
+.vid .x { font: 600 12px/1 var(--font-pixel); min-width: 3.6em; text-align: right; color: var(--ink-soft); }
+.vid .x.up { color: var(--on); } .vid .x.down { color: var(--bad); }
+.vid .age { color: var(--ink-soft); font-size: 11.5px; min-width: 3.2em; text-align: right; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font: 600 12px/1.2 var(--font-mono); padding: 3px 7px; border: 2px solid currentColor; white-space: nowrap; }
+.chip.up { color: var(--on); } .chip.down { color: var(--bad); }
+/* the safe */
+.vault { border: 2px solid var(--ink); background: var(--panel); padding: 10px; display: grid; gap: 8px; box-shadow: inset 0 0 0 3px var(--hole); }
+.safe-form { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: end; }
+.fld { display: grid; gap: 3px; flex: 1 1 200px; min-width: 0; font-size: 12px; color: var(--ink-soft); }
+.fld input { width: 100%; min-width: 0; font: 500 13px/1.2 var(--font-mono); padding: 7px 8px; border: 2px solid var(--ink); background: var(--page); color: var(--ink); }
+.fld input:disabled { opacity: .5; }
+.fld input::placeholder { color: var(--ink-soft); opacity: .8; }
+.lock { font: 600 11px/1 var(--font-pixel); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+.slot { display: grid; gap: 6px; padding: 7px 0 2px; border-top: 1px dashed var(--edge); }
+.slot .row, .vault > .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.slot .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .badge.live::before { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Hermes Fleet Studio · the box office</p>
+      <h1>The <span class="no">box office</span></h1>
+      <p class="lede">Next to the lot, across the boulevard. Every 3 hours it counts how each channel's own videos do on YouTube, TikTok and Instagram, with each platform's official API, and works out what does better. Hermes and the zeppelin read it before they pitch. Its safe takes the keys and sign-ins it reads with: they go in, and never come out.</p>
+    </div>
+    <nav class="views" aria-label="Views">
+      <a href="index.html" id="to-board">Board</a>
+      <a href="pixel.html" id="to-lot">Pixel lot</a>
+      <span aria-current="page">Box office</span>
+    </nav>
+  </header>
+  <p class="notice" id="notice" hidden></p>
+  <div class="stage">
+    <figure class="bay">
+      <div class="film">
+        <div class="screen" id="screen">
+          <canvas id="room" width="288" height="236" role="img" aria-label="The box office's lobby, drawn in pixel art. The console lists everything in it."></canvas>
+          <div class="hud hud-l"><span class="badge" id="badge">Example</span></div>
+          <div class="hud hud-r">
+            <button type="button" class="hbtn" id="s-sound" aria-pressed="false" title="The sounds of the way in and of the lobby, as on the pixel lot">Sound off</button>
+            <button type="button" class="hbtn" id="full" aria-pressed="false" title="Full screen (F): the console is under the lobby, scroll down">Full screen</button>
+            <button type="button" class="hbtn exit" id="exit" title="Out through the curtains, to the lot or the board you came from">Exit</button>
+          </div>
+          <div class="nametag" id="nametag" hidden></div>
+        </div>
+      </div>
+      <figcaption class="caption"><b id="take">The box office</b><span id="looked">Counting…</span></figcaption>
+    </figure>
+    <section class="console" aria-label="The box office's console">
+      <div class="tabs" role="tablist" id="tabs" aria-label="Parts of the box office"></div>
+      <div class="body" id="body"><div class="pane" id="pane" role="tabpanel"></div></div>
+    </section>
+  </div>
+  <p class="foot">The same works with <code>fleet boxoffice</code> on your PC: <code>fleet boxoffice look</code> counts now, <code>fleet boxoffice youtube "Space Facts" @spacefacts</code> names a channel's YouTube, and <code>fleet boxoffice login tiktok --channel "Space Facts"</code> signs it in. The box office only reads numbers: it never posts, comments or changes a video.</p>
+</div>
+<script src="studio-data.js"></script>
+<script src="airlock.js"></script>
+<script>
+(function () {
+  "use strict";
+  const FS = window.FleetStudio || {};
+  const LIVE = FS.LIVE === true;
+  const AL = window.FleetAirlock || null;
+  const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const plural = (n, one, many) => count(n) + " " + (n === 1 ? one : many);
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const hueOf = FS.hueOf || (() => "#2aa198");
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const count = (n) => Number(n || 0).toLocaleString("en-US");
+  // 48200 -> 48K, 1500 -> 1.5K: for the boards in the lobby, where room is short
+  function brief(n) {
+    n = Math.max(0, Number(n) || 0);
+    const k = (v, s) => (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10)) + s;
+    return n >= 1e6 ? k(n / 1e6, "M") : n >= 1e3 ? k(n / 1e3, "K") : String(Math.round(n));
+  }
+  const times = (x) => (x == null ? "" : String(Math.round(Number(x) * 10) / 10) + "x");
+  function agoIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 48 * 3600) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  }
+  function whenIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const d = new Date(t), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " " + hm;
+  }
+  const age = (h) => (h == null || h < 0 ? "" : h < 1 ? "now" : h < 48 ? Math.round(h) + " h" : Math.round(h / 24) + " d");
+  const andList = (xs) => (xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
+  const PLATS = ["youtube", "tiktok", "instagram"];
+  const PNAME = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
+  const PTAG = { youtube: "YT", tiktok: "TT", instagram: "IG" };
+  const PVAR = { youtube: "var(--yt)", tiktok: "var(--tt)", instagram: "var(--ig)" };
+  const PPIX = { youtube: "#ff4b3e", tiktok: "#3fd0e0", instagram: "#ef5fb5" };  // on the lobby's boards
+  // A link to the video on its own platform, and nowhere else.
+  const HOSTS = /^(www\.|m\.)?(youtube\.com|youtu\.be|tiktok\.com|instagram\.com)$/i;
+  function link(url, words) {
+    let ok = false;
+    try { const u = new URL(String(url || "")); ok = u.protocol === "https:" && HOSTS.test(u.hostname) && !u.username && !u.password; } catch (e) { ok = false; }
+    return ok ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(words) + "</a>" : esc(words);
+  }
+
+  // ---------------------------------------------------------------- the key
+  // As in the lab: fleet studio gives this computer the lab's key; another device brings it in the
+  // address it printed (#key=...). It is kept for this tab only. Without it the safe stays shut.
+  let KEY = "";
+  (function readKey() {
+    const h = String(location.hash || ""), m = /(?:^#|&)key=([A-Za-z0-9_-]{8,})/.exec(h);
+    if (m) {
+      KEY = m[1];
+      try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page only */ }
+      const rest = h.replace(/^#/, "").split("&").filter((x) => x && !/^key=/.test(x)).join("&");
+      try { history.replaceState(null, "", location.pathname + location.search + (rest ? "#" + rest : "")); } catch (e) { /* a plain file */ }
+    } else {
+      try { KEY = sessionStorage.getItem("fleet-lab-key") || ""; } catch (e) { KEY = ""; }
+    }
+  })();
+  const keyed = () => (KEY ? { "X-Fleet-Lab": KEY } : {});
+
+  // ---------------------------------------------------------------- the example box office
+  // Opened as a plain file, or anywhere but fleet studio, the box office shows made-up numbers for
+  // the example lot's channels. Its safe takes nothing: what you type stays on this page, and
+  // nothing is saved anywhere.
+  function exampleOp(d, b) {  // what fleet studio would do, on the example's own data
+    const ch = (d.channels || []).find((c) => c.channel.toLowerCase() === String(b.channel || "").trim().toLowerCase());
+    const needCh = () => { if (!b.channel || !String(b.channel).trim()) throw new Error("which channel?"); if (!ch) throw new Error("no VPS makes videos for channel " + b.channel + " (fleet.ini)"); return ch; };
+    const secret = (v, what) => { const s = typeof v === "string" ? v.trim() : ""; if (!s || /\s/.test(s)) throw new Error("that does not look like " + what + "; nothing was saved"); return s; };
+    if (b.op === "look") {
+      d.last_look = new Date().toISOString();
+      const v = {};
+      for (const c of d.channels) for (const p of PLATS) if ((c.videos[p] || []).length) v[p] = (v[p] || 0) + c.videos[p].length;
+      d.looks.unshift({ at: d.last_look, units: 3, videos: v, gained: { youtube: 120 }, errors: [] });
+      d.looks.length = Math.min(d.looks.length, 12);
+      const n = Object.values(v).reduce((a, x) => a + x, 0);
+      return "looked at " + n + " videos";
+    }
+    if (b.op === "youtube-key") { secret(b.key, "a YouTube API key"); d.keys.youtube = true; return "saved the YouTube API key on this computer: the box office and the trend looker use it"; }
+    if (b.op === "youtube-channel") {
+      const c = needCh(), h = String(b.handle || "").trim();
+      if (!h) { c.setup.youtube = { ready: false, needs: "its YouTube handle", account: "" }; return "the box office no longer reads the YouTube numbers of " + c.channel; }
+      const m = /(@[\w.-]{3,30})/.exec(h.startsWith("@") || h.includes("/") ? h : "@" + h);
+      if (!m) throw new Error("give the channel's YouTube handle (like @spacefacts), its link, or its channel id (UC...)");
+      c.setup.youtube = { ready: true, account: m[1], title: c.channel, needs: "" };
+      return c.channel + " is “" + c.channel + "” (" + m[1] + ") on YouTube. The box office reads its numbers at its next look (fleet boxoffice look reads them now)";
+    }
+    if (b.op === "tiktok-app") {
+      if (!(String(b.client_key || "").trim() || d.keys.tiktok_app) || !(String(b.client_secret || "").trim() || d.keys.tiktok_app)) throw new Error("give your TikTok app's client key and its client secret; nothing was saved");
+      if (b.client_key) secret(b.client_key, "a client key");
+      if (b.client_secret) secret(b.client_secret, "a client secret");
+      d.keys.tiktok_app = true;
+      return "saved your TikTok app's client key and secret on this computer";
+    }
+    if (b.op === "tiktok-sign-in") {
+      const c = needCh();
+      c.setup.tiktok = { ready: true, account: "", needs: "", since: new Date().toISOString(), publishes: true };
+      return "signed in to TikTok for " + c.channel + " (in the example, no browser opens)";
+    }
+    if (b.op === "instagram-token") {
+      const c = needCh();
+      secret(b.token, "an Instagram access token");
+      c.setup.instagram = { ready: true, account: "@" + c.channel.toLowerCase().replace(/[^a-z0-9]+/g, ""), needs: "", since: new Date().toISOString() };
+      delete c.notes.instagram;
+      return "saved the Instagram token of " + c.channel + " on this computer: the box office reads its numbers at its next look, and publishing to Instagram uses it too";
+    }
+    if (b.op === "forget") {
+      const c = needCh();
+      if (!PNAME[b.platform]) throw new Error("forget which? youtube, tiktok or instagram");
+      c.setup[b.platform] = { ready: false, account: "", needs: b.platform === "youtube" ? "its YouTube handle" : b.platform === "tiktok" ? "its TikTok sign-in" : "its Instagram token" };
+      delete c.notes[b.platform];
+      return b.platform === "youtube" ? "the box office no longer reads the YouTube numbers of " + c.channel : "forgot the " + PNAME[b.platform] + " sign-in of " + c.channel + " on this computer";
+    }
+    throw new Error("which change? look, youtube-key, youtube-channel, tiktok-app, tiktok-sign-in, instagram-token or forget");
+  }
+
+  // ---------------------------------------------------------------- talking to fleet studio
+  let snap = null, contact = true, failed = "", example = null, timer = 0, refreshing = null, signWatch = 0;
+  const writable = () => !!(snap && snap.writable && !snap.error);
+  async function fetchBox() {
+    if (!LIVE) {
+      if (!example) example = FS.exampleBox();
+      example.generated_at = new Date().toISOString();
+      return example;
+    }
+    const r = await fetch("api/boxoffice", { cache: "no-store", headers: keyed() });
+    let d = null;
+    try { d = await r.json(); } catch (e) { d = null; }
+    if (!r.ok) { const e = new Error((d && d.error) || "fleet studio said HTTP " + r.status); e.code = r.status; throw e; }
+    return d;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!LIVE) return;
+    const signing = snap && snap.signing_in && !snap.signing_in.ended;
+    timer = setTimeout(refresh, signing ? 2000 : document.hidden ? 60000 : 15000);
+  }
+  async function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+      try {
+        const d = await fetchBox();
+        snap = d; contact = true; failed = "";
+        if (d.key && !KEY) { KEY = d.key; try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page */ } }
+      } catch (e) {
+        if (e.code) { failed = e.message; contact = true; } else contact = false;
+      }
+      draw();
+      schedule();
+    })();
+    try { await refreshing; } finally { refreshing = null; }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && LIVE) refresh(); });
+  async function post(body) {  // one change, then a fresh look; the answer says what was done
+    let out;
+    if (!LIVE) out = { said: exampleOp(example, body) };
+    else {
+      const r = await fetch("api/boxoffice", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, keyed()), body: JSON.stringify(body) });
+      let d = {};
+      try { d = await r.json(); } catch (e) { d = {}; }
+      if (!r.ok) throw new Error(d.error || "fleet studio said HTTP " + r.status);
+      out = d;
+    }
+    if (!LIVE && example) example.best = FS.boxBest(example);
+    await refresh();
+    return out;
+  }
+
+  // ---------------------------------------------------------------- what the box office knows
+  function boxOf(d) {
+    const chans = d && Array.isArray(d.channels) ? d.channels : [], vids = [], problems = [];
+    let ready = 0, slots = 0, judged = 0, hits = 0;
+    const days = [];
+    for (const c of chans) {
+      for (const p of PLATS) { slots += 1; if (((c.setup || {})[p] || {}).ready) ready += 1; }
+      for (const p of PLATS) { const n = (c.notes || {})[p]; if (n && n.text) problems.push({ channel: c.channel, platform: p, text: n.text, since: n.since }); }
+      for (const p of PLATS) for (const v of ((c.videos || {})[p] || [])) vids.push(Object.assign({ channel: c.channel, platform: p }, v));
+      (c.days || []).forEach((row, i) => {
+        if (!days[i]) days[i] = [row[0], {}];
+        for (const p of PLATS) if (row[1] && row[1][p]) days[i][1][p] = (days[i][1][p] || 0) + Number(row[1][p]);
+      });
+      const a = c.analysis || {};
+      judged += Number(a.judged) || 0;
+      hits += (a.hits || []).length;
+    }
+    const sum = (row) => PLATS.reduce((s, p) => s + (Number(row && row[p]) || 0), 0);
+    const week = vids.filter((v) => v.hours >= 0 && v.hours <= 168).sort((a, b) => b.views - a.views);
+    return { chans, vids, week, problems, ready, slots, judged, hits, days, sum, today: days.length ? sum(days[days.length - 1][1]) : 0,
+      weekViews: week.reduce((s, v) => s + (Number(v.views) || 0), 0), broken: !!(d && d.error), keyYT: !!(d && d.keys && d.keys.youtube),
+      last: Date.parse((d && d.last_look) || "") || 0, best: (d && d.best) || null };
+  }
+  const bo = () => boxOf(snap);
+  function nextLook() {
+    const b = bo(), every = ((snap && snap.every_hours) || 3) * 3600000;
+    if (!b.last) return null;
+    let t = b.last + every;
+    while (t < Date.now() - 60000) t += every;
+    return new Date(t);
+  }
+
+  // ---------------------------------------------------------------- the pixel lobby
+  // One tile is 16 x 8 pixels, as on the lot, in the lab, the stages and the zeppelin. An art deco
+  // lobby: the chart of the views a day and the now showing board on the back wall, the doors of
+  // the auditorium under the clock, the quota dial; the safe, the channels' posters and the exit
+  // on the left wall; the ticket booth with its till, the queue along velvet ropes, the popcorn
+  // machine and a chandelier. Each part of it opens a tab.
+  const RW = 18, RD = 12, WALL = 76, W = 288, H = 236, OX = 16 + 8 + RD * 8, OY = 14 + WALL;
+  const P = (gx, gy, z) => [Math.round(OX + (gx - gy) * 8), Math.round(OY + (gx + gy) * 4 - (z || 0))];
+  const cv = $("room"), ctx = cv.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  function mk(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, w); c.height = Math.max(1, h); const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return [c, g]; }
+  const clampC = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hex = (r, g, b) => "#" + ((1 << 24) | (clampC(r) << 16) | (clampC(g) << 8) | clampC(b)).toString(16).slice(1);
+  function shade(h, f) { const [r, g, b] = rgb(h); return f >= 0 ? hex(r + (255 - r) * f, g + (255 - g) * f, b + (255 - b) * f) : hex(r * (1 + f), g * (1 + f), b * (1 + f)); }
+  function px(g, x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); }
+  function poly(g, pts, col) {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    g.fillStyle = col;
+    for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
+      const yc = y + 0.5, xs = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.round(xs[k]), xb = Math.round(xs[k + 1]); if (xb > xa) g.fillRect(xa, y, xb - xa, 1); }
+    }
+  }
+  function line(g, x0, y0, x1, y1, col) {
+    g.fillStyle = col;
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let n = 0; n < 2000; n++) {
+      g.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  const seg = (g, a, b, col) => line(g, a[0], a[1], b[0], b[1], col);
+  const flat = (g, x0, y0, x1, y1, col, z) => poly(g, [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], col);
+  const wallR = (x0, x1, z0, z1, y) => [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)];  // a patch of the back wall (or a face that looks the same way)
+  const wallL = (y0, y1, z0, z1, x) => [P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)];  // a patch of the left wall
+  function box(g, x0, y0, x1, y1, z0, z1, top, left, right) {
+    poly(g, [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], left);
+    poly(g, [P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], right);
+    poly(g, [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], top);
+  }
+  function ellipse(g, cx, cy, rx, ry, col) {
+    const pts = [];
+    for (let i = 0; i < 28; i++) { const t = (i / 28) * Math.PI * 2; pts.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry]); }
+    poly(g, pts, col);
+  }
+  function disc(g, cx, cy, r, col) { g.fillStyle = col; for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))); g.fillRect(cx - w, cy + dy, 2 * w + 1, 1); } }
+  // A round thing on the left wall, r pixels across its middle: it leans with the wall.
+  function wallDisc(g, gy, z, r, col) {
+    const pts = [];
+    for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2; pts.push(P(0.03, gy - (Math.cos(a) * r) / 8, z + Math.sin(a) * r)); }
+    poly(g, pts, col);
+  }
+  function bbox(pts) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const F3 = {  // 3 x 5 letters, one octal digit per row (the lot's own)
+    "0": "75557", "1": "26227", "2": "71747", "3": "71317", "4": "55711", "5": "74717", "6": "74757", "7": "71222",
+    "8": "75757", "9": "75717", A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553",
+    H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644",
+    Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222",
+    Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
+    "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", " ": "00000",
+  };
+  // On a wall (sh 1 or -1) each letter steps 2 pixels down or up, so it stays upright and readable.
+  function text(g, str, x, y, col, sh) {
+    g.fillStyle = col;
+    let cx = 0;
+    for (const chr of String(str).toUpperCase()) {
+      const gl = F3[chr], dy = Math.round(cx * (sh || 0) / 2);
+      if (gl) for (let r = 0; r < 5; r++) { const bits = parseInt(gl[r], 8); for (let c = 0; c < 3; c++) if (bits & (1 << (2 - c))) g.fillRect(Math.round(x) + cx + c, Math.round(y) + r + dy, 1, 1); }
+      cx += 4;
+    }
+  }
+  const textW = (s) => String(s).length * 4 - 1;
+  const fit = (s, n) => { s = String(s || "").toUpperCase().replace(/[‘’]/g, "'").replace(/[^A-Z0-9.,!?':\-/&#+() ]/g, ""); return s.length <= n ? s : s.slice(0, Math.max(1, n - 2)).trimEnd() + ".."; };
+  // Text on the back wall at (gx, z), its top row at z: the letters follow the wall down to the right.
+  const wallText = (g, str, gx, z, col) => { const q = P(gx, 0.02, z); text(g, str, q[0], q[1], col, 1); };
+  // A picture on the back wall: column by column, each half a pixel lower than the last.
+  function slant(g, c, gx, gy, ztop) {
+    const X0 = Math.round(OX + (gx - gy) * 8);
+    for (let i = 0; i < c.width; i++) { const X = X0 + i; g.drawImage(c, i, 0, 1, c.height, X, Math.round(OY + (X - OX) / 2 + 8 * gy - ztop), 1, c.height); }
+  }
+
+  const C = {
+    carpet: "#1d3a48", carpet2: "#19323f", motif: "#b8902c", runner: "#8e1b2a", runner2: "#a3222f",
+    wallL: "#5c1b25", wallR: "#4f1720", band: "#6d2430", bandR: "#5f1f29", wood: "#5b3a24", wood2: "#4a2e1b", wood3: "#6e4a2e", woodLine: "#3b2414",
+    gold: "#c9962e", goldD: "#8a6420", goldL: "#e8c25f", goldH: "#fbe3a0", cream: "#f3ead2", ink: "#2b1d0e",
+    cap: "#3a1218", capD: "#2a0d12", board: "#101214", bulb: "#ffe39a", bulbOff: "#6e5a3a",
+    green: "#7dffb0", red: "#ff4b3e", amber: "#ffcf4a", steel: "#8d99a1", steelD: "#5d676e", steelL: "#c3ccd2", steel2: "#a9b4bb",
+    velvet: "#b3262e", velvetD: "#7a1520", uniform: "#a3222f", uniformD: "#7a1520",
+  };
+  // The parts: the tab each opens, its name on the tag.
+  const STATIONS = {
+    board: { tab: "showing", name: "The now showing board" },
+    chart: { tab: "showing", name: "The chart", sec: "days" },
+    posters: { tab: "showing", name: "The posters", sec: "channels" },
+    queue: { tab: "showing", name: "The queue", sec: "days" },
+    doors: { tab: "works", name: "The auditorium" },
+    popcorn: { tab: "works", name: "The popcorn machine" },
+    safe: { tab: "safe", name: "The safe" },
+    booth: { tab: "looks", name: "The ticket booth" },
+    till: { tab: "looks", name: "The till", sec: "now" },
+    clock: { tab: "looks", name: "The clock", sec: "schedule" },
+    dial: { tab: "looks", name: "The quota dial", sec: "quota" },
+    exit: { tab: null, name: "The exit" },
+  };
+  const CHART = { x0: 0.4, x1: 3.9, z0: 26, z1: 62 }, BOARD = { x0: 4.5, x1: 11.3, z0: 24, z1: 66 }, DOORS = { x0: 12.0, x1: 15.2, z1: 36 };
+  const SAFE = { y0: 0.7, y1: 4.9, z0: 6, z1: 58, yc: 2.8, zc: 33 }, BOOTH = { x0: 2.8, x1: 6.4, y0: 5.0, y1: 7.2 }, POP = { x0: 14.0, x1: 15.3, y0: 5.0, y1: 6.2 };
+  // Where the queue stands: the first at the window, the rest between the ropes.
+  const QUEUE = [[4.6, 7.95], [4.3, 8.95], [5.7, 9.3], [6.7, 9.3], [7.7, 9.3], [8.7, 9.3], [9.7, 9.3], [10.7, 9.3], [11.7, 9.3], [12.7, 9.3]];
+  const POSTS = [[6.2, 8.55], [8.8, 8.55], [11.4, 8.55], [13.6, 8.55], [3.6, 10.05], [6.2, 10.05], [8.8, 10.05], [11.4, 10.05], [13.6, 10.05]];
+  const ROPES = [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7], [7, 8]];
+  let bgC = null, objs = [], hits = [], spots = {}, chartC = null, boardC = null, clockAt = null, dialAt = null, lampAt = null, tillAt = null, popAt = null, portholes = [];
+  function obj(key, d, f) { const [c, g] = mk(W, H); f(g); objs.push({ key, d, c }); }
+  function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
+
+  function buildRoom() {
+    let g;
+    [bgC, g] = mk(W, H);
+    objs = []; hits = []; spots = {}; portholes = [];
+    // the floor's cut edges, then the carpet: deep teal with a gold motif, and a red runner from the
+    // street doors (behind you) to the auditorium
+    poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], "#24161a");
+    poly(g, [P(RW, 0, 0), P(RW, RD, 0), P(RW, RD, -7), P(RW, 0, -7)], "#1a1013");
+    for (let y = 0; y < RD; y++) for (let x = 0; x < RW; x++) flat(g, x, y, x + 1, y + 1, (x + y) % 2 ? C.carpet : C.carpet2);
+    for (let y = 0; y < RD; y++) for (let x = 0; x < RW; x++) {
+      if ((x + y) % 2) continue;
+      const q = P(x + 0.5, y + 0.5, 0);
+      px(g, q[0] - 2, q[1], 5, 1, C.motif); px(g, q[0], q[1] - 1, 1, 3, C.motif);
+    }
+    flat(g, DOORS.x0 + 0.3, 0, DOORS.x1 - 0.3, RD, C.runner);
+    flat(g, DOORS.x0 + 0.45, 0, DOORS.x1 - 0.45, RD, C.runner2);
+    seg(g, P(DOORS.x0 + 0.3, 0, 0), P(DOORS.x0 + 0.3, RD, 0), C.gold); seg(g, P(DOORS.x1 - 0.3, 0, 0), P(DOORS.x1 - 0.3, RD, 0), C.goldD);
+    for (let y = 0.5; y < RD; y += 1.5) { const q = P((DOORS.x0 + DOORS.x1) / 2, y, 0); px(g, q[0] - 1, q[1], 3, 1, C.goldL); }
+    seg(g, P(0, RD, 0), P(RW, RD, 0), C.goldD); seg(g, P(RW, 0, 0), P(RW, RD, 0), C.goldD);
+    // the walls: velvet red over a walnut wainscot, a gold rail between, gold pilasters and a crown
+    poly(g, [P(0, 0, 0), P(0, RD, 0), P(0, RD, WALL), P(0, 0, WALL)], C.wallL);
+    poly(g, [P(0, 0, 0), P(RW, 0, 0), P(RW, 0, WALL), P(0, 0, WALL)], C.wallR);
+    for (let y = 0.5; y < RD; y += 1) poly(g, wallL(y - 0.06, y + 0.06, 18, 66, 0.004), C.band);
+    for (let x = 0.5; x < RW; x += 1) poly(g, wallR(x - 0.06, x + 0.06, 18, 66, 0.004), C.bandR);
+    poly(g, wallL(0, RD, 0, 16, 0.005), C.wood2); poly(g, wallR(0, RW, 0, 16, 0.005), C.wood);
+    for (let y = 0.75; y < RD; y += 1.5) seg(g, P(0.01, y, 1), P(0.01, y, 15), C.woodLine);
+    for (let x = 0.75; x < RW; x += 1.5) seg(g, P(x, 0.01, 1), P(x, 0.01, 15), C.woodLine);
+    poly(g, wallL(0, RD, 16, 18, 0.01), C.goldD); poly(g, wallR(0, RW, 16, 18, 0.01), C.gold);
+    poly(g, wallL(0, RD, 66, 70, 0.01), C.goldD); poly(g, wallR(0, RW, 66, 70, 0.01), C.gold);
+    for (let x = 0.25; x < RW; x += 0.5) { const q = P(x, 0.012, 68); px(g, q[0], q[1], 1, 1, C.goldH); }  // the crown's beads
+    for (let y = 0.25; y < RD; y += 0.5) { const q = P(0.012, y, 68); px(g, q[0], q[1], 1, 1, C.goldL); }
+    for (const x of [CHART.x1 + 0.3, DOORS.x1 + 0.35]) { poly(g, wallR(x - 0.13, x + 0.13, 18, 66, 0.012), C.goldD); poly(g, wallR(x - 0.05, x + 0.05, 18, 66, 0.014), C.goldL); }
+    poly(g, [P(-0.8, -0.8, WALL), P(RW, -0.8, WALL), P(RW, 0, WALL), P(0, 0, WALL)], C.cap);
+    poly(g, [P(-0.8, -0.8, WALL), P(0, 0, WALL), P(0, RD, WALL), P(-0.8, RD, WALL)], C.cap);
+    poly(g, [P(RW, -0.8, -7), P(RW, 0, -7), P(RW, 0, WALL), P(RW, -0.8, WALL)], C.capD);
+    poly(g, [P(-0.8, RD, -7), P(0, RD, -7), P(0, RD, WALL), P(-0.8, RD, WALL)], shade(C.capD, 0.12));
+    wallChart(g); wallBoard(g); wallDoors(g); wallDial(g); wallSafe(g); wallPosters(g); wallExit(g);
+    floorBooth(); floorPopcorn(); floorPalm();
+    spots.queue = [8.6, 10.9];
+    hit("queue", [P(4, 8.2, 0), P(13.4, 8.2, 0), P(13.4, 10.2, 0), P(4, 10.2, 0), P(4, 8.2, 18), P(13.4, 10.2, 18)], 8);
+    objs.sort((a, b) => a.d - b.d);
+  }
+
+  function wallChart(g) {  // the back wall, at the left: the views each day, the last 14 days
+    const { x0, x1, z0, z1 } = CHART;
+    poly(g, wallR(x0 - 0.15, x1 + 0.15, z0 - 2, z1 + 2, 0.008), C.goldD);
+    poly(g, wallR(x0, x1, z0, z1, 0.01), "#0d1a14");
+    const w = Math.round((x1 - x0) * 8), h = z1 - z0, [c, cg] = mk(w, h);
+    chartC = { c, g: cg, w, h };
+    hit("chart", wallR(x0, x1, z0, z1, 0.01), 5);
+    spots.chart = [2.2, 2.2];
+  }
+  function wallBoard(g) {  // the now showing board: the week's most watched videos, and bulbs that chase round it
+    const { x0, x1, z0, z1 } = BOARD;
+    poly(g, wallR(x0 - 0.3, x1 + 0.3, z0 - 3, z1 + 3, 0.008), "#2a1f1c");
+    poly(g, wallR(x0 - 0.15, x1 + 0.15, z0 - 1, z1 + 1, 0.01), C.goldD);
+    poly(g, wallR(x0, x1, z0, z1, 0.012), C.board);
+    poly(g, wallR(x0, x1, z1 - 9, z1, 0.014), "#8e1b2a");
+    const t = "NOW SHOWING";
+    wallText(g, t, x0 + ((x1 - x0) * 8 - textW(t)) / 16, z1 - 2, C.cream);
+    const w = Math.round((x1 - x0) * 8) + 4, h = z1 - z0 + 8, [c, bg2] = mk(w, h);
+    boardC = { c, g: bg2, w, h };
+    hit("board", wallR(x0 - 0.3, x1 + 0.3, z0 - 3, z1 + 3, 0.01), 4);
+    spots.board = [7.9, 2.3];
+  }
+  function wallDoors(g) {  // the auditorium's doors, padded in red, their portholes lit by the film inside
+    const { x0, x1, z1 } = DOORS, mid = (x0 + x1) / 2;
+    poly(g, wallR(x0 - 0.25, x1 + 0.25, 0, z1 + 4, 0.008), C.goldD);
+    poly(g, wallR(x0 - 0.1, x1 + 0.1, 0, z1 + 2, 0.01), C.gold);
+    for (const [a, b] of [[x0, mid - 0.04], [mid + 0.04, x1]]) {
+      poly(g, wallR(a, b, 0, z1, 0.012), "#7a1520");
+      for (let z = 4; z < z1 - 2; z += 6) for (let x = a + 0.25; x < b - 0.1; x += 0.5) { const q = P(x + ((z / 6) % 2) * 0.25, 0.014, z); px(g, q[0], q[1], 1, 1, C.goldL); }
+      const pc = P((a + b) / 2, 0.016, 25);
+      disc(g, pc[0], pc[1], 4, C.goldD); disc(g, pc[0], pc[1], 3, "#2a1a0e");
+      portholes.push(pc);
+    }
+    for (const x of [mid - 0.25, mid + 0.25]) { const q = P(x, 0.02, 16); px(g, q[0], q[1] - 3, 1, 6, C.goldL); }
+    const s = "SCREEN";
+    poly(g, wallR(mid - 1.65, mid + 1.65, z1 + 5, z1 + 12, 0.012), "#1b0d10");
+    wallText(g, s, mid - textW(s) / 16, z1 + 10, C.amber);
+    const c = P(mid, 0.02, 56);
+    clockAt = { x: c[0], y: c[1] };
+    disc(g, c[0], c[1], 7, C.goldD); disc(g, c[0], c[1], 6, C.cream);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(g, Math.round(c[0] + Math.cos(a) * 5), Math.round(c[1] + Math.sin(a) * 5), 1, 1, i % 3 ? "#8a7b5c" : C.ink); }
+    hit("doors", wallR(x0 - 0.25, x1 + 0.25, 0, z1 + 12, 0.01), 5);
+    hit("clock", wallR(mid - 1, mid + 1, 48, 64, 0.01), 4);
+    spots.doors = [13.6, 2.2]; spots.clock = [13.0, 2.4];
+  }
+  const dialAngle = (f) => Math.PI * (1 + clamp01(f));  // from the left (none), over the top, to the right (all)
+  function wallDial(g) {  // the quota dial: how much of today's YouTube quota the box office spent
+    const x0 = 15.9, x1 = 17.6, mid = (x0 + x1) / 2;
+    poly(g, wallR(x0, x1, 32, 52, 0.01), "#2a1f1c");
+    const c = P(mid, 0.02, 41);
+    dialAt = { x: c[0], y: c[1], v: 0 };
+    disc(g, c[0], c[1], 7, C.goldD); disc(g, c[0], c[1], 6, C.cream);
+    px(g, c[0] - 7, c[1] + 1, 15, 7, "#2a1f1c"); px(g, c[0] - 7, c[1] + 1, 15, 1, C.goldD);
+    for (let i = 0; i <= 8; i++) { const a = dialAngle(i / 8); px(g, Math.round(c[0] + Math.cos(a) * 5), Math.round(c[1] + Math.sin(a) * 5), 1, 1, i >= 7 ? "#c0392b" : i >= 5 ? "#c98a12" : "#3a7a4a"); }
+    wallText(g, "YT", mid - 0.45, 38, C.goldL);
+    hit("dial", wallR(x0, x1, 32, 52, 0.01), 5);
+    spots.dial = [16.2, 2.6];
+  }
+  function wallSafe(g) {  // the left wall: the safe, a round vault door in its steel frame, its lamp over it
+    const { y0, y1, z0, z1, yc, zc } = SAFE;
+    poly(g, wallL(y0 - 0.15, y1 + 0.15, z0 - 2, z1 + 2, 0.008), "#2c3136");
+    poly(g, wallL(y0, y1, z0, z1, 0.01), C.steelD);
+    for (const [a, b] of [[y0 + 0.1, y0 + 0.35], [y1 - 0.35, y1 - 0.1]]) for (const z of [z0 + 3, z1 - 5]) { const q = P(0.015, (a + b) / 2, z); px(g, q[0], q[1], 1, 1, C.steelL); }
+    wallDisc(g, yc, zc, 17, "#3a4148");
+    wallDisc(g, yc, zc, 15, C.steel);
+    wallDisc(g, yc, zc, 11, C.steel2);
+    wallDisc(g, yc, zc, 10, C.steel);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, q = P(0.04, yc - (Math.cos(a) * 13) / 8, zc + Math.sin(a) * 13); px(g, q[0], q[1], 1, 1, C.steelL); }
+    const hc = P(0.05, yc, zc);  // the wheel that throws its bolts, and the dial beside it
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; line(g, hc[0], hc[1], hc[0] + Math.round(Math.cos(a) * 6), hc[1] + Math.round(Math.sin(a) * 6), "#3a4148"); }
+    disc(g, hc[0], hc[1], 2, C.goldD); px(g, hc[0], hc[1], 1, 1, C.goldL);
+    const dc = P(0.05, yc + 1.15, zc + 9);
+    disc(g, dc[0], dc[1], 3, "#1b1f23"); disc(g, dc[0], dc[1], 2, "#2e353b"); px(g, dc[0], dc[1] - 2, 1, 1, "#ffffff");
+    for (const z of [zc - 9, zc + 9]) { const q = P(0.04, y1 - 0.25, z); px(g, q[0] - 1, q[1] - 2, 2, 5, "#3a4148"); }  // the hinges
+    const p0 = P(0.04, yc + 0.6, z0 + 8);
+    px(g, p0[0], p0[1] - 1, 15, 7, C.goldD); px(g, p0[0] + 1, p0[1], 13, 5, C.gold);
+    text(g, "SAFE", p0[0] + 1, p0[1] - 0, C.ink, -1);
+    lampAt = P(0.04, yc, z1 + 7);
+    px(g, lampAt[0] - 2, lampAt[1] - 1, 5, 3, "#1b1f23");
+    hit("safe", wallL(y0 - 0.15, y1 + 0.15, z0 - 2, z1 + 10, 0.01), 4);
+    spots.safe = [2.0, 3.0];
+  }
+  function wallPosters(g) {  // the left wall: a framed poster for each channel, in its colour
+    const chans = bo().chans.slice(0, 3), n = Math.max(1, chans.length), y0 = 5.4, y1 = 9.35, gap = 0.25, w = (y1 - y0 - gap * (n - 1)) / n;
+    for (let i = 0; i < n; i++) {
+      const a = y0 + i * (w + gap), b = a + w, c = chans[i], col = c ? hueOf(c.channel) : "#3a3f48";
+      poly(g, wallL(a - 0.12, b + 0.12, 13, 50, 0.008), C.goldD);
+      poly(g, wallL(a - 0.05, b + 0.05, 14, 49, 0.01), C.gold);
+      poly(g, wallL(a, b, 15, 48, 0.012), col);
+      poly(g, wallL(a, b, 15, 21, 0.014), shade(col, -0.35));
+      const m = (a + b) / 2, s = P(0.016, m, 34);  // a star, in the poster's middle
+      px(g, s[0] - 2, s[1], 5, 1, "#fff6dc"); px(g, s[0], s[1] - 2, 1, 5, "#fff6dc"); px(g, s[0] - 1, s[1] - 1, 3, 3, "#fff6dc");
+      const ini = c ? c.channel.split(/\s+/).map((x) => x[0]).join("").slice(0, 2).toUpperCase() : "?";
+      const tq = P(0.016, m + textW(ini) / 16, 45);
+      text(g, ini, tq[0], tq[1], "#fff6dc", -1);
+      const st = P(0.016, b - 0.15, 19);
+      for (let k = 0; k < 3; k++) px(g, st[0] + k * 2, st[1] - k, 1, 1, C.goldL);
+    }
+    hit("posters", wallL(y0 - 0.12, y1 + 0.12, 13, 50, 0.01), 5);
+    spots.posters = [1.9, 7.4];
+  }
+  function wallExit(g) {  // the left wall, at the front: the way out, under its green sign
+    const y0 = 10.15, y1 = 11.35, z1 = 32, mid = (y0 + y1) / 2, half = textW("EXIT") / 16;
+    poly(g, wallL(y0 - 0.15, y1 + 0.15, 0, z1 + 3, 0.008), C.goldD);
+    poly(g, wallL(y0, y1, 0, z1, 0.01), "#3b2414");
+    poly(g, wallL(y0 + 0.12, y1 - 0.12, 3, z1 - 3, 0.012), "#4a2e1b");
+    const hd = P(0.02, y0 + 0.3, 15); px(g, hd[0] - 1, hd[1], 3, 2, C.goldL);
+    poly(g, wallL(mid - half - 0.25, mid + half + 0.25, z1 + 6, z1 + 15, 0.014), "#0d3b22");
+    const e = P(0.02, mid + half, z1 + 13);
+    text(g, "EXIT", e[0], e[1], C.green, -1);
+    hit("exit", [P(0.02, y0 - 0.3, 0), P(0.02, y1 + 0.3, 0), P(0.02, y1 + 0.3, z1 + 16), P(0.02, y0 - 0.3, z1 + 16)], 4);
+    spots.exit = [1.5, 10.8];
+  }
+  function floorBooth() {  // the ticket booth: glass all round, a gold dome, the cashier inside, the till on its ledge
+    const { x0, x1, y0, y1 } = BOOTH, mx = (x0 + x1) / 2;
+    obj("booth", mx + (y0 + y1) / 2 + 0.6, (g) => {
+      box(g, x0, y0, x1, y1, 0, 11, C.wood3, C.wood, C.wood2);
+      for (let x = x0 + 0.4; x < x1 - 0.2; x += 0.6) seg(g, P(x, y1 + 0.005, 2), P(x, y1 + 0.005, 9), C.woodLine);
+      poly(g, [P(x0, y1, 11), P(x1, y1, 11), P(x1, y1, 24), P(x0, y1, 24)], "#24323b");
+      poly(g, [P(x1, y0, 11), P(x1, y1, 11), P(x1, y1, 24), P(x1, y0, 24)], "#1c2830");
+      const cp = P(mx, y1 - 0.5, 0);  // the cashier, behind the glass
+      px(g, cp[0] - 3, cp[1] - 21, 7, 6, C.uniform); px(g, cp[0] - 3, cp[1] - 21, 1, 6, C.uniformD); px(g, cp[0], cp[1] - 20, 1, 1, C.goldL);
+      px(g, cp[0] - 2, cp[1] - 26, 5, 5, "#e0b48f"); px(g, cp[0] - 3, cp[1] - 28, 7, 2, C.uniform); px(g, cp[0] - 2, cp[1] - 28, 5, 1, C.goldL);
+      px(g, cp[0] + 1, cp[1] - 24, 1, 1, "#1d1a15");
+      for (const x of [x0 + 0.05, mx, x1 - 0.05]) seg(g, P(x, y1 + 0.01, 11), P(x, y1 + 0.01, 24), C.gold);
+      seg(g, P(x1 + 0.01, (y0 + y1) / 2, 11), P(x1 + 0.01, (y0 + y1) / 2, 24), C.goldD);
+      for (let i = 0; i < 4; i++) { const q = P(x0 + 0.5 + i * 0.25, y1 + 0.02, 22 - i); px(g, q[0], q[1], 1, 1, "rgba(220,240,255,.5)"); }
+      box(g, x0 - 0.12, y0 - 0.12, x1 + 0.12, y1 + 0.12, 11, 12, C.goldL, C.gold, C.goldD);  // the ledge
+      box(g, x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, 24, 31, "#6b1420", "#8e1b2a", "#6b1420");
+      seg(g, P(x0 - 0.1, y1 + 0.1, 24), P(x1 + 0.1, y1 + 0.1, 24), C.goldD); seg(g, P(x0 - 0.1, y1 + 0.1, 31), P(x1 + 0.1, y1 + 0.1, 31), C.goldL);
+      const s = "TICKETS", q = P(mx - textW(s) / 16, y1 + 0.11, 29);
+      text(g, s, q[0], q[1], C.goldH, 1);
+      const d = P(mx, (y0 + y1) / 2, 31);  // the dome, and its finial
+      ellipse(g, d[0], d[1] - 2, 13, 6, C.goldD); ellipse(g, d[0], d[1] - 4, 11, 5, C.gold); ellipse(g, d[0] - 2, d[1] - 6, 6, 3, C.goldL);
+      px(g, d[0], d[1] - 14, 1, 5, C.goldD); px(g, d[0] - 1, d[1] - 16, 3, 2, C.goldH);
+      const tq = [x1 - 0.95, y1 + 0.05];  // the till, on the ledge
+      box(g, tq[0], tq[1], tq[0] + 0.6, tq[1] + 0.42, 12, 16, "#3b3f45", "#4a4f56", "#33373c");
+      box(g, tq[0] + 0.05, tq[1], tq[0] + 0.45, tq[1] + 0.12, 16, 19, "#2a2d31", "#3b3f45", "#2a2d31");
+      tillAt = P(tq[0] + 0.25, tq[1] + 0.13, 18);
+    });
+    hit("booth", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x1, y0, 31), P(x0, y0, 31), P(mx, (y0 + y1) / 2, 48)], 5);
+    hit("till", [P(x1 - 1.1, y1 - 0.2, 10), P(x1 - 0.2, y1 + 0.6, 10), P(x1 - 1.1, y1 + 0.6, 21), P(x1 - 0.2, y1 - 0.2, 21)], 3);
+    spots.booth = [4.5, 8.3]; spots.till = [6.9, 7.9];
+  }
+  function floorPopcorn() {  // the popcorn machine: a red cart, a glass case full of popcorn
+    const { x0, x1, y0, y1 } = POP;
+    obj("popcorn", x1 + y1 - 0.3, (g) => {
+      for (const [x, y] of [[x0 + 0.2, y1 - 0.1], [x1 - 0.1, y1 - 0.1], [x1 - 0.1, y0 + 0.2]]) { const q = P(x, y, 0); px(g, q[0] - 1, q[1] - 2, 3, 3, "#1d1a18"); }
+      box(g, x0, y0, x1, y1, 2, 11, "#d6402f", "#c0392b", "#962d22");
+      seg(g, P(x0, y1 + 0.005, 6), P(x1, y1 + 0.005, 6), C.goldL);
+      box(g, x0 + 0.05, y0 + 0.05, x1 - 0.05, y1 - 0.05, 11, 23, "#fff4d0", "#f6ecd0", "#e8dcbc");
+      for (let i = 0; i < 46; i++) {
+        const k = hash("pop" + i), fx = (k % 100) / 100, fz = 11 + ((k >>> 8) % 9);
+        const q = (k >>> 16) % 2 ? P(x0 + 0.1 + fx * (x1 - x0 - 0.2), y1 - 0.04, fz) : P(x1 - 0.04, y0 + 0.1 + fx * (y1 - y0 - 0.2), fz);
+        px(g, q[0], q[1], 1, 1, (k >>> 20) % 3 ? "#ffffff" : "#ffd84a");
+      }
+      for (const x of [x0 + 0.05, x1 - 0.05]) seg(g, P(x, y1 - 0.04, 11), P(x, y1 - 0.04, 23), "#c0392b");
+      box(g, x0 - 0.08, y0 - 0.08, x1 + 0.08, y1 + 0.08, 23, 27, "#d6402f", "#c0392b", "#962d22");
+      const q = P((x0 + x1) / 2 - textW("POP") / 16, y1 + 0.09, 26.5);
+      text(g, "POP", q[0], q[1], C.goldH, 1);
+      const tp = P((x0 + x1) / 2, (y0 + y1) / 2, 27);
+      px(g, tp[0] - 1, tp[1] - 4, 3, 4, C.goldD); px(g, tp[0] - 2, tp[1] - 5, 5, 1, C.goldL);
+    });
+    popAt = { front: [P(x0 + 0.15, y1 - 0.04, 12), P(x1 - 0.15, y1 - 0.04, 12)], top: 22 };
+    hit("popcorn", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x1, y0, 31), P(x0, y0, 31), P(x0, y1, 31)], 5);
+    spots.popcorn = [14.6, 7.4];
+  }
+  function floorPalm() {  // a palm in a gold urn, in the corner by the quota dial
+    const gx = 17.1, gy = 1.6;
+    obj("palm", gx + gy, (g) => {
+      const p = P(gx, gy, 0);
+      px(g, p[0] - 4, p[1] - 9, 9, 9, C.goldD); px(g, p[0] - 3, p[1] - 9, 7, 8, C.gold); px(g, p[0] - 5, p[1] - 10, 11, 2, C.goldL); px(g, p[0] - 3, p[1] - 5, 7, 1, "#1d1a18");
+      px(g, p[0], p[1] - 20, 1, 11, "#6b4a32");
+      const fr = [[-9, -2], [-7, -6], [-3, -8], [3, -8], [7, -6], [9, -2], [-5, 1], [5, 1]];
+      for (const [dx, dy] of fr) line(g, p[0], p[1] - 20, p[0] + dx, p[1] - 20 + dy + 4, dx % 2 ? "#3f8f45" : "#2e7336");
+      px(g, p[0] - 1, p[1] - 21, 3, 2, "#4fa055");
+    });
+  }
+
+  // ---------------------------------------------------------------- what moves
+  // The chart grows a bar a day; the board pages through the week's most watched videos, its bulbs
+  // chasing round it; the safe's lamp is green when every channel is set up, amber while some wait,
+  // red on a problem; the clock, the dial and the till say when, how much and how many. Popcorn pops
+  // for each hit. The queue is as long as today's new views are many, and the cashier walks to the
+  // part you open.
+  function drawChart(g, t) {
+    if (!chartC) return;
+    const b = bo(), s = chartC.g, w = chartC.w, h = chartC.h;
+    s.fillStyle = "#0d1a14"; s.fillRect(0, 0, w, h);
+    s.fillStyle = "#1e3a2c"; s.fillRect(1, h - 4, w - 2, 1);
+    const days = b.days.slice(-14), top = Math.max(1, ...days.map((r) => b.sum(r[1])));
+    days.forEach((row, i) => {
+      const x = 1 + i * 2, total = b.sum(row[1]), today = i === days.length - 1;
+      let y = h - 5;
+      for (const p of PLATS) {
+        const v = Number(row[1][p]) || 0;
+        if (!v) continue;
+        const bh = Math.max(1, Math.round((v / top) * (h - 16)));
+        s.fillStyle = today && !reduced && Math.floor(t / 600) % 2 ? shade(PPIX[p], 0.4) : PPIX[p];
+        s.fillRect(x, y - bh + 1, 1, bh); y -= bh;
+      }
+      if (!total) { s.fillStyle = "#24453a"; s.fillRect(x, h - 5, 1, 1); }
+    });
+    slant(g, chartC.c, CHART.x0, 0.012, CHART.z1);
+    const word = b.broken ? "FILE?" : "VIEWS";
+    wallText(g, word, CHART.x0 + 0.25, CHART.z1 - 2, b.broken ? C.red : C.goldL);
+  }
+  // A title over at most `rows` lines of n letters, broken between words; the last line ends in ".." when it runs over.
+  function wrapLines(str, n, rows) {
+    const out = [];
+    let cur = "";
+    for (const w0 of fit(str, 999).split(/\s+/).filter(Boolean)) {
+      const w = w0.length > n ? w0.slice(0, n) : w0;
+      if (!cur) cur = w;
+      else if (cur.length + 1 + w.length <= n) cur += " " + w;
+      else { out.push(cur); cur = w; }
+    }
+    if (cur) out.push(cur);
+    if (out.length > rows) { const l = out[rows - 1]; out.length = rows; out[rows - 1] = (l.length <= n - 2 ? l : l.slice(0, n - 2).trimEnd()) + ".."; }
+    return out;
+  }
+  function drawBoard(g, t) {  // one of the week's three most watched videos at a time, its title over two lines
+    if (!boardC) return;
+    const b = bo(), { x0, z1 } = BOARD, s = boardC.g, w = boardC.w, hh = boardC.h;
+    s.clearRect(0, 0, w, hh);  // the bulbs round it, chasing
+    const n = reduced ? 0 : Math.floor(t / 180);
+    for (let i = 0, k = 0; i < w; i += 3, k++) { const c = (k + n) % 3 ? C.bulb : C.bulbOff; s.fillStyle = c; s.fillRect(i, 0, 1, 1); s.fillRect(w - 1 - i, hh - 1, 1, 1); }
+    for (let j = 0, k = 0; j < hh; j += 3, k++) { const c = (k + n) % 3 ? C.bulb : C.bulbOff; s.fillStyle = c; s.fillRect(0, hh - 1 - j, 1, 1); s.fillRect(w - 1, j, 1, 1); }
+    const on = reduced || Math.floor(t / 600) % 2 === 0, rows = [];
+    if (!snap) rows.push([["...", C.cream]]);
+    else if (b.broken) rows.push([[on ? "FILE?" : "", C.red]]);
+    else if (!b.ready) rows.push([["OPENING SOON", C.amber]], [], [[on ? "SET UP" : "", C.cream]], [[on ? "THE SAFE" : "", C.cream]]);
+    else if (!b.week.length) rows.push([[b.last ? "NO NEW VIDEO" : "COUNTING...", C.cream]], [["THIS WEEK", C.cream]]);
+    else {
+      const top = b.week.slice(0, 3), i = reduced ? 0 : Math.floor(t / 5000) % top.length, v = top[i];
+      const alt = !reduced && v.x && Math.floor(t / 2500) % 2 === 1;
+      rows.push([["#" + (i + 1) + " THIS WEEK", C.goldL]]);
+      for (const l of wrapLines(v.title, 12, 2)) rows.push([[l, C.cream]]);
+      if (rows.length < 3) rows.push([]);
+      rows.push([[PTAG[v.platform], PPIX[v.platform]], alt ? [times(v.x) + " USUAL", v.x >= 1 ? C.green : C.red] : [brief(v.views) + " VIEWS", C.amber]]);
+    }
+    slant(g, boardC.c, x0 - 0.25, 0.006, z1 + 4);
+    rows.slice(0, 4).forEach((r, i) => {  // each letter on the row's grid, so the rows stay apart
+      const q = P(x0 + 0.25, 0.02, z1 - 12 - i * 8);
+      let k = 0;
+      for (const [str, col] of r) { if (str) text(g, str, q[0] + 4 * k, q[1] + 2 * k, col, 1); k += str.length + 1; }
+    });
+  }
+  function drawClock(g) {
+    if (!clockAt) return;
+    const d = new Date(), hA = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2 - Math.PI / 2, mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
+    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(mA) * 4, clockAt.y + Math.sin(mA) * 4, C.ink);
+    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(hA) * 3, clockAt.y + Math.sin(hA) * 3, "#c0392b");
+  }
+  function drawDial(g, dt) {
+    if (!dialAt) return;
+    const q = (snap && snap.quota) || {}, f = Number(q.most) > 0 ? clamp01(Number(q.used || 0) / Number(q.most)) : 0, k = reduced ? 1 : Math.min(1, dt / 400);
+    dialAt.v += (f - dialAt.v) * k;
+    const a = dialAngle(dialAt.v);
+    line(g, dialAt.x, dialAt.y, dialAt.x + Math.round(Math.cos(a) * 4), dialAt.y + Math.round(Math.sin(a) * 4), f >= 0.9 ? "#c0392b" : "#1d2428");
+    px(g, dialAt.x - 1, dialAt.y, 3, 1, C.goldD);
+  }
+  function drawPortholes(g, t) {  // the film inside flickers in the auditorium's portholes
+    for (const [i, q] of portholes.entries()) {
+      const k = reduced ? 0.6 : 0.45 + 0.35 * Math.abs(Math.sin(t / 230 + i * 1.7)) + 0.2 * ((hash(Math.floor(t / 120) + ":" + i) % 100) / 100);
+      g.globalAlpha = 1; disc(g, q[0], q[1], 3, "#2a1a0e");
+      g.globalAlpha = k; disc(g, q[0], q[1], 2, i % 2 ? "#9fc6ff" : "#ffd9a0"); g.globalAlpha = 1;
+    }
+  }
+  function drawTill(g, t) {  // its little display: the videos counted
+    if (!tillAt) return;
+    const b = bo(), n = String(Math.min(999, b.vids.length));
+    px(g, tillAt[0] - 3, tillAt[1] - 3, 9, 6, "#0c1410");
+    text(g, n.padStart(2, " ").slice(-3), tillAt[0] - 2, tillAt[1] - 2, b.vids.length ? C.green : "#2f6a4b");
+  }
+  let popped = [];
+  function drawPopcorn(g, t, dt) {  // popcorn pops in its case: more of it while videos do better than usual
+    if (!popAt || reduced) return;
+    const rate = 0.004 + Math.min(0.03, bo().hits * 0.005);
+    if (Math.random() < rate * dt && popped.length < 10) {
+      const [a, b] = popAt.front, k = Math.random();
+      popped.push({ x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k - 2, vy: -1.1 - Math.random() * 0.6, t: 0 });
+    }
+    popped = popped.filter((p) => (p.t += dt) < 650);
+    for (const p of popped) { p.y += (p.vy * dt) / 16; p.vy += 0.09 * dt / 16; px(g, p.x, Math.min(p.y, popAt.front[0][1] - 1), 1, 1, "#ffffff"); }
+  }
+  const SKINS = ["#f1c7a5", "#e0ac84", "#c68a5e", "#9c6640", "#7a4a2c", "#f6d5bd"];
+  const HAIRS = ["#2b1d14", "#5a3a22", "#8a5a2b", "#c99a4e", "#1c1c1c", "#8a8a8a", "#a3402c"];
+  const SHIRTS = ["#3b82d6", "#2fae66", "#e89a2c", "#9b59d0", "#e0533d", "#1fb5a8", "#d94f8a", "#f2efe6", "#4a4f57"];
+  function guest(g, gx, gy, k, t, flip) {  // someone in the queue, shifting from foot to foot now and then
+    const p = P(gx, gy, 0), x = p[0], y = p[1], hsh = hash("guest" + k), step = reduced ? 0 : Math.floor((t + hsh % 2000) / 900) % 5 === 0 ? 1 : 0;
+    const sk = SKINS[hsh % SKINS.length], hr = HAIRS[(hsh >>> 4) % HAIRS.length], sh = SHIRTS[(hsh >>> 8) % SHIRTS.length], f = flip ? -1 : 1;
+    g.globalAlpha = 0.3; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
+    px(g, x - 2, y - 4 - step, 2, 4 + step, "#2a2622"); px(g, x + 1, y - 4, 2, 4, "#2a2622");
+    px(g, x - 3, y - 11 - step, 7, 7, sh); px(g, x - 3, y - 11 - step, 1, 7, shade(sh, -0.25));
+    px(g, x - 2, y - 16 - step, 5, 5, sk); px(g, x - 2, y - 17 - step, 5, 2, hr);
+    if ((hsh >>> 12) % 3 === 0) px(g, x + (f > 0 ? -3 : 2), y - 16 - step, 1, 4, hr);
+    px(g, x + (f > 0 ? 1 : -1), y - 14 - step, 1, 1, "#1d1a15");
+    if ((hsh >>> 14) % 4 === 0) { px(g, x + 3 * f, y - 9 - step, 2, 3, "#f3ead2"); px(g, x + 3 * f, y - 9 - step, 2, 1, "#d6402f"); }  // a box of popcorn
+  }
+  function queueSize() {  // one guest for every so many new views today: none at 0, ten from 100,000
+    const v = bo().today;
+    return !snap || bo().broken || !v ? 0 : Math.max(1, Math.min(QUEUE.length, Math.round(Math.log10(v + 1) * 2)));
+  }
+  function drawPost(g, x, y) { const p = P(x, y, 0); px(g, p[0], p[1] - 9, 1, 9, C.goldD); px(g, p[0] - 1, p[1] - 10, 3, 2, C.goldL); px(g, p[0] - 1, p[1] - 1, 3, 1, C.goldD); }
+  function drawRope(g, a, b) {
+    const pa = P(a[0], a[1], 8), pb = P(b[0], b[1], 8), n = Math.max(2, Math.round(Math.abs(pb[0] - pa[0])));
+    for (let i = 0; i <= n; i++) { const k = i / n, x = pa[0] + (pb[0] - pa[0]) * k, y = pa[1] + (pb[1] - pa[1]) * k + Math.round(Math.sin(Math.PI * k) * 2); px(g, x, y, 1, 1, C.velvet); px(g, x, y + 1, 1, 1, C.velvetD); }
+  }
+  function drawChandelier(g, t) {  // over the middle of the lobby, swaying a little
+    const at = P(9.4, 6.2, 58), sw = reduced ? 0 : Math.round(Math.sin(t / 2100) * 1.2), x = at[0] + sw;
+    line(g, at[0], 0, x, at[1] - 9, "#5d4b2e");
+    px(g, x - 1, at[1] - 9, 3, 2, C.goldL);
+    px(g, x - 7, at[1] - 7, 15, 2, C.gold); px(g, x - 9, at[1] - 5, 19, 2, C.goldD); px(g, x - 5, at[1] - 3, 11, 2, C.gold); px(g, x - 2, at[1] - 1, 5, 2, C.goldD);
+    for (const dx of [-8, -4, 0, 4, 8]) { px(g, x + dx, at[1] - 9, 1, 2, "#fff3c4"); px(g, x + dx, at[1] - 3 + (Math.abs(dx) === 8 ? -2 : 0), 1, 2, "rgba(255,255,255,.6)"); }
+  }
+  const crew = { gx: 7.2, gy: 7.9, to: null, flip: false };
+  function goTo(key) { const s = spots[key]; if (s) crew.to = s.slice(); }
+  function drawCrew(g, t) {  // the usher: a red jacket with gold buttons, a pillbox hat, white gloves
+    const p = P(crew.gx, crew.gy, 0), x = p[0], y = p[1], step = crew.to && !reduced ? Math.floor(t / 160) % 2 : 0, f = crew.flip ? -1 : 1;
+    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
+    px(g, x - 2, y - 4, 2, 4 - step, "#1d1a18"); px(g, x + 1, y - 4, 2, 3 + step, "#1d1a18");
+    px(g, x - 3, y - 12, 7, 9, C.uniform); px(g, x - 3, y - 12, 1, 9, C.uniformD);
+    px(g, x, y - 11, 1, 1, C.goldL); px(g, x, y - 8, 1, 1, C.goldL); px(g, x - 3, y - 12, 7, 1, C.goldD);
+    px(g, x - 2, y - 17, 5, 5, "#e0b48f");
+    px(g, x - 2, y - 20, 5, 3, C.uniform); px(g, x - 2, y - 18, 5, 1, C.goldL);
+    px(g, x + (f > 0 ? 1 : -1), y - 15, 1, 1, "#1d1a15");
+    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 2, "#ffffff");
+  }
+  function moveCrew(dt) {
+    if (!crew.to) return;
+    const dx = crew.to[0] - crew.gx, dy = crew.to[1] - crew.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
+    if (d <= v || reduced) { crew.gx = crew.to[0]; crew.gy = crew.to[1]; crew.to = null; return; }
+    crew.gx += dx / d * v; crew.gy += dy / d * v;
+    crew.flip = (dx - dy) < 0;
+  }
+  function glows(g, t) {
+    const b = bo();
+    g.save(); g.globalCompositeOperation = "lighter";
+    const c = P(9.4, 6.2, 0);  // the chandelier's light on the carpet
+    g.globalAlpha = 0.12; ellipse(g, c[0], c[1], 46, 20, "#ffe7a8");
+    g.globalAlpha = 0.07; ellipse(g, c[0], c[1], 70, 30, "#ffe7a8");
+    const bc = P((BOARD.x0 + BOARD.x1) / 2, 1.2, 0);  // the board's light, and the booth's
+    g.globalAlpha = 0.1; ellipse(g, bc[0], bc[1], 40, 12, "#ffd9a0");
+    const kc = P((BOOTH.x0 + BOOTH.x1) / 2, BOOTH.y1 + 0.8, 0);
+    g.globalAlpha = 0.1; ellipse(g, kc[0], kc[1], 22, 8, "#bfe6ff");
+    g.restore();
+    if (lampAt) {  // the safe's lamp
+      const state = b.broken || b.problems.length ? "bad" : b.ready && b.ready === b.slots ? "ok" : "some";
+      const col = state === "ok" ? "#4ff08a" : state === "bad" ? "#ff4b3e" : "#ffb300", lit = state === "ok" || reduced || Math.floor(t / 600) % 2 === 0;
+      px(g, lampAt[0] - 1, lampAt[1], 3, 1, lit ? col : shade(col, -0.6));
+      if (lit) { g.globalAlpha = 0.25; disc(g, lampAt[0], lampAt[1], 3, col); g.globalAlpha = 1; }
+    }
+  }
+  function arrow(g, x, y, t) {  // over the part you opened
+    const b = reduced ? 0 : Math.round(Math.sin(t / 220) * 2);
+    x = Math.round(x); y = Math.round(y) + b;
+    for (let i = 0; i < 4; i++) px(g, x - 4 + i, y - 6 + i, 9 - 2 * i, 1, "#0d1214");
+    px(g, x - 4, y - 7, 9, 1, "#0d1214");
+    for (let i = 0; i < 3; i++) px(g, x - 3 + i, y - 6 + i, 7 - 2 * i, 1, "#f2c230");
+  }
+  let sparks = [];
+  const TICKET_COLS = ["#f3e3b5", "#b3262e", "#ffe39a", "#ffffff"];
+  function zap(key, cols) {  // a change went through: tickets fly from its part
+    const r = hits.find((h) => h.key === key);
+    if (!r || reduced) return;
+    for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: (cols || TICKET_COLS)[i % (cols || TICKET_COLS).length] });
+  }
+  let last = 0, picked = null;
+  function frame(t) {
+    const dt = last ? Math.min(100, t - last) : 16;
+    last = t;
+    moveCrew(dt);
+    ctx.clearRect(0, 0, W, H);
+    if (bgC) ctx.drawImage(bgC, 0, 0);
+    drawChart(ctx, t); drawBoard(ctx, t); drawClock(ctx); drawDial(ctx, dt); drawPortholes(ctx, t);
+    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
+    for (const [x, y] of POSTS) things.push({ d: x + y, f: () => drawPost(ctx, x, y) });
+    for (const [i, j] of ROPES) { const a = POSTS[i], b = POSTS[j]; things.push({ d: (a[0] + b[0]) / 2 + (a[1] + b[1]) / 2 - 0.05, f: () => drawRope(ctx, a, b) }); }
+    const n = queueSize();
+    for (let i = 0; i < n; i++) { const [x, y] = QUEUE[i]; things.push({ d: x + y, f: () => guest(ctx, x, y, i, t, i > 1) }); }
+    things.push({ d: BOOTH.x1 + BOOTH.y1 + 0.3, f: () => drawTill(ctx, t) });
+    things.push({ d: POP.x1 + POP.y1, f: () => drawPopcorn(ctx, t, dt) });
+    things.push({ d: crew.gx + crew.gy, f: () => drawCrew(ctx, t) });
+    things.push({ d: 99, f: () => drawChandelier(ctx, t) });
+    things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
+    glows(ctx, t);
+    const sel = picked && hits.find((h) => h.key === picked);
+    if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
+    sparks = sparks.filter((s) => (s.t += dt) < 900);
+    for (const s of sparks) { s.x += s.vx * dt / 16; s.y += s.vy * dt / 16; s.vy += 0.06 * dt / 16; ctx.globalAlpha = 1 - s.t / 900; px(ctx, s.x, s.y, 2, 1, s.col); }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- the frame's size and the mouse
+  const screenEl = $("screen"), tagEl = $("nametag");
+  let scale = 1;
+  function fitRoom() {
+    const boxEl = screenEl.parentElement, dpr = window.devicePixelRatio || 1, full = isFull();
+    const cw = full ? boxEl.clientWidth : Math.max(240, boxEl.clientWidth - 24), ch = full ? boxEl.clientHeight : Math.max(200, window.innerHeight * 0.8);
+    const k = Math.max(1, Math.min(Math.floor((cw * dpr) / W), Math.floor((ch * dpr) / H)));
+    let s = k / dpr;
+    if (k < 2) s = Math.min(cw / W, ch / H);
+    scale = s;
+    cv.style.width = (W * s).toFixed(2) + "px"; cv.style.height = (H * s).toFixed(2) + "px";
+  }
+  window.addEventListener("resize", fitRoom);
+  function pickAt(e) {
+    const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+    const on = hits.filter((h) => x >= h.x - 1 && x <= h.x + h.w + 1 && y >= h.y - 1 && y <= h.y + h.h + 1).sort((a, b) => a.pri - b.pri);
+    return on[0] || null;
+  }
+  function tagFor(h) {
+    if (!h) return null;
+    if (h.key === "exit") return { name: "The exit", role: "back out, to where you came from" };
+    const st = STATIONS[h.key];
+    if (!st || !snap) return null;
+    const b = bo(), q = snap.quota || {}, nx = nextLook();
+    let role = "";
+    if (b.broken && h.key !== "safe") role = "can't read boxoffice.json";
+    else if (h.key === "board") role = b.week.length ? "the week's most watched: “" + b.week[0].title + "”, " + count(b.week[0].views) + " views" : b.ready ? "no new video this week" : "opening soon: set up the safe";
+    else if (h.key === "chart") role = count(b.today) + " new views today";
+    else if (h.key === "posters") role = plural(b.chans.length, "channel", "channels") + ", their numbers";
+    else if (h.key === "queue") role = queueSize() ? count(b.today) + " new views today: the longer the queue, the more" : "nobody yet today";
+    else if (h.key === "doors") role = "what works on each channel";
+    else if (h.key === "popcorn") role = b.hits ? plural(b.hits, "video", "videos") + " did 1.5x better than usual" : "pops for every hit";
+    else if (h.key === "safe") role = !writable() ? "shut: this device needs the lab's key" : b.problems.length ? plural(b.problems.length, "problem", "problems") + " to fix" : b.ready + " of " + b.slots + " set up";
+    else if (h.key === "booth") role = b.last ? "last count " + agoIso(snap.last_look) : "no count yet";
+    else if (h.key === "till") role = writable() ? "count now" : plural(b.vids.length, "video", "videos") + " counted";
+    else if (h.key === "clock") role = nx ? "next count at about " + nx.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "every " + ((snap && snap.every_hours) || 3) + " hours";
+    else if (h.key === "dial") role = count(q.used) + " of " + count(q.most || 600) + " YouTube quota units today";
+    return { name: st.name, role };
+  }
+  cv.addEventListener("pointermove", (e) => {
+    const h = pickAt(e), t = tagFor(h);
+    cv.classList.toggle("point", !!t);
+    if (!t) { tagEl.hidden = true; return; }
+    tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
+    tagEl.style.left = (h.x + h.w / 2) * scale + "px";
+    tagEl.style.top = h.y * scale + "px";
+    tagEl.hidden = false;
+  });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("click", (e) => {
+    const h = pickAt(e);
+    if (!h) return;
+    if (h.key === "exit") return leave("back");
+    if (!snap) return;
+    const st = STATIONS[h.key];
+    if (!st || !st.tab) return;
+    openTab(st.tab, st.sec || null, h.key);
+    if (isFull()) document.querySelector(".console").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  });
+
+  // ---------------------------------------------------------------- the console
+  const TABS = [["showing", "Now showing"], ["works", "What works"], ["safe", "The safe"], ["looks", "Counts"]];
+  const TAB_STATION = { showing: "board", works: "doors", safe: "safe", looks: "booth" };
+  let tab = "showing", section = null;
+  const tabsEl = $("tabs"), paneEl = $("pane"), bodyEl = $("body");
+  tabsEl.innerHTML = TABS.map(([k, label]) => '<button type="button" role="tab" id="tab-' + k + '" data-tab="' + k + '" aria-controls="pane">' + esc(label) + '<span class="n" hidden></span></button>').join("");
+  tabsEl.addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) openTab(b.dataset.tab); });
+  tabsEl.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = TABS.findIndex((x) => x[0] === tab), j = (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+    openTab(TABS[j][0]); $("tab-" + TABS[j][0]).focus(); e.preventDefault();
+  });
+  function openTab(k, sec, station) {
+    tab = k; section = sec || null;
+    picked = station || TAB_STATION[k];
+    goTo(station || TAB_STATION[k]);
+    renderConsole(true);
+    if (sec) { const el = paneEl.querySelector('[data-sec="' + sec + '"]'); if (el) el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" }); }
+    if (window.innerWidth < 1120 && !isFull()) tabsEl.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }
+  function renderTabs() {
+    const b = bo();
+    for (const [k] of TABS) {
+      const btn = $("tab-" + k), n = btn.querySelector(".n");
+      btn.setAttribute("aria-selected", String(k === tab));
+      btn.tabIndex = k === tab ? 0 : -1;
+      let c = 0, calm = true;
+      if (snap && k === "safe" && (b.broken || b.problems.length)) { c = b.broken ? "!" : b.problems.length; calm = false; }
+      else if (snap && k === "safe" && b.ready < b.slots) c = b.slots - b.ready;
+      else if (snap && k === "works") c = b.hits;
+      n.hidden = !c; n.textContent = String(c); n.classList.toggle("calm", calm);
+    }
+  }
+  const empty = (s) => '<p class="empty">' + s + "</p>";
+  const sec = (title, key) => '<h3 class="sec"' + (key ? ' data-sec="' + key + '"' : "") + "><span>" + title + "</span></h3>";
+  const pl = (p) => '<span class="pl" style="--c:' + PVAR[p] + '">' + PTAG[p] + "</span>";
+  function chart(b) {
+    const days = b.days.slice(-14);
+    if (!days.length) return empty("No day counted yet.");
+    const top = Math.max(1, ...days.map((r) => b.sum(r[1])));
+    const label = days.map((r) => r[0] + ": " + count(b.sum(r[1]))).join(", ");
+    return '<div class="chart" role="img" aria-label="' + esc("New views each day, the last " + days.length + " days: " + label) + '">' + days.map((r, i) => {
+      const d = new Date(r[0] + "T12:00:00"), total = b.sum(r[1]), parts = PLATS.filter((p) => r[1][p]);
+      const tip = d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + ": " + count(total) + " new views" + (parts.length ? " (" + parts.map((p) => PNAME[p] + " " + count(r[1][p])).join(", ") + ")" : "");
+      return '<div class="col' + (i === days.length - 1 ? " today" : "") + '" title="' + esc(tip) + '"><div class="bar">' +
+        parts.map((p) => '<i style="height:' + ((r[1][p] / top) * 100).toFixed(1) + "%;background:" + PVAR[p] + '"></i>').join("") +
+        '</div><span class="d">' + esc(Number.isNaN(d.getTime()) ? "?" : d.toLocaleDateString([], { weekday: "narrow" })) + "</span></div>";
+    }).join("") + "</div>" + '<p class="legend">' + PLATS.map((p) => '<span><i style="background:' + PVAR[p] + '"></i>' + PNAME[p] + "</span>").join("") + "</p>";
+  }
+  const young = (v) => v.hours == null || v.hours < ((snap && snap.young_hours) || 48);
+  function xCls(x) { return x == null ? "" : x >= 1.5 ? " up" : x <= 0.5 ? " down" : ""; }
+  function vidRow(v) {
+    return '<div class="vid">' + pl(v.platform) + '<span class="t" title="' + esc(v.title) + '">' + link(v.url, v.title) + '</span><span class="v">' + esc(count(v.views)) + "</span>" +
+      '<span class="x' + xCls(v.x) + '" title="' + esc(v.x != null ? "its views over a typical video of the channel on " + PNAME[v.platform] : young(v) ? "too new to judge: a video counts once it is two days old"
+        : "not judged yet: it takes three videos two days old on " + PNAME[v.platform] + " to know what a typical one does") + '">' + esc(v.x != null ? times(v.x) : young(v) ? "new" : "–") + "</span>" +
+      '<span class="age">' + esc(age(v.hours)) + "</span></div>";
+  }
+  function platLine(c, p) {
+    const s = (c.setup || {})[p] || {}, a = ((c.analysis || {}).platforms || {})[p], note = (c.notes || {})[p], fol = (c.followers || {})[p];
+    let what;
+    if (!s.ready) what = '<span class="hint">' + esc("Not read yet: it needs " + (s.needs || "setting up") + ".") + "</span>";
+    else if (a) what = esc((s.account ? s.account + ": " : "") + plural(a.videos, "video", "videos") + (a.typical ? ", a typical one " + count(a.typical) + " views" : "") + ", " +
+      count(a.week.videos) + " this week with " + count(a.week.views) + " views" + (fol != null ? ", " + count(fol) + " " + (p === "youtube" ? "subscribers" : "followers") : ""));
+    else what = esc((s.account ? s.account + ": " : "") + ((c.looked || {})[p] ? "no video yet" : "not counted yet"));
+    if (note) what += '<br><span class="err">' + esc("Stopped: " + note.text) + "</span>";
+    return pl(p) + '<span class="what">' + what + "</span>";
+  }
+  function paneShowing() {
+    const b = bo();
+    let h = "<h2>Now showing <small>How each channel's own videos do</small></h2>";
+    if (b.broken) return h + '<p class="err">' + esc(snap.error) + "</p>";
+    h += '<div class="sum"><span><b>' + count(b.vids.length) + "</b>" + (b.vids.length === 1 ? "video counted" : "videos counted") + "</span><span><b>" + count(b.weekViews) +
+      "</b>views this week</span><span><b>" + count(b.today) + "</b>new today</span><span>" + esc(b.last ? "last count " + agoIso(snap.last_look) : "no count yet") + "</span></div>";
+    if (!b.ready) h += '<p class="err">Nothing is set up yet, so the box office has nothing to count. Open <a href="#" data-go="safe">the safe</a>: a YouTube API key and each channel\'s handle are enough to start.</p>';
+    if (b.best) h += '<p class="about">' + esc("Most watched this week: ") + link(b.best.url, "“" + b.best.title + "”") + esc(" on " + PNAME[b.best.platform] + " (" + b.best.channel + "), " + count(b.best.views) + " views.") + "</p>";
+    h += sec("New views each day", "days") + chart(b);
+    h += '<p class="hint">The views a look found since the one before. A new video counts whole on its first look; the first look at a channel only sets where it starts.</p>';
+    h += sec("Channels", "channels");
+    h += '<div class="list">' + (b.chans.length ? b.chans.map((c) => {
+      const vids = PLATS.flatMap((p) => ((c.videos || {})[p] || []).map((v) => Object.assign({ platform: p }, v))).sort((a, b2) => (a.hours ?? 1e9) - (b2.hours ?? 1e9)).slice(0, 8);
+      let k = '<article class="card" data-card="' + esc(c.channel) + '"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel) + '"></span><span class="name">' + esc(c.channel) + "</span>" +
+        '<span class="loc">made on ' + esc(c.on || "?") + "</span></div>";
+      k += PLATS.map((p) => '<div class="plat">' + platLine(c, p) + "</div>").join("");
+      k += vids.length ? '<div class="vids">' + vids.map(vidRow).join("") + "</div>" : "";
+      return k + "</article>";
+    }).join("") : empty("No channel yet: the box office counts the channels in fleet.ini.")) + "</div>";
+    return h;
+  }
+  function paneWorks() {
+    const b = bo();
+    let h = "<h2>What works <small>Each video against a typical one of its channel</small></h2>";
+    if (b.broken) return h + '<p class="err">' + esc(snap.error) + "</p>";
+    h += '<p class="intro">A video is judged once it is two days old: its views over a typical video of the same channel on the same platform (the middle one of its newest videos). 2x is twice the usual, 0.5x half. So a small platform and a big one weigh the same. Hermes reads this before it pitches, and so does the week plan.</p>';
+    h += '<div class="list">' + (b.chans.length ? b.chans.map((c) => {
+      const a = c.analysis || {}, lines = (c.lines || []).slice(1);
+      let k = '<article class="card"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel) + '"></span><span class="name">' + esc(c.channel) + "</span>" +
+        (a.judged ? '<span class="state on">' + esc(plural(a.judged, "video judged", "videos judged")) + "</span>" : '<span class="state off">not enough yet</span>') + "</div>";
+      if (!a.judged) return k + '<p class="hint">' + esc((c.lines || [])[0] || "It needs three videos two days old on a platform to know what a typical one does.") + "</p></article>";
+      if ((c.lines || [])[0]) k += '<p class="meta">' + esc(c.lines[0]) + "</p>";
+      if (lines.length) k += '<ul class="rules">' + lines.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>";
+      const chips = (a.better || []).map((r) => '<span class="chip up" title="' + esc(r.videos + " videos") + '">“' + esc(r.word) + "” " + esc(times(r.x)) + "</span>")
+        .concat((a.worse || []).map((r) => '<span class="chip down" title="' + esc(r.videos + " videos") + '">“' + esc(r.word) + "” " + esc(times(r.x)) + "</span>"));
+      if (chips.length) k += '<div class="chips" aria-label="Words in titles that do better or worse">' + chips.join("") + "</div>";
+      if ((a.hits || []).length) k += '<p class="meta">Hits: ' + a.hits.map((v) => link(v.url, "“" + v.title + "”") + esc(" " + times(v.x) + " on " + PNAME[v.platform])).join("; ") + "</p>";
+      if ((a.misses || []).length) k += '<p class="meta">Misses: ' + a.misses.map((v) => link(v.url, "“" + v.title + "”") + esc(" " + times(v.x) + " on " + PNAME[v.platform])).join("; ") + "</p>";
+      return k + "</article>";
+    }).join("") : empty("No channel yet.")) + "</div>";
+    return h;
+  }
+  // The safe: what is set up, and boxes to put more in. A box is for writing only: what goes in is
+  // checked with its platform, saved on the computer that runs fleet studio, and never shown again.
+  const busy = new Map(), armed = new Map();
+  let said = null;  // { text, ok }: what the safe said about the last change
+  const dis = () => (writable() && !busy.size ? "" : " disabled");
+  const field = (name, label, type, ph, max) => '<label class="fld"><span>' + esc(label) + '</span><input type="' + type + '" name="' + name + '" data-field="' + name +
+    '" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="' + max + '" placeholder="' + esc(ph) + '"' + dis() + "></label>";
+  function forgetBtn(p, ch) {
+    const k = "forget:" + p + ":" + ch, sure = (armed.get(k) || 0) > Date.now();
+    return '<button type="button" class="btn small warn' + (sure ? " sure" : "") + '" data-act="forget" data-p="' + p + '" data-ch="' + esc(ch) + '"' + dis() + ">" +
+      esc(busy.get(k) || (sure ? "Sure? Forget it" : "Forget")) + "</button>";
+  }
+  const stateOf = (s, note) => (note ? '<span class="state bad">stopped</span>' : s && s.ready ? '<span class="state on">set</span>' : '<span class="state off">not set</span>');
+  function paneSafe() {
+    const b = bo(), keys = (snap && snap.keys) || {}, sg = snap && snap.signing_in, local = !!(snap && snap.local);
+    let h = "<h2>The safe <small>Keys and sign-ins go in, and never come out</small></h2>";
+    h += '<p class="intro">What you put in here is checked with its platform first, then kept on the computer that runs fleet studio, in <code>' + esc((snap && snap.kept_in) || "secrets_dir/publish") +
+      "</code>, where only you may read it. It never comes back out: not to this page, not to Hermes, not to a VPS. Publishing to TikTok and Instagram uses the same sign-ins.</p>";
+    if (!LIVE) h += '<p class="hint">This is the example: what you type here stays on this page, and nothing is saved.</p>';
+    if (snap && !writable() && !b.broken) h += '<p class="err">Shut on this device: only the computer that runs fleet studio, or a device that opened the lab address with its key (#key=…), can put things in the safe.</p>';
+    if (b.broken) h += '<p class="err">' + esc(snap.error) + "</p>";
+    if (said) h += '<p class="' + (said.ok ? "ok" : "err") + '" role="status">' + esc(cap(said.text)) + "</p>";
+    if (sg) {
+      if (!sg.ended) h += '<p class="about" role="status">' + esc("A TikTok sign-in for " + sg.channel + " is open in your browser: say yes there, then come back. It waits up to 10 minutes.") + "</p>";
+      else if (sg.error) h += '<p class="err">' + esc("The TikTok sign-in for " + sg.channel + " did not work: " + sg.error) + "</p>";
+      else if (sg.said && Date.parse(sg.ended) > Date.now() - 10 * 60000) h += '<p class="ok">' + esc(cap(sg.said)) + "</p>";
+    }
+    h += '<div class="vault">';
+    h += sec("YouTube API key", "youtube-key");
+    h += '<div class="row">' + stateOf({ ready: keys.youtube }) + '<span class="meta">' + esc(keys.youtube ? "Set. It is the trend looker's key too (fleet trends key)." : "None yet: the box office cannot read YouTube without it.") + "</span></div>";
+    h += '<form class="safe-form" data-op="youtube-key">' + field("key", keys.youtube ? "A new key, to replace it" : "The key", "password", "AIza…", 200) +
+      '<button type="submit" class="btn go small"' + dis() + ">" + esc(busy.get("youtube-key") || "Put it in the safe") + "</button></form>";
+    h += '<p class="hint">Make one in Google Cloud: a project with the YouTube Data API v3, then Credentials, Create credentials, API key. It reads only public numbers. A count costs about 3 of its 10,000 units a day for each channel; the box office spends at most ' + esc(count(((snap && snap.quota) || {}).most || 600)) + ".</p>";
+    h += sec("TikTok app", "tiktok-app");
+    h += '<div class="row">' + stateOf({ ready: keys.tiktok_app }) + '<span class="meta">' + esc(keys.tiktok_app ? "Set. Leave a box empty to keep what is saved." : "None yet: TikTok sign-ins need your app's client key and secret.") + "</span></div>";
+    h += '<form class="safe-form" data-op="tiktok-app">' + field("client_key", "Client key", "password", "", 200) + field("client_secret", "Client secret", "password", "", 200) +
+      '<button type="submit" class="btn go small"' + dis() + ">" + esc(busy.get("tiktok-app") || "Put them in the safe") + "</button></form>";
+    h += '<p class="hint">From your app at developers.tiktok.com, with Login Kit and the Display API added. Its redirect URI must be <code>' + esc((snap && snap.tiktok_redirect) || "http://127.0.0.1:8741/callback/") + "</code>.</p>";
+    h += "</div>";
+    h += sec("Each channel", "channels-safe");
+    h += '<div class="list">' + (b.chans.length ? b.chans.map((c) => {
+      const s = c.setup || {}, n = c.notes || {}, ch = c.channel;
+      let k = '<article class="card" data-card="safe:' + esc(ch) + '"><div class="row"><span class="dot" style="--c:' + hueOf(ch) + '"></span><span class="name">' + esc(ch) + "</span>" +
+        '<span class="loc">made on ' + esc(c.on || "?") + "</span></div>";
+      const yt = s.youtube || {}, tt = s.tiktok || {}, ig = s.instagram || {};
+      k += '<div class="slot"><div class="row">' + pl("youtube") + stateOf(yt, n.youtube) + '<span class="meta">' + esc(yt.account ? yt.account + (yt.title ? " (" + yt.title + ")" : "") : yt.needs ? "It needs " + yt.needs + "." : "") + "</span>" +
+        (yt.account ? '<span class="acts">' + forgetBtn("youtube", ch) + "</span>" : "") + "</div>" +
+        '<form class="safe-form" data-op="youtube-channel" data-ch="' + esc(ch) + '">' + field("handle", "Its handle, link or channel id", "text", "@handle", 200) +
+        '<button type="submit" class="btn small"' + dis() + ">" + esc(busy.get("youtube-channel:" + ch) || (yt.account ? "Change" : "Save")) + "</button></form>" +
+        (n.youtube ? '<p class="err">' + esc(n.youtube.text) + "</p>" : "") + "</div>";
+      k += '<div class="slot"><div class="row">' + pl("tiktok") + stateOf(tt, n.tiktok) + '<span class="meta">' + esc(tt.ready ? "Signed in" + (tt.publishes ? ", also for publishing" : "") + (tt.until ? ", until " + whenIso(tt.until) : "") + "." : tt.needs ? "It needs " + tt.needs + "." : "") + "</span>" +
+        '<span class="acts">' + (local ? '<button type="button" class="btn small' + (tt.ready ? "" : " go") + '" data-act="tiktok-sign-in" data-ch="' + esc(ch) + '"' + (dis() || (keys.tiktok_app ? "" : " disabled")) + ">" +
+          esc(busy.get("tiktok-sign-in:" + ch) || (tt.ready ? "Sign in again" : "Sign in with TikTok")) + "</button>" : "") + (tt.ready || tt.since ? forgetBtn("tiktok", ch) : "") + "</span></div>" +
+        (!local ? '<p class="hint">TikTok sends a sign-in back to the computer that runs fleet studio: sign in from the box office there.</p>' : !keys.tiktok_app ? '<p class="hint">Put your TikTok app in the safe first.</p>' : "") +
+        (n.tiktok ? '<p class="err">' + esc(n.tiktok.text) + "</p>" : "") + "</div>";
+      k += '<div class="slot"><div class="row">' + pl("instagram") + stateOf(ig, n.instagram) + '<span class="meta">' + esc(ig.ready ? (ig.account || "Set") + (ig.renewed ? ", token renewed " + whenIso(ig.renewed) : "") + "." : ig.needs ? "It needs " + ig.needs + "." : "") + "</span>" +
+        (ig.ready ? '<span class="acts">' + forgetBtn("instagram", ch) + "</span>" : "") + "</div>" +
+        '<form class="safe-form" data-op="instagram-token" data-ch="' + esc(ch) + '">' + field("token", ig.ready ? "A new token, to replace it" : "Its access token", "password", "IGAA…", 1000) +
+        '<button type="submit" class="btn small"' + dis() + ">" + esc(busy.get("instagram-token:" + ch) || "Put it in the safe") + "</button></form>" +
+        (n.instagram ? '<p class="err">' + esc(n.instagram.text) + "</p>" : "") + "</div>";
+      return k + "</article>";
+    }).join("") : empty("No channel yet: the box office counts the channels in fleet.ini.")) + "</div>";
+    h += '<p class="hint">Instagram: a long-lived token from your app (Instagram API with Instagram Login) with the permissions instagram_business_basic and instagram_business_manage_insights. The box office renews it before it runs out. Its views can be up to two days late.</p>';
+    return h;
+  }
+  function meterRow(label, f, words) {
+    const cls = f >= 0.9 ? " bad" : f >= 0.75 ? " warn" : "";
+    return '<div class="meter' + cls + '"><b>' + esc(label) + '</b><div class="track" role="meter" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(clamp01(f) * 100) +
+      '"><i style="width:' + (clamp01(f) * 100).toFixed(1) + '%"></i></div><span class="num">' + esc(words) + "</span></div>";
+  }
+  function paneLooks() {
+    const b = bo(), q = (snap && snap.quota) || {}, nx = nextLook(), every = (snap && snap.every_hours) || 3;
+    let h = "<h2>Counts <small>When the box office counts, and what it spends</small></h2>";
+    h += '<p class="intro">The box office runs on your PC, beside Hermes, never on a VPS. It reads only through each platform\'s official API: the YouTube Data API for a channel\'s public numbers, TikTok\'s Display API and the Instagram API for your own videos, with your sign-in. Nothing scrapes a page, and nothing posts.</p>';
+    if (b.broken) h += '<p class="err">' + esc(snap.error) + "</p>";
+    h += sec("Count now", "now");
+    h += '<div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button type="button" class="btn go" data-act="look"' + (writable() && !busy.size && b.ready ? "" : " disabled") + ">" + esc(busy.get("look") || "Count now") + "</button>" +
+      '<span class="hint">' + esc(b.ready ? "Reads every channel that is set up." : "Set up a channel in the safe first.") + "</span></div>";
+    h += sec("When it counts", "schedule");
+    h += '<p class="about">' + esc("Hermes sends it every " + every + " hours with its fleet-boxoffice job" + (b.last ? "; last " + agoIso(snap.last_look) + (nx ? ", next at about " + nx.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "") : "") + ".") + "</p>";
+    h += '<p class="hint">No count for a long while? Add the job with <code>fleet hermes-cron</code> on your PC. Hermes hears only of a new problem, once: you see the rest here, in the morning report and with <code>fleet boxoffice</code>.</p>';
+    h += sec("Today's YouTube quota", "quota");
+    h += meterRow("Quota", Number(q.most) > 0 ? Number(q.used || 0) / Number(q.most) : 0, count(q.used) + " of " + count(q.most || 600) + " units the box office may spend today");
+    h += '<p class="hint">The key has 10,000 units a day, shared with the trend looker. YouTube\'s day starts again at midnight, Pacific time.</p>';
+    h += sec("The last counts", "counts");
+    const looks = ((snap && snap.looks) || []).slice(0, 12);
+    h += looks.length ? '<table class="looks"><thead><tr><th>When</th><th>Videos read</th><th>New views</th><th>Problems</th></tr></thead><tbody>' + looks.map((l) => {
+      const v = PLATS.filter((p) => (l.videos || {})[p] != null).map((p) => PTAG[p] + " " + count(l.videos[p])).join(", ") || "none";
+      const g = PLATS.reduce((s, p) => s + (Number((l.gained || {})[p]) || 0), 0);
+      return "<tr><td>" + esc(whenIso(l.at) || "?") + '</td><td class="n">' + esc(v) + '</td><td class="n">' + esc(count(g)) + "</td><td>" + esc((l.errors || []).join("; ") || "none") + "</td></tr>";
+    }).join("") + "</tbody></table>" : empty("No count yet.");
+    return h;
+  }
+  let shownSig = "";
+  function renderConsole(force) {
+    renderTabs();
+    tabsEl.hidden = !snap;
+    if (!snap) { paneEl.innerHTML = failed ? '<p class="err">' + esc(cap(failed)) + "</p>" : empty("Counting…"); return; }
+    const html = tab === "showing" ? paneShowing() : tab === "works" ? paneWorks() : tab === "safe" ? paneSafe() : paneLooks();
+    if (!force && html === shownSig) return;
+    shownSig = html;
+    // What you typed in the safe's boxes stays put while the page looks again.
+    const typed = {}, act = document.activeElement, focus = act && paneEl.contains(act) ? (act.dataset.field ? "f:" + (act.closest("form") || {}).dataset.op + ":" + ((act.closest("form") || {}).dataset.ch || "") + ":" + act.dataset.field : "b:" + [act.dataset.act, act.dataset.p, act.dataset.ch].join("|")) : null;
+    for (const i of paneEl.querySelectorAll("input[data-field]")) { const f = i.closest("form"); if (i.value) typed[f.dataset.op + ":" + (f.dataset.ch || "") + ":" + i.dataset.field] = i.value; }
+    const top = bodyEl.scrollTop;
+    paneEl.setAttribute("aria-labelledby", "tab-" + tab);
+    paneEl.innerHTML = html;
+    for (const i of paneEl.querySelectorAll("input[data-field]")) { const f = i.closest("form"), k = f.dataset.op + ":" + (f.dataset.ch || "") + ":" + i.dataset.field; if (typed[k]) i.value = typed[k]; if (focus === "f:" + k) i.focus({ preventScroll: true }); }
+    if (focus && focus.startsWith("b:")) { const el = Array.from(paneEl.querySelectorAll("[data-act]")).find((x) => "b:" + [x.dataset.act, x.dataset.p, x.dataset.ch].join("|") === focus); if (el) el.focus({ preventScroll: true }); }
+    bodyEl.scrollTop = top;
+  }
+  async function change(key, body, part) {  // one change through fleet studio, busy until it answers
+    busy.set(key, "Working…");
+    renderConsole(true);
+    try {
+      const out = await post(body);
+      busy.delete(key);
+      said = { text: out.said || "done", ok: true };
+      toast(out.said || "done", true);
+      zap(part);
+      sfx(body.op === "forget" ? "forget" : body.op === "look" ? "look" : "save");
+      return out;
+    } catch (err) {
+      busy.delete(key);
+      said = { text: err.message, ok: false };
+      toast(err.message, false);
+      sfx("no");
+      return null;
+    } finally {
+      renderConsole(true);
+    }
+  }
+  paneEl.addEventListener("submit", async (e) => {
+    const f = e.target.closest("form.safe-form");
+    if (!f) return;
+    e.preventDefault();
+    if (!writable() || busy.size) return;
+    const op = f.dataset.op, ch = f.dataset.ch || "", body = { op }, vals = {};
+    for (const i of f.querySelectorAll("input[data-field]")) vals[i.dataset.field] = i.value.trim();
+    if (ch) body.channel = ch;
+    if (op === "youtube-key") body.key = vals.key;
+    else if (op === "tiktok-app") { body.client_key = vals.client_key; body.client_secret = vals.client_secret; }
+    else if (op === "instagram-token") body.token = vals.token;
+    else if (op === "youtube-channel") body.handle = vals.handle;
+    if (!Object.keys(vals).some((k) => vals[k]) && op !== "youtube-channel") { toast("type it in the box first", false); return; }
+    if (op === "youtube-channel" && !vals.handle) { toast("type the channel's handle first, like @spacefacts; to stop reading it, press Forget", false); return; }
+    const out = await change(op + (ch ? ":" + ch : ""), body, "safe");
+    if (out) for (const i of paneEl.querySelectorAll('form[data-op="' + op + '"]' + (ch ? '[data-ch="' + CSS.escape(ch) + '"]' : "") + " input[data-field]")) i.value = "";
+  });
+  paneEl.addEventListener("click", async (e) => {
+    const go = e.target.closest("[data-go]");
+    if (go) { e.preventDefault(); openTab(go.dataset.go); return; }
+    const b = e.target.closest("[data-act]");
+    if (!b || b.disabled) return;
+    const a = b.dataset.act, ch = b.dataset.ch || "", p = b.dataset.p || "";
+    if (a === "look") { await change("look", { op: "look" }, "till"); return; }
+    if (a === "forget") {
+      const k = "forget:" + p + ":" + ch;
+      if (!((armed.get(k) || 0) > Date.now())) {  // a second press within 4 seconds does it
+        armed.set(k, Date.now() + 4000);
+        renderConsole(true);
+        setTimeout(() => { if (armed.has(k) && armed.get(k) <= Date.now()) { armed.delete(k); renderConsole(true); } }, 4100);
+        return;
+      }
+      armed.delete(k);
+      await change(k, { op: "forget", platform: p, channel: ch }, "safe");
+      return;
+    }
+    if (a === "tiktok-sign-in") {
+      // The tab opens now, while the click still counts, and goes to TikTok once fleet studio says where.
+      const w = LIVE ? window.open("", "_blank") : null;
+      const out = await change("tiktok-sign-in:" + ch, { op: "tiktok-sign-in", channel: ch }, "safe");
+      const url = out && typeof out.url === "string" && /^https?:\/\//.test(out.url) ? out.url : "";
+      if (w) { if (url) { try { w.opener = null; w.location.href = url; } catch (err) { w.close(); } } else w.close(); }
+      if (url && !w) toast("Your browser kept the TikTok tab from opening: allow pop-ups for this page, then sign in again.", false);
+      schedule();
+    }
+  });
+  let toastT = 0;
+  function toast(msg, ok) {  // a short note at the foot of the console after a change
+    let el = $("toast");
+    if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere;white-space:pre-line"; bodyEl.appendChild(el); }
+    el.textContent = cap(String(msg || "")) + (LIVE ? "" : "\n(The example: nothing really changed.)");
+    el.style.background = ok ? "var(--ink)" : "var(--bad)";
+    el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 6000 : 9000);
+  }
+
+  // ---------------------------------------------------------------- sound
+  // The lobby can be heard when the lot's sound is on (one switch, on the lot and in every room):
+  // the street through the doors and the hum of the lobby. A chime when a count brings numbers, the
+  // ticket printer when the safe takes something, the bin when it forgets. Lumina SFX recordings
+  // (sounds/, see sounds/CREDITS.md), loaded when the lobby is first heard; until a short one is in,
+  // or where none can load (the page opened as a plain file), the way in's own sounds stand in.
+  const sndBtn = $("s-sound");
+  const ACtx = window.AudioContext || window.webkitAudioContext;
+  const FILES = { town: "lot-town", air: "lab-air", look: "lot-done", save: "lab-print", forget: "stage-bin", no: "lab-off", on: "lab-on" };
+  const BEDS = { town: 0.16, air: 0.1 };
+  const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
+  const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
+  function soundUI() { const on = soundOn(); sndBtn.textContent = on ? "Sound on" : "Sound off"; sndBtn.setAttribute("aria-pressed", String(on)); }
+  function audioCtx() {
+    if (SND.ac || !ACtx) return SND.ac;
+    try {
+      const ac = new ACtx(), comp = ac.createDynamicsCompressor(), out = ac.createGain();
+      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4;
+      out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      SND.ac = ac; SND.out = out;
+      loadSounds(ac);
+    } catch (e) { SND.ac = null; }
+    return SND.ac;
+  }
+  function loadSounds(ac) {
+    if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
+    for (const [name, file] of Object.entries(FILES)) {
+      fetch("sounds/" + file + ".mp3")
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
+        .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })
+        .catch(() => { /* the way in's sounds stand in */ });
+    }
+  }
+  function seamless(ac, buf) {  // a loop that joins without a seam, whatever the decoder left at the ends
+    const r = buf.sampleRate, trim = Math.round(0.06 * r), fade = Math.round(0.4 * r), m = buf.length - 2 * trim;
+    if (m < fade * 3) return buf;
+    const n = m - fade, o2 = ac.createBuffer(buf.numberOfChannels, n, r);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c), o = o2.getChannelData(c);
+      for (let i = 0; i < n; i++) o[i] = d[trim + i];
+      for (let i = 0; i < fade; i++) { const x = (i / fade) * Math.PI / 2; o[i] = d[trim + i] * Math.sin(x) + d[trim + n + i] * Math.cos(x); }
+    }
+    return o2;
+  }
+  function bed(ac, name, buf) {
+    const g = ac.createGain(), src = ac.createBufferSource();
+    g.gain.value = 0; g.connect(SND.out);
+    src.buffer = seamless(ac, buf); src.loop = true; src.connect(g); src.start(0, Math.random() * src.buffer.duration);
+    SND.beds[name] = g;
+    ambience();
+  }
+  function ambience() {
+    if (!SND.ac || SND.ac.state !== "running") return;
+    const t = SND.ac.currentTime;
+    for (const name of Object.keys(BEDS)) { const g = SND.beds[name]; if (g) g.gain.setTargetAtTime(BEDS[name], t, 1.2); }
+  }
+  function clip(name, level) {
+    const ac = SND.ac, b = SND.buf[name];
+    if (!ac || !b || ac.state !== "running") return false;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    g.gain.value = level; src.buffer = b; src.connect(g); g.connect(SND.out); src.start();
+    return true;
+  }
+  function startSound() {
+    if (!soundOn() || document.hidden) return;
+    const ac = audioCtx();
+    if (!ac) return;
+    const go = () => {
+      SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0.85, ac.currentTime, 0.25);
+      clearInterval(SND.timer); SND.timer = setInterval(ambience, 1000); ambience();
+    };
+    if (ac.state === "running") go(); else ac.resume().then(go, () => { /* it waits for a click */ });
+  }
+  function hushSound() {
+    clearInterval(SND.timer); SND.timer = 0;
+    if (!SND.ac) return;
+    const ac = SND.ac;
+    SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0, ac.currentTime, 0.06);
+    setTimeout(() => { if ((!soundOn() || document.hidden) && ac.state === "running") ac.suspend().catch(() => {}); }, 400);
+  }
+  sndBtn.addEventListener("click", () => {
+    const on = !soundOn();
+    try { localStorage.setItem("fleet-lot-sound", on ? "on" : "off"); } catch (e) { /* this visit */ }
+    soundUI();
+    if (on) { startSound(); sfx("on"); } else hushSound();
+  });
+  const firstTouch = () => { if (soundOn() && !document.hidden && (!SND.ac || SND.ac.state !== "running")) startSound(); };
+  for (const ev of ["pointerdown", "pointerup", "touchend", "keydown"]) document.addEventListener(ev, firstTouch, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hushSound(); else if (SND.ac) startSound(); });
+  function sfx(kind) {
+    if (!soundOn()) return;
+    if (kind === "look" && AL && AL.sfx && AL.sfx.kaching) AL.sfx.kaching();  // the till rings, then the chime
+    if (clip(kind, 0.9)) return;
+    if (!AL || !AL.sfx) return;
+    if (kind === "no") AL.sfx.sealed();
+    else if (kind === "forget") AL.sfx.thud();
+    else if (kind === "save" && AL.sfx.tear) AL.sfx.tear();
+    else AL.sfx.granted();
+  }
+  soundUI();
+  startSound();
+
+  // ---------------------------------------------------------------- leaving, the page around
+  // In a frame over the lot or the board (airlock.js), the page around takes you out: these links
+  // go through it, and the box office never loads another view inside its frame.
+  const framed = !!(AL && AL.embedded);
+  const lookNow = () => (AL && AL.boxofficeLook ? AL.boxofficeLook() : null);
+  function leave(to) { if (AL) AL.leave({ href: "pixel.html", to: to || "back", look: lookNow() }); else location.href = "pixel.html"; }
+  $("exit").addEventListener("click", () => leave("back"));
+  $("to-lot").addEventListener("click", (e) => { if (AL && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); leave("lot"); } });
+  $("to-board").addEventListener("click", (e) => {
+    if (!framed || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault(); AL.leave({ href: $("to-board").getAttribute("href"), to: "board" });
+  });
+
+  // ---------------------------------------------------------------- full screen
+  // As in a stage: the lobby fills the screen, and the page scrolls on to the console under it. In
+  // its frame, the button asks the page around (airlock.js). Where a browser has no full screen (an
+  // iPhone), the lobby fills the window the same way.
+  const fullBtn = $("full"), fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let fullFromY = 0, inWindow = false;
+  function isFull() { return document.documentElement.classList.contains("stage-full"); }
+  function setFull(on) {
+    if (on === isFull()) return;
+    if (on) fullFromY = window.scrollY;
+    document.documentElement.classList.toggle("stage-full", on);
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullBtn.setAttribute("aria-pressed", String(on));
+    fitRoom();
+    window.scrollTo(0, on ? 0 : fullFromY);
+  }
+  function toggleFull() {
+    if (framed && AL.askFull()) return;
+    const root = document.documentElement;
+    if (fsEl() || inWindow) {
+      inWindow = false;
+      if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
+      setFull(false);
+      return;
+    }
+    const req = root.requestFullscreen || root.webkitRequestFullscreen, fallback = () => { inWindow = true; setFull(true); };
+    if (!req) { fallback(); return; }
+    try { const pr = req.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(fallback); } catch (e) { fallback(); }
+  }
+  if (!framed) for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => setFull(fsEl() === document.documentElement || inWindow));
+  fullBtn.addEventListener("click", toggleFull);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target, typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t.isContentEditable);
+    if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { toggleFull(); e.preventDefault(); }
+    else if (e.key === "Escape" && inWindow && !e.defaultPrevented) toggleFull();
+  });
+
+  // ---------------------------------------------------------------- the words around the lobby
+  function chrome() {
+    const badge = $("badge"), note = $("notice"), b = bo();
+    let msg = "", lost = false;
+    if (!LIVE) msg = "This is an example box office with made-up numbers. The safe takes nothing here. On your PC, run fleet studio to open your own.";
+    else if (!contact) { msg = "Lost contact with fleet studio on your PC. If you closed it, start it again with fleet studio."; lost = true; }
+    else if (failed) msg = cap(failed);
+    else if (snap && b.broken) msg = cap(snap.error);
+    else if (snap && !snap.writable) msg = "You can look, but the safe stays shut and nothing is counted from here: this device needs the lab's key. Open the lab address that fleet studio printed, the one that ends in #key=…, then come in from there.";
+    note.hidden = !msg; note.textContent = msg; note.classList.toggle("lost", lost);
+    badge.textContent = !LIVE ? "Example" : contact ? "Live" : "Lost contact";
+    badge.className = "badge" + (LIVE && contact ? " live" : "") + (lost ? " lost" : "");
+    if (snap) {
+      $("take").textContent = "The box office · " + count(b.today) + " new views today · " + b.ready + " of " + b.slots + " set up";
+      $("looked").textContent = (b.last ? "last count " + agoIso(snap.last_look) : "no count yet") + (b.problems.length ? " · " + plural(b.problems.length, "problem", "problems") : "") +
+        (LIVE ? " · looked " + (agoIso(snap.generated_at) || "just now") : " · an example");
+      cv.setAttribute("aria-label", "The box office's lobby, drawn in pixel art: " + (b.week.length ? "the board shows “" + b.week[0].title + "”, " + count(b.week[0].views) + " views" : "the board waits for numbers") +
+        ", " + plural(queueSize(), "guest queues", "guests queue") + " at the ticket booth. The console lists everything in it.");
+    }
+  }
+  let built = "", seenLook = null;
+  function draw() {
+    const b = bo();
+    if (snap && seenLook != null && b.last && b.last !== seenLook) { sfx("look"); zap("till"); }  // a new count came in
+    seenLook = snap ? b.last : seenLook;
+    const sig = JSON.stringify(b.chans.slice(0, 3).map((c) => c.channel));
+    if (sig !== built || !bgC) { built = sig; buildRoom(); }
+    chrome();
+    renderConsole(false);
+  }
+
+  // ---------------------------------------------------------------- start
+  // Opened as a plain file from the repository, the board sits next to this page as studio.html.
+  if (location.protocol === "file:") document.querySelectorAll('a[href="index.html"]').forEach((a) => { a.href = "studio.html"; });
+  fitRoom();
+  (async () => {
+    await refresh();
+    fitRoom();
+    requestAnimationFrame(frame);
+    const doors = { full: setFull };
+    if (framed) AL.ready(doors);  // the page around parts its curtains on this lobby
+    else if (AL) AL.arrive("boxoffice", Object.assign({ look: lookNow() }, doors));
+    const b = bo();
+    openTab(!snap ? "showing" : b.broken || !b.ready || b.problems.length ? "safe" : "showing");
+  })();
+})();
+</script>
+</body>
+</html>

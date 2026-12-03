@@ -12,7 +12,8 @@ it public at once:
 The fleet uses each platform's official API, through an app of your own and your own
 accounts. Each channel has its own accounts. You sign each one in once, on your PC. The
 sign-ins stay in your secrets folder, `~/.config/fleet/secrets/publish/`, and never go
-to a VPS.
+to a VPS. The [box office](box-office.md) reads each channel's numbers with the same
+TikTok and Instagram sign-ins.
 
 ## Quick start
 
@@ -142,10 +143,12 @@ two weeks, so start early.
 2. Fill in the app's details. TikTok wants a website with a terms of service page and a
    privacy policy page, and it checks that the website is yours.
 3. Under **Products**, click **Add products** and add **Login Kit** and
-   **Content Posting API**.
+   **Content Posting API**. Add **Display API** too if the [box office](box-office.md)
+   should read the channels' numbers.
 4. In Login Kit, add the redirect URI for Desktop, exactly as written:
    `http://127.0.0.1:8741/callback/`
-5. Under **Scopes**, make sure the app has `user.info.basic` and `video.upload`.
+5. Under **Scopes**, make sure the app has `user.info.basic` and `video.upload`, and
+   `video.list` for the box office.
 6. Under **App review**, explain how the app works: *"I upload my own channel's videos
    from my own computer to my TikTok inbox, and I post them myself in the TikTok app."*
    Upload a short demo video of that, then click **Submit for review**.
@@ -194,7 +197,8 @@ and public. You switch an account in the Instagram app's settings.
    login**.
 3. Meta may ask for **App Review** before your app can post (its docs say an app needs
    it to work with live data). If a post is refused for that reason, ask for
-   `instagram_business_basic` and `instagram_business_content_publish` in App Review.
+   `instagram_business_basic` and `instagram_business_content_publish` in App Review,
+   and `instagram_business_manage_insights` for the [box office](box-office.md).
 
 **Then, for each channel:**
 
@@ -256,7 +260,8 @@ prints the answers as JSON.
 **Sign in again** any time with the same `--login` command. It replaces the old
 sign-in. To sign a channel out, delete its file in the publish folder, such as
 `youtube-space-facts.json`, and remove the app's access in the account's settings on
-the platform.
+the platform. For TikTok and Instagram, **Forget** in the box office's safe, or
+`fleet boxoffice forget tiktok --channel "Space Facts"`, deletes the file for you.
 
 ## If something goes wrong
 

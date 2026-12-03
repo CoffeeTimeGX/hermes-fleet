@@ -567,6 +567,16 @@ body.replaying .lot { filter: sepia(0.22); }
         </svg>
         The zeppelin
       </a>
+      <a class="switch" href="boxoffice.html" id="to-boxoffice" title="The box office: how each channel's own videos do on YouTube, TikTok and Instagram, and the safe for their sign-ins">
+        <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="0" width="5" height="1" fill="currentColor"/>
+          <rect x="0" y="1" width="9" height="3" fill="currentColor"/>
+          <rect x="1" y="2" width="7" height="1" fill="var(--rolling)"/>
+          <rect x="1" y="4" width="7" height="5" fill="currentColor"/>
+          <rect x="3" y="6" width="3" height="3" fill="var(--standby)"/>
+        </svg>
+        The box office
+      </a>
       <p class="looked" id="looked">Looking at the lot…</p>
     </div>
     <div class="board" id="board"></div>
@@ -1008,6 +1018,13 @@ body.replaying .lot { filter: sepia(0.22); }
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     window.FleetAirlock.enter({ href: "zeppelin.html", from: "board", look: window.FleetAirlock.zeppelinLook() });
+  });
+  // Into the box office: its curtains part (airlock.js), over the board.
+  const toBox = document.getElementById("to-boxoffice");
+  if (toBox && window.FleetAirlock && window.FleetAirlock.boxofficeLook) toBox.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.FleetAirlock.enter({ href: "boxoffice.html", from: "board", look: window.FleetAirlock.boxofficeLook() });
   });
   // Into a stage through an iris and a clapperboard: its videos, what it makes, its disk and memory (stage.html).
   document.addEventListener("click", (e) => {

@@ -57,9 +57,15 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   except its relay switchboard, when the owner starts or ends a relay.
   Hermes proposes lab changes with `fleet lab propose`; only the owner approves. No key
   sits in the lab: MCP env values and headers name a `${VARIABLE}` of the VPS's `claude.env`.
-  The board and the pixel lot only read; the lab, the stages' insides (`stage.html`) and
-  the zeppelin's (`zeppelin.html`: the owner's go, shift or drop) post only from their own
-  pages, with the lab's key.
+  The board and the pixel lot only read; the lab, the stages' insides (`stage.html`), the
+  zeppelin's (`zeppelin.html`: the owner's go, shift or drop) and the box office
+  (`boxoffice.html`: a look now, and its safe) post only from their own pages, with the
+  lab's key.
+- The box office (`fleet boxoffice`) runs on the PC, never on a VPS, and reads only the
+  channels' own numbers through each platform's official API. It never posts. Its safe
+  keeps keys and sign-ins in `secrets_dir/publish`, shared with publishing, and never sends
+  one back: not to a page, not to Hermes, not to a VPS. Its YouTube calls stay within
+  `BOX_YT_DAY_MAX` quota units a day, counted before each call.
 - One Claude account per VPS, used openly. Do not add anything that hides the link
   between accounts or switches accounts to get around usage limits.
 - Bump `VERSION` in `home/bin/fleet` and `WORKER_VERSION` in `vps/worker/fleet-worker`

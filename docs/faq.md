@@ -118,6 +118,13 @@ Yes, with `fleet publish`: to YouTube as a private video, to your TikTok inbox, 
 Instagram as a Reel. Only Instagram makes it public at once, because its API has no
 drafts. See [Publishing](operations/publishing.md).
 
+**Can reading my videos' numbers get my accounts banned?**
+The box office reads them the way each platform offers for it: through its official API
+(the YouTube Data API, TikTok's Display API and the Instagram API), with your own key,
+your own apps and your own sign-ins, and only for your own channels. It does not scrape
+pages or drive the apps, it never posts, and it asks a few times a day, well within each
+platform's limits. See [Box office](operations/box-office.md).
+
 **Can a VPS work only at certain hours?**
 Yes. Each VPS can have its own hours, pauses between videos, random start times, days
 off and a daily cap. Without a schedule it works 24/7. See
