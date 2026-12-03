@@ -1,6 +1,6 @@
 # Scheduled checks
 
-Hermes watches the fleet for you with seven scheduled jobs of its `director` profile.
+Hermes watches the fleet for you with eight scheduled jobs of its `director` profile.
 `fleet hermes-cron` creates them once, during the home setup:
 
 ```
@@ -15,6 +15,7 @@ fleet hermes-cron
 + fleet-boxoffice
 + fleet-week-plan
 + fleet-trends
++ fleet-niches
 These jobs belong to the 'director' profile (hermes -p director cron list). They run inside
 the Hermes gateway: keep it running (hermes gateway status). Their times are in the profile's timezone.
 ```
@@ -31,6 +32,7 @@ Running it again only adds the jobs that are missing. It also replaces the
 | `fleet-boxoffice` | every 3 hours | Runs `fleet boxoffice look --quiet`: counts how each channel's own videos do on YouTube, TikTok and Instagram, and messages you only when a platform stops answering. See [Box office](box-office.md). | a little YouTube quota |
 | `fleet-week-plan` | Sundays at 10 am | Hermes plans next week's topics and sends them to you to approve. See [Week plan](week-plan.md). | one Hermes conversation |
 | `fleet-trends` | every day at 8 am, 1 pm and 6 pm | Runs `fleet trends look`. Only when a video rises fast in a channel's niche, Hermes wakes and pitches you a video on it. See [Trend looker](trends.md). | YouTube quota; a Hermes conversation only when something rises |
+| `fleet-niches` | every day at 7 am | Runs `fleet niches look`. Only when a niche comes into the top three or rises fast, Hermes wakes and tells you which niches work now. See [Niche scout](niches.md). | YouTube searches; a Hermes conversation only when there is news |
 
 `fleet-health`, `fleet-pull`, `fleet-report`, `fleet-plan` and `fleet-boxoffice` are
 plain scripts: Hermes runs them without its model and sends whatever they print. When they print nothing, you get no message. That is how the fleet stays
@@ -110,6 +112,7 @@ Week plan: 3 video(s) queued, 6 approved and waiting for their day
 Published: 1 TikTok inbox upload(s), 2 YouTube draft(s)
 Trend looker: 3 look(s), 1 pitch(es), 0 sent to a VPS
 Box office: 13,845 new views (TikTok 9,120, YouTube 3,000, Instagram 1,725). Most watched this week: "The secrets of Saturn's rings" (Space Facts, TikTok), 10,574 views
+Niche scout, the best niches now: Deep sea creatures (88), Space facts (82), Ancient history (77) (fleet niches)
 Needs you:
 - Week plan: 2 topic(s) wait for your yes. Answer "approve all" or "approve 15-16"; see them with: fleet plan show
 - Trend looker: pitch 3 for Space Facts waits for your answer: "Why black holes make spaghetti". Say "go 3" or "drop 3"
@@ -117,8 +120,8 @@ Needs you:
 
 It covers each VPS, the [video check](video-check.md)'s problems, failed jobs, the
 [week plan](week-plan.md), what was [published](publishing.md), the
-[trend looker](trends.md), the [box office](box-office.md)'s new views, and what needs
-you: the open health problems, topics and pitches that wait for your answer, sign-ins
+[trend looker](trends.md), the [box office](box-office.md)'s new views, the
+[niche scout](niches.md)'s best niches, and what needs you: the open health problems, topics and pitches that wait for your answer, sign-ins
 that end soon, and what the box office cannot read. Run
 `fleet report` yourself at any time; `--hours 72` looks back three days.
 

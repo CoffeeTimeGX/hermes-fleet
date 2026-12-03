@@ -380,6 +380,32 @@ Instagram token; publishing uses the same sign-ins. `forget` deletes a channel's
 one platform, on your PC. `key` saves the YouTube API key, like `fleet trends key`. See
 [Box office](../operations/box-office.md).
 
+### fleet niches
+
+```
+fleet niches [--json]
+fleet niches look [--all] [--wake] [--json]
+fleet niches add NICHE [--words "a, b"] [--region CC] [--language LL] [--length short|medium|long|any]
+fleet niches remove NICHE
+fleet niches starter
+```
+
+The niche scout, on your PC: which niches work on YouTube, beyond your own channels.
+`fleet niches` shows every niche on its list, the best first, with its score out of 100,
+its numbers, example videos and nearby phrases. `look` looks at the niches that are due:
+new ones, and those last looked at 20 hours ago or more (`--all` takes every niche), up to
+`niche_searches` a day. `--wake` is for Hermes' `fleet-niches` job and prints only what is
+news: a niche that comes into the top three, or rises fast. `add` adds a niche, or changes
+what one on the list searches for: `--words` are what it searches for, any of them (the
+niche's name if you leave it out), `--region` a two-letter country code, `--language` a
+language code, and `--length` the videos it compares (`short`, under 4 minutes, unless you
+pick another). An empty value, like `--region ""`, searches everywhere again. `remove`
+takes a niche off the list. `starter` adds 24 well-known niches for videos without a face
+on screen. The list holds 60 niches at most. Hermes adds with `--by hermes --why TEXT`, 12
+niches in all at most. With `--by hermes`, a niche of yours is refused: Hermes leaves yours
+as they are. The list is `niches.json`, next to `fleet.ini`. See
+[Niche scout](../operations/niches.md).
+
 ### fleet lab
 
 ```
@@ -454,7 +480,8 @@ and its disk, where you can pull and delete videos. The zeppelin has one too
 (`/zeppelin.html`), where you see what rises on YouTube and answer Hermes' pitches, like
 `fleet trends go`, `shift` and `drop`. The box office has one too (`/boxoffice.html`),
 with each channel's numbers and the safe for the keys and sign-ins it reads with, like
-`fleet boxoffice`. With `--tailnet`, it also prints the lab's address with its key, for
+`fleet boxoffice`. So does the biplane (`/biplane.html`), with the niche scout's niches
+and its list, like `fleet niches`. With `--tailnet`, it also prints the lab's address with its key, for
 your other devices. See
 [The studio](../operations/studio.md) and [The lab](../operations/lab.md).
 
@@ -508,7 +535,7 @@ not fail it.
 fleet hermes-cron [--deliver TARGET]
 ```
 
-Creates the seven scheduled Hermes jobs in the `director` profile, unless they already
+Creates the eight scheduled Hermes jobs in the `director` profile, unless they already
 exist (`hermes -p director cron list` shows them). `--deliver` says where their messages
 go; the default is `telegram`. See [Scheduled checks](../operations/scheduled-checks.md).
 

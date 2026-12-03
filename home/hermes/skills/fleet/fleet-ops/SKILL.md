@@ -1,7 +1,7 @@
 ---
 name: fleet-ops
-description: Run the 5-VPS video fleet from the home machine with the `fleet` CLI. Check health, queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
-version: 1.14.0
+description: Run the 5-VPS video fleet from the home machine with the `fleet` CLI. Check health, queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
+version: 1.15.0
 metadata:
   hermes:
     tags: [fleet, vps, ssh, video, claude]
@@ -18,8 +18,9 @@ videos", "is vps3 alive", "pause vps2", "move vps2's queue to vps4", "I want to 
 the fleet", "is that video all right", "what happened yesterday", "plan next week",
 "approve 3-5", "put it on YouTube", "vps1 should only work 8 to 11 pm", "idea: a weekly
 summary", "what ideas do we have", "what's trending", "go 3", "shift 3", "drop 3", "watch air
-fryers for Cooking", "how are my videos doing", "what works on Space Facts", "what does Cooking
-get", "turn off web search for Cooking", "lab approve 3".
+fryers for Cooking", "which niches work", "is deep sea a good niche", "scout volcanoes", "how
+are my videos doing", "what works on Space Facts", "what does Cooking get", "turn off web search
+for Cooking", "lab approve 3".
 
 ## The fleet
 - 5 Hostinger VPSs, `vps1` to `vps5`, one Hostinger account each. The inventory is
@@ -164,6 +165,38 @@ planned videos that no VPS has yet.
   for the key in chat.
 - `quotaExceeded` or `HTTP 403`: the day's YouTube quota is spent, or the API is not on
   for that key's project. Nothing is broken; it looks again after midnight, Pacific time.
+
+## Scout niches
+The niche scout runs on this computer, beside you, never on a VPS. It looks past the fleet's
+own channels: for each niche on its list (at most 60), one YouTube search for the most
+watched videos of the last 14 days, then their views and their channels' subscribers. It
+scores each niche 0 to 100: half demand (the views a day of a typical top video), three
+tenths room (the share of top videos from channels under 100,000 subscribers), a fifth
+spread (how many channels share the views). The `fleet-niches` job sends it at 07:00 and
+wakes you only when a niche comes into the top three or rises fast (+50% views a day); the
+news is at the top of that job's message, with the best niches, their example videos and
+the nearby phrases their top videos share.
+1. Tell the owner, in a few short lines, which niches work now and why: the views a day,
+   how many top videos come from small channels, and one example video with its link for
+   each. Say whether one would suit a new channel, or one of the fleet's channels listed
+   in the message.
+2. You may add up to three of the nearby niches that look promising:
+   `fleet niches add "<niche>" --words "<words>" --by hermes --why "<one sentence>"`, and
+   say which you added. You may have 12 at most. Never change or remove the owner's
+   niches (`--by hermes` refuses them).
+3. Never start a channel, plan a video or queue anything from the scout. What to make
+   stays the owner's choice. With nothing worth saying, answer only `[SILENT]`.
+- "Which niches work" or "what did the biplane see": `fleet niches`, and send what it
+  prints. `fleet niches look` looks at the niches that are due (each once in 20 hours).
+- The owner's own niches: `fleet niches add "<niche>" --words "a, b"` (`--region US`,
+  `--language en`, `--length short|medium|long|any`), `fleet niches remove "<niche>"`,
+  `fleet niches starter` for 24 well-known niches. The owner can do the same in the
+  biplane, in `fleet studio`.
+- It shares the trend looker's YouTube key (`fleet trends key`) and Google's 100 searches a
+  day, so it keeps to `niche_searches` in fleet.ini (30 unless changed). "N niche(s) wait
+  for tomorrow" is not a fault.
+- TikTok and Instagram: their official APIs show no one else's numbers to the scout. The
+  owner can look at TikTok's Creative Center by hand (the biplane links it).
 
 ## The box office: how the channels' own videos do
 The box office runs on this computer, beside you, never on a VPS. Every 3 hours the
@@ -365,6 +398,8 @@ Only `prompt` is required. Ids are generated when missing. Every field is descri
   `fleet jobs <vps>` lists the job.
 - After `fleet trends shift 3`, `fleet plan show` marks today's turned videos `shifted from`
   their old channel, each with the VPS that makes it.
+- After `fleet niches add`, `fleet niches` lists the niche, "not looked at yet" until the
+  next look.
 - After a relay starts, `fleet relay` lists it, and `fleet jobs <new vps>` shows the moved jobs.
 - After `fleet videos delete`, `fleet videos bin` lists the video, with the day it goes for good.
 - After `fleet lab propose ...`, `fleet lab` lists the proposal as waiting. After

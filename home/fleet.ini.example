@@ -27,9 +27,12 @@ connect_timeout = 10
 ; The time zone of the hours you give `fleet schedule`, such as Europe/Paris. Empty:
 ; your PC's. Set it on Windows, where the fleet only knows your PC's offset from UTC.
 timezone =
-; The YouTube quota units a day the trend looker may use (fleet trends). Google gives
-; each Cloud project 10,000; one look at one channel uses 101.
+; How much the trend looker may look at YouTube in a day (fleet trends), in its own
+; count: 101 for a look at one channel, so 2000 is 19 looks.
 trends_budget = 2000
+; The YouTube searches a day the niche scout may use (fleet niches), 0 to 100. Google gives
+; each Cloud project 100 searches a day, shared with the trend looker.
+niche_searches = 30
 
 [vps1]
 host = vps1

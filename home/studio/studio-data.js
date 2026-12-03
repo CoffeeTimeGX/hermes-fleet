@@ -447,7 +447,7 @@
     const chans = [];
     for (const n of lot.nodes || []) for (const ch of n.channels || []) chans.push([ch, n.name]);
     if (!chans.length) chans.push(["Space Facts", "vps1"]);
-    const out = { example: true, generated_at: iso(0), fleet_version: "1.14.0", writable: true, local: true, every_hours: 3, young_hours: 48,
+    const out = { example: true, generated_at: iso(0), fleet_version: "1.15.0", writable: true, local: true, every_hours: 3, young_hours: 48,
       kept_in: "~/.config/fleet/secrets/publish", keys: { youtube: true, tiktok_app: true }, tiktok_redirect: "http://127.0.0.1:8741/callback/",
       last_look: iso(1.2), quota: { used: 36, most: 600 }, channels: [], looks: [] };
     for (const [ch, on] of chans) {
@@ -524,6 +524,79 @@
         lines: has ? c.lines.slice() : [], analysis: has ? JSON.parse(JSON.stringify(c.analysis)) : null, notes: has ? Object.assign({}, c.notes) : {} };
     }) };
   }
+  // ---------------------------------------------------------------- the example niche scout
+  // The banner biplane's niches, made up, as `fleet niches` keeps them (niches_snapshot): each one's
+  // numbers from its last look, a few example videos, the phrases its top videos share, and a
+  // month of its scores. The biplane's cockpit shows it all; the lot's banner reads nicheSummary().
+  const NICHE_LENGTHS = { short: "short videos (under 4 minutes)", medium: "videos of 4 to 20 minutes",
+    long: "videos over 20 minutes", any: "videos of any length" };
+  const NICHE_STARTER = ["Space facts", "Animal facts", "Ocean life", "Dinosaurs", "Ancient history", "Military history", "Mythology",
+    "Geography", "Megaprojects", "How things work", "Science experiments", "Human body", "Psychology", "Unsolved mysteries",
+    "Natural disasters", "Aviation", "Cars", "Rockets and space travel", "AI news", "Personal finance", "Easy recipes", "Life hacks",
+    "Survival skills", "Weird history"];
+  function exampleNiches() {
+    const t = Date.now(), hr = 3600000, iso = (back) => new Date(t - back).toISOString(), day = (k) => new Date(t - k * 86400000).toISOString().slice(0, 10);
+    const ex = (title, by, subs, views, days) => ({ id: "ex-" + (title.length * 7919 % 99991), title, by, url: "", views, subs, days, vpd: Math.round(views / days),
+      small: subs != null && subs < 100000 });
+    // name, words, score, views a day, small of known, videos, channels, change, examples, nearby, by, why
+    const rows = [
+      ["Deep sea creatures", ["deep sea", "ocean creatures"], 88, 152000, [34, 46], 48, 41, 0.62,
+        [ex("The anglerfish's light, explained", "Abyss Notes", 12400, 1200000, 3), ex("A squid the size of a bus", "Tide Facts", 3100, 640000, 4)],
+        ["giant squid", "mariana trench", "bioluminescence"]],
+      ["Space facts", ["space facts", "universe", "planets"], 82, 98000, [29, 47], 50, 38, 0.08,
+        [ex("How big is VY Canis Majoris?", "Star Sizes", 41000, 2100000, 6), ex("A day on every planet", "Orbit Kid", 8800, 520000, 5)],
+        ["black hole", "solar system", "light year"]],
+      ["Ancient history", ["ancient history", "ancient civilizations"], 77, 61000, [25, 44], 47, 36, -0.04,
+        [ex("What Romans ate for breakfast", "Old Table", 22000, 410000, 7), ex("The lost city under the sand", "Dig Notes", 64000, 380000, 9)],
+        ["roman empire", "egypt", "bronze age"]],
+      ["Megaprojects", ["megaprojects", "engineering marvels"], 71, 44000, [17, 42], 46, 31, 0.21,
+        [ex("The tunnel under the sea, in 60 seconds", "Build Big", 9100, 300000, 8)], ["tallest building", "bridge", "the line"]],
+      ["Volcanoes", ["volcano", "eruption"], 68, 39000, [21, 40], 41, 30, 0.55,
+        [ex("Lava meets the ocean", "Fire Earth", 5200, 280000, 4)], ["lava", "iceland", "supervolcano"], "hermes",
+        "It came up next to Natural disasters: three small channels passed 200,000 views this week."],
+      ["Dinosaurs", ["dinosaurs", "prehistoric animals"], 64, 35000, [18, 45], 49, 28, -0.12,
+        [ex("The biggest dinosaur ever found", "Fossil Minute", 87000, 260000, 6)], ["t rex", "megalodon", "jurassic"]],
+      ["Personal finance", ["personal finance", "money tips"], 52, 41000, [6, 48], 50, 19, 0.02,
+        [ex("Where your paycheck goes", "Money Big", 2400000, 900000, 5)], ["side hustle", "credit card"]],
+      ["Easy recipes", ["easy recipes", "quick meals"], 47, 12000, [9, 44], 46, 22, -0.31,
+        [ex("Three-ingredient bread", "Pan Club", 1300000, 180000, 9)], ["air fryer", "pasta"]],
+      ["Life hacks", ["life hacks", "useful tips"], 39, 8200, [7, 39], 43, 15, -0.18,
+        [ex("Ten hacks for your phone", "Hack House", 3800000, 120000, 12)], ["phone", "cleaning"]],
+    ];
+    const niches = rows.map((r, i) => {
+      const [niche, words, score, vpd, [small, known], videos, channels, change, examples, nearby, by, why] = r;
+      const hist = [];
+      for (let k = 13; k >= 1; k--) {  // the days before: its views a day before the change, give or take a little
+        const wob = 1 + Math.sin((i + 1) * k * 0.9) * (k === 1 ? 0 : 0.06);
+        hist.push([day(k), Math.max(0, Math.min(100, Math.round(score - change * 12 + Math.sin(k + i) * 2))), Math.round(vpd / (1 + change) * wob)]);
+      }
+      hist.push([day(0), score, vpd]);
+      return { key: niche.toLowerCase().replace(/[^a-z0-9]+/g, "-"), rank: i + 1, niche, words, region: "", language: i === 2 ? "en" : "",
+        length: "short", by: by || "owner", why: why || "", looked_at: iso((2 + i * 0.1) * hr), change, rising: change >= 0.5,
+        stats: { videos, views_day: vpd, channels, small, known, small_views_day: Math.round(vpd * 0.7), score, thin: false,
+          parts: { demand: Math.round(Math.min(1, Math.max(0, (Math.log10(vpd + 1) - 2) / 3)) * 100) / 100, room: Math.round(small / known * 100) / 100,
+            spread: Math.round(channels / videos * 100) / 100 } },
+        history: hist, examples, nearby, error: "" };
+    });
+    niches.push({ key: "unsolved-mysteries", rank: null, niche: "Unsolved mysteries", words: ["unsolved mysteries", "unexplained"], region: "", language: "",
+      length: "short", by: "owner", why: "", looked_at: null, change: null, rising: false, stats: null, history: [], examples: [], nearby: [], error: "" });
+    const last = t - 2 * hr;
+    return { example: true, generated_at: iso(0), fleet_version: "1.15.0", writable: true, youtube_key: true, days: 14, small: 100000, every_hours: 20,
+      at_hour: 7, most: 60, by_hermes_most: 12, rise: 0.5, lengths: NICHE_LENGTHS, starter: NICHE_STARTER.slice(), tiktok_trends: "",
+      channels: [{ channel: "Cooking", on: "vps3" }, { channel: "History", on: "vps2" }, { channel: "Mysteries", on: "vps5" }, { channel: "Nature", on: "vps4" },
+        { channel: "Space Facts", on: "vps1" }],
+      niches, last_look: new Date(last).toISOString(),
+      looks: [[0, 9, 9, 0, []], [24, 9, 9, 0, []], [48, 10, 9, 0, ["Megaprojects: YouTube said HTTP 503: the service is busy, try again later"]], [72, 9, 9, 0, []]]
+        .map(([back, searches, looked, waits, errors]) => ({ at: new Date(last - back * hr).toISOString(), searches, looked, waits, errors })),
+      searches: { used: 9, most: 30 } };
+  }
+  // The lot's banner, as fleet's niches_summary: the best three niches, and when it last looked.
+  function nicheSummary(d) {
+    const rows = (d.niches || []).filter((n) => n.stats && n.stats.videos);
+    return { key: !!d.youtube_key, count: (d.niches || []).length, last_look: d.last_look || null, errors: ((d.looks || [])[0] || {}).errors || [],
+      top: rows.slice(0, 3).map((n) => ({ niche: n.niche, score: n.stats.score, views_day: n.stats.views_day, change: n.change, rising: !!n.rising })),
+      searches: Object.assign({}, d.searches || { used: 0, most: 30 }) };
+  }
   function exampleLot() {
     const t = Date.now(), min = 60000, iso = (back) => new Date(t - back).toISOString();
     // a finished take: started a minutes ago, finished b minutes ago
@@ -532,11 +605,11 @@
     const claude = [{ provider: "claude", installed: true, ok: true, version: "2.1.300 (Claude Code)", auth: "oauth-token", credential_age_days: 23 }];
     const status = (o) => Object.assign({ service: "active", heartbeat_age_s: 2, paused: false, limit: null, low_disk: false,
       disk_free_gb: 71.3, disk_free_pct: 74, min_free_gb: 5, load1: 0.4, cpus: 2, mem_available_mb: 6100, mem_total_mb: 7900,
-      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.14.0",
+      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.15.0",
       providers: claude, queue: {} }, o);
     const SF = "Space Facts", HI = "History", CO = "Cooking", NA = "Nature";
     const snap = {
-      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.14.0",
+      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.15.0",
       ideas: IDEAS.map((i) => Object.assign({}, i)), ideas_starter: true,
       trends: exampleTrends(t, iso),
       lab: { skills: 3, agents: 2, rules: 2, mcp: 1, tools_off: 2, harness: true,
@@ -586,6 +659,7 @@
     }
     snap.screenings.sort((a, b) => when(b.finished_at) - when(a.finished_at));
     snap.boxoffice = boxSummary(exampleBox(snap));  // the box office's marquee, from its own made-up numbers
+    snap.niches = nicheSummary(exampleNiches());  // the biplane's banner, from its own made-up niches
     busy(snap);
     return snap;
   }
@@ -659,5 +733,5 @@
   }
 
   window.FleetStudio = { LIVE, POLL_MS, DAY_MS, now, setNow, when, ago, span, timecode, clock, localTimes, hueOf, stageNo, stageHue, STAGE_HUES, plural,
-    VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, at, spans, strip, play, exampleLot, exampleBox, boxBest, boxSummary, boxZeppelin, watch };
+    VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, at, spans, strip, play, exampleLot, exampleBox, boxBest, boxSummary, boxZeppelin, exampleNiches, nicheSummary, watch };
 })();

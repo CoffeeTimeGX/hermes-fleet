@@ -32,6 +32,9 @@ finished videos and tells you what happened.
 - **Know what works.** The [box office](operations/box-office.md), the cinema next to the
   lot, counts how each channel's own videos do on YouTube, TikTok and Instagram, through
   their official APIs. Hermes leans on what works when it pitches and plans.
+- **Find niches that work.** The [niche scout](operations/niches.md), the banner biplane
+  over the town, scores niches on YouTube each morning, beyond your own channels: many
+  views a day, room for small channels, and views shared by many.
 
 ## Where to start
 

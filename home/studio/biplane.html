@@ -1,0 +1,1505 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hermes Fleet Biplane</title>
+<meta name="description" content="Inside the banner biplane over your video fleet's lot: the niche scout, which finds the niches that work on YouTube beyond your own channels, with their numbers, example videos and nearby niches to try.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Inside the biplane: the niche scout's cockpit. It runs on your PC beside Hermes, never on a VPS.
+   Each morning it scores a list of niches on YouTube, beyond your own channels: how many views a
+   day their top videos get, how many of those come from small channels, and how many channels
+   share them. Here you see every niche with its numbers and example videos, add, change or remove
+   niches, pick up nearby ones, and send it to look now. It only reads YouTube's public numbers;
+   nothing here starts a channel, plans a video or moves a job. */
+:root {
+  --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
+  --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
+  --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --plane: #2b5d9e;
+  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #13120f; --panel: #1d1b17; --ink: #f0eadc; --ink-soft: #aaa192; --edge: #403a30; --hole: #2b271f;
+    --gold: #ebc061; --on: #4cc184; --off: #8b918d; --some: #f0b23e; --bad: #ff5b4b; --plane: #6b9ee6;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+* { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.eyebrow { font: 600 12px/1 var(--font-pixel); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
+h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
+h1 .no { color: var(--plane); }
+.lede { margin-top: 6px; color: var(--ink-soft); max-width: 72ch; }
+.views { display: inline-flex; border: 2px solid var(--ink); background: var(--panel); box-shadow: 3px 3px 0 var(--ink); }
+.views a, .views span { font: 600 15px/1 var(--font-pixel); padding: 9px 14px; color: var(--ink); text-decoration: none; }
+.views a:hover { background: var(--hole); }
+.views span[aria-current] { background: var(--plane); color: #fff; }
+.notice { padding: 9px 12px; border: 2px dashed var(--edge); background: var(--panel); font-size: 13px; }
+.notice.lost { border: 2px solid var(--bad); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1120px) { .stage { grid-template-columns: minmax(0, 1.05fr) minmax(420px, 1fr); } .bay { position: sticky; top: 12px; } }
+.bay { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.film { position: relative; background: var(--film); padding: 12px; border-radius: 4px; border: 2px solid #000; }
+.screen { position: relative; margin: 0 auto; width: fit-content; max-width: 100%; }
+#room { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: manipulation; }
+#room.point { cursor: pointer; }
+.hud { position: absolute; top: 8px; display: flex; gap: 5px; align-items: center; }
+.hud-l { left: 8px; } .hud-r { right: 8px; }
+.badge { font: 600 12px/1 var(--font-pixel); background: #111; color: #fff; padding: 5px 7px 4px; border: 2px solid #fff; letter-spacing: .06em; text-transform: uppercase; }
+.badge.live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: #7dffb0; animation: blink 1.2s steps(2, jump-none) infinite; }
+.badge.lost { background: #6b1d16; }
+.hbtn { font: 600 12px/1 var(--font-pixel); color: #fff; background: #111; border: 2px solid #fff; padding: 5px 7px 4px; cursor: pointer; white-space: nowrap; }
+.hbtn:hover { background: #2a2a2a; }
+.hbtn[aria-pressed="true"] { background: #fff; color: #111; }
+.hbtn.exit { border-color: #f2c230; color: #f2c230; }
+.hbtn.exit:hover { background: #f2c230; color: #111; }
+@media (max-width: 560px) { .hud .badge, .hud .hbtn { font-size: 10px; padding: 3px 5px 2px; } .hud { gap: 3px; } .hud-r { flex-direction: column; align-items: flex-end; } }
+.nametag { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap;
+  font: 600 12px/1.1 var(--font-pixel); background: #0c1114; color: #e9fbfc; border: 2px solid #f2c230; padding: 4px 6px 3px; }
+.nametag span { color: #7dffb0; font-weight: 500; }
+.caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; color: var(--ink-soft); font-size: 12.5px; }
+.caption b { font: 600 13px/1.2 var(--font-pixel); color: var(--ink); letter-spacing: .04em; }
+@keyframes blink { 50% { opacity: .15; } }
+html.stage-full .wrap { max-width: none; padding: 0 0 40px; }
+html.stage-full .top { display: none; }
+html.stage-full .stage { display: contents; }
+html.stage-full .bay { position: static; order: -1; }
+html.stage-full .wrap > :not(.stage), html.stage-full .console, html.stage-full .caption { width: min(1448px, calc(100% - 32px)); justify-self: center; }
+html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+
+.console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--hole); }
+.tabs button { font: 600 14px/1 var(--font-pixel); padding: 9px 12px 8px; border: 0; border-right: 2px solid var(--edge); background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tabs button:hover { background: var(--panel); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); box-shadow: inset 0 -4px 0 var(--plane); }
+.tabs .n { font: 600 11px/1 var(--font-mono); background: var(--bad); color: #fff; padding: 2px 5px; border-radius: 8px; }
+.tabs .n.calm { background: var(--edge); color: var(--ink); }
+.body { padding: 14px; min-width: 0; max-height: min(78vh, 900px); overflow: auto; scrollbar-width: thin; }
+.pane { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.pane h2 { font: 700 20px/1.1 var(--font-pixel); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.pane h2 small { font: 500 12.5px/1.3 var(--font-mono); color: var(--ink-soft); }
+.pane h3.sec { font: 700 16px/1.1 var(--font-pixel); margin-top: 6px; padding-bottom: 5px; border-bottom: 2px solid var(--edge); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.intro { color: var(--ink-soft); font-size: 13px; }
+.intro code, .hint code, .card code, .meta code, .about code, .err code { font-size: .95em; background: var(--hole); padding: 0 3px; overflow-wrap: anywhere; }
+.list { display: grid; gap: 8px; }
+.empty { color: var(--ink-soft); font-size: 13px; padding: 10px; border: 2px dashed var(--edge); }
+.card { border: 2px solid var(--edge); background: var(--page); padding: 9px 10px; display: grid; gap: 7px; min-width: 0; }
+.card.focus { border-color: var(--plane); box-shadow: 0 0 0 2px var(--plane); }
+.card .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.card .name { font: 700 15px/1.15 var(--font-pixel); overflow-wrap: anywhere; }
+.card .about { font-size: 13px; overflow-wrap: anywhere; }
+.card .meta, p.meta { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.card .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.rank { font: 700 14px/1 var(--font-pixel); min-width: 24px; text-align: center; padding: 4px 5px 3px; background: var(--ink); color: var(--page); }
+.score { margin-left: auto; font: 700 22px/1 var(--font-pixel); color: var(--plane); white-space: nowrap; }
+.score small { font: 500 11px/1 var(--font-mono); color: var(--ink-soft); margin-left: 2px; }
+.state { font: 600 11px/1 var(--font-pixel); padding: 3px 6px 2px; border: 2px solid currentColor; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.state.on { color: var(--on); } .state.off { color: var(--off); } .state.some { color: var(--some); } .state.bad { color: var(--bad); } .state.hermes { color: var(--plane); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 6px; }
+.facts div { border: 1px solid var(--edge); background: var(--panel); padding: 5px 7px; display: grid; gap: 2px; }
+.facts dt { font-size: 11px; color: var(--ink-soft); }
+.facts dd { font: 600 15px/1.15 var(--font-pixel); overflow-wrap: anywhere; }
+.facts dd.up { color: var(--on); } .facts dd.down { color: var(--bad); }
+.parts { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; font-size: 12px; }
+.parts .track { height: 9px; border: 1px solid var(--ink); background: var(--hole); position: relative; overflow: hidden; }
+.parts .track i { position: absolute; inset: 0 auto 0 0; background: var(--plane); }
+.parts .num { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.spark { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 11.5px; color: var(--ink-soft); }
+.spark svg { width: 100%; height: 30px; display: block; overflow: visible; }
+.ex { margin: 0; padding-left: 18px; font-size: 12.5px; display: grid; gap: 4px; }
+.ex li { overflow-wrap: anywhere; }
+.ex .meta { display: block; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; gap: 6px; align-items: center; border: 2px solid var(--edge); background: var(--panel); padding: 3px 4px 3px 8px; font-size: 13px; }
+.btn { font: 600 13px/1 var(--font-pixel); padding: 7px 10px 6px; border: 2px solid var(--ink); background: var(--panel); cursor: pointer; box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--hole); }
+.btn:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.go { background: var(--ink); color: var(--page); }
+.btn.go:hover:not(:disabled) { background: var(--plane); border-color: var(--plane); }
+.btn.warn { border-color: var(--bad); color: var(--bad); box-shadow: 2px 2px 0 var(--bad); }
+.btn.warn.sure, .btn.sure { background: var(--bad); color: #fff; border-color: var(--bad); }
+.btn.small { font-size: 12px; padding: 5px 7px 4px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.err { color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
+.hint { color: var(--ink-soft); font-size: 12.5px; }
+.sum { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); }
+.sum b { font: 700 19px/1 var(--font-pixel); color: var(--ink); margin-right: 5px; }
+.addform { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 10px; align-items: end; }
+.addform label { display: grid; gap: 3px; font-size: 12px; color: var(--ink-soft); }
+.addform input, .addform select { padding: 6px 8px; border: 2px solid var(--ink); background: var(--panel); color: var(--ink); min-width: 0; width: 100%; }
+.addform .wide { grid-column: 1 / -1; }
+.addform .acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.meter { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 10px; align-items: center; font-size: 13px; }
+.meter b { font: 600 14px/1.2 var(--font-pixel); }
+.meter .track { height: 16px; border: 2px solid var(--ink); background: var(--hole); position: relative; overflow: hidden; }
+.meter .track i { position: absolute; inset: 0 auto 0 0; background: var(--plane); }
+.meter.warn .track i { background: var(--some); } .meter.bad .track i { background: var(--bad); }
+.meter .num { grid-column: 2; color: var(--ink-soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.looks { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.looks th, .looks td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--edge); vertical-align: top; overflow-wrap: anywhere; }
+.looks th { font: 600 12px/1.2 var(--font-pixel); color: var(--ink-soft); white-space: nowrap; overflow-wrap: normal; }
+.looks td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rules { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.place { border: 2px solid var(--edge); background: var(--page); padding: 9px 10px; display: grid; gap: 6px; }
+.place h3 { font: 700 15px/1.15 var(--font-pixel); }
+.place p { font-size: 13px; }
+.foot { color: var(--ink-soft); font-size: 12.5px; }
+.foot code { font-size: .95em; }
+@media (prefers-reduced-motion: reduce) { .badge.live::before { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Hermes Fleet Studio · the biplane</p>
+      <h1>The <span class="no">biplane</span></h1>
+      <p class="lede">The niche scout's cockpit, over the town. Each morning it looks at a list of niches on YouTube, beyond your own channels, and scores how well each one works: many views a day, room for small channels, and views shared by many. Its banner carries the best one, and Hermes tells you when a niche climbs into the top three or rises fast.</p>
+    </div>
+    <nav class="views" aria-label="Views">
+      <a href="index.html" id="to-board">Board</a>
+      <a href="pixel.html" id="to-lot">Pixel lot</a>
+      <span aria-current="page">Biplane</span>
+    </nav>
+  </header>
+  <p class="notice" id="notice" hidden></p>
+  <div class="stage">
+    <figure class="bay">
+      <div class="film">
+        <div class="screen" id="screen">
+          <canvas id="room" width="288" height="236" role="img" aria-label="The biplane's cockpit, drawn in pixel art. The console lists everything in it."></canvas>
+          <div class="hud hud-l"><span class="badge" id="badge">Example</span></div>
+          <div class="hud hud-r">
+            <button type="button" class="hbtn" id="s-sound" aria-pressed="false" title="The sounds of the way in and of the biplane, as on the pixel lot">Sound off</button>
+            <button type="button" class="hbtn" id="full" aria-pressed="false" title="Full screen (F): the console is under the cockpit, scroll down">Full screen</button>
+            <button type="button" class="hbtn exit" id="exit" title="Back down through the goggles, to the lot or the board you came from">Exit</button>
+          </div>
+          <div class="nametag" id="nametag" hidden></div>
+        </div>
+      </div>
+      <figcaption class="caption"><b id="take">The biplane</b><span id="looked">Looking at the niche scout…</span></figcaption>
+    </figure>
+    <section class="console" aria-label="The biplane's console">
+      <div class="tabs" role="tablist" id="tabs" aria-label="Parts of the biplane"></div>
+      <div class="body" id="body"><div class="pane" id="pane" role="tabpanel"></div></div>
+    </section>
+  </div>
+  <p class="foot">The same works with <code>fleet niches</code> on your PC: <code>fleet niches add "Volcanoes" --words "volcano, eruption"</code>, <code>fleet niches remove "Volcanoes"</code>, <code>fleet niches look</code>. Hermes may add a few nearby niches of its own and says why. It never starts a channel or plans a video from them: that stays yours to decide.</p>
+</div>
+<script src="studio-data.js"></script>
+<script src="airlock.js"></script>
+<script>
+(function () {
+  "use strict";
+  const FS = window.FleetStudio || {};
+  const LIVE = FS.LIVE === true;
+  const AL = window.FleetAirlock || null;
+  const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const count = (n) => Number(n || 0).toLocaleString("en-US");
+  const num = (n) => String(Math.round(Number(n || 0) * 10) / 10);
+  const pct = (v) => Math.round(clamp01(Number(v) || 0) * 100) + "%";
+  const sign = (c) => (c == null ? "" : (c >= 0 ? "+" : "-") + Math.abs(Math.round(c * 100)) + "%");
+  // How fleet compares niche names: "Space Facts", "space-facts" and "SPACE_FACTS" are one niche.
+  const keyOf = (s) => { const t = String(s == null ? "" : s).trim().toLowerCase(); return t.replace(/[^\p{L}\p{N}\p{M}]+/gu, "-").replace(/^-+|-+$/g, "") || t; };
+  function agoIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 48 * 3600) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  }
+  function whenIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const d = new Date(t), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " " + hm;
+  }
+  function inWords(ms) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? "in " + m + " min" : "in " + Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min"; }
+  const hh = (h) => String(h).padStart(2, "0") + ":00";
+  const andList = (xs) => (xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
+  // A link to the video on YouTube, and nowhere else.
+  const link = (url, words) => (/^https:\/\/(www\.)?youtube\.com\/watch\?v=[A-Za-z0-9_-]{6,20}$/.test(url || "")
+    ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(words) + "</a>" : esc(words));
+  // TikTok's Creative Center, as fleet studio names it, and nowhere else.
+  const tiktokLink = (url, words) => (/^https:\/\/ads\.tiktok\.com\/business\/creativecenter\/[A-Za-z0-9\/_-]*$/.test(url || "")
+    ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(words) + "</a>" : esc(words));
+
+  // ---------------------------------------------------------------- the key
+  // As in the lab: fleet studio gives this computer the lab's key; another device brings it in the
+  // address it printed (#key=...). It is kept for this tab only. Without it the biplane only shows.
+  let KEY = "";
+  (function readKey() {
+    const h = String(location.hash || ""), m = /(?:^#|&)key=([A-Za-z0-9_-]{8,})/.exec(h);
+    if (m) {
+      KEY = m[1];
+      try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page only */ }
+      const rest = h.replace(/^#/, "").split("&").filter((x) => x && !/^key=/.test(x)).join("&");
+      try { history.replaceState(null, "", location.pathname + location.search + (rest ? "#" + rest : "")); } catch (e) { /* a plain file */ }
+    } else {
+      try { KEY = sessionStorage.getItem("fleet-lab-key") || ""; } catch (e) { KEY = ""; }
+    }
+  })();
+  const keyed = () => (KEY ? { "X-Fleet-Lab": KEY } : {});
+
+  // ---------------------------------------------------------------- the example biplane
+  // Opened as a plain file, or anywhere but fleet studio, the biplane shows the example lot's niches.
+  // You can change them: it changes this page only, and a look makes up numbers.
+  const LENGTHS = { short: "short videos (under 4 minutes)", medium: "videos of 4 to 20 minutes", long: "videos over 20 minutes", any: "videos of any length" };
+  function exampleBiplane() {
+    const d = FS.exampleNiches ? FS.exampleNiches() : null;
+    return d || { example: true, generated_at: new Date().toISOString(), writable: true, youtube_key: true, days: 14, small: 100000, every_hours: 20, at_hour: 7,
+      most: 60, by_hermes_most: 12, rise: 0.5, lengths: LENGTHS, starter: [], tiktok_trends: "", channels: [], niches: [], last_look: null, looks: [], searches: { used: 0, most: 30 } };
+  }
+  const plainName = (s) => String(s == null ? "" : s).split(/\s+/).filter(Boolean).join(" ");
+  function exampleWhat(n) {
+    const where = [n.region ? "in " + n.region : "", n.language ? "in the language " + n.language : ""].filter(Boolean).join(" ");
+    return n.niche + ": looking for " + n.words.join(" | ") + ", " + (LENGTHS[n.length] || LENGTHS.short) + (where ? " " + where : "");
+  }
+  function exampleRank(d) {
+    const looked = d.niches.filter((n) => n.stats), waiting = d.niches.filter((n) => !n.stats);
+    looked.sort((a, b) => (b.stats.score - a.stats.score) || (b.stats.views_day - a.stats.views_day) || (keyOf(a.niche) < keyOf(b.niche) ? -1 : 1));
+    looked.forEach((n, i) => { n.rank = i + 1; });
+    waiting.sort((a, b) => (keyOf(a.niche) < keyOf(b.niche) ? -1 : 1)).forEach((n) => { n.rank = null; });
+    d.niches = looked.concat(waiting);
+  }
+  function exampleLook(d, n) {  // made-up numbers, the same each time for the same niche
+    const h = hash(n.niche + "|" + n.words.join("|")), videos = 30 + (h % 21), known = videos - ((h >>> 5) % 4), small = Math.round(known * (0.15 + ((h >>> 9) % 55) / 100));
+    const channels = Math.round(videos * (0.4 + ((h >>> 13) % 50) / 100)), vpd = 2500 + ((h >>> 3) % 95000);
+    const demand = clamp01((Math.log10(vpd + 1) - 2) / 3), room = small / known, spread = channels / videos, r2 = (v) => Math.round(v * 100) / 100;
+    const score = Math.round(100 * (0.5 * demand + 0.3 * room + 0.2 * spread));
+    Object.assign(n, { stats: { videos, views_day: vpd, channels, small, known, small_views_day: Math.round(vpd * 0.6), score, thin: false,
+      parts: { demand: r2(demand), room: r2(room), spread: r2(spread) } }, looked_at: new Date().toISOString(), change: null, rising: false,
+      history: [[new Date().toISOString().slice(0, 10), score, vpd]], examples: [], nearby: [], error: "" });
+  }
+  function exampleOp(d, b) {  // what fleet studio would do, on the example's own data
+    const now = new Date().toISOString(), most = d.most || 60, find = (name) => d.niches.find((n) => keyOf(n.niche) === keyOf(name));
+    if (b.op === "add") {
+      const name = plainName(b.niche);
+      if (!name || name.length > 60 || !/[\p{L}\p{N}]/u.test(name)) throw new Error('give the niche a name of at most 60 characters, like "Space facts"');
+      let n = find(name);
+      const isNew = !n;
+      if (isNew) {
+        if (d.niches.length >= most) throw new Error("the scout already looks at " + most + " niches, its most: remove one first");
+        n = { key: keyOf(name), rank: null, niche: name, words: [name.slice(0, 40)], region: "", language: "", length: "short", by: "owner", why: "",
+          looked_at: null, stats: null, change: null, rising: false, history: [], examples: [], nearby: [], error: "" };
+      }
+      const was = JSON.stringify([n.words, n.region, n.language, n.length]);
+      if (b.words != null) {
+        const w = String(b.words).split(/[,|\n]/).map(plainName).filter(Boolean);
+        if (w.length > 6 || w.some((x) => x.length > 40)) throw new Error("at most 6 words or short phrases (40 characters each), separated by commas");
+        n.words = w.length ? w : [n.niche.slice(0, 40)];
+      }
+      if (b.region != null) {
+        const r = String(b.region).trim().toUpperCase();
+        if (r && !/^[A-Z]{2}$/.test(r)) throw new Error('the region is a two-letter country code, like US or FR ("" for anywhere)');
+        n.region = r;
+      }
+      if (b.language != null) {
+        const l = String(b.language).trim().toLowerCase();
+        if (l && !/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(l)) throw new Error('the language is a language code, like en or fr ("" for any)');
+        n.language = l;
+      }
+      if (LENGTHS[b.length]) n.length = b.length;
+      if (isNew) d.niches.push(n);
+      else if (JSON.stringify([n.words, n.region, n.language, n.length]) !== was) Object.assign(n, { looked_at: null, history: [], change: null, rising: false });
+      exampleRank(d);
+      return (isNew ? "added " : "changed ") + exampleWhat(n);
+    }
+    if (b.op === "remove") {
+      const n = find(b.niche);
+      if (!n) throw new Error("the scout does not look at '" + b.niche + "' (fleet niches lists what it looks at)");
+      d.niches.splice(d.niches.indexOf(n), 1);
+      exampleRank(d);
+      return "removed " + n.niche + " from the scout's list";
+    }
+    if (b.op === "starter") {
+      const added = [];
+      let had = 0;
+      for (const name of d.starter || []) {
+        if (find(name)) { had++; continue; }
+        if (d.niches.length >= most) break;
+        d.niches.push({ key: keyOf(name), rank: null, niche: name, words: [name.toLowerCase()], region: "", language: "", length: "short", by: "owner", why: "",
+          looked_at: null, stats: null, change: null, rising: false, history: [], examples: [], nearby: [], error: "" });
+        added.push(name);
+      }
+      exampleRank(d);
+      if (!added.length) return had ? "the starter niches are all on the list already" : "the list is full (" + most + " niches)";
+      return "added " + added.length + " niche(s): " + added.join(", ") + ". The next look takes them, up to " + d.searches.most + " a day (fleet niches look)";
+    }
+    if (b.op === "look") {
+      const every = (d.every_hours || 20) * 3600000, due = d.niches.filter((n) => !n.looked_at || Date.now() - Date.parse(n.looked_at) >= every);
+      const left = Math.max(0, d.searches.most - d.searches.used), take = due.slice(0, left), waits = due.length - take.length;
+      take.forEach((n) => exampleLook(d, n));
+      d.searches.used += take.length;
+      d.looks.unshift({ at: now, searches: take.length, looked: take.length, waits, errors: [] });
+      d.last_look = now;
+      exampleRank(d);
+      const wait = waits ? waits + " niche(s) wait for tomorrow: the scout has used today's " + d.searches.most + " YouTube searches (niche_searches in fleet.ini)" : "";
+      if (!take.length) return (waits ? "nothing was looked at; " + wait : "nothing was due: each niche is looked at once in " + (d.every_hours || 20) + " hours");
+      return "looked at " + plural(take.length, "niche", "niches") + (wait ? "; " + wait : "");
+    }
+    throw new Error("which change? look, add, remove or starter");
+  }
+
+  // ---------------------------------------------------------------- talking to fleet studio
+  let snap = null, contact = true, failed = "", example = null, timer = 0, refreshing = null;
+  const writable = () => !!(snap && snap.writable && !snap.error);
+  async function fetchPlane() {
+    if (!LIVE) {
+      if (!example) example = exampleBiplane();
+      return example;
+    }
+    const r = await fetch("api/niches", { cache: "no-store", headers: keyed() });
+    let d = null;
+    try { d = await r.json(); } catch (e) { d = null; }
+    if (!r.ok) { const e = new Error((d && d.error) || "fleet studio said HTTP " + r.status); e.code = r.status; throw e; }
+    return d;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!LIVE) return;
+    timer = setTimeout(refresh, document.hidden ? 60000 : 15000);
+  }
+  async function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+      try {
+        const d = await fetchPlane();
+        snap = d; contact = true; failed = "";
+        if (d.key && !KEY) { KEY = d.key; try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page */ } }
+      } catch (e) {
+        if (e.code) { failed = e.message; contact = true; } else contact = false;
+      }
+      draw();
+      schedule();
+    })();
+    try { await refreshing; } finally { refreshing = null; }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && LIVE) refresh(); });
+  async function post(body) {  // one change, then a fresh look; the answer says what was done
+    let said;
+    if (!LIVE) said = exampleOp(example, body);
+    else {
+      const r = await fetch("api/niches", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, keyed()), body: JSON.stringify(body) });
+      let d = {};
+      try { d = await r.json(); } catch (e) { d = {}; }
+      if (!r.ok) throw new Error(d.error || "fleet studio said HTTP " + r.status);
+      said = d.said;
+    }
+    await refresh();
+    return said;
+  }
+
+  // ---------------------------------------------------------------- what the scout knows
+  function scoutOf(d) {
+    d = d || {};
+    const rows = (Array.isArray(d.niches) ? d.niches : []).filter((n) => n && typeof n.niche === "string");
+    const looked = rows.filter((n) => n.stats && typeof n.stats === "object"), waiting = rows.filter((n) => !(n.stats && typeof n.stats === "object"));
+    const top = looked.filter((n) => Number(n.stats.videos) > 0);
+    const onList = new Set(rows.map((n) => keyOf(n.niche))), near = [], seen = new Set();
+    for (const n of top) for (const p of n.nearby || []) {  // phrases its top videos share, not on the list yet
+      const k = keyOf(p);
+      if (!k || onList.has(k) || seen.has(k)) continue;
+      seen.add(k); near.push({ phrase: String(p), from: n });
+    }
+    const looks = Array.isArray(d.looks) ? d.looks : [], q = d.searches || {};
+    return { rows, looked, waiting, top, near, looks, rising: top.filter((n) => n.rising), hermes: rows.filter((n) => n.by === "hermes"),
+      errors: ((looks[0] || {}).errors || []).map(String), key: !!d.youtube_key, broken: !!d.error, last: Date.parse(d.last_look || "") || 0,
+      used: Number(q.used || 0), most: Number(q.most || 0), lengths: d.lengths || LENGTHS };
+  }
+  const scout = () => scoutOf(snap);
+  function nextLook() {
+    const h = Number((snap && snap.at_hour) != null ? snap.at_hour : 7);
+    if (!(h >= 0 && h < 24)) return null;
+    const now = new Date(), d = new Date(now);
+    d.setHours(h, 0, 0, 0);
+    if (d <= now) d.setDate(d.getDate() + 1);
+    return d;
+  }
+  const searchesLeft = (s) => Math.max(0, s.most - s.used);
+
+  // ---------------------------------------------------------------- the pixel cockpit
+  // The view from the scout's seat, in the lot's pixels: the sky and the town far below, the upper
+  // wing over your head on its struts, the engine and its propeller ahead, and the panel: the niche
+  // board in the middle, the fuel gauge (the day's YouTube searches), the clock, the radio, the
+  // compass, the logbook, the throttle, the binoculars and, for the way down, the parachute. Each
+  // part of it opens a tab.
+  const W = 288, H = 236, HZ = 112;
+  const cv = $("room"), ctx = cv.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  function mk(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, w); c.height = Math.max(1, h); const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return [c, g]; }
+  const clampC = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hex = (r, g, b) => "#" + ((1 << 24) | (clampC(r) << 16) | (clampC(g) << 8) | clampC(b)).toString(16).slice(1);
+  function shade(h, f) { const [r, g, b] = rgb(h); return f >= 0 ? hex(r + (255 - r) * f, g + (255 - g) * f, b + (255 - b) * f) : hex(r * (1 + f), g * (1 + f), b * (1 + f)); }
+  function mix(a, b, k) { const A = rgb(a), B = rgb(b); return hex(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k); }
+  function px(g, x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); }
+  function poly(g, pts, col) {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    g.fillStyle = col;
+    for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
+      const yc = y + 0.5, xs = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.round(xs[k]), xb = Math.round(xs[k + 1]); if (xb > xa) g.fillRect(xa, y, xb - xa, 1); }
+    }
+  }
+  function line(g, x0, y0, x1, y1, col) {
+    g.fillStyle = col;
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let n = 0; n < 2000; n++) {
+      g.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  function disc(g, cx, cy, r, col) { g.fillStyle = col; for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))); g.fillRect(cx - w, cy + dy, 2 * w + 1, 1); } }
+  function ring(g, cx, cy, r, col) { const n = Math.max(16, Math.round(r * 7)); g.fillStyle = col; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), 1, 1); } }
+  function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const F3 = {  // 3 x 5 letters, one octal digit per row (the lot's own)
+    "0": "75557", "1": "26227", "2": "71747", "3": "71317", "4": "55711", "5": "74717", "6": "74757", "7": "71222",
+    "8": "75757", "9": "75717", A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553",
+    H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644",
+    Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222",
+    Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
+    "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", " ": "00000",
+  };
+  function text(g, str, x, y, col) {
+    g.fillStyle = col;
+    let cx = 0;
+    for (const chr of String(str).toUpperCase()) {
+      const gl = F3[chr];
+      if (gl) for (let r = 0; r < 5; r++) { const bits = parseInt(gl[r], 8); for (let c = 0; c < 3; c++) if (bits & (1 << (2 - c))) g.fillRect(Math.round(x) + cx + c, Math.round(y) + r, 1, 1); }
+      cx += 4;
+    }
+  }
+  const textW = (s) => String(s).length * 4 - 1;
+  function fitText(s, room) {  // as much of it as fits in room pixels, ".." where it is cut
+    s = String(s).toUpperCase().replace(/[^A-Z0-9 .,!?':\-/&#+()]/g, "");
+    if (textW(s) <= room) return s;
+    while (s.length > 1 && textW(s.trimEnd() + "..") > room) s = s.slice(0, -1);
+    return s.trimEnd() + "..";
+  }
+
+  const C = {
+    wing: "#e3b42a", wingD: "#c99a1c", wingL: "#f6d35a", wingDD: "#8f6a10", rib: "#b88a16",
+    strut: "#4d5248", strutL: "#727a6b", wire: "#a4abb0",
+    yellow: "#f2c230", yellowD: "#d4a419", yellowDD: "#a97f0f", yellowL: "#ffe27a", red: "#c0392b", redL: "#e8604f", redD: "#8e2219",
+    leather: "#4a2c16", leatherL: "#7a4a26", leatherD: "#2e1a0c", stitch: "#c09a62",
+    wood: "#6b4a2e", wood2: "#5d4027", wood3: "#80603d", woodLine: "#4f3520", wall: "#3a2a1c",
+    brass: "#c9962e", brassD: "#8a6420", brassL: "#e8c25f", cream: "#f3ead2", ink: "#2b1d0e",
+    khaki: "#7d7650", khakiD: "#5f5a3c", khakiL: "#9a9266",
+    green: "#7dffb0", red2: "#ff4b3e", amber: "#ffcf4a",
+  };
+  // The parts: the tab each opens, its name on the tag.
+  const STATIONS = {
+    board: { tab: "niches", name: "The niche board" },
+    binoculars: { tab: "nearby", name: "The binoculars" },
+    compass: { tab: "elsewhere", name: "The compass" },
+    fuel: { tab: "scout", name: "The fuel gauge", sec: "searches" },
+    clock: { tab: "scout", name: "The clock", sec: "schedule" },
+    radio: { tab: "scout", name: "The radio", sec: "key" },
+    logbook: { tab: "scout", name: "The logbook", sec: "looks" },
+    throttle: { tab: "scout", name: "The throttle", sec: "look" },
+    chute: { tab: null, name: "The parachute" },
+  };
+  const PROP = { x: 144, y: 125, r: 44 };
+  const BOARD = { x: 110, y: 171, w: 68, h: 56 };
+  const FUEL = { x: 90, y: 189, r: 10 }, CLOCK = { x: 198, y: 189, r: 10 }, COMPASS = { x: 198, y: 226, r: 7 }, ALT = { x: 30, y: 183, r: 8 };
+  const RADIO = { x: 218, y: 175, w: 34, h: 23 }, LOG = { x: 79, y: 215, w: 21, h: 21 }, THR = { x: 56, y: 178, w: 14, h: 46 };
+  const BINO = { x: 258, y: 180, w: 24, h: 44 }, CHUTE = { x: 6, y: 207, w: 40, h: 29 };
+  const coamTop = (x) => 162 + Math.round(8 * ((x - 144) / 144) ** 2);  // the leather rim of the cockpit
+  const lead = (x) => 22 - Math.round(6 * ((x - 144) / 144) ** 2);     // the upper wing's leading edge, higher out at its tips
+  let front = null, hits = [], radioLamp = null, exitSign = null, nextAt = null;
+  function hit(key, x, y, w, h, pri) { hits.push({ key, x, y, w, h, pri: pri || 5 }); }
+
+  function buildFront() {
+    const [c, g] = mk(W, H);
+    hits = [];
+    lowerWings(g); wires(g); struts(g); wing(g); deck(g);
+    disc(g, PROP.x, PROP.y + 1, 6, "#5c6670"); disc(g, PROP.x, PROP.y, 5, C.redD); disc(g, PROP.x, PROP.y - 1, 4, C.red); px(g, PROP.x - 2, PROP.y - 4, 2, 2, C.redL); px(g, PROP.x, PROP.y - 5, 1, 1, "#ffd0c8");  // the spinner
+    cowling(g); windscreen(g); panel(g);
+    board(g); dial(g, FUEL); dial(g, CLOCK); dial(g, ALT); compass(g); radio(g); logbook(g); throttle(g); binoculars(g); parachute(g);
+    coaming(g);
+    front = c;
+  }
+  function lowerWings(g) {  // out at the sides, below: the lower wings, seen from above
+    for (const s of [1, -1]) {
+      const X = (x) => (s > 0 ? x : W - x);
+      poly(g, [[X(0), 144], [X(66), 150], [X(66), 158], [X(0), 154]], C.wing);
+      poly(g, [[X(0), 144], [X(66), 150], [X(66), 151], [X(0), 145]], C.wingL);
+      poly(g, [[X(0), 153], [X(66), 157], [X(66), 158], [X(0), 154]], C.wingDD);
+      for (const x of [14, 32, 50]) line(g, X(x), 145 + Math.round(x * 6 / 66), X(x), 153 + Math.round(x * 4 / 66), C.wingD);
+    }
+  }
+  function wires(g) {  // the flying wires, crossed between the struts
+    for (const s of [1, -1]) {
+      const X = (x) => (s > 0 ? x : W - x);
+      g.globalAlpha = 0.55;
+      line(g, X(30), lead(30) + 1, X(104), 150, C.wire);
+      line(g, X(35), 149, X(114), lead(114) + 2, C.wire);
+      g.globalAlpha = 1;
+    }
+  }
+  function strut(g, x0, y0, x1, y1, w) {  // a streamlined strut: dark, lit along one edge
+    poly(g, [[x0, y0], [x0 + w, y0], [x1 + w, y1], [x1, y1]], C.strut);
+    poly(g, [[x0, y0], [x0 + 1, y0], [x1 + 1, y1], [x1, y1]], C.strutL);
+  }
+  function struts(g) {
+    strut(g, 25, lead(25), 31, 150, 3); strut(g, W - 28, lead(W - 28), W - 34, 150, 3);  // out by the wingtips, down to the lower wing
+    strut(g, 117, lead(117), 127, 140, 2); strut(g, 169, lead(169), 159, 140, 2);       // the cabane, up from the engine to the wing
+  }
+  function wing(g) {  // over your head: the upper wing's underside, its ribs, and its leading edge catching the light
+    for (let x = 0; x < W; x++) {
+      const y1 = lead(x);
+      px(g, x, 0, 1, y1, C.wingD);
+      px(g, x, y1 - 4, 1, 3, C.wing);
+      px(g, x, y1 - 1, 1, 1, C.wingL);
+      px(g, x, y1, 1, 1, C.wingDD);
+    }
+    for (let xb = 8; xb < W; xb += 16) line(g, xb + (xb - 144) * 0.18, 0, xb, lead(xb) - 5, C.rib);
+    for (let x = 0; x < W; x += 2) px(g, x, 2, 1, 1, C.rib);  // stitching along the spar
+    px(g, 132, 3, 24, 9, C.wingDD); px(g, 133, 4, 22, 7, "#d7dde0"); px(g, 133, 4, 22, 1, "#f4f7f8");  // the mirror over the cockpit, the sky in it
+    px(g, 136, 6, 16, 3, "#a9c9e6");
+  }
+  function deck(g) {  // the top of the fuselage, from the cockpit's rim to the engine
+    poly(g, [[98, 156], [190, 156], [W, 168], [W, 178], [0, 178], [0, 168]], C.yellowD);
+    line(g, 98, 156, 0, 168, C.yellowDD); line(g, 190, 156, W, 168, C.yellowDD);
+    for (const [a, b] of [[[60, 162], [62, 168]], [[228, 162], [226, 168]]]) line(g, a[0], a[1], b[0], b[1], C.yellowDD);
+  }
+  function cowling(g) {  // the engine's cowling: yellow, a red stripe down its middle, louvres and exhausts on its sides
+    const cx = 144, cy = 162, rx = 46, ry = 36;
+    for (let y = cy - ry; y <= 160; y++) {
+      const hw = Math.round(rx * Math.sqrt(Math.max(0, 1 - ((y - cy) / ry) ** 2)));
+      if (hw <= 0) continue;
+      px(g, cx - hw, y, 2 * hw + 1, 1, C.yellow);
+      const e = Math.max(1, Math.round(hw * 0.16));
+      px(g, cx - hw, y, e, 1, C.yellowD); px(g, cx + hw - e + 1, y, e, 1, C.yellowD);
+      px(g, cx - Math.round(hw * 0.62), y, Math.max(1, Math.round(hw * 0.16)), 1, C.yellowL);
+      if (y > cy - ry + 3 && y % 2) for (const f of [-0.34, 0.34]) px(g, cx + Math.round(hw * f), y, 1, 1, C.yellowDD);  // its panels' seams
+    }
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (1.12 + i * 0.095); px(g, Math.round(cx + Math.cos(a) * (rx - 4)), Math.round(cy + Math.sin(a) * (ry - 4)), 1, 1, C.yellowDD); }
+    for (let i = 0; i < 3; i++) for (const s of [1, -1]) line(g, cx + s * (30 + i * 4), 140 + i * 3, cx + s * (33 + i * 4), 145 + i * 3, C.yellowDD);
+    for (const s of [1, -1]) {  // the exhaust stacks
+      const x = cx + s * 44;
+      px(g, s > 0 ? x : x - 6, 147, 7, 3, "#4a4f55"); px(g, s > 0 ? x + 5 : x - 6, 146, 2, 5, "#30353b"); px(g, s > 0 ? x : x - 6, 147, 7, 1, "#6b7480");
+    }
+    px(g, cx - 3, 135, 7, 3, "#9aa3ad"); px(g, cx - 2, 135, 5, 1, "#d0d6db");  // the filler cap
+  }
+  function windscreen(g) {  // a small curved windscreen, just ahead of you
+    const pts = [[118, 146], [170, 146], [176, 164], [112, 164]];
+    g.globalAlpha = 0.24; poly(g, pts, "#b9e0f2"); g.globalAlpha = 1;
+    line(g, 118, 146, 170, 146, "#2a2b2d"); line(g, 118, 146, 112, 164, "#2a2b2d"); line(g, 170, 146, 176, 164, "#2a2b2d");
+    line(g, 119, 147, 169, 147, "#8d949a");
+    g.globalAlpha = 0.55;
+    line(g, 124, 160, 132, 149, "#ffffff"); line(g, 128, 160, 134, 152, "#ffffff"); line(g, 158, 161, 163, 154, "#ffffff");
+    g.globalAlpha = 1;
+  }
+  function panel(g) {  // the instrument panel: wood, with its grain, under the rim
+    for (let x = 0; x < W; x++) {
+      const y0 = coamTop(x) + 4;
+      px(g, x, y0, 1, H - y0, x < 5 || x > W - 6 ? C.wall : C.wood);
+    }
+    for (let y = 176; y < H; y += 5) for (let x = 6; x < W - 6; x++) {
+      const w = Math.round(Math.sin(x / 23 + y) * 1.2);
+      if ((x + y) % 7) px(g, x, y + w, 1, 1, (x * 13 + y) % 5 ? C.wood2 : C.woodLine);
+    }
+    for (const [x, y] of [[12, 178], [W - 13, 178], [12, H - 4], [W - 13, H - 4], [106, 178], [182, 178]]) { px(g, x, y, 2, 2, C.brassD); px(g, x, y, 1, 1, C.brassL); }
+  }
+  function dial(g, d) {  // a round instrument: a brass bezel round a cream face, its ticks; the hands come with every frame
+    disc(g, d.x, d.y, d.r + 3, C.brassD); disc(g, d.x, d.y, d.r + 2, C.brass); disc(g, d.x - 1, d.y - 1, d.r + 1, C.brassL);
+    disc(g, d.x, d.y, d.r + 1, "#1a1612"); disc(g, d.x, d.y, d.r, d === ALT ? "#1d2228" : C.cream);
+    const ink = d === ALT ? "#cfd6dd" : C.ink;
+    if (d === CLOCK) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(g, Math.round(d.x + Math.cos(a) * (d.r - 2)), Math.round(d.y + Math.sin(a) * (d.r - 2)), 1, 1, i % 3 ? "#8a7b5c" : ink); }
+    else for (let i = 0; i <= 8; i++) { const a = Math.PI * (0.75 + 1.5 * i / 8); px(g, Math.round(d.x + Math.cos(a) * (d.r - 2)), Math.round(d.y + Math.sin(a) * (d.r - 2)), 1, 1, d === FUEL && i <= 1 ? "#c0392b" : ink); }
+    if (d === FUEL) {
+      text(g, "E", d.x - 7, d.y + 3, "#c0392b"); text(g, "F", d.x + 5, d.y + 3, C.ink);
+      px(g, d.x - 7, d.y + 15, 15, 7, C.brassD); px(g, d.x - 6, d.y + 16, 13, 5, C.cream); text(g, "YT", d.x - 3, d.y + 16, C.ink);
+      hit("fuel", d.x - d.r - 3, d.y - d.r - 3, 2 * d.r + 7, 2 * d.r + 14, 5);
+    } else if (d === CLOCK) {
+      nextAt = [d.x, d.y + 16];
+      hit("clock", d.x - d.r - 3, d.y - d.r - 3, 2 * d.r + 7, 2 * d.r + 14, 5);
+    } else text(g, "FT", d.x - 3, d.y + 2, "#7c8790");
+  }
+  function compass(g) {  // a ball compass, its card turning as the biplane circles the town
+    const d = COMPASS;
+    disc(g, d.x, d.y, d.r + 2, "#121416"); disc(g, d.x, d.y, d.r + 1, "#30353b"); disc(g, d.x, d.y, d.r, "#e9e2cc");
+    px(g, d.x - 1, d.y - d.r - 3, 3, 1, "#c0392b");  // the lubber line
+    hit("compass", d.x - d.r - 3, d.y - d.r - 4, 2 * d.r + 7, 2 * d.r + 7, 5);
+  }
+  function board(g) {  // the niche board: a slate in a brass frame, its nameplate under it
+    const b = BOARD;
+    px(g, b.x - 3, b.y - 3, b.w + 6, b.h + 6, C.brassD); px(g, b.x - 2, b.y - 2, b.w + 4, b.h + 4, C.brass); px(g, b.x - 2, b.y - 2, b.w + 4, 1, C.brassL);
+    px(g, b.x - 1, b.y - 1, b.w + 2, b.h + 2, "#06100b"); px(g, b.x, b.y, b.w, b.h, "#0b1712");
+    for (const [x, y] of [[b.x - 2, b.y - 2], [b.x + b.w + 1, b.y - 2], [b.x - 2, b.y + b.h + 1], [b.x + b.w + 1, b.y + b.h + 1]]) px(g, x, y, 1, 1, "#fbe3a0");
+    const t = "THE NICHE SCOUT", w = textW(t) + 6, x = Math.round(b.x + b.w / 2 - w / 2);
+    px(g, x - 1, H - 8, w + 2, 8, C.brassD); px(g, x, H - 7, w, 7, C.brassL); text(g, t, x + 3, H - 6, C.ink);
+    hit("board", b.x - 3, b.y - 3, b.w + 6, b.h + 6, 4);
+  }
+  function radio(g) {  // the radio: a speaker, a dial and the lamp that says whether the scout has its YouTube key
+    const r = RADIO;
+    px(g, r.x - 1, r.y - 1, r.w + 2, r.h + 2, "#1d1f22"); px(g, r.x, r.y, r.w, r.h, "#3a3f46"); px(g, r.x, r.y, r.w, 1, "#5a616b");
+    for (let y = r.y + 4; y < r.y + r.h - 3; y += 2) px(g, r.x + 3, y, 12, 1, "#22262b");
+    px(g, r.x + 18, r.y + 4, 13, 6, "#d9c58a"); for (let i = 0; i < 6; i++) px(g, r.x + 19 + i * 2, r.y + 8, 1, 1, "#6b5a2e");
+    px(g, r.x + 24, r.y + 5, 1, 5, "#c0392b");
+    for (const dx of [20, 28]) { disc(g, r.x + dx, r.y + 16, 2, "#15171a"); px(g, r.x + dx, r.y + 14, 1, 1, "#9aa3ad"); }
+    radioLamp = [r.x + 24, r.y + 20];
+    hit("radio", r.x - 1, r.y - 1, r.w + 2, r.h + 2, 5);
+  }
+  function logbook(g) {  // the logbook in its pocket: every look, written down
+    const l = LOG;
+    px(g, l.x - 1, l.y + 6, l.w + 2, l.h - 5, "#2e1a0c");
+    px(g, l.x, l.y, l.w, l.h, "#7b3f22"); px(g, l.x, l.y, 2, l.h, "#5c2d17"); px(g, l.x + 2, l.y, l.w - 2, 1, "#a35a33");
+    px(g, l.x + l.w - 2, l.y + 1, 1, l.h - 2, "#efe3c4");
+    text(g, "LOG", l.x + 5, l.y + 5, C.brassL);
+    px(g, l.x + 13, l.y + l.h - 1, 2, 4, "#c0392b");  // its ribbon
+    px(g, l.x - 1, l.y + 12, l.w + 2, l.h - 11, C.leather); px(g, l.x - 1, l.y + 12, l.w + 2, 1, C.leatherL);  // the pocket over it
+    for (let x = l.x; x < l.x + l.w; x += 3) px(g, x, l.y + 14, 1, 1, C.stitch);
+    hit("logbook", l.x - 1, l.y - 1, l.w + 2, l.h + 2, 5);
+  }
+  function throttle(g) {  // the throttle: a lever in its slot; the lever comes with every frame
+    const t = THR;
+    px(g, t.x, t.y, t.w, t.h, "#2a2c2f"); px(g, t.x + 1, t.y + 1, t.w - 2, t.h - 2, "#41464d"); px(g, t.x + 1, t.y + 1, t.w - 2, 1, "#5d646d");
+    px(g, t.x + 6, t.y + 4, 2, t.h - 8, "#121315");
+    text(g, "+", t.x + 2, t.y + 3, "#cfd6dd");
+    px(g, t.x + 2, t.y + t.h - 6, 3, 1, "#cfd6dd");
+    hit("throttle", t.x - 4, t.y - 4, t.w + 8, t.h + 6, 5);
+  }
+  function binoculars(g) {  // binoculars on a hook, for the nearby niches
+    const b = BINO, x = b.x + 3, y = b.y + 12;
+    px(g, b.x + 10, b.y - 2, 3, 3, C.brassD);  // the hook
+    line(g, b.x + 11, b.y, x + 2, y, C.leather); line(g, b.x + 11, b.y, x + 16, y, C.leather);  // the strap
+    for (const dx of [0, 10]) {
+      px(g, x + dx, y, 8, 22, "#1b1c1e"); px(g, x + dx + 1, y, 2, 22, "#3a3c40");
+      px(g, x + dx - 1, y + 15, 10, 9, "#25272a"); px(g, x + dx, y + 16, 8, 1, "#4a4d52");
+      px(g, x + dx + 1, y + 21, 6, 2, "#6a8aa8"); px(g, x + dx + 2, y + 21, 2, 1, "#cfe6f5");
+      px(g, x + dx, y + 3, 8, 2, C.brass);
+    }
+    px(g, x + 8, y + 5, 2, 6, "#2e3033"); disc(g, x + 9, y + 2, 2, C.brassD);
+    hit("binoculars", b.x - 1, b.y - 3, b.w + 2, b.h + 6, 5);
+  }
+  function parachute(g) {  // the parachute: back down to where you came from, its EXIT lit over it
+    const c = CHUTE;
+    px(g, c.x + 1, c.y, c.w - 2, c.h, C.khakiD); px(g, c.x, c.y + 1, c.w, c.h - 1, C.khaki); px(g, c.x + 2, c.y + 1, c.w - 4, 1, C.khakiL);
+    for (const dx of [7, c.w - 10]) { px(g, c.x + dx, c.y, 3, c.h, "#4b4630"); px(g, c.x + dx + 1, c.y + 9, 1, 3, C.brassL); }
+    line(g, c.x + 4, c.y + 18, c.x + c.w - 4, c.y + 18, "#4b4630");
+    px(g, c.x + c.w - 15, c.y + 12, 8, 6, "#8e2219"); px(g, c.x + c.w - 14, c.y + 13, 6, 4, C.red); px(g, c.x + c.w - 13, c.y + 14, 4, 2, "#5a1610");  // the ripcord's D-ring
+    exitSign = [c.x + 5, c.y - 10];
+    px(g, exitSign[0] - 1, exitSign[1] - 1, 21, 9, "#0b2c1a"); px(g, exitSign[0], exitSign[1], 19, 7, "#0d3b22"); text(g, "EXIT", exitSign[0] + 2, exitSign[1] + 1, C.green);
+    hit("chute", c.x - 1, c.y - 12, c.w + 2, c.h + 12, 4);
+  }
+  function coaming(g) {  // the leather rim of the cockpit, stitched, over the panel's top
+    for (let x = 0; x < W; x++) {
+      const y = coamTop(x);
+      px(g, x, y, 1, 6, C.leather); px(g, x, y, 1, 1, C.leatherL); px(g, x, y + 5, 1, 1, C.leatherD);
+      if (x % 3 === 0) px(g, x, y + 3, 1, 1, C.stitch);
+    }
+  }
+
+  // ---------------------------------------------------------------- what moves
+  // The sky follows this device's clock, as on the lot, with clouds drifting by as the biplane
+  // turns, and the fields and the town sliding past far below. The propeller spins, faster while the
+  // scout looks; smoke puffs from the exhausts. The board shows the best niches, a rising one
+  // bright; the fuel gauge shows the day's searches left, the clock the time and the next look's
+  // hour, the radio's lamp is green with a key, red without; the compass card turns.
+  const SKYKEYS = [[0, "#050919", "#151d46", 0], [330, "#0f1640", "#53467c", 0.1], [390, "#4b73b9", "#f7b779", 0.6], [480, "#4c97e3", "#cfe8f8", 1],
+    [1020, "#4c97e3", "#cfe8f8", 1], [1110, "#5a6fb5", "#f2a873", 0.7], [1170, "#26387a", "#e0866f", 0.35], [1230, "#0f1640", "#2a2552", 0.05], [1440, "#050919", "#151d46", 0]];
+  let skyMemo = { at: -1 };
+  function skyNow() {
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    if (skyMemo.at === m) return skyMemo;
+    let i = 0;
+    while (i < SKYKEYS.length - 2 && SKYKEYS[i + 1][0] <= m) i++;
+    const a = SKYKEYS[i], b = SKYKEYS[i + 1], k = clamp01((m - a[0]) / Math.max(1, b[0] - a[0]));
+    skyMemo = { at: m, top: mix(a[1], b[1], k), low: mix(a[2], b[2], k), day: a[3] + (b[3] - a[3]) * k };
+    return skyMemo;
+  }
+  const clouds = [];
+  for (let i = 0; i < 12; i++) {  // far ones small and low, near ones big and higher up, faster
+    const k = hash("bcloud" + i), near = i >= 6, w = near ? 30 + (k % 26) : 14 + (k % 12), h = Math.round(w * 0.38), [c, g] = mk(w, h + 3);
+    const n = 3 + (k % 3);
+    for (let j = 0; j < n; j++) { const r = Math.max(2, Math.round(h / 2 + ((k >>> (j * 3)) % 3) - 1)); disc(g, Math.round(w * (0.18 + j * (0.64 / (n - 1)))), h - r + 1, r, "#ffffff"); }
+    g.fillStyle = "rgba(170,195,220,.6)"; g.fillRect(2, h, w - 4, 2);
+    clouds.push({ c, w, x: (k >>> 4) % 400, y: near ? 26 + ((k >>> 12) % 48) : 76 + ((k >>> 12) % 26), v: near ? 0.007 + ((k >>> 16) % 5) / 1000 : 0.0025 });
+  }
+  clouds.sort((a, b) => a.v - b.v);
+  // The ground far below, in three bands, the nearest the widest and the fastest; the town is in the middle one.
+  const GW = 384, TOWN = [];
+  function band(h, scale, seed, town) {
+    const [c, g] = mk(GW, h), FIELDS = ["#5f8f45", "#6a9a4d", "#557f3e", "#8fa24a", "#b5a55a", "#7c8f3e", "#4f7a3a", "#9aa85a"];
+    let x = 0, i = 0;
+    while (x < GW) {
+      const k = hash(seed + ":" + i++), w = Math.min(GW - x, (5 + (k % 9)) * scale);
+      let y = 0, j = 0;
+      while (y < h) { const q = hash(seed + ":" + i + ":" + j++), fh = Math.max(1, Math.round((1 + (q % 3)) * scale * 0.8)); g.fillStyle = FIELDS[q % FIELDS.length]; g.fillRect(x, y, w, fh); y += fh; }
+      g.fillStyle = "rgba(40,60,30,.35)"; g.fillRect(x, 0, 1, h);  // a hedge between the fields
+      x += w;
+    }
+    g.fillStyle = "#6d6a63"; g.fillRect(0, Math.round(h * 0.55), GW, Math.max(1, scale - 1));  // a road
+    for (let t = 0; t < 26 * scale; t++) { const q = hash(seed + "tree" + t); g.fillStyle = "#2f5a2a"; g.fillRect(q % GW, (q >>> 9) % h, scale, Math.max(1, scale - 1)); }
+    if (scale === 3) {  // a river, winding through the near fields
+      for (let xx = 0; xx < GW; xx++) { const yy = Math.round(h * 0.25 + Math.sin(xx / 31) * 4 + Math.sin(xx / 11) * 1.5); g.fillStyle = "#4f86b8"; g.fillRect(xx, yy, 1, 3); g.fillStyle = "#86b7de"; g.fillRect(xx, yy, 1, 1); }
+    }
+    if (town) {  // the town round the lot: roofs in rows, streets between, the stages' colours among them
+      const ROOFS = ["#c0392b", "#d9c7a0", "#8aa0b8", "#e8b04a", "#9b6b4b", "#e0533d", "#3b82d6", "#2e9a5e", "#7a4fd0"];
+      g.fillStyle = "#7f8a6a"; g.fillRect(126, 2, 98, h - 4);  // gardens and yards
+      g.fillStyle = "#8d8d86";
+      for (const sx of [140, 168, 196]) g.fillRect(sx, 0, 2, h);
+      g.fillRect(122, Math.round(h / 2), 106, 2);
+      for (let r = 0; r < 36; r++) {
+        const q = hash("roof" + r), x0 = 127 + (q % 94), y0 = 2 + ((q >>> 8) % (h - 6)), bw = 3 + ((q >>> 13) % 4), bh = 2 + ((q >>> 17) % 2);
+        g.fillStyle = ROOFS[q % ROOFS.length]; g.fillRect(x0, y0, bw, bh);
+        g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(x0, y0 + bh - 1, bw, 1);
+        if (r % 2) TOWN.push([x0 + 1, y0 + 1]);
+      }
+    }
+    return c;
+  }
+  const BANDS = [{ y: HZ, h: 8, v: 0.0015, haze: 0.5, c: band(8, 1, "far") }, { y: HZ + 8, h: 14, v: 0.0036, haze: 0.22, c: band(14, 2, "mid", true) },
+    { y: HZ + 22, h: 34, v: 0.0085, haze: 0.06, c: band(34, 3, "near") }];
+  function drawSky(g, t) {
+    const sky = skyNow();
+    for (let y = 0; y < HZ; y++) { g.fillStyle = mix(sky.top, sky.low, Math.floor((y / HZ) * 10) / 10); g.fillRect(0, y, W, 1); }
+    if (sky.day < 0.3) for (let k = 0; k < 46; k++) { const q = hash("star" + k); g.fillStyle = "rgba(255,255,255," + (0.6 * (1 - sky.day / 0.3)).toFixed(2) + ")"; g.fillRect(q % W, 24 + ((q >>> 8) % (HZ - 40)), 1, 1); }
+    // far hills along the horizon, in the haze
+    g.fillStyle = mix(sky.low, "#3d5a5a", 0.35 + 0.35 * (1 - sky.day));
+    for (let x = 0; x < W; x++) { const hh2 = 2 + Math.round(2 * Math.sin(x / 19) + Math.sin(x / 7 + 1)); g.fillRect(x, HZ - hh2, 1, hh2); }
+    g.globalAlpha = 0.3 + 0.7 * sky.day;
+    const drift = reduced ? 0 : t;
+    for (const c of clouds) { const span = W + c.w + 40, x = ((((c.x - drift * c.v) % span) + span) % span) - c.w; g.drawImage(c.c, Math.round(x), c.y); }
+    g.globalAlpha = 1;
+  }
+  function drawGround(g, t) {
+    const sky = skyNow();
+    for (const b of BANDS) {
+      const off = reduced ? 0 : Math.floor((t * b.v) % GW);
+      for (let x = -off; x < W; x += GW) g.drawImage(b.c, x, b.y);
+      g.globalAlpha = b.haze; g.fillStyle = sky.low; g.fillRect(0, b.y, W, b.h); g.globalAlpha = 1;
+    }
+    if (sky.day < 0.9) { g.globalAlpha = 0.72 * (1 - sky.day); g.fillStyle = "#060a1d"; g.fillRect(0, HZ, W, H - HZ); g.globalAlpha = 1; }
+    if (sky.day < 0.4) {  // the town's windows at night
+      const b = BANDS[1], off = reduced ? 0 : Math.floor((t * b.v) % GW);
+      for (const [x, y] of TOWN) for (let k = -off; k < W; k += GW) if (x + k >= 0 && x + k < W && hash("lit" + x + y) % 3) px(g, x + k, b.y + y, 1, 1, "#ffd76a");
+    }
+  }
+  let propA = 0, looking = false;
+  function drawProp(g, dt) {  // the propeller: a blur at speed, with its blades caught now and then
+    const p = PROP, v = looking ? 0.075 : 0.045;
+    propA = reduced ? 0.7 : (propA + v * dt) % (Math.PI * 2);
+    g.globalAlpha = 0.12; disc(g, p.x, p.y, p.r, "#e8eef2"); g.globalAlpha = 0.22; ring(g, p.x, p.y, p.r - 1, "#f2c230"); g.globalAlpha = 1;
+    for (let k = 0; k < 3; k++) {
+      const a = propA - k * 0.16;
+      g.globalAlpha = reduced ? 0.4 : 0.3 - k * 0.09;
+      for (const s of [1, -1]) {
+        line(g, p.x, p.y, p.x + Math.cos(a) * p.r * s, p.y + Math.sin(a) * p.r * s, "#3a2a1a");
+        line(g, p.x + 1, p.y, p.x + 1 + Math.cos(a) * p.r * s, p.y + Math.sin(a) * p.r * s, "#3a2a1a");
+      }
+    }
+    g.globalAlpha = 1;
+  }
+  function drawSmoke(g, t) {  // puffs from the exhausts, blown back past you
+    if (reduced) return;
+    const night = skyNow().day < 0.4;
+    for (const s of [1, -1]) for (let i = 0; i < 5; i++) {
+      const age = (t + i * 280 + (s > 0 ? 0 : 140)) % 1400, k = age / 1400, x = 144 + s * (51 + k * 30), y = 148 - 2 + k * 9;
+      g.globalAlpha = 0.45 * (1 - k); disc(g, Math.round(x), Math.round(y), 1 + Math.round(k * 3), night ? "#5a5e66" : "#c9ccd1");
+    }
+    g.globalAlpha = 1;
+    if (night && Math.floor(t / 90) % 3) for (const s of [1, -1]) px(g, s > 0 ? 194 : 92, 148, 2, 1, "#ff9a3c");
+  }
+  const dialAngle = (f) => Math.PI * (0.75 + 1.5 * clamp01(f));  // from down-left (none), round over the top, to down-right (all)
+  let fuelV = 1;
+  function drawDials(g, t, dt) {
+    const s = scout(), f = s.most > 0 ? searchesLeft(s) / s.most : 0, k = reduced ? 1 : Math.min(1, dt / 400);
+    fuelV += (f - fuelV) * k;
+    const a = dialAngle(fuelV);
+    line(g, FUEL.x, FUEL.y, FUEL.x + Math.cos(a) * 7, FUEL.y + Math.sin(a) * 7, f <= 0.1 ? "#c0392b" : "#1d2428");
+    px(g, FUEL.x, FUEL.y, 1, 1, "#c0392b");
+    const d = new Date(), hA = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2 - Math.PI / 2, mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
+    line(g, CLOCK.x, CLOCK.y, CLOCK.x + Math.cos(mA) * 7, CLOCK.y + Math.sin(mA) * 7, C.ink);
+    line(g, CLOCK.x, CLOCK.y, CLOCK.x + Math.cos(hA) * 4, CLOCK.y + Math.sin(hA) * 4, "#c0392b");
+    const nx = nextLook();
+    if (nx && nextAt) {
+      const str = "NEXT " + String(nx.getHours()).padStart(2, "0") + "H", w = textW(str) + 4;
+      px(g, nextAt[0] - Math.round(w / 2) - 1, nextAt[1] - 1, w + 2, 9, C.brassD); px(g, nextAt[0] - Math.round(w / 2), nextAt[1], w, 7, "#1d1a15");
+      text(g, str, nextAt[0] - Math.round(w / 2) + 2, nextAt[1] + 1, C.amber);
+    }
+    const alt = reduced ? 0.4 : 0.4 + Math.sin(t / 2300) * 0.03, aa = dialAngle(alt);  // the altimeter, near 1,200 feet, rising and falling a little
+    line(g, ALT.x, ALT.y, ALT.x + Math.cos(aa) * 6, ALT.y + Math.sin(aa) * 6, "#ffffff");
+    const head = reduced ? -Math.PI / 2 : -Math.PI / 2 - (t / 84000) * Math.PI * 2, cxn = COMPASS.x + Math.cos(head) * 5, cyn = COMPASS.y + Math.sin(head) * 5;
+    line(g, COMPASS.x, COMPASS.y, cxn, cyn, "#c0392b");
+    line(g, COMPASS.x, COMPASS.y, COMPASS.x - Math.cos(head) * 5, COMPASS.y - Math.sin(head) * 5, "#5a6068");
+    px(g, COMPASS.x, COMPASS.y, 1, 1, "#1d1a15");
+  }
+  function drawLever(g) {  // the throttle lever: forward while the scout looks
+    const x = THR.x + 7, y = THR.y + (looking ? 8 : 26);
+    line(g, x, y, x - 4, y + 6, "#9aa3ad");
+    disc(g, x - 5, y + 7, 3, "#111214"); px(g, x - 6, y + 5, 2, 1, "#5d646d");
+  }
+  function drawBoard(g, t) {
+    const b = BOARD, s = scout(), on = reduced || Math.floor(t / 500) % 2 === 0, x0 = b.x + 3, y0 = b.y + 3, w = b.w - 6;
+    text(g, "TOP NICHES", x0, y0, C.green);
+    px(g, x0, y0 + 7, w, 1, "#1e3a2c");
+    const say = (lines, col) => lines.forEach((l, i) => text(g, l, x0, y0 + 12 + i * 8, col));
+    if (!snap) say(["..."], "#3f7f63");
+    else if (s.broken) { if (on) say(["CAN'T READ", "NICHES.JSON"], C.red2); }
+    else if (!s.key) say(["NO YOUTUBE", "KEY YET"], on ? C.red2 : "#5a2a24");
+    else if (!s.rows.length) say(["NO NICHE YET:", "ADD SOME"], C.amber);
+    else if (!s.top.length) say(["FIRST LOOK", "SOON"], C.amber);
+    else s.top.slice(0, 5).forEach((n, i) => {
+      const y = y0 + 11 + i * 8, sc = Math.round(Number(n.stats.score) || 0), str = String(sc), up = !!n.rising;
+      text(g, String(i + 1), x0, y, "#3f7f63");
+      text(g, fitText(n.niche, w - 6 - textW(str) - 3), x0 + 5, y, up && on ? "#e6fff0" : "#9fe8bd");
+      text(g, str, x0 + w - textW(str), y, up ? C.green : "#4ff08a");
+      px(g, x0 + 5, y + 6, Math.max(1, Math.round((w - 5) * sc / 100)), 1, up ? "#4ff08a" : "#2f6a4b");
+    });
+  }
+  function glows(g, t) {
+    const sky = skyNow(), s = scout();
+    g.save(); g.globalCompositeOperation = "lighter";
+    if (radioLamp && snap) {
+      const ok = s.key && !s.broken, on = ok || reduced || Math.floor(t / 600) % 2 === 0;
+      g.globalAlpha = 1; px(g, radioLamp[0] - 1, radioLamp[1] - 1, 2, 2, ok ? "#4ff08a" : on ? "#ff4b3e" : "#5a1a14");
+      if (on) { g.globalAlpha = 0.25; disc(g, radioLamp[0], radioLamp[1], 3, ok ? "#4ff08a" : "#ff4b3e"); }
+    }
+    if (exitSign) { g.globalAlpha = 0.12 + 0.12 * (1 - sky.day); px(g, exitSign[0] - 3, exitSign[1] - 3, 25, 13, "#2bff7a"); }
+    if (sky.day < 0.6) {  // the panel's lamps, at dusk and at night
+      g.globalAlpha = 0.18 * (1 - sky.day);
+      for (const d of [FUEL, CLOCK, ALT]) disc(g, d.x, d.y, d.r + 5, "#ffcf7a");
+      g.globalAlpha = 0.1 * (1 - sky.day); px(g, BOARD.x - 6, BOARD.y - 6, BOARD.w + 12, BOARD.h + 12, "#4ff08a");
+    }
+    g.restore();
+  }
+  function arrow(g, x, y, t) {  // over the part you opened
+    const b = reduced ? 0 : Math.round(Math.sin(t / 220) * 2);
+    x = Math.round(x); y = Math.round(y) + b;
+    for (let i = 0; i < 4; i++) px(g, x - 4 + i, y - 6 + i, 9 - 2 * i, 1, "#0d1214");
+    px(g, x - 4, y - 7, 9, 1, "#0d1214");
+    for (let i = 0; i < 3; i++) px(g, x - 3 + i, y - 6 + i, 7 - 2 * i, 1, "#f2c230");
+  }
+  let sparks = [];
+  function zap(key) {  // a change went through: sparks fly from its part
+    const r = hits.find((h) => h.key === key);
+    if (!r || reduced) return;
+    for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: i % 3 ? "#f2c230" : "#ffffff" });
+  }
+  let tinted = { at: -1, c: null };
+  function frontNow() {  // at dusk and at night the wings, the struts and the engine go dark; the panel keeps its lamps
+    const sky = skyNow();
+    if (!front || sky.day >= 0.9) return front;
+    if (tinted.at !== sky.at) {
+      const [c, g] = mk(W, H), rim = [];
+      for (let x = W; x >= 0; x -= 12) rim.push([x, coamTop(x)]);
+      g.drawImage(front, 0, 0);
+      g.globalCompositeOperation = "source-atop";
+      g.globalAlpha = 0.55 * (1 - sky.day);
+      poly(g, [[0, 0], [W, 0]].concat(rim), "#0a1030");
+      tinted = { at: sky.at, c };
+    }
+    return tinted.c;
+  }
+  let last = 0, picked = null;
+  function frame(t) {
+    const dt = last ? Math.min(100, t - last) : 16;
+    last = t;
+    ctx.clearRect(0, 0, W, H);
+    drawSky(ctx, t); drawGround(ctx, t); drawProp(ctx, dt); drawSmoke(ctx, t);
+    const fr = frontNow();
+    if (fr) ctx.drawImage(fr, 0, 0);
+    drawBoard(ctx, t); drawDials(ctx, t, dt); drawLever(ctx);
+    glows(ctx, t);
+    const sel = picked && hits.find((h) => h.key === picked);
+    if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 2, t);
+    sparks = sparks.filter((s) => (s.t += dt) < 900);
+    for (const s of sparks) { s.x += s.vx * dt / 16; s.y += s.vy * dt / 16; s.vy += 0.06 * dt / 16; ctx.globalAlpha = 1 - s.t / 900; px(ctx, s.x, s.y, 1, 1, s.col); }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- the frame's size and the mouse
+  const screenEl = $("screen"), tagEl = $("nametag");
+  let scale = 1;
+  function fit() {
+    const boxEl = screenEl.parentElement, dpr = window.devicePixelRatio || 1, full = isFull();
+    const cw = full ? boxEl.clientWidth : Math.max(240, boxEl.clientWidth - 24), ch = full ? boxEl.clientHeight : Math.max(200, window.innerHeight * 0.8);
+    const k = Math.max(1, Math.min(Math.floor((cw * dpr) / W), Math.floor((ch * dpr) / H)));
+    let s = k / dpr;
+    if (k < 2) s = Math.min(cw / W, ch / H);
+    scale = s;
+    cv.style.width = (W * s).toFixed(2) + "px"; cv.style.height = (H * s).toFixed(2) + "px";
+  }
+  window.addEventListener("resize", fit);
+  function pickAt(e) {
+    const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+    const on = hits.filter((h) => x >= h.x - 1 && x <= h.x + h.w + 1 && y >= h.y - 1 && y <= h.y + h.h + 1).sort((a, b) => a.pri - b.pri);
+    return on[0] || null;
+  }
+  function tagFor(h) {
+    if (!h) return null;
+    if (h.key === "chute") return { name: "The parachute", role: "back down, to where you came from" };
+    const st = STATIONS[h.key];
+    if (!st || !snap) return null;
+    const s = scout(), nx = nextLook();
+    let role = "";
+    if (s.broken && h.key !== "compass") role = "can't read niches.json";
+    else if (h.key === "board") role = !s.key ? "blind: no YouTube key" : s.top.length ? "best now: " + s.top[0].niche + ", " + s.top[0].stats.score + " of 100"
+      : s.rows.length ? "no niche looked at yet" : "no niche on its list: add some";
+    else if (h.key === "binoculars") role = s.near.length ? plural(s.near.length, "nearby niche", "nearby niches") + " to try" : "nothing nearby yet";
+    else if (h.key === "compass") role = "TikTok and Instagram: where else to look";
+    else if (h.key === "fuel") role = s.most ? searchesLeft(s) + " of " + s.most + " YouTube searches left today" : "no searches a day: niche_searches is 0";
+    else if (h.key === "clock") role = nx ? "next look at " + hh(nx.getHours()) : "";
+    else if (h.key === "radio") role = s.key ? "the YouTube key is set" : "no YouTube key: fleet trends key";
+    else if (h.key === "logbook") role = s.last ? "last look " + agoIso(snap.last_look) : "no look yet";
+    else if (h.key === "throttle") role = writable() ? "look now" : "look now (with the lab's key)";
+    return { name: st.name, role };
+  }
+  cv.addEventListener("pointermove", (e) => {
+    const h = pickAt(e), t = tagFor(h);
+    cv.classList.toggle("point", !!t);
+    if (!t) { tagEl.hidden = true; return; }
+    tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
+    tagEl.style.left = (h.x + h.w / 2) * scale + "px";
+    tagEl.style.top = h.y * scale + "px";
+    tagEl.hidden = false;
+  });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("click", (e) => {
+    const h = pickAt(e);
+    if (!h) return;
+    if (h.key === "chute") return leave("back");
+    if (!snap) return;
+    const st = STATIONS[h.key];
+    if (!st || !st.tab) return;
+    openTab(st.tab, st.sec || null, h.key);
+    if (isFull()) document.querySelector(".console").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  });
+
+  // ---------------------------------------------------------------- the console
+  const TABS = [["niches", "Niches"], ["nearby", "Nearby"], ["elsewhere", "Elsewhere"], ["scout", "Scout"]];
+  const TAB_STATION = { niches: "board", nearby: "binoculars", elsewhere: "compass", scout: "logbook" };
+  let tab = "niches", section = null;
+  const tabsEl = $("tabs"), paneEl = $("pane"), bodyEl = $("body");
+  tabsEl.innerHTML = TABS.map(([k, label]) => '<button type="button" role="tab" id="tab-' + k + '" data-tab="' + k + '" aria-controls="pane">' + esc(label) + '<span class="n" hidden></span></button>').join("");
+  tabsEl.addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) openTab(b.dataset.tab); });
+  tabsEl.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = TABS.findIndex((x) => x[0] === tab), j = (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+    openTab(TABS[j][0]); $("tab-" + TABS[j][0]).focus(); e.preventDefault();
+  });
+  function openTab(k, sec, station) {
+    tab = k; section = sec || null;
+    picked = station || TAB_STATION[k];
+    renderConsole(true);
+    if (sec) { const el = paneEl.querySelector('[data-sec="' + sec + '"]'); if (el) el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" }); }
+    if (window.innerWidth < 1120 && !isFull()) tabsEl.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }
+  function renderTabs() {
+    const s = scout();
+    for (const [k] of TABS) {
+      const b = $("tab-" + k), n = b.querySelector(".n");
+      b.setAttribute("aria-selected", String(k === tab));
+      b.tabIndex = k === tab ? 0 : -1;
+      let c = 0, calm = true;
+      if (snap && k === "niches") { c = s.rising.length; calm = !c; }
+      else if (snap && k === "nearby") c = s.near.length;
+      else if (snap && k === "scout" && (!s.key || s.broken || s.errors.length)) { c = "!"; calm = false; }
+      n.hidden = !c; n.textContent = String(c); n.classList.toggle("calm", calm);
+    }
+  }
+  const empty = (s) => '<p class="empty">' + s + "</p>";
+  const sec = (title, key) => '<h3 class="sec"' + (key ? ' data-sec="' + key + '"' : "") + "><span>" + title + "</span></h3>";
+  // The changes: busy while fleet studio works, and a second press within 4 seconds to remove.
+  const busy = new Map(), armed = new Map();
+  function act(a, arg, label, cls, title) {
+    const k = a + ":" + arg, b = busy.get(k), sure = (armed.get(k) || 0) > Date.now();
+    return '<button type="button" class="btn small' + (cls ? " " + cls : "") + (sure ? " sure" : "") + '" data-act="' + a + '" data-arg="' + esc(arg) + '"' +
+      (title ? ' title="' + esc(title) + '"' : "") + (b || !writable() || busy.size ? " disabled" : "") + ">" + esc(b || (sure ? "Sure? Remove it" : label)) + "</button>";
+  }
+  function whatOf(n) {
+    const where = [n.region ? "in " + n.region : "", n.language ? "in the language " + n.language : ""].filter(Boolean);
+    return "Looks for " + (n.words || []).join(" | ") + ", " + ((scout().lengths || LENGTHS)[n.length] || LENGTHS.short) + (where.length ? ", " + where.join(", ") : "");
+  }
+  function spark(hist) {  // its views a day, day by day, as a small line
+    const pts = (Array.isArray(hist) ? hist : []).filter((h) => Array.isArray(h) && h.length === 3).slice(-30);
+    if (pts.length < 2) return "";
+    const vs = pts.map((h) => Number(h[2]) || 0), lo = Math.min(...vs), hi = Math.max(...vs), span = hi - lo || 1;
+    const xy = vs.map((v, i) => (i / (vs.length - 1) * 100).toFixed(1) + "," + (26 - (v - lo) / span * 24).toFixed(1)).join(" ");
+    return '<div class="spark"><svg viewBox="0 0 100 28" preserveAspectRatio="none" role="img" aria-label="' + esc("Views a day over " + pts.length + " days, from " + count(vs[0]) + " to " + count(vs[vs.length - 1])) +
+      '"><polyline points="' + xy + '" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg><span>' + esc(plural(pts.length, "day", "days")) + "</span></div>";
+  }
+  function exampleLine(e) {
+    const who = (e.by || "someone") + (e.subs != null ? " (" + count(e.subs) + " subscribers" + (e.small ? ", a small channel" : "") + ")" : "");
+    return "<li>" + link(e.url, "“" + (e.title || "?") + "”") + '<span class="meta">' + esc("by " + who + ", " + count(e.views) + " views in " + num(e.days) + " days: " + count(e.vpd) + " a day") + "</span></li>";
+  }
+  function nicheCard(n) {
+    const st = n.stats && typeof n.stats === "object" ? n.stats : null, small = Number((snap && snap.small) || 100000);
+    let h = '<article class="card' + (n.rising ? " focus" : "") + '" data-card="' + esc(keyOf(n.niche)) + '"><div class="row">' + (n.rank ? '<span class="rank">' + esc(n.rank) + "</span>" : "") +
+      '<span class="name">' + esc(n.niche) + "</span>" + (n.rising ? '<span class="state on">rising</span>' : "") + (st && st.thin ? '<span class="state some">thin</span>' : "") +
+      (n.by === "hermes" ? '<span class="state hermes">by Hermes</span>' : "") + (st && st.videos ? '<span class="score">' + esc(st.score) + "<small>of 100</small></span>" : "") + "</div>";
+    h += '<p class="meta">' + esc(whatOf(n) + (n.looked_at ? " · looked " + agoIso(n.looked_at) : "")) + "</p>";
+    if (n.why) h += '<p class="about">' + esc((n.by === "hermes" ? "Hermes added it: " : "Why: ") + n.why) + "</p>";
+    if (!st) h += '<p class="hint">' + esc(n.error ? "The last look failed: " + n.error : "Not looked at yet: the next look takes it.") + "</p>";
+    else if (!st.videos) h += '<p class="hint">' + esc("No video found in the last " + ((snap && snap.days) || 14) + " days. Try other words: Change, below.") + "</p>";
+    else {
+      h += '<dl class="facts"><div><dt>Views a day, a typical top video</dt><dd>' + esc(count(st.views_day)) + "</dd></div>" +
+        "<div><dt>Top videos from small channels</dt><dd>" + esc(st.small + " of " + (st.known || st.videos)) + "</dd></div>" +
+        "<div><dt>Channels sharing them</dt><dd>" + esc(st.channels + " for " + st.videos) + "</dd></div>" +
+        (n.change != null ? "<div><dt>Since its last look</dt><dd class=\"" + (n.change >= 0 ? "up" : "down") + '">' + esc(sign(n.change)) + "</dd></div>" : "") + "</dl>";
+      const p = st.parts || {};
+      h += '<div class="parts">' + [["Demand", p.demand, "half the score"], ["Room", p.room, "three tenths"], ["Spread", p.spread, "a fifth"]].map(([l, v, w]) =>
+        "<span>" + esc(l) + '</span><span class="track" title="' + esc(l + ": " + w + " of the score") + '"><i style="width:' + (clamp01(Number(v) || 0) * 100).toFixed(0) + '%"></i></span><span class="num">' + esc(pct(v)) + "</span>").join("") + "</div>";
+      if (st.small && st.small_views_day) h += '<p class="meta">' + esc("A typical top video from a small channel (under " + count(small) + " subscribers) gets " + count(st.small_views_day) + " views a day.") + "</p>";
+      if (st.thin) h += '<p class="hint">Few videos in two weeks: too few to judge well. Try broader words.</p>';
+      h += spark(n.history);
+      if ((n.examples || []).length) h += '<ul class="ex">' + n.examples.map(exampleLine).join("") + "</ul>";
+      if ((n.nearby || []).length) h += '<p class="meta">' + esc("Its top videos also talk about: " + n.nearby.join(", ") + ".") + ' <a href="#" data-go="nearby">Try them</a></p>';
+    }
+    h += '<div class="row"><span class="acts">' + act("edit", n.niche, "Change", "", "Change what it looks for, in the form under the list") + act("remove", n.niche, "Remove", "warn", "Take it off the scout's list") + "</span></div>";
+    return h + "</article>";
+  }
+  let form = null;  // what the add form holds, as you type: a niche to change, or a new one
+  const formHas = () => !!(form && form.niche && scout().rows.some((n) => keyOf(n.niche) === keyOf(form.niche)));
+  const formSays = (has) => [has ? "Change a niche" : "Add a niche", has ? "Change it" : "Add it",
+    has ? "It is on the list: this changes what it looks for, and its numbers start afresh." : "The next look takes it, at " + hh((snap && snap.at_hour) != null ? snap.at_hour : 7) + " or when you press Look now."];
+  function formWords() {  // as you type a name: add it, or change the one on the list
+    const f = paneEl.querySelector("#addform");
+    if (!f) return;
+    const [title, button, hint] = formSays(formHas()), t = paneEl.querySelector('[data-sec="add"] span'), b = f.querySelector('button[type="submit"]'), n = f.querySelector(".acts .hint");
+    if (t) t.textContent = title;
+    if (b && !busy.has("add")) b.textContent = button;
+    if (n) n.textContent = hint;
+  }
+  function addForm() {
+    const s = scout(), f = form || {}, lens = s.lengths || LENGTHS, [, button, hint] = formSays(formHas());
+    let h = '<form class="addform" id="addform" autocomplete="off">';
+    h += '<label>Niche<input data-field="niche" maxlength="60" placeholder="Volcanoes" value="' + esc(f.niche || "") + '"></label>';
+    h += '<label class="wide">Words to search for, up to 6, with commas<input data-field="words" maxlength="260" placeholder="volcano, eruption, lava" value="' + esc(f.words || "") + '"></label>';
+    h += '<label>Length<select data-field="length">' + Object.keys(lens).map((k) => '<option value="' + esc(k) + '"' + ((f.length || "short") === k ? " selected" : "") + ">" + esc(cap(lens[k])) + "</option>").join("") + "</select></label>";
+    h += '<label>Country (optional)<input data-field="region" maxlength="2" placeholder="US" value="' + esc(f.region || "") + '"></label>';
+    h += '<label>Language (optional)<input data-field="language" maxlength="12" placeholder="en" value="' + esc(f.language || "") + '"></label>';
+    h += '<div class="acts wide"><button type="submit" class="btn go"' + (!writable() || busy.size ? " disabled" : "") + ">" + esc(busy.get("add") || button) + "</button>" +
+      '<button type="button" class="btn small" data-act="clear" data-arg="">Clear</button><span class="hint">' + esc(hint) + "</span></div>";
+    return h + "</form>";
+  }
+  function paneNiches() {
+    const s = scout(), most = (snap && snap.most) || 60;
+    let h = "<h2>Niches <small>Which niches work on YouTube now, the best first</small></h2>";
+    h += '<p class="intro">The scout looks at each niche once a day: the most watched videos of the last ' + esc((snap && snap.days) || 14) + " days and their channels. " +
+      "Its score, out of 100, is half demand (the views a day of a typical top video), three tenths room (the share of top videos from channels under " +
+      esc(count((snap && snap.small) || 100000)) + " subscribers) and a fifth spread (how many channels share the views).</p>";
+    if (s.broken) return h + '<p class="err">' + esc(snap.error) + "</p>";
+    h += '<div class="sum"><span><b>' + s.rows.length + "</b>of " + esc(most) + " niches on its list</span><span><b>" + s.rising.length + "</b>rising</span><span>" +
+      esc(s.last ? "last look " + agoIso(snap.last_look) : "no look yet") + "</span></div>";
+    if (!s.key) h += '<p class="err">No YouTube API key yet, so the scout flies blind. It shares the zeppelin\'s key: make one in Google Cloud, then run <code>fleet trends key</code> on your PC.</p>';
+    if (s.errors.length) h += '<p class="err">The last look hit a snag: ' + esc(s.errors[0]) + "</p>";
+    h += sec("The best now", "best");
+    h += s.looked.length ? '<div class="list">' + s.looked.map(nicheCard).join("") + "</div>"
+      : empty(s.rows.length ? "No niche looked at yet. The scout flies at " + hh((snap && snap.at_hour) != null ? snap.at_hour : 7) + ", or press Look now in the Scout tab." : "No niche on the list yet. Add one below, or start with the starter set.");
+    if (s.waiting.length) h += sec("Not looked at yet", "waiting") + '<div class="list">' + s.waiting.map(nicheCard).join("") + "</div>";
+    h += sec(formSays(formHas())[0], "add");
+    h += addForm();
+    h += '<p class="hint">Words are what the scout searches YouTube for, any of them. Short, plain phrases work best, like <code>deep sea, ocean creatures</code>. The length picks the videos it compares: short ones (under 4 minutes) unless you choose another.</p>';
+    if ((snap && snap.starter || []).length) h += '<div class="row">' + '<button type="button" class="btn small" data-act="starter" data-arg=""' + (!writable() || busy.size ? " disabled" : "") + ">" +
+      esc(busy.get("starter:") || "Add the starter set") + "</button></div>" +
+      '<p class="hint">' + esc("The starter set is " + plural(snap.starter.length, "well-known niche", "well-known niches") + " for videos without a face on screen: " + snap.starter.slice(0, 6).join(", ") + " and more. Remove what you don't want.") + "</p>";
+    return h;
+  }
+  function paneNearby() {
+    const s = scout(), by = s.hermes, most = (snap && snap.by_hermes_most) || 12;
+    let h = "<h2>Nearby <small>Phrases the top videos share, to try as niches of their own</small></h2>";
+    h += '<p class="intro">Each look also notes the phrases that come up again and again in a niche\'s top videos, from more than one channel, that its own words don\'t have. Some are niches of their own. Add one, and the next look scores it.</p>';
+    if (s.broken) return h + '<p class="err">' + esc(snap.error) + "</p>";
+    const groups = new Map();
+    for (const x of s.near) { const k = keyOf(x.from.niche); if (!groups.has(k)) groups.set(k, { from: x.from, phrases: [] }); groups.get(k).phrases.push(x.phrase); }
+    h += groups.size ? '<div class="list">' + Array.from(groups.values()).map((g) =>
+      '<article class="card"><div class="row">' + (g.from.rank ? '<span class="rank">' + esc(g.from.rank) + "</span>" : "") + '<span class="name">' + esc("Near " + g.from.niche) + "</span>" +
+      (g.from.stats && g.from.stats.videos ? '<span class="score">' + esc(g.from.stats.score) + "<small>of 100</small></span>" : "") + '</div><div class="chips">' +
+      g.phrases.map((p) => '<span class="chip">' + esc(p) + act("add-near", p, "Add", "", "Add “" + cap(p) + "” to the scout's list, searching for " + p) + "</span>").join("") + "</div></article>").join("") + "</div>"
+      : empty(s.top.length ? "Nothing nearby that isn't on the list already." : "Nothing yet: nearby phrases come with the first look.");
+    h += sec("Added by Hermes", "hermes");
+    h += '<p class="intro">' + esc("When the scout's morning look brings news, Hermes may add up to three nearby niches that look promising, " + most + " at most in all, and tells you which and why. Remove any you don't want. Hermes only adds: it leaves yours as they are.") + "</p>";
+    h += by.length ? '<div class="list">' + by.map(nicheCard).join("") + "</div>" : empty("None yet.");
+    return h;
+  }
+  function paneElsewhere() {
+    const tt = snap && snap.tiktok_trends;
+    let h = "<h2>Elsewhere <small>TikTok and Instagram, and why the scout reads only YouTube</small></h2>";
+    h += '<div class="place"><h3>YouTube</h3><p>Its official API, the YouTube Data API, shows anyone\'s public videos with their views, and their channels\' subscribers. That\'s what the scout reads, with the key it shares with the zeppelin. Many niches that work in YouTube Shorts work as TikToks and Reels too.</p></div>';
+    h += '<div class="place"><h3>TikTok</h3><p>TikTok\'s official APIs don\'t show other people\'s videos to a tool like this: its Research API is only for non-commercial research, and the Display API that the box office uses reads only your own account. TikTok\'s own Creative Center shows what is popular on TikTok now, by hashtag, song and creator, country by country. Look there by hand: ' +
+      tiktokLink(tt, "TikTok Creative Center, popular hashtags") + (tt ? "" : " (fleet studio shows its link)") + ".</p></div>";
+    h += '<div class="place"><h3>Instagram</h3><p>Instagram\'s API can search a hashtag\'s top posts only through an app with Facebook Login that Meta has approved for public content, 30 hashtags a week, and it gives likes and comments, not views. The box office signs in with Instagram Login, which reads only your own account. So the scout leaves Instagram out: look at a niche\'s hashtags in the Instagram app.</p></div>';
+    h += '<p class="hint">How your own videos do on all three is in the box office: <a href="boxoffice.html" target="_blank" rel="noopener">open it</a>, or walk over to it on the lot.</p>';
+    return h;
+  }
+  function meterRow(label, f, words) {
+    const cls = f >= 0.9 ? " bad" : f >= 0.75 ? " warn" : "";
+    return '<div class="meter' + cls + '"><b>' + esc(label) + '</b><div class="track" role="meter" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(clamp01(f) * 100) +
+      '"><i style="width:' + (clamp01(f) * 100).toFixed(1) + '%"></i></div><span class="num">' + esc(words) + "</span></div>";
+  }
+  function paneScout() {
+    const s = scout(), nx = nextLook(), at = (snap && snap.at_hour) != null ? snap.at_hour : 7, every = (snap && snap.every_hours) || 20;
+    let h = "<h2>Scout <small>When it flies, what it spends, what it saw</small></h2>";
+    h += '<p class="intro">The niche scout runs on your PC, beside Hermes, never on a VPS. It reads public numbers through Google\'s official YouTube Data API. It never posts, follows or likes anything.</p>';
+    if (s.broken) h += '<p class="err">' + esc(snap.error) + "</p>";
+    h += sec("Its key", "key");
+    h += s.key ? '<p class="about">It has its YouTube API key, kept on this computer, the same one as the zeppelin\'s. Change it with <code>fleet trends key</code>.</p>'
+      : '<p class="err">No YouTube API key yet: it cannot look. Make one in Google Cloud (see the trends page of the docs), then run <code>fleet trends key</code> on your PC.</p>';
+    h += sec("When it flies", "schedule");
+    h += '<p class="about">' + esc("Hermes sends it up at " + hh(at) + " each morning on your PC's clock, with its fleet-niches job." + (nx ? " Next: " + hh(nx.getHours()) + ", " + inWords(nx - Date.now()) + "." : "") +
+      " It wakes Hermes only when a niche comes into the top three, or rises fast: " + sign((snap && snap.rise) || 0.5) + " views a day since its last look.") + "</p>";
+    h += sec("Look now", "look");
+    h += '<div class="row"><button type="button" class="btn go" data-act="look" data-arg=""' + (!writable() || busy.size ? " disabled" : "") + ">" + esc(busy.get("look:") || "Look now") + "</button></div>";
+    h += '<p class="hint">' + esc("Each niche is looked at once in " + every + " hours at most, so a look now takes only the niches that are due: new ones, and those last looked at " + every + " hours ago or more. On your PC: fleet niches look.") + "</p>";
+    h += sec("Today's searches", "searches");
+    h += meterRow("Searches", s.most > 0 ? s.used / s.most : 1, s.used + " of " + s.most + " used today, " + searchesLeft(s) + " left");
+    h += '<p class="hint">Each niche takes one YouTube search, and 2 more quota units for its videos\' and channels\' numbers. Google gives each project 100 searches a day, shared with the zeppelin, so the scout keeps to <code>niche_searches</code> in fleet.ini (30 unless you change it). The day starts again at midnight, Pacific time.</p>';
+    h += sec("Its last looks", "looks");
+    const looks = s.looks.slice(0, 12);
+    h += looks.length ? '<table class="looks"><thead><tr><th>When</th><th>Searches</th><th>Niches</th><th>Waited</th><th>Problems</th></tr></thead><tbody>' + looks.map((l) =>
+      "<tr><td>" + esc(whenIso(l.at) || "?") + '</td><td class="n">' + esc(count(l.searches)) + '</td><td class="n">' + esc(count(l.looked)) + '</td><td class="n">' + esc(count(l.waits)) +
+      "</td><td>" + esc((l.errors || []).join("; ") || "none") + "</td></tr>").join("") + "</tbody></table>" : empty("No look yet.");
+    h += sec("Its rules");
+    h += '<ul class="rules"><li>It only reads: public numbers from YouTube\'s official API, nothing more.</li>' +
+      "<li>" + esc("It keeps at most " + ((snap && snap.most) || 60) + " niches. Hermes may add up to " + ((snap && snap.by_hermes_most) || 12) + " of them, nearby ones that look promising, and says why.") + "</li>" +
+      "<li>A niche with fewer than 10 videos in two weeks is marked thin: too few to judge well.</li>" +
+      "<li>Hermes never starts a channel, plans a video or queues anything from it. What to make stays yours to decide.</li></ul>";
+    return h;
+  }
+  let shownSig = "";
+  function renderConsole(force) {
+    renderTabs();
+    tabsEl.hidden = !snap;
+    if (!snap) { paneEl.innerHTML = failed ? '<p class="err">' + esc(cap(failed)) + "</p>" : empty("Looking at the niche scout…"); return; }
+    const a = document.activeElement, typing = !!(a && a.dataset && a.dataset.field && paneEl.contains(a));
+    if (!force && typing) return;  // not while you type in the form: the next look shows what changed
+    const html = tab === "niches" ? paneNiches() : tab === "nearby" ? paneNearby() : tab === "elsewhere" ? paneElsewhere() : paneScout();
+    if (!force && html === shownSig) return;
+    shownSig = html;
+    // The form holds what you typed (form, above); the focus, and where you were in a box, stay put.
+    const focus = a && paneEl.contains(a) ? (typing ? "f:" + a.dataset.field : "b:" + [a.dataset.act, a.dataset.arg].join("|")) : null;
+    const caret = typing && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+    const top = bodyEl.scrollTop;
+    paneEl.setAttribute("aria-labelledby", "tab-" + tab);
+    paneEl.innerHTML = html;
+    if (typing) {
+      const el = paneEl.querySelector('#addform [data-field="' + a.dataset.field + '"]');
+      if (el) { el.focus({ preventScroll: true }); if (caret && el.setSelectionRange) try { el.setSelectionRange(caret[0], caret[1]); } catch (e) { /* a select */ } }
+    } else if (focus) { const el = Array.from(paneEl.querySelectorAll("[data-act]")).find((x) => "b:" + [x.dataset.act, x.dataset.arg].join("|") === focus); if (el) el.focus({ preventScroll: true }); }
+    bodyEl.scrollTop = top;
+  }
+  async function change(key, body, part) {  // one change through fleet studio, busy until it answers
+    busy.set(key, body.op === "look" ? "Looking…" : "Working…");
+    if (body.op === "look") looking = true;
+    renderConsole(true);
+    try {
+      const said = await post(body);
+      busy.delete(key);
+      toast(said || "done", true);
+      zap(part);
+      sfx(body.op === "remove" ? "remove" : body.op === "look" ? "look" : "add");
+      return true;
+    } catch (err) {
+      busy.delete(key);
+      toast(err.message, false);
+      sfx("no");
+      return false;
+    } finally {
+      if (body.op === "look") looking = false;
+      renderConsole(true);
+    }
+  }
+  function readForm() {
+    const vals = {};
+    for (const i of paneEl.querySelectorAll("#addform [data-field]")) vals[i.dataset.field] = i.value.trim();
+    return vals;
+  }
+  for (const ev of ["input", "change"]) paneEl.addEventListener(ev, (e) => { if (e.target.closest("#addform")) { form = readForm(); formWords(); } });
+  paneEl.addEventListener("submit", async (e) => {
+    const f = e.target.closest("#addform");
+    if (!f) return;
+    e.preventDefault();
+    if (!writable() || busy.size) return;
+    const v = readForm(), s = scout(), had = s.rows.find((n) => keyOf(n.niche) === keyOf(v.niche));
+    if (!v.niche) { toast("give the niche a name first, like Volcanoes", false); return; }
+    const body = { op: "add", niche: v.niche };
+    // Only what changes goes, so that a niche keeps its numbers unless its search changes.
+    const words = v.words.split(/[,|\n]/).map(plainName).filter(Boolean).join(", ");
+    if (!had || words !== (had.words || []).join(", ")) { if (words || had) body.words = words; }
+    if (!had ? v.region : v.region.toUpperCase() !== (had.region || "")) body.region = v.region;
+    if (!had ? v.language : v.language.toLowerCase() !== (had.language || "")) body.language = v.language;
+    if (!had || v.length !== had.length) body.length = v.length;
+    if (had && Object.keys(body).length === 2) { toast("nothing to change: " + had.niche + " already looks for that", false); return; }
+    if (await change("add", body, "board")) { form = null; renderConsole(true); }
+  });
+  paneEl.addEventListener("click", async (e) => {
+    const go = e.target.closest("[data-go]");
+    if (go) { e.preventDefault(); openTab(go.dataset.go); return; }
+    const b = e.target.closest("[data-act]");
+    if (!b || b.disabled) return;
+    const a = b.dataset.act, arg = b.dataset.arg || "";
+    if (a === "clear") { form = null; renderConsole(true); return; }
+    if (a === "edit") {
+      const n = scout().rows.find((x) => x.niche === arg);
+      if (!n) return;
+      form = { niche: n.niche, words: (n.words || []).join(", "), length: n.length || "short", region: n.region || "", language: n.language || "" };
+      if (tab !== "niches") openTab("niches", "add"); else renderConsole(true);
+      const el = paneEl.querySelector('[data-sec="add"]');
+      if (el) el.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+      const i = paneEl.querySelector('#addform [data-field="words"]');
+      if (i) i.focus({ preventScroll: true });
+      return;
+    }
+    if (a === "look") { await change("look:", { op: "look" }, "throttle"); return; }
+    if (a === "starter") { await change("starter:", { op: "starter" }, "board"); return; }
+    if (a === "add-near") { await change("add-near:" + arg, { op: "add", niche: cap(arg), words: arg }, "binoculars"); return; }
+    if (a === "remove") {
+      const k = "remove:" + arg;
+      if (!((armed.get(k) || 0) > Date.now())) {  // a second press within 4 seconds does it
+        armed.set(k, Date.now() + 4000);
+        renderConsole(true);
+        setTimeout(() => { if (armed.has(k) && armed.get(k) <= Date.now()) { armed.delete(k); renderConsole(true); } }, 4100);
+        return;
+      }
+      armed.delete(k);
+      await change(k, { op: "remove", niche: arg }, "board");
+    }
+  });
+  let toastT = 0;
+  function toast(msg, ok) {  // a short note at the foot of the console after a change
+    let el = $("toast");
+    if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere;white-space:pre-line"; bodyEl.appendChild(el); }
+    el.textContent = cap(String(msg || "")) + (LIVE ? "" : "\n(The example: nothing really changed.)");
+    el.style.background = ok ? "var(--ink)" : "var(--bad)";
+    el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 6000 : 9000);
+  }
+
+  // ---------------------------------------------------------------- sound
+  // The cockpit can be heard when the lot's sound is on (one switch, on the lot, in the lab, in a
+  // stage or here): the wind and the engine. A chime when a niche goes on the list, a bin when one
+  // comes off, a bell when a look is done. Lumina SFX recordings (sounds/, see sounds/CREDITS.md),
+  // loaded when the cockpit is first heard; until a short one is in, or where none can load (the
+  // page opened as a plain file), the way in's own sounds stand in.
+  const sndBtn = $("s-sound");
+  const ACtx = window.AudioContext || window.webkitAudioContext;
+  const FILES = { wind: "lot-wind", engine: "lab-fans", add: "lot-pitch", look: "lot-done", remove: "stage-bin", no: "lab-off", on: "lab-on" };
+  const BEDS = { wind: 0.34, engine: 0.16 };
+  const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
+  const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
+  function soundUI() { const on = soundOn(); sndBtn.textContent = on ? "Sound on" : "Sound off"; sndBtn.setAttribute("aria-pressed", String(on)); }
+  function audioCtx() {
+    if (SND.ac || !ACtx) return SND.ac;
+    try {
+      const ac = new ACtx(), comp = ac.createDynamicsCompressor(), out = ac.createGain();
+      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4;
+      out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      SND.ac = ac; SND.out = out;
+      loadSounds(ac);
+    } catch (e) { SND.ac = null; }
+    return SND.ac;
+  }
+  function loadSounds(ac) {
+    if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
+    for (const [name, file] of Object.entries(FILES)) {
+      fetch("sounds/" + file + ".mp3")
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
+        .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })
+        .catch(() => { /* the way in's sounds stand in */ });
+    }
+  }
+  function seamless(ac, buf) {  // a loop that joins without a seam, whatever the decoder left at the ends
+    const r = buf.sampleRate, trim = Math.round(0.06 * r), fade = Math.round(0.4 * r), m = buf.length - 2 * trim;
+    if (m < fade * 3) return buf;
+    const n = m - fade, o2 = ac.createBuffer(buf.numberOfChannels, n, r);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c), o = o2.getChannelData(c);
+      for (let i = 0; i < n; i++) o[i] = d[trim + i];
+      for (let i = 0; i < fade; i++) { const x = (i / fade) * Math.PI / 2; o[i] = d[trim + i] * Math.sin(x) + d[trim + n + i] * Math.cos(x); }
+    }
+    return o2;
+  }
+  function bed(ac, name, buf) {
+    const g = ac.createGain(), src = ac.createBufferSource();
+    g.gain.value = 0; g.connect(SND.out);
+    src.buffer = seamless(ac, buf); src.loop = true; src.connect(g); src.start(0, Math.random() * src.buffer.duration);
+    SND.beds[name] = g;
+    ambience();
+  }
+  function ambience() {
+    if (!SND.ac || SND.ac.state !== "running") return;
+    const t = SND.ac.currentTime;
+    for (const name of Object.keys(BEDS)) { const g = SND.beds[name]; if (g) g.gain.setTargetAtTime(BEDS[name] * (name === "engine" && looking ? 1.6 : 1), t, 1.2); }
+  }
+  function clip(name, level) {
+    const ac = SND.ac, b = SND.buf[name];
+    if (!ac || !b || ac.state !== "running") return false;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    g.gain.value = level; src.buffer = b; src.connect(g); g.connect(SND.out); src.start();
+    return true;
+  }
+  function startSound() {
+    if (!soundOn() || document.hidden) return;
+    const ac = audioCtx();
+    if (!ac) return;
+    const go = () => {
+      SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0.85, ac.currentTime, 0.25);
+      clearInterval(SND.timer); SND.timer = setInterval(ambience, 1000); ambience();
+    };
+    if (ac.state === "running") go(); else ac.resume().then(go, () => { /* it waits for a click */ });
+  }
+  function hushSound() {
+    clearInterval(SND.timer); SND.timer = 0;
+    if (!SND.ac) return;
+    const ac = SND.ac;
+    SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0, ac.currentTime, 0.06);
+    setTimeout(() => { if ((!soundOn() || document.hidden) && ac.state === "running") ac.suspend().catch(() => {}); }, 400);
+  }
+  sndBtn.addEventListener("click", () => {
+    const on = !soundOn();
+    try { localStorage.setItem("fleet-lot-sound", on ? "on" : "off"); } catch (e) { /* this visit */ }
+    soundUI();
+    if (on) { startSound(); sfx("on"); } else hushSound();
+  });
+  const firstTouch = () => { if (soundOn() && !document.hidden && (!SND.ac || SND.ac.state !== "running")) startSound(); };
+  for (const ev of ["pointerdown", "pointerup", "touchend", "keydown"]) document.addEventListener(ev, firstTouch, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hushSound(); else if (SND.ac) startSound(); });
+  function sfx(kind) {
+    if (!soundOn()) return;
+    if (FILES[kind] && clip(kind, 0.9)) return;
+    if (!AL || !AL.sfx) return;
+    if (kind === "no") AL.sfx.sealed();
+    else if (kind === "remove") AL.sfx.thud();
+    else if (kind === "look") AL.sfx.bell();
+    else AL.sfx.granted();
+  }
+  soundUI();
+  startSound();
+
+  // ---------------------------------------------------------------- leaving, the page around
+  // In a frame over the lot or the board (airlock.js), the page around takes you down: these links
+  // go through it, and the biplane never loads another view inside its frame.
+  const framed = !!(AL && AL.embedded);
+  const lookNow = () => (AL && AL.biplaneLook ? AL.biplaneLook() : null);
+  function leave(to) { if (AL) AL.leave({ href: "pixel.html", to: to || "back", look: lookNow() }); else location.href = "pixel.html"; }
+  $("exit").addEventListener("click", () => leave("back"));
+  $("to-lot").addEventListener("click", (e) => { if (AL && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); leave("lot"); } });
+  $("to-board").addEventListener("click", (e) => {
+    if (!framed || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault(); AL.leave({ href: $("to-board").getAttribute("href"), to: "board" });
+  });
+
+  // ---------------------------------------------------------------- full screen
+  // As in a stage: the cockpit fills the screen, and the page scrolls on to the console under it.
+  // In its frame, the button asks the page around (airlock.js). Where a browser has no full screen
+  // (an iPhone), the cockpit fills the window the same way.
+  const fullBtn = $("full"), fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let fullFromY = 0, inWindow = false;
+  function isFull() { return document.documentElement.classList.contains("stage-full"); }
+  function setFull(on) {
+    if (on === isFull()) return;
+    if (on) fullFromY = window.scrollY;
+    document.documentElement.classList.toggle("stage-full", on);
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullBtn.setAttribute("aria-pressed", String(on));
+    fit();
+    window.scrollTo(0, on ? 0 : fullFromY);
+  }
+  function toggleFull() {
+    if (framed && AL.askFull()) return;
+    const root = document.documentElement;
+    if (fsEl() || inWindow) {
+      inWindow = false;
+      if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
+      setFull(false);
+      return;
+    }
+    const req = root.requestFullscreen || root.webkitRequestFullscreen, fallback = () => { inWindow = true; setFull(true); };
+    if (!req) { fallback(); return; }
+    try { const pr = req.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(fallback); } catch (e) { fallback(); }
+  }
+  if (!framed) for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => setFull(fsEl() === document.documentElement || inWindow));
+  fullBtn.addEventListener("click", toggleFull);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target, typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t.isContentEditable);
+    if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { toggleFull(); e.preventDefault(); }
+    else if (e.key === "Escape" && inWindow && !e.defaultPrevented) toggleFull();
+  });
+
+  // ---------------------------------------------------------------- the words around the cockpit
+  function chrome() {
+    const badge = $("badge"), note = $("notice"), s = scout();
+    let msg = "", lost = false;
+    if (!LIVE) msg = "This is an example biplane with made-up niches. Changes stay on this page. On your PC, run fleet studio to board your own.";
+    else if (!contact) { msg = "Lost contact with fleet studio on your PC. If you closed it, start it again with fleet studio."; lost = true; }
+    else if (failed) msg = cap(failed);
+    else if (snap && s.broken) msg = cap(snap.error);
+    else if (snap && !snap.writable) msg = "You can look, but not change anything: this device needs the lab's key. Open the lab address that fleet studio printed, the one that ends in #key=…, then come aboard from there.";
+    note.hidden = !msg; note.textContent = msg; note.classList.toggle("lost", lost);
+    badge.textContent = !LIVE ? "Example" : contact ? "Live" : "Lost contact";
+    badge.className = "badge" + (LIVE && contact ? " live" : "") + (lost ? " lost" : "");
+    if (snap) {
+      const best = s.top[0];
+      $("take").textContent = "The biplane · " + (best ? "best now: " + best.niche + ", " + best.stats.score + " of 100" : plural(s.rows.length, "niche", "niches") + " on its list") +
+        (s.rising.length ? " · " + s.rising.length + " rising" : "");
+      $("looked").textContent = (s.last ? "last look " + agoIso(snap.last_look) : "no look yet") + " · " + s.used + " of " + s.most + " searches today" +
+        (LIVE ? " · looked " + (agoIso(snap.generated_at) || "just now") : " · an example");
+      cv.setAttribute("aria-label", "The biplane's cockpit, drawn in pixel art: " + (best ? "the niche board shows " + best.niche + " first, " + best.stats.score + " of 100" : "the niche board is empty") +
+        ". The console lists everything in it.");
+    }
+  }
+  function draw() {
+    if (!front) buildFront();
+    chrome();
+    renderConsole(false);
+  }
+
+  // ---------------------------------------------------------------- start
+  // Opened as a plain file from the repository, the board sits next to this page as studio.html.
+  if (location.protocol === "file:") document.querySelectorAll('a[href="index.html"]').forEach((a) => { a.href = "studio.html"; });
+  buildFront();
+  fit();
+  (async () => {
+    await refresh();
+    fit();
+    requestAnimationFrame(frame);
+    const doors = { full: setFull };
+    if (framed) AL.ready(doors);  // the page around opens its goggles on this cockpit
+    else if (AL) AL.arrive("biplane", Object.assign({ look: lookNow() }, doors));
+    openTab("niches");
+  })();
+})();
+</script>
+</body>
+</html>

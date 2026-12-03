@@ -125,6 +125,14 @@ your own apps and your own sign-ins, and only for your own channels. It does not
 pages or drive the apps, it never posts, and it asks a few times a day, well within each
 platform's limits. See [Box office](operations/box-office.md).
 
+**Why does the niche scout read only YouTube?**
+YouTube is the only one of the three whose official API shows anyone's public videos with
+their views. TikTok's Research API is only for non-commercial research, and Instagram's
+hashtag search needs an app that Meta has approved, and gives likes and comments, not
+views. The scout does not scrape pages. TikTok's own Creative Center shows what is popular
+there, and the biplane links it. See
+[Niche scout](operations/niches.md#tiktok-and-instagram).
+
 **Can a VPS work only at certain hours?**
 Yes. Each VPS can have its own hours, pauses between videos, random start times, days
 off and a daily cap. Without a schedule it works 24/7. See

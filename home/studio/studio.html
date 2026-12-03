@@ -577,6 +577,19 @@ body.replaying .lot { filter: sepia(0.22); }
         </svg>
         The box office
       </a>
+      <a class="switch" href="biplane.html" id="to-biplane" title="The biplane: the niche scout, which niches work on YouTube beyond your own channels">
+        <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="0" y="1" width="1" height="3" fill="currentColor"/>
+          <rect x="3" y="1" width="5" height="1" fill="currentColor"/>
+          <rect x="4" y="2" width="1" height="1" fill="currentColor"/><rect x="7" y="2" width="1" height="1" fill="currentColor"/>
+          <rect x="1" y="3" width="8" height="1" fill="currentColor"/>
+          <rect x="1" y="4" width="2" height="1" fill="currentColor"/><rect x="6" y="4" width="3" height="1" fill="currentColor"/>
+          <rect x="3" y="4" width="3" height="1" fill="var(--rolling)"/>
+          <rect x="3" y="5" width="5" height="1" fill="currentColor"/>
+          <rect x="4" y="6" width="1" height="2" fill="currentColor"/><rect x="6" y="6" width="1" height="2" fill="currentColor"/>
+        </svg>
+        The biplane
+      </a>
       <p class="looked" id="looked">Looking at the lot…</p>
     </div>
     <div class="board" id="board"></div>
@@ -1025,6 +1038,13 @@ body.replaying .lot { filter: sepia(0.22); }
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     window.FleetAirlock.enter({ href: "boxoffice.html", from: "board", look: window.FleetAirlock.boxofficeLook() });
+  });
+  // Up into the biplane: flying goggles (airlock.js), over the board.
+  const toPlane = document.getElementById("to-biplane");
+  if (toPlane && window.FleetAirlock && window.FleetAirlock.biplaneLook) toPlane.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.FleetAirlock.enter({ href: "biplane.html", from: "board", look: window.FleetAirlock.biplaneLook() });
   });
   // Into a stage through an iris and a clapperboard: its videos, what it makes, its disk and memory (stage.html).
   document.addEventListener("click", (e) => {

@@ -1063,7 +1063,7 @@ class DirectorProfileTest(TempDirTest):
             self.assertEqual(rc, 0)
             self.assertIn("- fleet-daily-report (replaced by fleet-report)", out)
             self.assertEqual(fake.cron, ["fleet-health", "fleet-pull", "fleet-report", "fleet-plan", "fleet-boxoffice",
-                                         "fleet-week-plan", "fleet-trends"])
+                                         "fleet-week-plan", "fleet-trends", "fleet-niches"])
             self.assertIn("= fleet-health already exists", quietly(fleet.cmd_hermes_cron, cfg, a)[1])
         self.assertEqual({p for p, args in fake.calls if args[0] == "cron"}, {"director"})
         creates = {args[args.index("--name") + 1]: args for _, args in fake.calls if args[:2] == ("cron", "create")}
@@ -1423,7 +1423,9 @@ class StudioTest(TempDirTest):
         stage = (fleet.STUDIO_DIR / "stage.html").read_text(encoding="utf-8")
         zeppelin = (fleet.STUDIO_DIR / "zeppelin.html").read_text(encoding="utf-8")
         boxoffice = (fleet.STUDIO_DIR / "boxoffice.html").read_text(encoding="utf-8")
+        biplane = (fleet.STUDIO_DIR / "biplane.html").read_text(encoding="utf-8")
         self.assertTrue(boxoffice.lower().startswith("<!doctype html>"))
+        self.assertTrue(biplane.lower().startswith("<!doctype html>"))
         self.assertTrue(lab.lower().startswith("<!doctype html>"))
         self.assertTrue(stage.lower().startswith("<!doctype html>"))
         self.assertTrue(zeppelin.lower().startswith("<!doctype html>"))
@@ -1431,7 +1433,7 @@ class StudioTest(TempDirTest):
             self.assertLess(page.index('<script src="studio-data.js"></script>'), page.index("FleetStudio"))
         self.assertIn('href="pixel.html"', board)
         self.assertIn('href="index.html"', pixel)
-        for page in (board, pixel, lab, stage, zeppelin, boxoffice):  # every view reaches the lab, a stage, the zeppelin or the box office, through the airlock
+        for page in (board, pixel, lab, stage, zeppelin, boxoffice, biplane):  # every view reaches a room through the airlock
             self.assertIn('<script src="airlock.js"></script>', page)
             self.assertIn("FleetAirlock", page)
         for page in (board, pixel):
@@ -1518,7 +1520,26 @@ class StudioTest(TempDirTest):
             self.assertIn(part, boxoffice)
         for op in ("look", "youtube-key", "youtube-channel", "tiktok-app", "tiktok-sign-in", "instagram-token", "forget"):
             self.assertIn(f'"{op}"', boxoffice)  # every change the box office API takes has a button or a form
-        for text in (board, pixel, shared, lab, airlock, stage, zeppelin, boxoffice):
+        # The banner biplane: the niche scout over the lot and a switch on the board, its flying
+        # goggles on the way in and out, and its cockpit, which changes the scout's list with the lab's key.
+        for part in ("function biplaneLook()", "from-biplane", 'frame: "goggles"', "function goggles(", "boxofficeLook, biplaneLook"):
+            self.assertIn(part, airlock)
+        for page in (board, pixel):
+            self.assertIn('href: "biplane.html"', page)
+            self.assertIn("biplaneLook()", page)
+        self.assertIn('href="biplane.html"', board)
+        self.assertIn('came === "from-biplane"', pixel)
+        for part in ("function exampleNiches()", "function nicheSummary(d)", "snap.niches = nicheSummary("):
+            self.assertIn(part, shared)
+        for part in ('fetch("api/niches"', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")', "AL.ready(doors)",
+                     'AL.arrive("biplane"', 'id="full"', "AL.askFull()", "html.stage-full .bay", "full: setFull",
+                     'href="pixel.html"', 'href="index.html"', "/^https:\\/\\/(www\\.)?youtube\\.com\\/watch\\?v=",
+                     "/^https:\\/\\/ads\\.tiktok\\.com\\/business\\/creativecenter\\/", "FS.exampleNiches()", 'id="addform"'):
+            self.assertIn(part, biplane)
+        for op in ('{ op: "look" }', '{ op: "starter" }', '{ op: "remove", niche: arg }', '{ op: "add", niche: v.niche }',
+                   '{ op: "add", niche: cap(arg), words: arg }'):
+            self.assertIn(op, biplane)  # every change the niche scout's API takes has a button or a form
+        for text in (board, pixel, shared, lab, airlock, stage, zeppelin, boxoffice, biplane):
             # Nothing from the internet but the fonts. TikTok's sign-in comes back to this computer,
             # at the address the box office shows for the owner's TikTok app.
             self.assertLessEqual(set(re.findall(r"https?://([^/\"'\s?)]+)", text)),
@@ -1544,8 +1565,12 @@ class StudioTest(TempDirTest):
         self.assertLessEqual(box_sounds, set(files))  # and every sound the box office asks for
         sounds |= lab_sounds | {p for p in files if p.startswith("/sounds/stage-")}
         self.assertEqual(len([p for p in sounds if p.startswith("/sounds/stage-")]), 6)
+        plane_sounds = {f"/sounds/{n}.mp3" for n in re.findall(r':\s*"([a-z0-9-]+)"', re.search(
+            r"const FILES = \{([^}]*)\}", biplane).group(1))}
+        self.assertEqual(len(plane_sounds), 7)
+        self.assertLessEqual(plane_sounds, set(files))  # and every sound the biplane asks for
         self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/stage.html",
-                                      "/zeppelin.html", "/boxoffice.html", "/airlock.js"} | sounds)
+                                      "/zeppelin.html", "/boxoffice.html", "/biplane.html", "/airlock.js"} | sounds)
         for path in sounds:
             body, ctype = files[path]
             self.assertEqual(ctype, "audio/mpeg")
@@ -1599,11 +1624,11 @@ class StudioTest(TempDirTest):
         self.assertEqual((rc, srv.server_address, allowed), (0, ("127.0.0.1", 8740), fleet.LOOPBACK_NAMES))
         self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
                       "the lab: http://127.0.0.1:8740/lab.html)", out)
-        self.assertIn("Only four places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
+        self.assertIn("Only five places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
                       "inside of a stage, where you\ncan delete a video (its VPS lets it go once this computer has it",
                       out)
-        self.assertIn("the zeppelin, where you answer Hermes' pitches, and\nthe box office, whose safe keeps the keys and "
-                      "sign-ins it reads your videos' numbers with.\n", out)
+        self.assertIn("the zeppelin, where you answer Hermes' pitches, the\nbox office, whose safe keeps the keys and "
+                      "sign-ins it reads your videos' numbers with, and\nthe biplane, where you keep the niche scout's list.\n", out)
         self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
@@ -3526,6 +3551,9 @@ class FakePlatforms:
                     return self.answer(200, {"items": [fake.yt_videos[i] for i in q["id"].split(",")
                                                        if i in fake.yt_videos]})
                 if p == "/youtube_data/channels":
+                    if "," in (q.get("id") or ""):  # the niche scout asks for up to 50 at once
+                        return self.answer(200, {"items": [fake.yt_channels[i] for i in q["id"].split(",")
+                                                           if i in fake.yt_channels]})
                     c = fake.yt_channels.get(q.get("forHandle") or q.get("id"))
                     return self.answer(200, {"items": [c] if c else []})
                 if p == "/youtube_data/playlistItems":
@@ -4775,6 +4803,275 @@ class BoxOfficeTest(TempDirTest):
         acct = json.loads(fleet.account_file(self.cfg, "tiktok", "Space Facts").read_text(encoding="utf-8"))
         self.assertEqual((acct["access_token"], acct["scope"]), ("tt-authorization_code", "user.info.basic,video.list,video.upload"))
         self.assertTrue(fleet.box_setup(self.cfg, self.data(), "Space Facts")["tiktok"]["ready"])
+
+
+# --------------------------------------------------------------------------- the niche scout
+
+class NichesTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.fake = FakePlatforms()
+        self.addCleanup(self.fake.close)
+        env = mock.patch.dict(os.environ, {"FLEET_PUBLISH_FAKE_API": self.fake.base,
+                                           "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.nodes["vps2"].channels = "History"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.space, self.cooking = "space facts|universe", "Cooking"
+
+    def key(self, k="good-key"):
+        fleet.save_private(self.cfg, fleet.trends_key_file(self.cfg), {"key": k})
+
+    def video(self, vid, views, days, chan, title=None):
+        at = fleet.datetime.now(fleet.timezone.utc) - fleet.timedelta(days=days)
+        self.fake.yt_videos[vid] = {"id": vid, "snippet": {
+            "title": title or f"Video {vid}", "channelTitle": f"Channel {chan}", "channelId": chan,
+            "publishedAt": at.strftime("%Y-%m-%dT%H:%M:%SZ")}, "statistics": {"viewCount": str(views)}}
+
+    def channel(self, cid, subs, hidden=False):
+        self.fake.yt_channels[cid] = {"id": cid, "statistics": {"subscriberCount": str(subs), "hiddenSubscriberCount": hidden}}
+
+    def niches(self, action="show", *args, **kw):
+        base = dict(action=action, args=list(args), words=None, region=None, language=None, length=None, by=None, why=None,
+                    all=False, wake=False, json=False)
+        base.update(kw)
+        return quietly(fleet.cmd_niches, self.cfg, argparse.Namespace(**base))
+
+    def data(self):
+        return fleet.load_niches(self.cfg)
+
+    def world(self):
+        """Space facts: ten videos from small channels and big ones, black holes in three titles from
+        three channels. Cooking: two big channels share four videos."""
+        self.key()
+        space = []
+        for i in range(10):
+            vid, chan = f"s{i}", f"UCs{i % 7}"
+            space.append(vid)
+            title = ["Black hole facts &amp; more", "The black hole next door", "Black hole sizes"][i] if i < 3 else \
+                f"Mars rover day {i}" if i < 6 else f"Saturn moon {i}"
+            self.video(vid, 100_000 * (10 - i), 2 + i % 3, chan, title)
+        for i in range(7):
+            self.channel(f"UCs{i}", 5_000 * (i + 1) if i < 5 else 2_000_000, hidden=(i == 6))
+        cooking = []
+        for i in range(4):
+            vid = f"c{i}"
+            cooking.append(vid)
+            self.video(vid, 50_000, 5, f"UCc{i % 2}", f"Pasta night {i}")
+        self.channel("UCc0", 3_000_000)
+        self.channel("UCc1", 1_500_000)
+        self.fake.yt_search = {self.space: space, self.cooking: cooking}
+        self.niches("add", "Space facts", words="space facts, universe")
+        self.niches("add", "Cooking")
+
+    def test_add_change_remove_and_the_starter_list(self):
+        rc, out, _ = self.niches("add", "  Deep  sea ", words="deep sea, ocean creatures", region="us", language="EN",
+                                 length="any")
+        self.assertEqual(out, "added Deep sea: looking for deep sea | ocean creatures, videos of any length in US in the "
+                              "language en. The next look takes it (fleet niches look).\n")
+        n = self.data()["niches"]["deep-sea"]
+        self.assertEqual((n["by"], n["region"], n["language"], n["length"], n["stats"]), ("owner", "US", "en", "any", None))
+        d = self.data()
+        d["niches"]["deep-sea"].update(looked_at=fleet.now_iso(), history=[["2026-01-01", 50, 900]], change=0.2)
+        fleet.save_niches(self.cfg, d)
+        self.assertIn("changed Deep sea: looking for deep sea | ocean creatures, short videos (under 4 minutes) in US",
+                      self.niches("add", "deep sea", length="short")[1])  # its name stays as it was added
+        n = self.data()["niches"]["deep-sea"]
+        self.assertEqual((n["looked_at"], n["history"], n["change"]), ("", [], None))  # its numbers start afresh
+        d = self.data()
+        d["niches"]["deep-sea"].update(looked_at="2026-01-02T07:00:00Z", history=[["2026-01-02", 52, 950]])
+        fleet.save_niches(self.cfg, d)
+        self.niches("add", "Deep sea", words="deep sea, ocean creatures", region="US", language="en", length="short")
+        n = self.data()["niches"]["deep-sea"]
+        self.assertEqual((n["looked_at"], len(n["history"])), ("2026-01-02T07:00:00Z", 1))  # the same search keeps them
+        with self.assertRaisesRegex(fleet.FleetError, "the owner already has Deep sea on the scout's list: Hermes leaves it"):
+            self.niches("add", "deep sea", why="Hermes saw it", by="hermes")
+        n = self.data()["niches"]["deep-sea"]
+        self.assertEqual((n["by"], n["why"]), ("owner", ""))  # Hermes only adds: the owner's niches stay as they are
+        for args, kw, msg in [(("Space",), {"region": "USA"}, "two-letter country code"),
+                              (("Space",), {"language": "english!"}, "language code"),
+                              (("Space",), {"words": ",".join("abcdefg")}, "at most 6"),
+                              (("x" * 61,), {}, "at most 60 characters"), (("!!",), {}, "at most 60 characters"),
+                              ((), {}, "fleet niches add")]:
+            with self.subTest(args=args, kw=kw), self.assertRaisesRegex(fleet.FleetError, msg):
+                self.niches("add", *args, **kw)
+        self.assertNotIn("space", self.data()["niches"])
+        self.assertEqual(self.niches("remove", "DEEP SEA")[1], "removed Deep sea from the scout's list\n")
+        with self.assertRaisesRegex(fleet.FleetError, "does not look at 'Deep sea'"):
+            self.niches("remove", "Deep sea")
+        self.assertIn("No niche to look at yet", self.niches()[1])
+        out = self.niches("starter")[1]
+        self.assertTrue(out.startswith(f"added {len(fleet.NICHE_STARTER)} niche(s): Space facts, Animal facts"), out)
+        self.assertEqual(self.niches("starter")[1], "the starter niches are all on the list already\n")
+        self.assertEqual(self.data()["niches"]["space-facts"]["words"], ["space facts", "universe", "planets"])
+        for i in range(fleet.NICHE_BY_HERMES_MAX):
+            self.niches("add", f"Hermes pick {i}", by="hermes", why="It came up nearby")
+        with self.assertRaisesRegex(fleet.FleetError, "Hermes has added 12 niches already"):
+            self.niches("add", "One more", by="hermes")
+        for i in range(fleet.NICHE_MAX - len(self.data()["niches"])):
+            self.niches("add", f"Owner pick {i}")
+        with self.assertRaisesRegex(fleet.FleetError, "already looks at 60 niches"):
+            self.niches("add", "Too many")
+        self.assertTrue(self.niches("add", "Hermes pick 3", words="x")[1].startswith("changed Hermes pick 3"))  # full: a change still goes
+
+    def test_a_look_scores_the_niches_and_ranks_them(self):
+        self.world()
+        rc, out, err = self.niches("look")
+        self.assertEqual((rc, err), (0, ""))
+        search = {c["query"]["q"][0]: c["query"] for c in self.fake.calls if c["path"] == "/youtube_data/search"}
+        self.assertEqual(set(search), {self.space, self.cooking})
+        q = search[self.space]
+        self.assertEqual({k: q[k][0] for k in ("part", "type", "order", "maxResults", "videoDuration", "key")},
+                         {"part": "snippet", "type": "video", "order": "viewCount", "maxResults": "50",
+                          "videoDuration": "short", "key": "good-key"})
+        self.assertRegex(q["publishedAfter"][0], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        chans = [c["query"]["id"][0] for c in self.fake.calls if c["path"] == "/youtube_data/channels"]
+        self.assertIn("UCs0,UCs1,UCs2,UCs3,UCs4,UCs5,UCs6", chans)  # one call for all of a niche's channels
+        d = self.data()
+        st = d["niches"]["space-facts"]["stats"]
+        # views a day: 1,000,000/2, 900,000/3, 800,000/4, 700,000/2, 600,000/3, 500,000/4, 400,000/2, 300,000/3,
+        # 200,000/4, 100,000/2: the middle two are 200,000 and 200,000. UCs6 hides its subscribers, UCs5 is big.
+        self.assertEqual((st["videos"], st["views_day"], st["channels"], st["known"], st["small"]), (10, 200_000, 7, 9, 8))
+        self.assertEqual(st["parts"], {"demand": 1.0, "room": 0.89, "spread": 0.7})
+        self.assertEqual(st["score"], fleet.niche_score(200_000, 8 / 9, 0.7))
+        self.assertEqual(st["score"], 91)
+        cook = d["niches"]["cooking"]["stats"]
+        self.assertEqual((cook["views_day"], cook["small"], cook["channels"], cook["thin"]), (10_000, 0, 2, True))
+        self.assertEqual([k for k, _ in fleet.niche_rank(d)], ["space-facts", "cooking"])
+        ex = d["niches"]["space-facts"]["examples"]
+        self.assertEqual([(e["id"], e["small"]) for e in ex], [("s0", True), ("s3", True), ("s1", True), ("s2", True)])
+        self.assertEqual(ex[0]["title"], "Black hole facts & more")
+        self.assertEqual(ex[0]["url"], "https://www.youtube.com/watch?v=s0")
+        self.assertEqual(d["niches"]["space-facts"]["nearby"], ["saturn moon", "black hole", "mars rover"])
+        self.assertEqual(d["niches"]["space-facts"]["history"], [[fleet.datetime.now().date().isoformat(), 91, 200_000]])
+        self.assertEqual(d["quota"], {"day": fleet.quota_day(), "searches": 2})
+        self.assertIn("1. Space facts: 91 of 100. Its top 10 videos get 200,000 views a day each (the middle one); 8 of 9 "
+                      "come from small channels (under 100k subscribers); 7 channels share them", out)
+        self.assertIn('   small channel: "Black hole facts & more" by Channel UCs0 (5,000 subscribers): 1,000,000 views in 2 days. '
+                      "https://www.youtube.com/watch?v=s0", out)
+        self.assertIn("   nearby: saturn moon, black hole, mars rover", out)
+        self.assertIn("2. Cooking: ", out)
+        self.assertIn("Few videos: try broader words", out)
+        self.assertIn("YouTube searches used today by the niche scout: 2 of 30", out)
+        self.assertTrue(self.niches("look")[1].startswith("Nothing to look at now: each niche is looked at once in 20 hours"))
+        self.assertEqual(self.data()["quota"]["searches"], 2)  # nothing due: no search
+        self.fake.yt_videos["s9"]["statistics"]["viewCount"] = "2000000"
+        self.niches("look", all=True)  # again today: today's numbers replace this morning's
+        n = self.data()["niches"]["space-facts"]
+        self.assertEqual((len(n["history"]), n["change"]), (1, None))
+        got = json.loads(self.niches(json=True)[1])
+        self.assertEqual([x["niche"] for x in got["niches"]], ["Space facts", "Cooking"])
+        self.assertEqual((got["searches"], got["youtube_key"], got["writable"]), ({"used": 4, "most": 30}, True, False))
+
+    def test_hermes_hears_once_what_comes_into_the_top_and_what_rises(self):
+        self.world()
+        rc, out, err = self.niches("look", wake=True)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("New in the top 3: Space facts.", out)  # Cooking is too thin to count
+        self.assertIn("The best niches now:\n  1. Space facts: 91 of 100", out)
+        self.assertIn("nearby, not on the list: saturn moon, black hole, mars rover", out)
+        self.assertIn("The fleet's channels: History (made on vps2), Space Facts (made on vps1).", out)
+        self.assertIn("You may add up to 3 nearby niche(s) to the list: fleet niches add", out)
+        self.assertEqual(self.data()["told"]["top"], ["space-facts"])
+        self.assertEqual(self.niches("look", wake=True, all=True)[1], fleet.WAKE_NOT + "\n")  # told already
+        d = self.data()  # yesterday it did half as well: it rises
+        d["niches"]["space-facts"]["history"] = [["2020-01-01", 70, 100_000]]
+        fleet.save_niches(self.cfg, d)
+        out = self.niches("look", wake=True, all=True)[1]
+        self.assertIn("Rising fast: Space facts (+100% views a day since its last look).", out)
+        self.assertNotIn("New in the top", out)
+        self.assertEqual(self.data()["niches"]["space-facts"]["change"], 1.0)
+        d = self.data()
+        d["niches"]["space-facts"]["history"] = [["2020-01-01", 70, 100_000]]
+        fleet.save_niches(self.cfg, d)
+        self.assertEqual(self.niches("look", wake=True, all=True)[1], fleet.WAKE_NOT + "\n")  # once a week at most
+        self.assertIn("+100% views a day since its last look, RISING", self.niches()[1])
+
+    def test_the_budget_a_refused_key_and_a_broken_file(self):
+        self.assertEqual(self.niches("look", wake=True), (0, fleet.WAKE_NOT + "\n", ""))
+        with self.assertRaisesRegex(fleet.FleetError, "no YouTube API key yet"):
+            self.niches("look")
+        self.world()
+        self.cfg.niche_searches = 1
+        rc, out, err = self.niches("look")
+        self.assertEqual(rc, 0)
+        self.assertIn("1 niche(s) wait for tomorrow: the scout has used today's 1 YouTube searches", out)
+        self.assertEqual(self.data()["quota"]["searches"], 1)
+        self.assertEqual(len([c for c in self.fake.calls if c["path"] == "/youtube_data/search"]), 1)
+        self.cfg.niche_searches = 30
+        self.fake.yt_fail = (403, {"error": {"message": "The request cannot be completed because you have exceeded "
+                                                        "your quota."}})
+        rc, out, err = self.niches("look", all=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("/youtube_data/search: HTTP 403: The request cannot be completed", err)
+        self.assertNotIn("good-key", out + err)
+        self.assertEqual(self.data()["quota"]["searches"], 2)  # the second niche's search comes back
+        self.assertIn("The last look had problems:", out)
+        bad = [n for n in self.data()["niches"].values() if n["error"]]
+        self.assertEqual(len(bad), 1)
+        self.assertIn("HTTP 403", fleet.niches_report(self.cfg, 0)["problems"][0])
+        self.assertEqual(self.niches("look", wake=True, all=True)[1], fleet.WAKE_NOT + "\n")
+        fleet.niches_file(self.cfg).write_text("{oops", encoding="utf-8")
+        rc, out, err = self.niches("look", wake=True)
+        self.assertEqual((rc, out), (0, fleet.WAKE_NOT + "\n"))
+        self.assertIn("niches.json", err)
+        self.assertIn("niches.json", fleet.niches_summary(self.cfg)["niches"]["error"])
+        self.assertIn("niches.json", fleet.niches_report(self.cfg, 0)["error"])
+        self.assertIn("niches.json", fleet.niches_snapshot(self.cfg, True)["error"])
+
+    def test_the_lot_the_report_and_the_cabin(self):
+        self.world()
+        self.niches("look")
+        s = fleet.niches_summary(self.cfg)["niches"]
+        self.assertEqual((s["key"], s["count"], [x["niche"] for x in s["top"]], s["searches"]),
+                         (True, 2, ["Space facts", "Cooking"], {"used": 2, "most": 30}))
+        self.assertIn("niches", fleet.studio_snapshot(self.cfg, 20))
+        with mock.patch.object(fleet, "parallel", return_value={}), mock.patch.object(fleet, "fetch_jobs", return_value=([], [])):
+            d = fleet.report_data(self.cfg, 24)
+        self.assertEqual(d["niches"]["best"][0], {"niche": "Space facts", "score": 91})
+        self.assertIn("Niche scout, the best niches now: Space facts (91), Cooking (", fleet.report_text(d))
+        with mock.patch.object(fleet, "find_hermes", return_value=None):
+            desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"})
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, self.cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+
+        def post(body, **over):
+            h = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+                 "X-Fleet-Lab": desk.key}
+            h.update(over)
+            return lab_call(port, "/api/niches", body, {k: v for k, v in h.items() if v is not None})
+        code, d = lab_call(port, "/api/niches")
+        self.assertEqual((code, d["key"], d["writable"], d["youtube_key"], d["tiktok_trends"]),
+                         (200, desk.key, True, True, fleet.TIKTOK_TRENDS_URL))
+        self.assertEqual([(x["rank"], x["niche"]) for x in d["niches"]], [(1, "Space facts"), (2, "Cooking")])
+        self.assertEqual(d["channels"], [{"channel": "History", "on": "vps2"}, {"channel": "Space Facts", "on": "vps1"}])
+        desk.local = {"::1"}
+        code, d = lab_call(port, "/api/niches")
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, False))
+        for over, code in (({"Origin": None}, 403), ({"X-Fleet-Lab": None}, 403), ({"Content-Type": "text/plain"}, 415)):
+            self.assertEqual(post({"op": "remove", "niche": "Cooking"}, **over)[0], code, over)
+        self.assertIn("cooking", self.data()["niches"])
+        self.assertEqual(post({"op": "remove", "niche": "Cooking"}), (200, {"ok": True, "said": "removed Cooking from the scout's list"}))
+        self.assertEqual(post({"op": "add", "niche": "Deep sea", "words": "deep sea, abyss", "length": "long"}),
+                         (200, {"ok": True, "said": "added Deep sea: looking for deep sea | abyss, videos over 20 minutes"}))
+        self.assertEqual(self.data()["niches"]["deep-sea"]["by"], "owner")
+        self.fake.yt_search["deep sea|abyss"] = ["s1"]
+        code, doc = post({"op": "look"})
+        self.assertEqual((code, doc["said"]), (200, "looked at 1 niche"))
+        self.assertEqual(post({"op": "look"}), (200, {"ok": True, "said": "nothing was due: each niche is looked at once in 20 hours"}))
+        self.assertTrue(post({"op": "starter"})[1]["said"].startswith("added 23 niche(s): Animal facts"))
+        for body, msg in (({"op": "fly"}, "which change? look, add, remove or starter"), ({"op": "add"}, "give the niche a name"),
+                          ({"op": "remove", "niche": "Nowhere"}, "does not look at 'Nowhere'")):
+            code, doc = post(body)
+            self.assertEqual(code, 409, body)
+            self.assertIn(msg, doc["error"])
 
 
 class ScheduleRulesTest(TempDirTest):

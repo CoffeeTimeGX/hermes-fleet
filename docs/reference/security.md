@@ -28,7 +28,7 @@ says what protects what, and where the limits are.
 | Tailscale auth key | Your PC (`~/.config/fleet/secrets/tailscale.env`) | Adding machines to your tailnet as `tag:fleet` |
 | The fleet SSH key | Your PC (`~/.ssh/fleet_ed25519`) | The `fleet` and `root` users on every VPS |
 | Publishing apps and sign-ins (optional) | Your PC only (`~/.config/fleet/secrets/publish/`) | Uploading to your channels' YouTube, TikTok and Instagram accounts, and reading their videos' numbers for the box office |
-| The YouTube API key (optional) | Your PC only (`~/.config/fleet/secrets/publish/`) | Reading public YouTube data for the trend looker and the box office, within your Google Cloud project's quota |
+| The YouTube API key (optional) | Your PC only (`~/.config/fleet/secrets/publish/`) | Reading public YouTube data for the trend looker, the niche scout and the box office, within your Google Cloud project's quota |
 | Keys for the lab's MCP servers (optional) | Your PC (`~/.config/fleet/secrets/<vps>/claude.env`) and that VPS, in the same file as its Claude credential | The outside service, such as a search API |
 
 None of them is in the repository, and none passes through a chat: you type them into
@@ -132,6 +132,11 @@ not to a VPS. The page only learns whether each one is set. A TikTok sign-in sta
 on your PC itself, because TikTok sends it back to `127.0.0.1`. See
 [Box office](../operations/box-office.md#the-safe).
 
+**The niche scout** reads public YouTube numbers from your PC, with the trend looker's key,
+and it never posts. It tells YouTube nothing about your channels: it sends the words of the
+niches on its list as searches, then asks for the numbers of the videos and channels they
+found. See [Niche scout](../operations/niches.md).
+
 Hermes runs commands in your user account. Its guardrails are its instructions
 (`SOUL.md` and the skills), the approvals it asks for before risky steps, and a deny list
 that `fleet init` sets: no `fleet exec all ... rm -rf`, no reading the secrets folder or
@@ -150,16 +155,19 @@ and the inside of a stage, where you delete a video (see
 Hermes' pitches, which can queue a video on a VPS (see
 [Inside the zeppelin](../operations/studio.md#inside-the-zeppelin)). The box office
 connects to no VPS: its safe keeps keys on your PC (see
-[Inside the box office](../operations/studio.md#inside-the-box-office)).
+[Inside the box office](../operations/studio.md#inside-the-box-office)). The biplane
+connects to no VPS either: it changes the niche scout's list on your PC (see
+[Inside the biplane](../operations/studio.md#inside-the-biplane)).
 
 **Who can change it.** The studio takes a change only from the lab's own page, the
-inside of a stage, the inside of the zeppelin or the box office: addressed to the studio's own name, from a page of that same address
+inside of a stage, the inside of the zeppelin, the box office or the biplane: addressed to the studio's own name, from a page of that same address
 (its `Origin`), as JSON, and with the lab's key. Your PC gets the key with the page. Another device needs the address
 with `#key=` that `fleet studio --tailnet` prints, and the key is new each time the
 studio starts. A web page from anywhere else cannot send a change through your browser,
 and it cannot show the studio inside its own page to trick a click: the studio lets only
 its own pages do that, as the lot does with the lab. Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab,
-delete videos, answer pitches, fill the box office's safe and talk to Hermes as you.
+delete videos, answer pitches, fill the box office's safe, change the niche scout's list and
+talk to Hermes as you.
 
 **Deleting videos.** A VPS deletes a video only once your PC has it: its worker refuses
 the rest. Your PC's copy goes to a bin for 30 days first. Only the studio's own pages,

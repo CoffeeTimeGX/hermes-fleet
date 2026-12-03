@@ -35,6 +35,10 @@ happened. Hermes runs on a model you choose from another provider, not on Claude
    channel's own videos do on YouTube, TikTok and Instagram, through each platform's
    official API. It works out what works on each channel, and Hermes leans on it when it
    pitches and when it plans the week.
+8. **The niche scout**, the banner biplane over the town, looks each morning past your
+   own channels, at which niches work on YouTube: many views a day, room for small
+   channels, and views shared by many. Hermes tells you when a niche climbs into the top
+   three or rises fast.
 
 ## The interface
 
@@ -54,6 +58,7 @@ Hermes runs the commands for you and reports back:
 | *"Plan next week."* then *"Approve all."* | `fleet plan`, then `fleet plan approve all` |
 | *"Go 3."* or *"Shift 3."* | `fleet trends go 3` or `fleet trends shift 3` |
 | *"What works on Space Facts?"* | `fleet boxoffice --channel "Space Facts"` |
+| *"Which niches work?"* | `fleet niches` |
 | *"Put that video on YouTube and TikTok."* | `fleet publish vps1 <job-id> --to youtube,tiktok` |
 
 For anything that changes a server or moves work to another VPS, Hermes says what it
@@ -101,7 +106,7 @@ something real: click a person to see the real value behind them. The light foll
 clock, the seasons and the weather change, and with sound on you hear a slate clap when
 a job starts and a chime when a video is done.
 
-<p align="center"><img src="docs/assets/studio-pixel.png" width="88%" alt="The pixel lot: the five sound stages around the director's office, the crews at work, the lab's dome, the zeppelin over the lot, and the box office across the boulevard with its queue."></p>
+<p align="center"><img src="docs/assets/studio-pixel.png" width="88%" alt="The pixel lot: the five sound stages around the director's office, the crews at work, the lab's dome, the zeppelin over the lot, the biplane over the hills with its banner, and the box office across the boulevard with its queue."></p>
 
 **Inside a stage** is the room where one VPS makes its videos: every video it made,
 where each one is and how big, the VPS's memory and disk, and buttons to watch, pull or
@@ -134,21 +139,32 @@ a VPS.
 
 <p align="center"><img src="docs/assets/boxoffice.png" width="88%" alt="Inside the box office: a pixel-art cinema lobby with the now showing board, the chart of the views, the ticket booth, the queue and the safe in the wall, and each channel's numbers on YouTube, TikTok and Instagram beside it."></p>
 
+**The biplane** is the niche scout's cockpit. It circles the town with today's best niche
+on its banner. Board it to see every niche with its score out of 100, its numbers and
+example videos, the nearby niches to try, and where to look on TikTok and Instagram
+yourself.
+
+<p align="center"><img src="docs/assets/biplane.png" width="88%" alt="Inside the biplane: a pixel-art cockpit with the propeller, the wings and the town below, and on its panel the niche board with the top five niches, the fuel gauge, the clock, the radio, the throttle and the binoculars; beside it, the best niche, Deep sea creatures, 88 of 100, with its numbers."></p>
+
 Each room has its own way in. A stage closes on its clapperboard, with the stage's
 number, its VPS and its channels, and claps before the doors open. The zeppelin takes you
 up through the clouds to a brass porthole. The box office closes its red curtains and
-tears your ticket. The lab seals you in behind blast doors.
+tears your ticket. The biplane pulls flying goggles over your eyes until the propeller
+catches. The lab seals you in behind blast doors.
 
 <table>
   <tr>
     <td><img src="docs/assets/way-in-stage.png" alt="The way into stage 2: its clapperboard in the stage's blue, with STAGE 2, VPS2 and the channel History, and the words Quiet on the set."></td>
     <td><img src="docs/assets/way-in-zeppelin.png" alt="Boarding the zeppelin: clouds, a brass porthole, the name plate THE TREND LOOKER and an altimeter at 1200 feet."></td>
+  </tr>
+  <tr>
     <td><img src="docs/assets/way-in-boxoffice.png" alt="The way into the box office: red curtains and a ticket that says ADMIT ONE, HERMES FLEET STUDIO, THE BOX OFFICE, and the words Tickets, please."></td>
+    <td><img src="docs/assets/way-in-biplane.png" alt="Boarding the biplane: flying goggles over the clouds, the name plate THE NICHE SCOUT, an altimeter at 1200 feet, and the word Contact!"></td>
   </tr>
 </table>
 
-The board and the lot only watch. The lab, a stage's inside, the zeppelin and the box
-office change things, and only from your PC, or from a device you gave the lab's key. See
+The board and the lot only watch. The lab, a stage's inside, the zeppelin, the box office
+and the biplane change things, and only from your PC, or from a device you gave the lab's key. See
 [The studio](https://coffeetimegx.github.io/hermes-fleet/operations/studio/). To look
 around without a fleet, open `home/studio/pixel.html` from this repository in your
 browser: it shows an example lot.
@@ -171,6 +187,8 @@ browser: it shows an example lot.
 - **Your own numbers, read the official way.** The box office reads your channels' views
   only through the YouTube, TikTok and Instagram APIs, with your own key and sign-ins, and
   never posts.
+- **Niches that work, beyond your own.** The niche scout scores niches on YouTube each
+  morning, with your own key and within Google's free searches, and never posts.
 
 ## Quick start
 
@@ -195,7 +213,7 @@ Hermes' model and Telegram, Tailscale, the five VPSs, and a first test job on ea
 | Folder | What it holds |
 | --- | --- |
 | `home/` | What runs on your PC: the `fleet` command, the installers, Hermes' `SOUL.md` and its two fleet skills, and templates for your settings and secrets. |
-| `home/studio/` | The studio's pages: the board, the pixel lot, the lab, the stages' insides, the zeppelin and the box office, with their sounds. Each is one file with no build step, and each opens as an example from the repository. |
+| `home/studio/` | The studio's pages: the board, the pixel lot, the lab, the stages' insides, the zeppelin, the box office and the biplane, with their sounds. Each is one file with no build step, and each opens as an example from the repository. |
 | `vps/` | What runs on a VPS: the setup and lockdown scripts, the job worker and the Claude Code provider. `fleet` copies this folder to each VPS. |
 | `jobs/examples/` | Example jobs. |
 | `docs/` | The documentation site. |
