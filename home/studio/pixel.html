@@ -489,13 +489,14 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
     "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", " ": "00000",
   };
-  const F5 = {  // 5 x 7: the digits and the letters of the hill sign
+  const F5 = {  // 5 x 7: the digits and the letters of the hill sign and the box office's name
     "0": [14, 17, 19, 21, 25, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31], "3": [31, 2, 4, 2, 1, 17, 14],
     "4": [2, 6, 10, 18, 31, 2, 2], "5": [31, 16, 30, 1, 1, 17, 14], "6": [6, 8, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 8, 8, 8],
     "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 2, 12], H: [17, 17, 17, 31, 17, 17, 17],
     E: [31, 16, 16, 30, 16, 16, 31], R: [30, 17, 17, 30, 20, 18, 17], M: [17, 27, 21, 21, 17, 17, 17],
     S: [15, 16, 16, 14, 1, 1, 30], F: [31, 16, 16, 30, 16, 16, 16], L: [16, 16, 16, 16, 16, 16, 31], T: [31, 4, 4, 4, 4, 4, 4],
-    A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30],
+    A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], O: [14, 17, 17, 17, 17, 17, 14],
+    X: [17, 17, 10, 4, 10, 17, 17], I: [14, 4, 4, 4, 4, 4, 14], C: [14, 17, 16, 16, 16, 17, 14],
     " ": [0, 0, 0, 0, 0, 0, 0],
   };
   // Pixel text from (x, y). shear 1 or -1 slants it along a wall that runs down or up to the right;
@@ -852,6 +853,16 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   function sbox(g, st, a0, v0, a1, v1, z0, z1, col) {
     const p = SG(st, a0, v0), q = SG(st, a1, v1);
     box3(g, Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), z0, z1, col);
+  }
+  // Whether the point (x, y) lies inside the convex outline pts, listed round it in order.
+  function within(pts, x, y) {
+    let side = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length], c = Math.sign((x1 - x0) * (y - y0) - (y1 - y0) * (x - x0));
+      if (c && side && c !== side) return false;
+      if (c) side = c;
+    }
+    return true;
   }
   function bbox(pts) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -1373,7 +1384,10 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     if (z[0] === "b") {
       for (let u = G; u > -70;) { const w = 10 + r() * 9; out.push([Math.max(-70, u - w), u]); u -= w + STREET; }
     } else {
-      for (let u = 9; u < 130;) { const w = 9 + r() * 9; out.push([u, u + w]); u += w + STREET; }
+      for (let u = 9; u < 130;) {  // the first block across the front-left boulevard is the box office's own
+        const w = 9 + r() * 9, ww = z === "fl" && u === BOX_AT ? BOX_W : w;
+        out.push([u, u + ww]); u += ww + STREET;
+      }
       for (let u = 7; u > -70;) { const w = 9 + r() * 9; out.push([Math.max(-70, u - w), u]); u -= w + STREET; }
     }
     return out;
@@ -1391,11 +1405,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const l = P(fp[0], fp[3])[0], rr = P(fp[2], fp[1])[0], t = P(fp[0], fp[1])[1] - h, b = P(fp[2], fp[3])[1];
     return rr >= -12 && l <= W + 12 && b >= -4 && t <= H + 4;
   }
-  // The box office takes the end of the block across the front-left boulevard that holds BOX_U, and
-  // the row beyond it stays open ground, so its front shows.
-  const BOX_U = 20;
+  // The box office is drawn BOX_S times the size of the town around it, so it takes a whole block
+  // across the front-left boulevard (the first one, from BOX_AT), two rows deep. The row in front
+  // of it stays open ground, so its front shows; the gas station is in the next block.
+  const BOX_S = 2, BOX_AT = 9, BOX_W = 7.4 * BOX_S, BOX_HALL = 2.55 * BOX_S;  // BOX_HALL: how deep its hall is
   function townPlan() {
-    const out = [], specials = { fr: [[9.5, "diner"], [20, "motel"], [30, "shop"]], fl: [[14, "gas"]] };
+    const out = [], specials = { fr: [[9.5, "diner"], [20, "motel"], [30, "shop"]], fl: [[27, "gas"]] };
     let boxU = null;
     for (const z of ["br", "bl", "fr", "fl"]) {
       const back = z[0] === "b", blocks = blocksOf(z);
@@ -1405,13 +1420,13 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         for (const bl of blocks) {
           const r = rng(hash(z + ":" + k + ":" + bl[0].toFixed(2)));
           let parts = null;
-          if (z === "fl" && k === 0 && bl[0] < BOX_U && BOX_U < bl[1]) {
-            const cut = Math.max(bl[0] + 2.6, bl[1] - 7.4);
-            boxU = [cut, bl[1]];
-            parts = split([bl[0], cut], r).concat([[cut, bl[1], "boxoffice"]]);
+          if (z === "fl" && bl[0] === BOX_AT && k < 2) {
+            if (k) continue;  // its second row is the box office's too
+            boxU = [bl[0], bl[1]];
+            parts = [[bl[0], bl[1], "boxoffice"]];
           }
           for (const [u0, u1, only] of parts || split(bl, r)) {
-            const fp = foot(z, u0, u1, v0, v1);
+            const fp = foot(z, u0, u1, v0, only ? v0 + ROW + DEEP : v1);
             // the two back zones meet at an avenue behind the lot's corner, the two front ones beyond it
             if ((z === "br" && fp[0] - fp[3] < 1.4) || (z === "bl" && fp[1] - fp[2] < 1.4) ||
               (z === "fr" && fp[0] - fp[3] < 0.7) || (z === "fl" && fp[1] - fp[2] < 0.7)) continue;
@@ -1419,11 +1434,11 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
             if (back ? backY < TOWN() : backY > H + 2) continue;
             more = true;
             const cap = back ? Math.min(46, backY - (HILL() - 8)) : 30;
-            if (!onScreen(fp, Math.max(cap, 14))) continue;
+            if (!onScreen(fp, only ? 62 * BOX_S : Math.max(cap, 14))) continue;  // the box office's star stands 59 high, times BOX_S
             const p = { z, k, fp, u0, u1, back, cap, seed: hash(z + "/" + k + "/" + u0.toFixed(2)), face: z === "br" || z === "fl" ? "L" : "R" };
             p.in = [fp[0] + 0.25, fp[1] + 0.25, fp[2] - 0.25, fp[3] - 0.25];
             if (only) { p.kind = only; p.h = 0; }
-            else if (z === "fl" && k === 1 && boxU && u0 < boxU[1] + 0.5 && u1 > boxU[0] - 0.5) { p.kind = p.seed % 3 ? "parking" : "park"; p.h = 0; }
+            else if (z === "fl" && k === 2 && boxU && u0 < boxU[1] + 0.5 && u1 > boxU[0] - 0.5) { p.kind = p.seed % 3 ? "parking" : "park"; p.h = 0; }
             else choose(p, k === 0 ? specials[z] : null);
             out.push(p);
           }
@@ -1541,11 +1556,18 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     } else if (k === "western" || k === "castle") fill(TC.dirt);
     else if (k === "warehouse" || k === "garage" || k === "gas") fill(TC.pave2);
     else if (k === "shop" || k === "diner" || k === "motel") fill(TC.walk2);
-    else if (k === "boxoffice") {
+    else if (k === "boxoffice") {  // a paved plaza, the red carpet from the doors to the street, flower beds by it
+      const S = BOX_S, mid = (b[0] + b[2]) / 2, hb3 = b[1] + BOX_HALL;
       fill(TC.walk2);
-      const mid = (b[0] + b[2]) / 2, hb3 = b[3] - 1.95;
-      flat(g, mid - 0.7, hb3, mid + 0.7, f[3], "#7a1520"); flat(g, mid - 0.6, hb3, mid + 0.6, f[3], "#b3262e");
-      for (let y = hb3 + 0.3; y < f[3]; y += 0.5) { const q = P(mid, y); px(g, q[0] - 1, q[1], 3, 1, "#d9a441"); }
+      for (let y = hb3 + 1; y < f[3] - 0.3; y += 1) seg(g, P(f[0] + 0.15, y), P(f[2] - 0.15, y), TC.walk);
+      for (let x = f[0] + 1; x < f[2] - 0.3; x += 1) seg(g, P(x, hb3 + 0.15), P(x, f[3] - 0.15), TC.walk);
+      for (const x0 of [b[0] + 0.5, b[2] - 3.5]) {
+        const y0 = b[3] - 1.7, r2 = rng(hash("boxbed" + x0.toFixed(1))), n = DR.snow ? 0 : DR.s.flowers * 2;
+        flat(g, x0, y0, x0 + 3, y0 + 1.2, PAL.hedge2);
+        for (let i = 0; i < n; i++) { const q = P(x0 + 0.1 + r2() * 2.8, y0 + 0.1 + r2() * 1.0); px(g, q[0], q[1], 1, 1, pick(DR.s.fcol, i)); }
+      }
+      flat(g, mid - 0.7 * S, hb3, mid + 0.7 * S, f[3], "#7a1520"); flat(g, mid - 0.6 * S, hb3, mid + 0.6 * S, f[3], "#b3262e");
+      for (let y = hb3 + 0.3 * S; y < f[3]; y += 0.5 * S) { const q = P(mid, y); px(g, q[0] - S, q[1], 2 * S + 1, S, "#d9a441"); }
     }
     else fill(TC.pave);
     if (k === "gas") flat(g, b[0] + 0.4, b[1] + 0.4, b[2] - 0.4, b[3] - 0.4, "#b9b7ae");
@@ -1780,89 +1802,120 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     text(g, "GAS", q[0] - 5, q[1] - 25, "#2b2622");
     em.push({ thr: 0.25, f: (g2, k) => { g2.globalAlpha = 0.35 * k; px(g2, q[0] - 7, q[1] - 30, 15, 10, "#fff5d6"); g2.globalAlpha = 1; } });
   }
-  // The box office: the studio's own picture palace, its front your way, a stepped tower over its
-  // doors, the marquee under the tower, the ticket booth by the red carpet. What changes (the news
-  // on the marquee, its bulbs and the queue) is drawn in each frame by boxOfficeLive; this is the rest.
+  // The box office: the studio's own picture palace, drawn BOX_S times the size of the town around
+  // it, its front your way: a stepped tower over its doors, the marquee under the tower, a plaza with
+  // the red carpet, the ticket booth by it and lamps at the street. Its booth, rope posts and people
+  // keep their size. What changes (the news on the marquee, its bulbs and the queue) is drawn in each
+  // frame by boxOfficeLive; this is the rest.
   function boxoffice(g, p, list, em) {
-    const fp = p.fp, b = p.in, hb3 = b[3] - 1.95, hall = [b[0], b[1], b[2], hb3], h = 36, mid = (b[0] + b[2]) / 2;
+    const S = BOX_S, fp = p.fp, b = p.in, hb3 = b[1] + BOX_HALL, hall = [b[0], b[1], b[2], hb3], h = 36 * S, mid = (b[0] + b[2]) / 2;
     const wall = "#e9d5b0", wall2 = "#f3e4c4", red = "#a3222f", redD = "#6b1420", gold = "#d9a441", goldD = "#9c7426";
+    // Its walls hide the street lamps and the windows drawn before it, behind it: their light must
+    // not shine through, so what falls inside its outline is put out.
+    const outline = [P(b[0], b[1], h), P(b[2], b[1], h), P(b[2], b[1], 0), P(b[2], hb3, 0), P(b[0], hb3, 0), P(b[0], hb3, h)];
+    for (const arr of [list, em, city.haloF]) for (let i = arr.length - 1; i >= 0; i--) {
+      const o = arr[i], c = o.at || (o.q ? [(o.q[0][0] + o.q[2][0]) / 2, (o.q[0][1] + o.q[2][1]) / 2] : o.x != null ? [o.x + (o.w || 0) / 2, o.y + (o.h || 0) / 2] : null);
+      if (c && within(outline, c[0], c[1])) arr.splice(i, 1);
+    }
+    const up = (bb, f, a, z0, z1, c) => { for (let i = 0; i < S; i++) seg(g, onFace(bb, f, a + i / 8, z0), onFace(bb, f, a + i / 8, z1), c); };  // S pixels wide
+    const across = (bb, f, a0, a1, z, c) => { for (let i = 0; i < S; i++) seg(g, onFace(bb, f, a0, z - i), onFace(bb, f, a1, z - i), c); };  // S pixels thick
     bx(g, hall, 0, h, wall);
     for (const ff of ["L", "R"]) {  // a red plinth, a gold band under the cornice
       const [a0, a1] = along(hall, ff);
-      poly(g, faceQ(hall, ff, a0, a1, 0, 3), redD);
-      poly(g, faceQ(hall, ff, a0, a1, h - 5, h - 4), gold);
+      poly(g, faceQ(hall, ff, a0, a1, 0, 3 * S), redD);
+      poly(g, faceQ(hall, ff, a0, a1, h - 5 * S, h - 4 * S), gold);
     }
-    flat(g, hall[0] + 0.2, hall[1] + 0.2, hall[2] - 0.2, hall[3] - 0.2, shade(wall, -0.22), h);
-    { const [a0, a1] = along(hall, "R"); for (let a = a0 + 0.35; a < a1 - 0.1; a += 0.45) seg(g, onFace(hall, "R", a, 4), onFace(hall, "R", a, h - 7), shade(wall, -0.34)); }
-    for (const a of [hall[0] + 0.25, hall[2] - 0.25]) seg(g, onFace(hall, "L", a, 4), onFace(hall, "L", a, h - 7), shade(wall, -0.14));
-    for (let a = hall[0] + 0.1, i = 0; a < hall[2] - 0.1; a += 0.25, i++) { const q = onFace(hall, "L", a, 29 + (i % 2) * 2); px(g, q[0], q[1], 2, 1, goldD); }  // a zigzag frieze
+    flat(g, hall[0] + 0.2 * S, hall[1] + 0.2 * S, hall[2] - 0.2 * S, hall[3] - 0.2 * S, shade(wall, -0.22), h);
+    { const [a0, a1] = along(hall, "R"); for (let a = a0 + 0.35 * S; a < a1 - 0.1 * S; a += 0.45 * S) up(hall, "R", a, 4 * S, h - 7 * S, shade(wall, -0.34)); }
+    for (const a of [hall[0] + 0.25 * S, hall[2] - 0.25 * S - (S - 1) / 8]) up(hall, "L", a, 4 * S, h - 7 * S, shade(wall, -0.14));
+    for (let a = hall[0] + 0.1 * S, i = 0; a < hall[2] - 0.1 * S; a += 0.25 * S, i++) { const q = onFace(hall, "L", a, (29 + (i % 2) * 2) * S); px(g, q[0], q[1], 2 * S, S, goldD); }  // a zigzag frieze
     // the tower: its front stands a little proud of the wall, its steps go up over the roof
-    // (shallow, so its top stays clear of the people on the far side of the boulevard)
-    const T1 = [mid - 1.5, hb3 - 0.9, mid + 1.5, hb3 + 0.12], T2 = [mid - 1.0, hb3 - 0.6, mid + 1.0, hb3 + 0.12], T3 = [mid - 0.5, hb3 - 0.35, mid + 0.5, hb3 + 0.12];
-    bx(g, T1, h, 48, wall2);
-    bx(g, [T1[0], hb3, T1[2], T1[3]], 0, 48, wall2);
-    bx(g, T2, 48, 52, wall2); bx(g, T3, 52, 56, wall2);
-    poly(g, faceQ(T1, "L", T1[0], T1[2], 45, 46), gold); poly(g, faceQ(T2, "L", T2[0], T2[2], 49.5, 50.5), gold);
-    const fins = [mid - 1.05, mid - 0.53, mid, mid + 0.53, mid + 1.05];
-    for (const a of fins) { seg(g, onFace(T1, "L", a, 33), onFace(T1, "L", a, 44), goldD); seg(g, onFace(T1, "L", a + 0.12, 33), onFace(T1, "L", a + 0.12, 44), shade(wall2, 0.12)); }
-    const star = P(mid, (T3[1] + T3[3]) / 2, 59);
-    px(g, star[0], star[1] - 2, 1, 5, gold); px(g, star[0] - 2, star[1], 5, 1, gold); px(g, star[0] - 1, star[1] - 1, 3, 3, gold);
-    px(g, star[0], star[1] + 3, 1, 2, goldD);
+    const T1 = [mid - 1.5 * S, hb3 - 0.9 * S, mid + 1.5 * S, hb3 + 0.12 * S], T2 = [mid - 1.0 * S, hb3 - 0.6 * S, mid + 1.0 * S, hb3 + 0.12 * S], T3 = [mid - 0.5 * S, hb3 - 0.35 * S, mid + 0.5 * S, hb3 + 0.12 * S];
+    bx(g, T1, h, 48 * S, wall2);
+    bx(g, [T1[0], hb3, T1[2], T1[3]], 0, 48 * S, wall2);
+    bx(g, T2, 48 * S, 52 * S, wall2); bx(g, T3, 52 * S, 56 * S, wall2);
+    poly(g, faceQ(T1, "L", T1[0], T1[2], 45 * S, 46 * S), gold); poly(g, faceQ(T2, "L", T2[0], T2[2], 49.5 * S, 50.5 * S), gold);
+    const fins = [-1.05, -0.53, 0, 0.53, 1.05].map((d) => mid + d * S);
+    for (const a of fins) { up(T1, "L", a, 33 * S, 44 * S, goldD); up(T1, "L", a + 0.12 * S, 33 * S, 44 * S, shade(wall2, 0.12)); }
+    const star = P(mid, (T3[1] + T3[3]) / 2, 59 * S);
+    const starAt = (gg, c, cc) => {  // a five-pixel cross round a three-pixel heart, every pixel S wide
+      px(gg, star[0], star[1] - 2 * S, S, 5 * S, c); px(gg, star[0] - 2 * S, star[1], 5 * S, S, c); px(gg, star[0] - S, star[1] - S, 3 * S, 3 * S, cc || c);
+    };
+    starAt(g, gold); px(g, star[0], star[1] + 3 * S, S, 2 * S, goldD);
     em.push({ thr: 0.2, f: (g2, k) => {  // after dark its fins and its star are neon
       g2.globalAlpha = k;
-      for (const a of fins) seg(g2, onFace(T1, "L", a, 33), onFace(T1, "L", a, 44), "#ffd36a");
-      px(g2, star[0], star[1] - 2, 1, 5, "#fff3c4"); px(g2, star[0] - 2, star[1], 5, 1, "#fff3c4"); px(g2, star[0] - 1, star[1] - 1, 3, 3, "#ffe39a");
-      g2.globalAlpha = 0.25 * k; disc(g2, star[0], star[1], 4, "#ffd36a");
+      for (const a of fins) for (let i = 0; i < S; i++) seg(g2, onFace(T1, "L", a + i / 8, 33 * S), onFace(T1, "L", a + i / 8, 44 * S), "#ffd36a");
+      starAt(g2, "#fff3c4", "#ffe39a");
+      g2.globalAlpha = 0.25 * k; disc(g2, star[0], star[1], 4 * S, "#ffd36a");
       g2.globalAlpha = 1;
     } });
-    halo(false, star[0], star[1], 6, 0.2);
+    halo(false, star[0], star[1], 6 * S, 0.2);
     // the doors, glass in gold frames, lit from the lobby in the evening
-    poly(g, faceQ(T1, "L", mid - 1.3, mid + 1.3, 0, 16), "#3e3430");
-    list.push({ q: faceQ(T1, "L", mid - 1.2, mid + 1.2, 0, 15), hr: { thr: 0.1, off: 1470, allNight: false, early: -1 }, c: "#ffd58a", a: 0.9 });
-    for (let a = mid - 1.3; a <= mid + 1.31; a += 0.43) seg(g, onFace(T1, "L", a, 0), onFace(T1, "L", a, 16), goldD);
-    seg(g, onFace(T1, "L", mid - 1.3, 16), onFace(T1, "L", mid + 1.3, 16), gold); seg(g, onFace(T1, "L", mid - 1.3, 11), onFace(T1, "L", mid + 1.3, 11), goldD);
+    poly(g, faceQ(T1, "L", mid - 1.3 * S, mid + 1.3 * S, 0, 16 * S), "#3e3430");
+    list.push({ q: faceQ(T1, "L", mid - 1.2 * S, mid + 1.2 * S, 0, 15 * S), hr: { thr: 0.1, off: 1470, allNight: false, early: -1 }, c: "#ffd58a", a: 0.9 });
+    const frames = (gg, c1, c2) => {  // the gold frames, dark against the glass once it is lit
+      for (let a = mid - 1.3 * S; a <= mid + 1.31 * S; a += 0.43 * S) for (let i = 0; i < S; i++) seg(gg, onFace(T1, "L", a + i / 8, 0), onFace(T1, "L", a + i / 8, 16 * S), c2);
+      for (const [z, c] of [[16 * S, c1], [11 * S, c2]]) for (let i = 0; i < S; i++) seg(gg, onFace(T1, "L", mid - 1.3 * S, z - i), onFace(T1, "L", mid + 1.3 * S, z - i), c);
+    };
+    frames(g, gold, goldD);
+    em.push({ thr: 0.1, f: (g2, k) => { g2.globalAlpha = k; frames(g2, "#7a5420", "#5a3d14"); g2.globalAlpha = 1; } });
     // a poster case either side, a film in each
-    for (const [a, i] of [[mid - 2.45, 0], [mid + 2.45, 1]]) {
-      poly(g, faceQ(hall, "L", a - 0.45, a + 0.45, 4, 18), goldD);
-      poly(g, faceQ(hall, "L", a - 0.37, a + 0.37, 5, 17), pick(["#2f6f9f", "#7a3b8f", "#2f8f6a", "#c0642f"], p.seed + i * 7));
-      poly(g, faceQ(hall, "L", a - 0.37, a + 0.37, 5, 8), shade(pick(["#2f6f9f", "#7a3b8f", "#2f8f6a", "#c0642f"], p.seed + i * 7), -0.35));
-      const c = onFace(hall, "L", a, 12); px(g, c[0] - 1, c[1] - 2, 3, 3, "#fff3d6");
-      em.push({ thr: 0.2, f: (g2, k) => { g2.globalAlpha = 0.3 * k; poly(g2, faceQ(hall, "L", a - 0.37, a + 0.37, 5, 17), "#fff3c8"); g2.globalAlpha = 1; } });
+    for (const [a, i] of [[mid - 2.45 * S, 0], [mid + 2.45 * S, 1]]) {
+      const art = pick(["#2f6f9f", "#7a3b8f", "#2f8f6a", "#c0642f"], p.seed + i * 7);
+      poly(g, faceQ(hall, "L", a - 0.45 * S, a + 0.45 * S, 4 * S, 18 * S), goldD);
+      poly(g, faceQ(hall, "L", a - 0.37 * S, a + 0.37 * S, 5 * S, 17 * S), art);
+      poly(g, faceQ(hall, "L", a - 0.37 * S, a + 0.37 * S, 5 * S, 8 * S), shade(art, -0.35));
+      poly(g, faceQ(hall, "L", a - 0.3 * S, a + 0.3 * S, 14.6 * S, 15.4 * S), shade(art, 0.45));  // its title
+      const c = onFace(hall, "L", a, 12 * S); px(g, c[0] - S, c[1] - 2 * S, 3 * S, 3 * S, "#fff3d6");
+      em.push({ thr: 0.2, f: (g2, k) => { g2.globalAlpha = 0.3 * k; poly(g2, faceQ(hall, "L", a - 0.37 * S, a + 0.37 * S, 5 * S, 17 * S), "#fff3c8"); g2.globalAlpha = 1; } });
     }
     // the marquee: BOX OFFICE on red, a letter board under it for the news
-    const C = [mid - 2.7, hb3 + 0.12, mid + 2.7, hb3 + 0.55];
-    box(g, C[0], C[1], C[2], C[3], 19, 34, shade(redD, -0.1), "#f6ecd2", redD);
-    poly(g, faceQ(C, "L", C[0], C[2], 26, 34), red);
-    seg(g, onFace(C, "L", C[0], 34), onFace(C, "L", C[2], 34), gold); seg(g, onFace(C, "L", C[0], 26), onFace(C, "L", C[2], 26), gold);
-    seg(g, onFace(C, "L", C[0], 19), onFace(C, "L", C[2], 19), goldD);
-    const name = "BOX OFFICE", nw = textW(name), n0 = onFace(C, "L", mid - nw / 16, 32.4);
-    text(g, name, n0[0], n0[1], "#fff3d6", { shear: 1, step: true });
+    const C = [mid - 2.7 * S, hb3 + 0.12 * S, mid + 2.7 * S, hb3 + 0.55 * S];
+    box(g, C[0], C[1], C[2], C[3], 19 * S, 34 * S, shade(redD, -0.1), "#f6ecd2", redD);
+    poly(g, faceQ(C, "L", C[0], C[2], 26 * S, 34 * S), red);
+    across(C, "L", C[0], C[2], 34 * S, gold); across(C, "L", C[0], C[2], 26 * S + S - 1, gold);
+    across(C, "L", C[0], C[2], 19 * S + S - 1, goldD);
+    const name = "BOX OFFICE", nf = { big: S > 1, shear: 1, step: true }, nw = textW(name, nf);
+    const n0 = onFace(C, "L", mid - nw / 16, 30 * S + (S > 1 ? 4 : 2.4));  // its letters centred on the red
+    text(g, name, n0[0], n0[1], "#fff3d6", nf);
     em.push({ thr: 0.15, f: (g2, k) => {
-      g2.globalAlpha = 0.5 * k; poly(g2, faceQ(C, "L", C[0], C[2], 26, 34), "#ff4b3e");
-      g2.globalAlpha = 0.3 * k; text(g2, name, n0[0] - 1, n0[1], "#ffe39a", { shear: 1, step: true }); text(g2, name, n0[0] + 1, n0[1], "#ffe39a", { shear: 1, step: true });
-      g2.globalAlpha = k; text(g2, name, n0[0], n0[1], "#fff6dc", { shear: 1, step: true }); g2.globalAlpha = 1;
+      g2.globalAlpha = 0.5 * k; poly(g2, faceQ(C, "L", C[0], C[2], 26 * S, 34 * S), "#ff4b3e");
+      g2.globalAlpha = 0.3 * k; text(g2, name, n0[0] - 1, n0[1], "#ffe39a", nf); text(g2, name, n0[0] + 1, n0[1], "#ffe39a", nf);
+      g2.globalAlpha = k; text(g2, name, n0[0], n0[1], "#fff6dc", nf); g2.globalAlpha = 1;
     } });
     // the ticket booth by the carpet: a gold dome, glass all round, the cashier inside
-    const K = [mid + 1.05, hb3 + 0.65, mid + 1.85, hb3 + 1.2];
+    const K = [mid - 0.75 * S - 1.15, hb3 + 0.65 * S, mid - 0.75 * S - 0.35, hb3 + 0.65 * S + 0.55];
     box(g, K[0], K[1], K[2], K[3], 0, 7, shade(red, 0.1), red, redD);
     box(g, K[0], K[1], K[2], K[3], 7, 17, "#c7b07a", "#58707c", "#465a64");
-    const cq = onFace(K, "L", (K[0] + K[2]) / 2, 7, -0.25);
+    const kc = (K[0] + K[2]) / 2, cq = onFace(K, "L", kc, 7, -0.25);
     px(g, cq[0] - 2, cq[1] - 5, 5, 5, red); px(g, cq[0] - 1, cq[1] - 9, 3, 4, "#e0ac84"); px(g, cq[0] - 1, cq[1] - 10, 3, 1, "#3a2a1c");
     list.push({ q: faceQ(K, "L", K[0] + 0.05, K[2] - 0.05, 7.5, 16.5), hr: { thr: 0.1, off: 1470, allNight: false, early: -1 }, c: "#ffe2a8", a: 0.5 });
     for (const a of [K[0] + 0.02, (K[0] + K[2]) / 2, K[2] - 0.02]) seg(g, onFace(K, "L", a, 7), onFace(K, "L", a, 17), gold);
     box(g, K[0] - 0.08, K[1] - 0.08, K[2] + 0.08, K[3] + 0.08, 17, 19, gold, goldD, shade(goldD, -0.2));
     const dm = P((K[0] + K[2]) / 2, (K[1] + K[3]) / 2, 19);
     px(g, dm[0] - 3, dm[1] - 2, 7, 2, gold); px(g, dm[0] - 2, dm[1] - 4, 5, 2, gold); px(g, dm[0] - 1, dm[1] - 5, 3, 1, shade(gold, 0.2)); px(g, dm[0], dm[1] - 7, 1, 2, "#fff3c4");
-    lampPool(mid, fp[3] - 0.4, 30, 0.15);
+    // a lamp either side of the carpet at the street (drawn with the queue, which stands behind them)
+    const lamps = [[mid - 0.75 * S - 0.6, b[3] - 0.5], [mid + 0.75 * S + 0.6, b[3] - 0.5]];
+    for (const [a, v] of lamps) { const q = P(a, v); halo(false, q[0], q[1] - 18, 6, 0.2); lampPool(a, v, 22, 0.2); }
+    lampPool(mid, hb3 + 1.2 * S, 30 * S, 0.15);
     city.box = {
-      board: C, mid, hb3, b, fp,
-      door: onFace(T1, "L", mid, 8),
-      // where the queue stands: at the booth's window, then along the front and round the corner
-      spots: [[mid + 1.45, hb3 + 1.62], [mid + 2.2, hb3 + 1.72], [mid + 2.95, hb3 + 1.72],
-        [b[2] + 0.32, hb3 + 1.15], [b[2] + 0.32, hb3 + 0.4], [b[2] + 0.32, hb3 - 0.35], [b[2] + 0.32, hb3 - 1.1], [b[2] + 0.32, hb3 - 1.85], [b[2] + 0.32, hb3 - 2.6]],
-      posts: [[mid - 0.8, hb3 + 0.7], [mid - 0.8, fp[3] - 0.15], [mid + 0.8, hb3 + 1.35], [mid + 0.8, fp[3] - 0.15]],
-      hits: [bbox([P(b[0], hb3, 0), P(b[2], hb3, 0), P(b[2], b[1], 0), P(b[0], b[1], h), P(b[2], b[1], h), P(b[0], fp[3], 0), P(b[2] + 0.5, fp[3], 0), P(b[2] + 0.5, b[1], 0)]),
-        bbox([P(T1[0], T1[3], 48), P(T1[2], T1[3], 48), P(T1[2], T1[1], 48), [star[0] - 3, star[1] - 3]])],
+      board: C, mid, hb3, b, fp, S, lamps,
+      door: onFace(T1, "L", mid, 8 * S),
+      // where the queue stands: at the booth's window, five along the front, then back along a rope
+      spots: Array.from({ length: 9 }, (_, i) => (i < 5 ? [kc - 0.75 * i, K[3] + 0.45 + (i % 2) * 0.05] : [kc - 0.75 * (9 - i), K[3] + 1.4 + (i % 2) * 0.05])),
+      // the posts of the velvet ropes along the carpet and between the rows of the queue, and which
+      // of them each rope joins
+      posts: [[mid - 0.75 * S - 0.15, hb3 + 0.65 * S], [mid - 0.75 * S - 0.15, (hb3 + fp[3]) / 2 + 0.6], [mid - 0.75 * S - 0.15, fp[3] - 0.15],
+        [mid + 0.75 * S + 0.15, hb3 + 0.65 * S], [mid + 0.75 * S + 0.15, (hb3 + fp[3]) / 2 + 0.6], [mid + 0.75 * S + 0.15, fp[3] - 0.15],
+        [kc - 2.55, K[3] + 0.95], [kc + 0.4, K[3] + 0.95]],
+      ropes: [[0, 1], [1, 2], [3, 4], [4, 5], [6, 7]],
+      // where to click it: the hall in slices, so the lot behind its roof stays clickable, the plaza,
+      // and last the tower, where its name and the pointer show
+      hits: Array.from({ length: 6 }, (_, i) => {
+        const u0 = b[0] + ((b[2] - b[0]) * i) / 6, u1 = b[0] + ((b[2] - b[0]) * (i + 1)) / 6;
+        return bbox([P(u0, b[1], h), P(u1, b[1], h), P(u0, hb3, 0), P(u1, hb3, 0)].concat(i === 5 ? [P(b[2], b[1], 0)] : []));
+      }).concat([bbox([P(b[0], hb3, 0), P(b[2], hb3, 0), P(b[0], fp[3], 0), P(b[2], fp[3], 0)]),
+        bbox([P(T1[0], T1[3], 48 * S), P(T1[2], T1[3], 48 * S), P(T1[2], T1[1], 48 * S), [star[0] - 3 * S, star[1] - 3 * S]])]),
     };
   }
   // The studio's own backlot sets behind the left wall: a western street and a castle.
@@ -1956,7 +2009,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     px(g, b[0], b[1] - h, 1, h, "#3a3d42"); px(g, b[0] - 1, b[1] - 1, 3, 1, "#3a3d42");
     line(g, b[0], b[1] - h, head[0], head[1], "#3a3d42");
     px(g, head[0] - 1, head[1], 3, 1, "#2c2f33"); px(g, head[0] - 1, head[1] + 1, 3, 1, "#cfc9b0");
-    city.emF.push({ thr, f: (g2, k) => { g2.globalAlpha = k; px(g2, head[0] - 1, head[1] + 1, 3, 1, "#fff4cc"); g2.globalAlpha = 1; } });
+    city.emF.push({ thr, at: head, f: (g2, k) => { g2.globalAlpha = k; px(g2, head[0] - 1, head[1] + 1, 3, 1, "#fff4cc"); g2.globalAlpha = 1; } });
     halo(false, head[0], head[1] + 1, 5, thr);
     lampPool(s === "R" ? gx - 1.2 : gx, s === "R" ? gy : gy - 1.2, 22, thr);
   }
@@ -2714,15 +2767,30 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   function boxOfficeLive(g, t, Lt) {
     const B = city.box;
     if (!B || !castBy.has(BOXOFFICE)) return [];
-    const bo = boxNow(), tt = reduced ? 0 : t, k = clamp01((Lt.dark - 0.15) / 0.25), C = B.board, o = boxG;
+    const bo = boxNow(), tt = reduced ? 0 : t, k = clamp01((Lt.dark - 0.15) / 0.25), C = B.board, o = boxG, S = B.S || 1;
     o.clearRect(0, 0, W, H);
     // the queue and the posts of its ropes, the farthest first
     const n = queueOf(bo), stuffs = [];
     for (let i = 0; i < n; i++) stuffs.push({ d: B.spots[i][0] + B.spots[i][1], i });
     for (const q of B.posts) stuffs.push({ d: q[0] + q[1], post: q });
+    for (const q of B.lamps || []) stuffs.push({ d: q[0] + q[1], lamp: q });
+    for (const [i, j] of B.ropes || []) {  // the velvet ropes in short lengths, so each takes its turn between the people
+      const [ax, ay] = B.posts[i], [cx, cy] = B.posts[j], m = Math.max(1, Math.ceil(Math.hypot(cx - ax, cy - ay) / 0.5));
+      for (let s = 0; s < m; s++) {
+        const r0 = [ax + ((cx - ax) * s) / m, ay + ((cy - ay) * s) / m], r1 = [ax + ((cx - ax) * (s + 1)) / m, ay + ((cy - ay) * (s + 1)) / m];
+        stuffs.push({ d: (r0[0] + r0[1] + r1[0] + r1[1]) / 2 + 0.01, rope: [r0, r1] });
+      }
+    }
     stuffs.sort((a, b) => a.d - b.d);
     for (const it of stuffs) {
       if (it.post) { const q = P(it.post[0], it.post[1]); px(o, q[0], q[1] - 8, 1, 8, "#9c7426"); px(o, q[0] - 1, q[1] - 9, 3, 2, "#e8c25f"); px(o, q[0] - 1, q[1], 3, 1, "#6b4a18"); continue; }
+      if (it.rope) { const a = P(it.rope[0][0], it.rope[0][1], 6), c = P(it.rope[1][0], it.rope[1][1], 6); seg(o, a, c, "#8e1b2a"); seg(o, [a[0], a[1] + 1], [c[0], c[1] + 1], "#5a0f18"); continue; }
+      if (it.lamp) {  // a gold post, a white globe
+        const q = P(it.lamp[0], it.lamp[1]), top = q[1] - 19;
+        px(o, q[0] - 1, q[1] - 2, 3, 2, "#3a3530"); px(o, q[0], top + 4, 1, 15, "#9c7426"); px(o, q[0] - 1, top + 3, 3, 1, "#d9a441");
+        px(o, q[0] - 1, top, 3, 3, "#f4efe2"); px(o, q[0] - 2, top + 1, 5, 1, "#f4efe2");
+        continue;
+      }
       const [gx, gy] = B.spots[it.i], q = P(gx, gy), sd = "box:" + it.i, h = hash(sd);
       const shuffle = !reduced && Math.floor((tt + (h % 5000)) / 1300) % 6 === 0;  // now and then someone shifts their weight
       const who = look(sd, { shirt: pick(["#3b82d6", "#2fae66", "#e89a2c", "#9b59d0", "#e0533d", "#1fb5a8", "#d94f8a", "#4a4f57"], h >>> 3),
@@ -2730,39 +2798,38 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       o.globalAlpha = 0.3; ellipse(o, q[0], q[1], 4, 2, "#0b0c0e"); o.globalAlpha = 1;
       o.drawImage(personSprite(who, true), q[0] - 4, q[1] - 16);
     }
-    for (let i = 0; i + 1 < B.posts.length; i += 2) {  // the velvet ropes, either side of the carpet
-      const a = P(B.posts[i][0], B.posts[i][1], 6), c = P(B.posts[i + 1][0], B.posts[i + 1][1], 6);
-      seg(o, a, c, "#8e1b2a"); seg(o, [a[0], a[1] + 1], [c[0], c[1] + 1], "#5a0f18");
-    }
-    // the news on the letter board, moving right to left when it is longer than the board
-    const news = boxNews(bo), tw = textW(news), a0 = C[0] + 0.25, a1 = C[2] - 0.25, bw = 2 * Math.round(((a1 - a0) * 8) / 2), ztop = 25;
-    const start = onFace(C, "L", a0, ztop);
+    // the news on the letter board, its letters S pixels to a pixel, moving right to left when it is
+    // longer than the board
+    const tf = { shear: 1, step: true, scale: S }, news = boxNews(bo), tw = textW(news, tf), a0 = C[0] + 0.25 * S, a1 = C[2] - 0.25 * S, bw = 2 * Math.round(((a1 - a0) * 8) / 2);
+    const start = onFace(C, "L", a0, 25 * S);
     let off = Math.floor((bw - tw) / 2);
-    if (tw > bw) off = reduced ? 0 : bw - (Math.floor(tt / 70) * 2) % (tw + bw + 12);
+    if (tw > bw) off = reduced ? 0 : bw - (Math.floor((tt * S) / 70) * 2) % (tw + bw + 12);
     off -= off % 2;
-    const clipBoard = (gg) => { gg.beginPath(); const qq = faceQ(C, "L", a0, a1, 19.5, 25.6); gg.moveTo(qq[0][0], qq[0][1]); for (const v of qq.slice(1)) gg.lineTo(v[0], v[1]); gg.closePath(); gg.clip(); };
-    if (news) { o.save(); clipBoard(o); text(o, news, start[0] + off, start[1] + off / 2, "#2b1d0e", { shear: 1, step: true }); o.restore(); }
+    const clipBoard = (gg) => { gg.beginPath(); const qq = faceQ(C, "L", a0, a1, 19.5 * S, 25.6 * S); gg.moveTo(qq[0][0], qq[0][1]); for (const v of qq.slice(1)) gg.lineTo(v[0], v[1]); gg.closePath(); gg.clip(); };
+    if (news) { o.save(); clipBoard(o); text(o, news, start[0] + off, start[1] + off / 2, "#2b1d0e", tf); o.restore(); }
     // the bulbs along the top of the marquee, chasing
     const chase = reduced ? 0 : Math.floor(tt / 160), bulbsAt = [];
-    for (let a = C[0] + 0.06, i = 0; a <= C[2] - 0.05; a += 0.25, i++) bulbsAt.push([onFace(C, "L", a, 35.2), i]);
+    for (let a = C[0] + 0.06 * S, i = 0; a <= C[2] - 0.05 * S; a += 0.25 * S, i++) bulbsAt.push([onFace(C, "L", a, 35.2 * S), i]);
     const lit = (i) => !bo || bo.error ? false : (i + chase) % 3 !== 0;
-    for (const [q, i] of bulbsAt) px(o, q[0], q[1], 1, 1, lit(i) ? "#ffe39a" : "#6e5a3a");
+    for (const [q, i] of bulbsAt) px(o, q[0], q[1], S, S, lit(i) ? "#ffe39a" : "#6e5a3a");
     // lit like everyone on the lot
     if (Lt.mul !== "#ffffff" || Lt.hazeA > 0.004) { maskG.clearRect(0, 0, W, H); maskG.drawImage(boxC, 0, 0); tint(boxG, maskC, Lt, mix(Lt.mul, "#ffffff", 0.2), 0.7); }
     g.drawImage(boxC, 0, 0);
     if (k > 0) {  // after dark: the letter board lit from behind, the bulbs aglow
       g.save(); clipBoard(g);
-      g.globalAlpha = 0.85 * k; poly(g, faceQ(C, "L", a0 - 0.2, a1 + 0.2, 19.4, 25.8), "#fff3c8");
-      g.globalAlpha = k; if (news) text(g, news, start[0] + off, start[1] + off / 2, "#2b1d0e", { shear: 1, step: true });
+      g.globalAlpha = 0.85 * k; poly(g, faceQ(C, "L", a0 - 0.2 * S, a1 + 0.2 * S, 19.4 * S, 25.8 * S), "#fff3c8");
+      g.globalAlpha = k; if (news) text(g, news, start[0] + off, start[1] + off / 2, "#2b1d0e", tf);
       g.restore();
       g.save(); g.globalCompositeOperation = "lighter";
-      for (const [q, i] of bulbsAt) if (lit(i)) { g.globalAlpha = 0.2 * k; px(g, q[0] - 1, q[1] - 1, 3, 3, "#ffc46b"); }
+      for (const [q, i] of bulbsAt) if (lit(i)) { g.globalAlpha = 0.2 * k; px(g, q[0] - S, q[1] - S, 3 * S, 3 * S, "#ffc46b"); }
       g.restore();
-      g.globalAlpha = k; for (const [q, i] of bulbsAt) if (lit(i)) px(g, q[0], q[1], 1, 1, "#fff6d0");
+      g.globalAlpha = k; for (const [q, i] of bulbsAt) if (lit(i)) px(g, q[0], q[1], S, S, "#fff6d0");
+      for (const [a, v] of B.lamps || []) { const q = P(a, v), top = q[1] - 19; px(g, q[0] - 1, top, 3, 3, "#fff8dc"); px(g, q[0] - 2, top + 1, 5, 1, "#fff8dc"); }  // and its lamps
       g.globalAlpha = 1;
     }
-    const r = B.spots[Math.max(0, n - 1)], qr = n ? P(r[0], r[1]) : null;
-    return qr ? B.hits.concat([{ x: Math.min(qr[0], P(B.spots[0][0], B.spots[0][1])[0]) - 5, y: qr[1] - 17, w: Math.abs(P(B.spots[0][0], B.spots[0][1])[0] - qr[0]) + 10, h: 20 }]) : B.hits;
+    if (!n) return B.hits;
+    const q0 = P(B.spots[0][0], B.spots[0][1]), qn = P(B.spots[n - 1][0], B.spots[n - 1][1]);  // and the queue
+    return [{ x: Math.min(q0[0], qn[0]) - 5, y: Math.min(q0[1], qn[1]) - 17, w: Math.abs(q0[0] - qn[0]) + 10, h: Math.abs(q0[1] - qn[1]) + 20 }].concat(B.hits);
   }
   function flyers(g, t, Lt) {
     const z = trendsState();
@@ -3731,6 +3798,11 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     for (let i = hits.length - 1; i >= 0; i--) if (hits[i].key === key) return hits[i];
     return staticHits.filter((h) => h.key === key).sort((a, b) => a.pri - b.pri)[0] || null;
   }
+  function wholeOf(key) {  // all of someone you can click (the box office is a few parts), to bring them into view
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const h of hits) if (h.key === key) { x0 = Math.min(x0, h.x); y0 = Math.min(y0, h.y); x1 = Math.max(x1, h.x + h.w); y1 = Math.max(y1, h.y + h.h); }
+    return x1 > x0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : rectOf(key);
+  }
   function arrow(g, x, y) {
     x = Math.round(x); y = Math.round(y);
     for (let i = 0; i < 4; i++) { px(g, x - 4 + i, y - 6 + i, 9 - 2 * i, 1, "#1d1a15"); }
@@ -3905,7 +3977,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     selected = key;
     if (fresh && m.reads) reading.t0 = Date.now();  // from the top of the list
     fillDialog(m, fresh);
-    const r = rectOf(key);  // bring them into view, and keep the box clear of them
+    const r = wholeOf(key);  // bring them into view, and keep the box clear of them
     reveal(r);
     dialog.classList.toggle("right", !!r && panX + (r.x + r.w / 2) * scale * zoom < viewW() * 0.48);
     dialog.hidden = false;
@@ -4235,10 +4307,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const next = d > 0 ? levels.find((z) => z > zoom + 1e-6) : levels.filter((z) => z < zoom - 1e-6).pop();
     if (next) zoomTo(next, ox, oy);
   }
-  function reveal(r) {  // zoomed in, bring someone into the middle of the view when they are out of it
+  function reveal(r) {  // zoomed in, bring someone into the middle of the view when they are out of it, or mostly out
     if (zoom === 1 || !r) return;
     const k = scale * zoom, vw = viewW(), vh = viewH(), x = panX + (r.x + r.w / 2) * k, y = panY + (r.y + r.h / 2) * k;
-    if (x > 24 && x < vw - 24 && y > 24 && y < vh - 24) return;
+    const seen = (a, n, v) => Math.max(0, Math.min(a + n, v - 24) - Math.max(a, 24)) / Math.max(1, Math.min(n, v - 48));
+    const most = seen(panX + r.x * k, r.w * k, vw) * seen(panY + r.y * k, r.h * k, vh) >= 0.6;  // a big building cut by the edge
+    if (x > 24 && x < vw - 24 && y > 24 && y < vh - 24 && most) return;
     panX = vw / 2 - (r.x + r.w / 2) * k; panY = vh / 2 - (r.y + r.h / 2) * k;
     applyZoom();
   }
