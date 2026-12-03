@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import base64
 import contextlib
 import fnmatch
 import http.client
@@ -23,6 +24,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -679,8 +681,8 @@ class ChannelTest(TempDirTest):
                     "vps2": UsageLimitTest.limited(3, hours_total=week, stuck_handovers=2)}
         with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: dict(statuses[n.name], node=n.name)):
             p = fleet.health_problems(cfg, argparse.Namespace(min_disk_pct=15, max_backlog=25))
-        self.assertIn("(new Space Facts jobs wait there too, unless you move them with fleet handover)",
-                      p["vps1:limit"])
+        self.assertIn("(new Space Facts jobs wait there too, unless you move them with fleet handover or move its "
+                      "work from the next video on with fleet relay vps1 to another VPS)", p["vps1:limit"])
         self.assertFalse([m for m in p.values() if re.search(r"[<>`]", m)])  # plain text for every chat app
         self.assertIn("fleet dispatch sends new jobs to other VPSs meanwhile", p["vps2:limit"])
         self.assertIn("2 job(s) stopped halfway through a handover", p["vps2:handover"])
@@ -703,7 +705,8 @@ class HandoverTest(TempDirTest):
             self.assertEqual((n.name, command.split()[-2:]), ("vps1", ["jobs", "--json"]))
             return subprocess.CompletedProcess([], 0, json.dumps(listing).encode(), b"")
 
-        def fake_hand_over(c, frm, to, jid):
+        def fake_hand_over(c, frm, to, jid, extra=None, fresh_only=False):
+            self.assertEqual(extra, {"relay": None})  # no relay here: a job never carries one to vps2
             if jid in fail:
                 raise fleet.FleetError(f"{jid} stays on {frm.name}: boom")
             moved.append(jid)
@@ -1415,10 +1418,47 @@ class StudioTest(TempDirTest):
         pixel = (fleet.STUDIO_DIR / "pixel.html").read_text(encoding="utf-8")
         self.assertTrue(pixel.lower().startswith("<!doctype html>"))
         shared = (fleet.STUDIO_DIR / "studio-data.js").read_text(encoding="utf-8")
+        lab = (fleet.STUDIO_DIR / "lab.html").read_text(encoding="utf-8")
+        airlock = (fleet.STUDIO_DIR / "airlock.js").read_text(encoding="utf-8")
+        stage = (fleet.STUDIO_DIR / "stage.html").read_text(encoding="utf-8")
+        zeppelin = (fleet.STUDIO_DIR / "zeppelin.html").read_text(encoding="utf-8")
+        self.assertTrue(lab.lower().startswith("<!doctype html>"))
+        self.assertTrue(stage.lower().startswith("<!doctype html>"))
+        self.assertTrue(zeppelin.lower().startswith("<!doctype html>"))
         for page in (board, pixel):  # the shared script comes first, and the views link to each other
             self.assertLess(page.index('<script src="studio-data.js"></script>'), page.index("FleetStudio"))
         self.assertIn('href="pixel.html"', board)
         self.assertIn('href="index.html"', pixel)
+        for page in (board, pixel, lab, stage, zeppelin):  # every view reaches the lab, a stage or the zeppelin, through the airlock
+            self.assertIn('<script src="airlock.js"></script>', page)
+            self.assertIn("FleetAirlock", page)
+        for page in (board, pixel):
+            self.assertIn('href="lab.html"', page)
+        self.assertIn('href="pixel.html"', lab)
+        self.assertIn('href="index.html"', lab)
+        self.assertIn("window.FleetAirlock = {", airlock)
+        # The lab opens in the same page, in a frame under the doors: full screen stays, and the
+        # doors go into the full screen element. Where no frame opens, it is a page of its own.
+        for part in ('const LAYER = "fleet-lab"', "frame.name = LAYER", "document.fullscreenElement", "insertBefore(frame, el)",
+                     "history.pushState", "securitypolicyviolation", 'go(page + "#enter")', "e.source !== layer.frame.contentWindow",
+                     'go(to === "lot" ? "pixel.html#" + look.from : boardHref)', 'e.data.to === "back" ? layer.from', 'e.data.href === "studio.html" ? "studio.html" : "index.html"'):
+            self.assertIn(part, airlock)
+        self.assertIn('from: "lot", door: labDoorOnScreen, isFull, toggleFull', pixel)
+        self.assertIn('from: "board"', board)
+        for part in ('id="to-board"', "AL.ready(doors)", 'to: "board"'):
+            self.assertIn(part, lab)
+        # Full screen is the whole page, which scrolls on under the picture: to the call sheet on the
+        # lot, to the console in the lab. In its frame, the lab asks the page around for it.
+        for part in ("root.requestFullscreen", "html.lot-full .still { order: -1; }", "if (!e.ctrlKey && !e.metaKey) {"):
+            self.assertIn(part, pixel)
+        self.assertNotIn("film.requestFullscreen", pixel)
+        for part in ('id="full"', "AL.askFull()", "html.lab-full .bay", "full: setFull", "root.requestFullscreen"):
+            self.assertIn(part, lab)
+        for part in ('fleetLab: "full"', 'what === "full"', "fullChanged", "f !== document.documentElement"):
+            self.assertIn(part, airlock)
+        for part in ('fetch("api/lab"', '"api/hermes/events?after="', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")',
+                     'id="h-mic"', "speechSynthesis", "processLocally"):
+            self.assertIn(part, lab)  # the lab reads and writes with its key, and talks with Hermes by voice too
         for control in ('id="t-auto"', 'id="t-slider"', 'id="t-lapse"', 'id="t-full"', "requestFullscreen", "wakeLock", 'id="z-in"',
                         'id="z-out"', 'id="w-season"', 'id="w-pick"', 'id="s-sound"', 'id="r-open"', 'id="r-strip"', 'id="d-watch"'):
             self.assertIn(control, pixel)  # time all day, zoom, full screen, weather, sound, replay, the screen
@@ -1427,14 +1467,56 @@ class StudioTest(TempDirTest):
         for part in ("function at(", "function spans(", "function strip(", "function play("):
             self.assertIn(part, shared)
         self.assertIn('fetch("api/studio"', shared)
-        for text in (board, pixel, shared):
+        # Each stage's inside, from the lot's buildings and the board's cards, in the stage's colour:
+        # its videos (watch, pull, delete into the PC's bin), what it makes, its disk and memory.
+        for page in (board, pixel):
+            self.assertIn('"stage.html?vps=" + encodeURIComponent(', page)
+            self.assertIn("stageLook(", page)
+        for part in ('fetch("api/stage?vps="', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")', "AL.ready(doors)",
+                     'AL.arrive("stage"', 'id="full"', "AL.askFull()", "html.stage-full .bay", "full: setFull", 'href="pixel.html"',
+                     'href="index.html"', 'to: to || "back"', "/^[a-z0-9][a-z0-9-]{0,62}$/", "FS.stageHue"):
+            self.assertIn(part, stage)
+        for op in ("look", "pull", "delete", "free", "restore", "purge", "empty-bin"):
+            self.assertIn(f'"{op}"', stage)  # every change the stage API takes has a button
+        # Each way in has its own look: the lab's blast doors, a stage's iris and clapperboard in its
+        # colour, with its number, its VPS and its channels, and the zeppelin's clouds and porthole.
+        for part in ('style: "lab"', 'style: "film"', 'style: "sky"', "function stageLook(no, name, color, channels)",
+                     "function zeppelinLook()", "from-zeppelin", "function sayInPixels(", "stageLook, zeppelinLook"):
+            self.assertIn(part, airlock)
+        for page in (board, pixel):  # the zeppelin, from the board's switch and from the lot
+            self.assertIn('href: "zeppelin.html"', page)
+            self.assertIn("zeppelinLook()", page)
+        self.assertIn('href="zeppelin.html"', board)
+        self.assertIn('came === "from-zeppelin"', pixel)
+        # Inside the zeppelin: the trend looker, and Hermes' pitches to answer with the lab's key.
+        for part in ('fetch("api/zeppelin"', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")', "AL.ready(doors)",
+                     'AL.arrive("zeppelin"', 'id="full"', "AL.askFull()", "html.stage-full .bay", "full: setFull",
+                     'href="pixel.html"', 'href="index.html"', "/^https:\\/\\/(www\\.)?youtube\\.com\\/watch\\?v="):
+            self.assertIn(part, zeppelin)
+        for op in ("go", "shift", "drop"):
+            self.assertIn(f'act("{op}"', zeppelin)  # every answer the zeppelin API takes has a button
+        for text in (board, pixel, shared, lab, airlock, stage, zeppelin):
             self.assertLessEqual(set(re.findall(r"https?://([^/\"'\s?)]+)", text)),
                                  {"fonts.googleapis.com", "fonts.gstatic.com"})
         files = fleet.studio_files()
         sounds = {f"/sounds/lot-{n}.mp3" for n in re.findall(r'"([a-z0-9-]+)"', re.search(
             r"const SOUND_FILES = \[([^\]]*)\]", pixel).group(1))}
         self.assertEqual(len(sounds), 13)  # every sound the lot asks for is served
-        self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js"} | sounds)
+        lab_sounds = {f"/sounds/lab-{n}.mp3" for n in re.findall(r'"([a-z0-9-]+)"', re.search(
+            r"const LAB_FILES = \[([^\]]*)\]", lab).group(1))}
+        self.assertEqual(len(lab_sounds), 10)  # and every sound the lab asks for
+        stage_sounds = {f"/sounds/{n}.mp3" for n in re.findall(r':\s*"([a-z0-9-]+)"', re.search(
+            r"const FILES = \{([^}]*)\}", stage).group(1))}
+        self.assertTrue({"/sounds/stage-reel.mp3", "/sounds/stage-bin.mp3"} <= stage_sounds)
+        self.assertLessEqual(stage_sounds, set(files))  # and every sound a stage asks for
+        zep_sounds = {f"/sounds/{n}.mp3" for n in re.findall(r':\s*"([a-z0-9-]+)"', re.search(
+            r"const FILES = \{([^}]*)\}", zeppelin).group(1))}
+        self.assertEqual(len(zep_sounds), 8)
+        self.assertLessEqual(zep_sounds, set(files))  # and every sound the zeppelin asks for
+        sounds |= lab_sounds | {p for p in files if p.startswith("/sounds/stage-")}
+        self.assertEqual(len([p for p in sounds if p.startswith("/sounds/stage-")]), 6)
+        self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/stage.html",
+                                      "/zeppelin.html", "/airlock.js"} | sounds)
         for path in sounds:
             body, ctype = files[path]
             self.assertEqual(ctype, "audio/mpeg")
@@ -1447,6 +1529,9 @@ class StudioTest(TempDirTest):
         js, ctype = files["/studio-data.js"]
         self.assertTrue(js.startswith(b"window.FLEET_STUDIO_LIVE = true;\n") and ctype.startswith("text/javascript"))
         self.assertEqual(files["/pixel.html"][0], pixel.encode("utf-8"))
+        self.assertEqual(files["/lab.html"], (lab.encode("utf-8"), "text/html; charset=utf-8"))
+        self.assertEqual(files["/airlock.js"], (airlock.encode("utf-8"), "text/javascript; charset=utf-8"))
+        self.assertEqual(files["/stage.html"], (stage.encode("utf-8"), "text/html; charset=utf-8"))
 
     def args(self, **kw):
         return argparse.Namespace(**dict(dict(port=8740, tailnet=False, every=20, no_browser=True, json=False), **kw))
@@ -1483,8 +1568,13 @@ class StudioTest(TempDirTest):
     def test_serves_this_computer_only_by_default(self):
         rc, out, srv, allowed, browser = self.run_studio(make_cfg(self.tmp, "vps1", "vps2"))
         self.assertEqual((rc, srv.server_address, allowed), (0, ("127.0.0.1", 8740), fleet.LOOPBACK_NAMES))
-        self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html)", out)
-        self.assertIn("only watches", out)
+        self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
+                      "the lab: http://127.0.0.1:8740/lab.html)", out)
+        self.assertIn("Only three places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
+                      "inside of a stage, where you\ncan delete a video (its VPS lets it go once this computer has it",
+                      out)
+        self.assertIn("and the zeppelin, where you answer Hermes' pitches.\n", out)
+        self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
         browser.assert_not_called()
@@ -1497,6 +1587,7 @@ class StudioTest(TempDirTest):
         self.assertEqual((rc, srv.server_address), (0, ("100.101.102.103", 9000)))
         self.assertEqual(allowed, {"100.101.102.103", "my-pc.tailnet-name.ts.net", "my-pc"})
         self.assertIn("Fleet studio: http://my-pc.tailnet-name.ts.net:9000/", out)
+        self.assertRegex(out, r"open http://my-pc\.tailnet-name\.ts\.net:9000/lab\.html#key=[A-Za-z0-9_-]{20,}\n")
         browser.assert_called_once_with("http://my-pc.tailnet-name.ts.net:9000/")
 
     def test_tailscale_self(self):
@@ -1511,6 +1602,1348 @@ class StudioTest(TempDirTest):
         with mock.patch.object(fleet, "tailscale_binary", return_value=None):
             with self.assertRaisesRegex(fleet.FleetError, "not installed"):
                 fleet.tailscale_self()
+
+
+# --------------------------------------------------------------------------- the lab
+
+class LabTest(TempDirTest):
+    """The lab's file, what it gives each channel's jobs, proposals and `fleet lab`."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.nodes["vps2"].channels = "Cooking, History"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.sfx = fleet.skills_listed()[0]["name"]  # a skill every VPS has
+
+    def lab(self, *argv) -> str:
+        """`fleet lab ARGV` as typed: what it printed."""
+        rc, out, _ = quietly(fleet.cmd_lab, self.cfg, fleet.parse_cli(["lab", *argv]))
+        self.assertEqual(rc, 0)
+        return out
+
+    def test_switches(self):
+        on = {"on": True, "only": [], "except": []}
+        off = {"on": False, "only": [], "except": []}
+        sw = fleet.flip(on, False, "Cooking")
+        self.assertEqual(sw, {"on": True, "only": [], "except": ["Cooking"]})
+        self.assertFalse(fleet.switch_applies(sw, "cooking"))  # channel names match loosely
+        self.assertTrue(fleet.switch_applies(sw, "History"))
+        self.assertEqual(fleet.flip(sw, True, "COOKING"), on)
+        self.assertEqual(fleet.flip(sw, False), off)  # without a channel: everywhere
+        sw = fleet.flip(off, True, "History")
+        self.assertEqual(sw, {"on": True, "only": ["History"], "except": []})
+        self.assertTrue(fleet.switch_applies(sw, "history") and not fleet.switch_applies(sw, "Cooking"))
+        sw = fleet.flip(sw, True, "Cooking")
+        self.assertEqual(sw["only"], ["History", "Cooking"])
+        self.assertEqual(fleet.flip(fleet.flip(sw, False, "History"), False, "Cooking"), off)  # the last one: off
+        self.assertEqual(fleet.flip(off, False, "Cooking"), off)
+        self.assertEqual([fleet.switch_words(x) for x in (on, off, {"only": ["History"]}, {"except": ["Cooking", "History"]})],
+                         ["on", "off", "on for History", "on except for Cooking, History"])
+        self.assertEqual(fleet.clean_switch("junk"), on)
+
+    def test_kit_and_stamp(self):
+        hook = self.tmp / "hook.md"
+        hook.write_text("---\nname: hook-writer\ndescription: Writes the first 3 seconds\n---\n\nOpen with a question.\n",
+                        encoding="utf-8")
+        self.assertIn("added the skill hook-writer\nIt goes into each job of its channels from the next one sent",
+                      self.lab("add", "skill", "hook-writer", "--file", str(hook)))
+        self.assertIn("added the subagent fact-checker for History",
+                      self.lab("add", "agent", "fact-checker", "--about", "Checks each fact", "--body", "Check every number.",
+                               "--tools", "Read, WebSearch", "--model", "haiku", "--channel", "History"))
+        self.lab("add", "rule", "short", "--body", "Keep videos under 60 seconds.")
+        self.lab("add", "mcp", "brave-search", "--command", "npx", "--args=-y @brave/brave-search-mcp-server", "--env",
+                 "BRAVE_API_KEY=${BRAVE_API_KEY}", "--channel", "Cooking")
+        self.assertEqual(self.lab("off", "tool", "WebSearch", "--channel", "cooking"),
+                         "tool WebSearch: on except for Cooking\n")
+        self.assertEqual(self.lab("off", "vps-skill", self.sfx), f"VPS skill {self.sfx}: off\n")
+        self.assertEqual(self.lab("set", "model=sonnet", "budget=4"),
+                         "harness for every channel: model sonnet, budget $4.00 a video\n")
+        self.assertEqual(self.lab("set", "--channel", "history", "effort=high", "turns=300"),
+                         "harness for History: effort high, 300 turns\n")
+        d = fleet.load_lab(self.cfg)
+        kit = fleet.lab_kit(d, "Cooking")
+        self.assertEqual([f["path"] for f in kit["files"]], [".claude/skills/hook-writer/SKILL.md", ".claude/rules/lab-short.md"])
+        self.assertEqual(kit["files"][0]["content"], hook.read_text(encoding="utf-8"))  # a whole SKILL.md goes as it is
+        self.assertEqual(kit["files"][1]["content"], "Keep videos under 60 seconds.\n")
+        brave = {"type": "stdio", "command": "npx", "args": ["-y", "@brave/brave-search-mcp-server"], "env": {"BRAVE_API_KEY": "${BRAVE_API_KEY}"}}
+        self.assertEqual(kit["servers"], {"brave-search": brave})
+        self.assertEqual(kit["settings"], {"permissions": {"deny": ["WebSearch"]}, "skillOverrides": {self.sfx: "off"},
+                                           "enabledMcpjsonServers": ["brave-search"]})
+        self.assertEqual(kit["harness"], {"model": "sonnet", "max_budget_usd": 4.0})
+        history = fleet.lab_kit(d, "History")
+        self.assertEqual([f["path"] for f in history["files"]], [".claude/skills/hook-writer/SKILL.md",
+                                                                 ".claude/agents/fact-checker.md", ".claude/rules/lab-short.md"])
+        self.assertEqual(history["files"][1]["content"], '---\nname: fact-checker\ndescription: "Checks each fact"\n'
+                                                         'tools: "Read, WebSearch"\nmodel: haiku\n---\n\nCheck every number.\n')
+        self.assertEqual((history["servers"], history["denied"], history["hidden"]), ({}, [], [self.sfx]))
+        self.assertEqual(history["harness"], {"model": "sonnet", "max_budget_usd": 4.0, "effort": "high", "max_turns": 300})
+
+        own_settings = {"permissions": {"allow": ["Bash(ffmpeg *)"], "deny": ["Bash(rm *)"]}}
+        own_mcp = {"mcpServers": {"mine": {"type": "http", "url": "https://203.0.113.5/mcp"}}}
+        job = fleet.validate_job({"prompt": "make it", "channel": "Cooking", "model": "opus", "max_turns": 50, "files": [
+            {"path": ".claude/settings.local.json", "content": json.dumps(own_settings)},
+            {"path": ".mcp.json", "content": json.dumps(own_mcp)}, {"path": "brief.md", "content": "hi"}]})
+        stamped = fleet.validate_job(fleet.lab_stamp(self.cfg, json.loads(json.dumps(job))))
+        self.assertEqual((stamped["model"], stamped["max_budget_usd"], stamped["max_turns"]), ("sonnet", 4.0, 50))
+        self.assertEqual(stamped["lab"]["was"], {"model": "opus", "max_budget_usd": None})
+        self.assertEqual(stamped["lab"]["gave"], ["skill:hook-writer", "rule:short", "mcp:brave-search", "tool-off:WebSearch",
+                                                  f"vps-skill-off:{self.sfx}", "max_budget_usd=4.0", "model=sonnet"])
+        self.assertEqual(stamped["files"][:3], job["files"])  # the job's own files come first
+        files = {f["path"]: f for f in stamped["files"][3:]}  # the worker writes them in order: the lab's last
+        self.assertTrue(all(f["lab"] for f in files.values()))
+        self.assertEqual(json.loads(files[".claude/settings.local.json"]["content"]), {
+            "permissions": {"allow": ["Bash(ffmpeg *)"], "deny": ["Bash(rm *)", "WebSearch"]},
+            "skillOverrides": {self.sfx: "off"}, "enabledMcpjsonServers": ["brave-search"]})  # with the job's own
+        self.assertEqual(json.loads(files[".mcp.json"]["content"]), {"mcpServers": {**own_mcp["mcpServers"], "brave-search": brave}})
+
+        self.lab("set", "model=")  # the lab no longer picks the model: a retry gets the job's own back
+        again = fleet.validate_job(fleet.lab_stamp(self.cfg, json.loads(json.dumps(stamped))))
+        self.assertEqual((again["model"], again["max_budget_usd"]), ("opus", 4.0))
+        self.assertEqual(again["lab"]["was"], {"max_budget_usd": None})
+        self.assertEqual(len(again["files"]), len(stamped["files"]))  # the lab's files are replaced, not added again
+        self.assertEqual(again["files"][0], job["files"][0])
+        self.assertEqual(fleet.lab_stamp(self.cfg, {"prompt": "x", "channel": "Cooking", "lab": False}),
+                         {"prompt": "x", "channel": "Cooking", "lab": False})  # a job may keep the lab out
+        self.assertEqual(fleet.lab_stamp(self.cfg, {"prompt": "x", "channel": "Cooking"}, fleet.new_lab()),
+                         {"prompt": "x", "channel": "Cooking"})  # an empty lab gives nothing
+
+    def test_dispatch_gives_each_job_the_lab(self):
+        self.lab("add", "rule", "short", "--body", "Under 60 seconds.", "--channel", "Cooking")
+        rc, out, _ = quietly(fleet.dispatch_jobs, self.cfg, [{"prompt": "x", "channel": "Cooking"}], "auto", True, False)
+        job = json.loads(out)
+        self.assertEqual((rc, job["node"], job["files"][0]["path"]), (0, "vps2", ".claude/rules/lab-short.md"))
+        rc, out, _ = quietly(fleet.dispatch_jobs, self.cfg, [{"prompt": "x", "channel": "History"}], "auto", True, False)
+        self.assertNotIn("files", json.loads(out))
+        fleet.lab_file(self.cfg).write_text("{oops", encoding="utf-8")
+        with self.assertRaisesRegex(fleet.FleetError, "lab.json cannot be read"):  # its switches must hold
+            fleet.dispatch_jobs(self.cfg, [{"prompt": "x", "channel": "Cooking"}], "auto", True, False)
+        self.assertIn("cannot be read", fleet.lab_summary(self.cfg)["error"])
+
+    def test_changes_are_checked(self):
+        bad = [
+            ("a name in the lab is lowercase letters", dict(op="add", kind="skill", name="Hook Writer", fields={"about": "a", "body": "b"})),
+            ("needs a description", dict(op="add", kind="skill", name="x", fields={"body": "b"})),
+            ("the description has 301 characters; 300 at most",
+             dict(op="add", kind="skill", name="x", fields={"about": "x" * 301, "body": "b"})),
+            ("standing orders need their text", dict(op="add", kind="rule", name="x", fields={})),
+            ("is not a tool name", dict(op="add", kind="agent", name="x", fields={"about": "a", "body": "b", "tools": "Read; rm"})),
+            ("invalid model", dict(op="add", kind="agent", name="x", fields={"about": "a", "body": "b", "model": "x y"})),
+            ("environment variable API_KEY: write a variable such as \\$\\{API_KEY\\}, not the value itself.*fleet secrets push",
+             dict(op="add", kind="mcp", name="x", fields={"command": "npx", "env": {"API_KEY": "sk-live-123"}})),
+            ("header Authorization: write a variable", dict(op="add", kind="mcp", name="x", fields={
+                "type": "http", "url": "https://203.0.113.5/mcp", "headers": {"Authorization": "Bearer abc"}})),
+            ("needs its address", dict(op="add", kind="mcp", name="x", fields={"type": "http", "url": "ftp://x"})),
+            ("needs the command that starts it", dict(op="add", kind="mcp", name="x", fields={})),
+            ("stdio, http or sse, not 'ws'", dict(op="add", kind="mcp", name="x", fields={"type": "ws"})),
+            ("no channel 'Gardening': the fleet knows Cooking, History, Space Facts",
+             dict(op="off", kind="tool", name="WebSearch", channel="Gardening")),
+            ("is not a tool, like WebSearch", dict(op="off", kind="tool", name="Web Search!")),
+            ("no VPS skill 'nope'", dict(op="off", kind="vps-skill", name="nope")),
+            ("belongs to Hermes, not to a channel", dict(op="off", kind="routine", name="x", channel="Cooking")),
+            ("turns Hermes routines on or off", dict(op="add", kind="routine", name="x")),
+            ("only a Hermes routine runs now", dict(op="run", kind="skill", name="x")),
+            ("a tool is switched on or off", dict(op="add", kind="tool", name="WebSearch")),
+            ("unknown kind 'plugin'", dict(op="add", kind="plugin", name="x")),
+            ("unknown change 'explode'", dict(op="explode", kind="skill", name="x")),
+            ("the lab has no skill ghost", dict(op="edit", kind="skill", name="ghost", fields={"about": "a"})),
+            ("effort is one of", dict(op="set", fields={"effort": "turbo"})),
+            ("the budget is dollars", dict(op="set", fields={"budget": "-1"})),
+            ("turns is a whole number from 1 to 10000", dict(op="set", fields={"turns": "0"})),
+            ("no setting 'speed'", dict(op="set", fields={"speed": "9"})),
+            ("say what to set", dict(op="set", fields={})),
+        ]
+        d = fleet.new_lab()
+        for pattern, ch in bad:
+            with self.assertRaisesRegex(fleet.FleetError, pattern, msg=ch):
+                fleet.lab_apply(self.cfg, d, ch)
+        self.assertEqual(d, fleet.new_lab())  # nothing was half made
+        said = fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="stock", fields={
+            "type": "http", "url": "https://203.0.113.5/mcp", "headers": ["Authorization=Bearer ${STOCK_TOKEN}"]}))
+        self.assertEqual(said, "added the MCP server stock")
+        fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="local", fields={
+            "command": "node", "args": "server.js --mode fast", "env": {"MODE": "${MODE:-fast}"}}))
+        self.assertEqual(fleet.lab_kit(d, "Cooking")["servers"], {
+            "stock": {"type": "http", "url": "https://203.0.113.5/mcp", "headers": {"Authorization": "Bearer ${STOCK_TOKEN}"}},
+            "local": {"type": "stdio", "command": "node", "args": ["server.js", "--mode", "fast"], "env": {"MODE": "${MODE:-fast}"}}})
+        with self.assertRaisesRegex(fleet.FleetError, "already has the MCP server stock: change it with fleet lab edit mcp stock"):
+            fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="stock", fields={"type": "http", "url": "https://x.y"}))
+
+    def test_proposals_wait_for_the_owner(self):
+        out = self.lab("propose", "off", "tool", "WebSearch", "--channel", "Cooking", "--why", "The recipes are in the brief")
+        self.assertEqual(out, "proposal 1 waits for the owner: turn off the tool WebSearch for Cooking. They answer in the lab, "
+                              "or with fleet lab approve 1 / fleet lab reject 1\n")
+        self.assertEqual(fleet.load_lab(self.cfg)["switches"]["tool"], {})  # nothing changes before the owner says so
+        self.assertEqual(fleet.lab_summary(self.cfg)["waiting"], [{"n": 1, "line": "turn off the tool WebSearch for Cooking",
+                                                                   "why": "The recipes are in the brief", "by": "Hermes"}])
+        with self.assertRaisesRegex(fleet.FleetError, "no channel 'Gardening'"):  # one that could never be made
+            self.lab("propose", "off", "tool", "WebSearch", "--channel", "Gardening")
+        with self.assertRaisesRegex(fleet.FleetError, "usage: fleet lab propose"):
+            self.lab("propose", "explode")
+        self.lab("propose", "set", "budget=3", "--why", "Cheaper")
+        self.lab("propose", "add", "skill", "hook-writer", "--about", "Hooks", "--body", "Open with a question.", "--by", "Mira")
+        self.assertIn("Proposals waiting for you\n  1. Hermes: turn off the tool WebSearch for Cooking. Why: The recipes "
+                      "are in the brief\n  2. Hermes: set the harness for every channel: budget=3. Why: Cheaper\n"
+                      "  3. Mira: add the skill hook-writer\n  Answer: fleet lab approve 1, or fleet lab reject 1", self.lab())
+        self.assertEqual(self.lab("approve", "1"), "approved proposal 1: tool WebSearch: on except for Cooking\n")
+        self.assertEqual(fleet.lab_kit(fleet.load_lab(self.cfg), "Cooking")["denied"], ["WebSearch"])
+        self.assertEqual(self.lab("reject", "#2"), "rejected proposal 2: set the harness for every channel: budget=3\n")
+        for argv, pattern in ((("approve", "1"), "proposal 1 is already approved"), (("approve", "9"), "no proposal 9"),
+                              (("approve", "x"), "usage: fleet lab approve NUMBER")):
+            with self.assertRaisesRegex(fleet.FleetError, pattern):
+                self.lab(*argv)
+        self.lab("add", "skill", "hook-writer", "--about", "Hooks", "--body", "Mine")  # the owner made it already
+        with self.assertRaisesRegex(fleet.FleetError, "proposal 3 could not be made: the lab already has the skill hook-writer"):
+            self.lab("approve", "3")
+        d = fleet.load_lab(self.cfg)
+        self.assertEqual([x["status"] for x in d["proposals"]], ["approved", "rejected", "failed"])
+        self.assertEqual([(x["by"], x["what"]) for x in d["history"]], [
+            ("Hermes", "Hermes proposed 1: turn off the tool WebSearch for Cooking"),
+            ("Hermes", "Hermes proposed 2: set the harness for every channel: budget=3"),
+            ("Mira", "Mira proposed 3: add the skill hook-writer"),
+            ("command", "approved proposal 1 from Hermes: tool WebSearch: on except for Cooking"),
+            ("command", "rejected proposal 2: set the harness for every channel: budget=3"),
+            ("command", "added the skill hook-writer"),
+            ("command", "proposal 3 could not be made: the lab already has the skill hook-writer: change it with fleet lab "
+                        "edit skill hook-writer")])
+        self.lab("propose", "on", "tool", "WebSearch", "--channel", "Cooking")
+        raw = json.loads(fleet.lab_file(self.cfg).read_text(encoding="utf-8"))
+        raw["proposals"][-1]["at"] = "2020-01-01T00:00:00Z"
+        fleet.lab_file(self.cfg).write_text(json.dumps(raw), encoding="utf-8")
+        self.assertEqual(fleet.load_lab(self.cfg)["proposals"][-1]["status"], "expired")  # after 14 days
+        self.assertEqual(fleet.lab_summary(self.cfg)["waiting"], [])
+
+    def test_command_line(self):
+        for argv, want in ((["lab", "set", "--channel", "History", "turns=300", "mode="], (["turns=300", "mode="], ["History"])),
+                           (["--config", "x.ini", "lab", "add", "--channel", "Cooking", "skill", "x", "--off", "--about", "a b"],
+                            (["skill", "x"], ["Cooking"])),
+                           (["lab", "add", "mcp", "p", "--args=-y @scope/server", "--command", "npx"], (["mcp", "p"], None))):
+            a = fleet.parse_cli(argv)  # words after an option work on Python 3.9 too
+            self.assertEqual((a.args, a.channel), want, argv)
+        self.assertEqual((a.args_, a.command), ("-y @scope/server", "npx"))
+        self.assertIn("Nothing yet: every job runs as its job file says", self.lab())
+        self.lab("add", "skill", "hook-writer", "--about", "Writes the first 3 seconds", "--body", "Open with a question.", "--off")
+        self.assertRegex(self.lab("show"), r"\n  hook-writer +off +Writes the first 3 seconds\n")
+        self.assertEqual(self.lab("kit", "cooking"), "A Cooking job gets nothing from the lab: it runs as its job file says.\n")
+        self.assertEqual(self.lab("on", "skill", "hook-writer", "--channel", "Cooking"), "skill hook-writer: on for Cooking\n")
+        self.assertEqual(self.lab("kit", "Cooking"), "A Cooking job gets from the lab:\n  .claude/skills/hook-writer/SKILL.md\n")
+        self.assertIn("gets nothing", self.lab("kit", "History"))
+        self.lab("edit", "skill", "hook-writer", "--body", "Open with a surprising number.")
+        self.assertIn("Open with a surprising number.", fleet.lab_kit(fleet.load_lab(self.cfg), "Cooking")["files"][0]["content"])
+        self.lab("off", "tool", "WebFetch")
+        self.lab("on", "tool", "WebFetch")  # on everywhere again: no switch is left
+        self.assertEqual(fleet.load_lab(self.cfg)["switches"]["tool"], {})
+        shown = json.loads(self.lab("show", "--json"))
+        self.assertEqual(sorted(shown["kits"]), ["Cooking", "History", "Space Facts"])
+        self.assertEqual(json.loads(self.lab("kit", "Cooking", "--json"))["files"][0]["part"], "skill:hook-writer")
+        self.assertEqual(len(self.lab("history").splitlines()), 5)
+        self.assertEqual(self.lab("remove", "skill", "hook-writer"), "removed the skill hook-writer\n")
+        self.lab("add", "rule", "plain", "--body", "Short sentences, no jargon, and a source for each number said aloud.\nMore.",
+                 "--channel", "History", "--channel", "Space Facts")
+        self.assertIn("\n  plain                  on for History, Space Facts\n"  # a long state: the text goes below
+                      "                         Short sentences, no jargon, and a source for each number ...\n", self.lab("show"))
+        self.lab("remove", "rule", "plain")
+        for argv, pattern in ((("kit",), "usage: fleet lab kit CHANNEL"),
+                              (("off", "tool", "WebSearch", "--channel", "Cooking,History"), "one channel at a time"),
+                              (("set", "model"), "NAME=VALUE"), (("add", "skill"), "usage: fleet lab add KIND NAME"),
+                              (("add", "skill", "x", "--file", str(self.tmp / "none.md")), "none.md")):
+            with self.assertRaisesRegex(fleet.FleetError, pattern):
+                self.lab(*argv)
+        self.assertEqual(fleet.lab_summary(self.cfg), {"skills": 0, "agents": 0, "rules": 0, "mcp": 0, "tools_off": 0,
+                                                       "harness": False, "waiting": []})
+
+    def test_summary_and_report(self):
+        self.lab("add", "skill", "a", "--about", "A", "--body", "a", "--off")
+        self.lab("add", "rule", "b", "--body", "b")
+        self.lab("off", "tool", "WebSearch", "--channel", "Cooking")
+        self.lab("set", "--channel", "History", "turns=10")
+        self.lab("propose", "off", "tool", "WebFetch", "--channel", "Cooking", "--why", "The recipes are in the brief")
+        s = fleet.lab_summary(self.cfg)
+        self.assertEqual((s["skills"], s["rules"], s["mcp"], s["tools_off"], s["harness"], len(s["waiting"])),
+                         (1, 1, 0, 1, True, 1))
+        with mock.patch.object(fleet, "parallel", return_value={"vps1": healthy(), "vps2": healthy()}), \
+                mock.patch.object(fleet, "fetch_jobs", return_value=([], [])):
+            out = fleet.report_text(fleet.report_data(self.cfg, 24))
+        self.assertIn('- Lab: proposal 1 from Hermes waits for your answer: turn off the tool WebFetch for Cooking (why: The '
+                      'recipes are in the brief). Say "lab approve 1" or "lab reject 1", or answer in the lab', out)
+
+
+class LabHermes(ProfileHermes):
+    """ProfileHermes whose director has routines: `cron pause|resume|run ID` change its cron/jobs.json."""
+
+    def __call__(self, exe, *args, profile=fleet.HERMES_PROFILE, timeout=120):
+        if args[:1] == ("cron",) and args[1] in ("pause", "resume", "run"):
+            self.calls.append((profile, args))
+            f = self.root / "profiles" / "director" / "cron" / "jobs.json"
+            data = json.loads(f.read_text(encoding="utf-8"))
+            for j in data["jobs"]:
+                if isinstance(j, dict) and j.get("id") == args[2]:
+                    if args[1] != "run":
+                        j["enabled"] = args[1] == "resume"
+                    f.write_text(json.dumps(data), encoding="utf-8")
+                    return subprocess.CompletedProcess(args, 0, b"", b"")
+            return subprocess.CompletedProcess(args, 1, b"", b"no such job")
+        return super().__call__(exe, *args, profile=profile, timeout=timeout)
+
+
+class LabHermesTest(TempDirTest):
+    """The lab's Hermes side: the skills it makes for the director, and the director's routines."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.home = self.tmp / "hermes" / "profiles" / "director"
+        self.home.mkdir(parents=True)
+        self.hermes = LabHermes(self.tmp / "hermes", {
+            "model.default": "my-model", "model.provider": "my-provider",
+            "skills.external_dirs": [str(REPO / "home" / "hermes" / "skills")]})
+        for p in (mock.patch.object(fleet, "find_hermes", return_value="hermes"),
+                  mock.patch.object(fleet, "hermes_cmd", side_effect=self.hermes)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def lab(self, *argv) -> str:
+        rc, out, _ = quietly(fleet.cmd_lab, self.cfg, fleet.parse_cli(["lab", *argv]))
+        self.assertEqual(rc, 0)
+        return out
+
+    def test_hermes_skills_the_lab_makes(self):
+        folder = self.home / "skills" / "fleet-lab" / "channel-notes"
+        self.lab("add", "hermes-skill", "channel-notes", "--about", "What each channel is about", "--body", "Space Facts: bright.")
+        self.assertEqual((folder / "SKILL.md").read_text(encoding="utf-8"),
+                         '---\nname: channel-notes\ndescription: "What each channel is about"\n---\n\nSpace Facts: bright.\n')
+        self.assertTrue((folder / fleet.LAB_MARK).is_file())
+        self.assertEqual(fleet.lab_kit(fleet.load_lab(self.cfg), "Space Facts")["files"], [])  # Hermes', not the jobs'
+        self.assertEqual(self.lab("off", "hermes-skill", "channel-notes"), "Hermes skill channel-notes: off\n")
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), [fleet.LAB_MARK, "SKILL.md.off"])  # Hermes skips it
+        mine = self.home / "skills" / "my-notes"
+        mine.mkdir(parents=True)
+        (mine / "SKILL.md").write_text("---\nname: my-notes\ndescription: The owner's notes\nversion: 2.0.0\n---\nx\n",
+                                       encoding="utf-8")
+        info = fleet.hermes_lab_info("hermes")
+        self.assertEqual((info["model"], info["profile"]), ("my-provider / my-model", True))
+        skills = {s["name"]: s for s in info["skills"]}
+        self.assertEqual((skills["channel-notes"]["from"], skills["channel-notes"]["on"]), ("lab", False))
+        self.assertEqual((skills["my-notes"]["from"], skills["my-notes"]["version"]), ("hermes", "2.0.0"))
+        self.assertEqual((skills["fleet-ops"]["from"], skills["fleet-ops"]["on"]), ("fleet", True))
+        with self.assertRaisesRegex(fleet.FleetError, "not one of the lab's Hermes skills"):
+            self.lab("off", "hermes-skill", "my-notes")
+        with self.assertRaisesRegex(fleet.FleetError, "belongs to Hermes, not to a channel"):
+            self.lab("on", "hermes-skill", "channel-notes", "--channel", "Space Facts")
+        theirs = self.home / "skills" / "fleet-lab" / "theirs"
+        theirs.mkdir()
+        (theirs / "SKILL.md").write_text("not the lab's", encoding="utf-8")
+        with self.assertRaisesRegex(fleet.FleetError, "holds a skill the lab did not make, so the lab leaves it alone"):
+            self.lab("add", "hermes-skill", "theirs", "--about", "x", "--body", "y")
+        self.assertEqual((theirs / "SKILL.md").read_text(encoding="utf-8"), "not the lab's")
+        self.lab("remove", "hermes-skill", "channel-notes")
+        self.assertFalse(folder.exists())
+        self.assertEqual(fleet.hermes_lab_info(None), {"found": False, "why": "Hermes is not installed on this computer"})
+
+    def test_routines(self):
+        cron = self.home / "cron"
+        cron.mkdir()
+        (cron / "jobs.json").write_text(json.dumps({"jobs": [
+            {"id": "a1b2c3d4e5f6", "name": "Morning report", "enabled": True, "last_status": "ok",
+             "schedule": {"kind": "cron", "expr": "0 8 * * *", "display": "every day at 08:00"}},
+            {"id": "0a1b2c3d4e5f", "name": "Weekly plan", "schedule_display": "Sundays at 18:00", "enabled": False},
+            {"id": "bad id!", "name": "skipped"}, "junk"]}), encoding="utf-8")
+        self.assertEqual([(r["id"], r["name"], r["on"], r["schedule"]) for r in fleet.hermes_routines(self.home)],
+                         [("a1b2c3d4e5f6", "Morning report", True, "every day at 08:00"),
+                          ("0a1b2c3d4e5f", "Weekly plan", False, "Sundays at 18:00")])
+        self.assertEqual(self.lab("off", "routine", "Morning report"), "paused the routine Morning report\n")
+        self.assertEqual(self.lab("on", "routine", "0a1b2c3d4e5f"), "turned on the routine Weekly plan\n")
+        self.assertEqual(self.lab("run", "routine", "morning report"), "started the routine Morning report now\n")
+        self.assertEqual([r["on"] for r in fleet.hermes_routines(self.home)], [False, True])
+        self.assertEqual([c for c in self.hermes.calls if c[1][0] == "cron"], [
+            ("director", ("cron", "pause", "a1b2c3d4e5f6")), ("director", ("cron", "resume", "0a1b2c3d4e5f")),
+            ("director", ("cron", "run", "a1b2c3d4e5f6"))])
+        with self.assertRaisesRegex(fleet.FleetError, "no routine 'Nightly'"):
+            self.lab("run", "routine", "Nightly")
+        self.assertEqual(fleet.hermes_routines(None), [])
+
+
+def lab_call(port, path, body=None, headers=None):
+    """A GET, or a POST when there is a body, to the studio: (status, JSON or bytes)."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    try:
+        data = body if body is None or isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+        c.request("GET" if data is None else "POST", path, body=data, headers=headers or {})
+        r = c.getresponse()
+        raw = r.read()
+        return r.status, json.loads(raw) if r.getheader("Content-Type") == "application/json" else raw
+    finally:
+        c.close()
+
+
+class LabStudioTest(TempDirTest):
+    """The lab in fleet studio: what its page reads, and the changes it may send."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.nodes["vps2"].channels = "Cooking, History"
+        self.cfg.path.write_text("", encoding="utf-8")
+        with mock.patch.object(fleet, "find_hermes", return_value=None):
+            self.desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"})
+
+    def serve(self, desk=None) -> int:
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None,
+                                       desk or self.desk, self.cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return srv.server_address[1]
+
+    def post(self, port, path, body, desk=None, **over):
+        """A post as the lab's own page sends it, with some headers changed (None: left out)."""
+        h = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+             "X-Fleet-Lab": (desk or self.desk).key}
+        h.update(over)
+        return lab_call(port, path, body, {k: v for k, v in h.items() if v is not None})
+
+    def test_the_page_reads_the_lab_and_only_this_computer_gets_the_key(self):
+        port = self.serve()
+        code, snap = lab_call(port, "/api/lab")
+        self.assertEqual((code, snap["key"], snap["writable"]), (200, self.desk.key, True))
+        self.assertEqual(snap["channels"], ["Cooking", "History", "Space Facts"])
+        self.assertEqual(snap["homes"], {"Cooking": "vps2", "History": "vps2", "Space Facts": "vps1"})
+        self.assertEqual(snap["kits"]["Cooking"], {"files": [], "servers": [], "denied": [], "hidden": [], "harness": {}})
+        self.assertEqual((snap["hermes"], snap["link"]), ({"found": False, "why": "Hermes is not installed on this computer"},
+                                                          None))
+        self.assertIn("WebSearch", [t["name"] for t in snap["tools"]])
+        self.assertEqual([s["name"] for s in snap["vps_skills"]], [s["name"] for s in fleet.skills_listed()])
+        self.desk.local = {"::1"}  # as if the page were on another device: it reads, but gets no key
+        code, snap = lab_call(port, "/api/lab")
+        self.assertEqual((code, "key" in snap, snap["writable"]), (200, False, False))
+        code, snap = lab_call(port, "/api/lab", headers={"X-Fleet-Lab": self.desk.key})  # lab.html#key=...
+        self.assertEqual((code, "key" in snap, snap["writable"]), (200, False, True))
+        code, _ = lab_call(port, "/api/lab", headers={"Host": "evil.example"})
+        self.assertEqual(code, 403)
+
+    def test_changes_come_only_from_the_lab_page_with_its_key(self):
+        port = self.serve()
+        change = {"op": "off", "kind": "tool", "name": "WebSearch", "channel": "Cooking"}
+        for over, code, why in (({"Origin": None}, 403, "only from its own page"),
+                                ({"Origin": "http://evil.example"}, 403, "only from its own page"),
+                                ({"Origin": "null"}, 403, "only from its own page"),
+                                ({"Content-Type": "text/plain"}, 415, "send JSON"),
+                                ({"X-Fleet-Lab": None}, 403, "needs the lab's key"),
+                                ({"X-Fleet-Lab": "not-the-key"}, 403, "needs the lab's key"),
+                                ({"Host": "evil.example", "Origin": "http://evil.example"}, 403, None),
+                                ({"Content-Length": str(fleet.LAB_POST_MAX + 1)}, 413, "too much at once")):
+            got = self.post(port, "/api/lab", change, **over)
+            self.assertEqual(got[0], code, over)
+            if why:
+                self.assertIn(why, got[1]["error"], over)
+        self.assertEqual(fleet.load_lab(self.cfg)["switches"]["tool"], {})  # none of those changed anything
+        self.assertEqual(self.post(port, "/api/lab", change), (200, {"ok": True, "said": "tool WebSearch: on except for Cooking"}))
+        self.assertEqual(fleet.load_lab(self.cfg)["history"][-1]["by"], "the lab")
+        self.assertEqual(self.post(port, "/api/lab", b"{nope"), (400, {"error": "not JSON"}))
+        self.assertEqual(self.post(port, "/api/lab", [1, 2]), (400, {"error": "send one JSON object"}))
+        code, doc = self.post(port, "/api/lab", dict(change, channel="Gardening"))
+        self.assertEqual(code, 409)
+        self.assertIn("no channel 'Gardening'", doc["error"])
+        self.assertEqual(self.post(port, "/api/hermes/say", {"text": "hi"}),
+                         (409, {"error": "Hermes is not installed on this computer"}))
+        self.assertEqual(lab_call(port, "/api/hermes/events")[0], 404)
+        quietly(fleet.cmd_lab, self.cfg, fleet.parse_cli(["lab", "propose", "set", "budget=3"]))
+        self.assertEqual(self.post(port, "/api/lab", {"op": "reject", "id": "1"}), (409, {"error": "which proposal?"}))
+        self.assertEqual(self.post(port, "/api/lab", {"op": "approve", "id": 1}),
+                         (200, {"ok": True, "said": "approved proposal 1: harness for every channel: budget $3.00 a video"}))
+        self.assertEqual(self.post(port, "/api/lab", {"op": "reject", "id": 1}),
+                         (409, {"error": "proposal 1 is already approved"}))
+        self.desk.local = {"::1"}  # another device sends the key it was given: it may change the lab
+        self.assertEqual(self.post(port, "/api/lab", dict(change, op="on"))[0], 200)
+        self.assertEqual(self.post(port, "/api/lab", change, **{"X-Fleet-Lab": None})[0], 403)
+
+    def test_a_page_that_leaves_while_it_waits_leaves_no_error(self):
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None,
+                                       self.desk, self.cfg)
+
+        class Gone:
+            def write(self, body):
+                raise BrokenPipeError(32, "Broken pipe")
+
+        h = handler.__new__(handler)  # one answer, without a server: the page closed before it came
+        h.wfile, h.command, h.request_version, h.requestline = Gone(), "GET", "HTTP/1.1", "GET /api/hermes/events HTTP/1.1"
+        h.send(200, b"{}", "application/json")
+        self.assertTrue(h.close_connection)
+
+    def test_only_the_studios_own_pages_frame_it(self):
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None,
+                                       self.desk, self.cfg)
+        h = handler.__new__(handler)  # the lab opens in a frame over the lot; another site may not frame it
+        h.wfile, h.command, h.request_version, h.requestline = io.BytesIO(), "GET", "HTTP/1.1", "GET /lab.html HTTP/1.1"
+        h.send(200, b"<!doctype html>", "text/html; charset=utf-8")
+        head = h.wfile.getvalue().decode("latin-1")
+        self.assertIn("\r\nX-Frame-Options: SAMEORIGIN\r\n", head)
+        self.assertIn("\r\nContent-Security-Policy: frame-ancestors 'self'\r\n", head)
+        self.assertTrue(head.endswith("\r\n\r\n<!doctype html>"))
+
+
+
+    def test_the_stage_reads_and_only_this_computer_gets_the_key(self):
+        port = self.serve()
+        pulled_job(self.cfg, "made")
+        code, d = lab_call(port, "/api/stage?vps=vps1")
+        self.assertEqual((code, d["name"], d["no"], d["key"], d["writable"]), (200, "vps1", "1", self.desk.key, True))
+        self.assertEqual((d["channels"], d["makes"], d["bin_days"], d["space"]), (["Space Facts"], ["Space Facts"], 30, None))
+        self.assertEqual([(v["id"], v["on_pc"], v["on_vps"]) for v in d["videos"]], [("made", True, None)])
+        self.assertEqual(d["pc"]["folder"], str(self.cfg.results_dir / "vps1"))
+        for bad in ("vps9", "", "..%2Fetc", "VPS1"):
+            code, doc = lab_call(port, "/api/stage?vps=" + bad)
+            self.assertEqual(code, 404, bad)
+        self.desk.local = {"::1"}  # another device: it reads, without the key
+        code, d = lab_call(port, "/api/stage?vps=vps1")
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, False))
+        code, d = lab_call(port, "/api/stage?vps=vps1", headers={"X-Fleet-Lab": self.desk.key})
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, True))
+
+    def test_the_stage_posts_only_from_its_page_with_the_key(self):
+        port = self.serve()
+        pulled_job(self.cfg, "made")
+        self.cfg.nodes["vps1"].enabled = False  # no VPS is asked in this test
+        change = {"op": "delete", "vps": "vps1", "id": "made"}
+        for over, code in (({"Origin": None}, 403), ({"Origin": "http://evil.example"}, 403),
+                           ({"Content-Type": "text/plain"}, 415), ({"X-Fleet-Lab": None}, 403),
+                           ({"X-Fleet-Lab": "not-the-key"}, 403), ({"Host": "evil.example", "Origin": "http://evil.example"}, 403)):
+            self.assertEqual(self.post(port, "/api/stage", change, **over)[0], code, over)
+        self.assertTrue((self.cfg.results_dir / "vps1" / "made").is_dir())  # none of those deleted it
+        code, doc = self.post(port, "/api/stage", change)
+        self.assertEqual(code, 200)
+        self.assertIn("this computer's copy is in the bin for 30 days", doc["said"])
+        code, d = lab_call(port, "/api/stage?vps=vps1")
+        self.assertEqual(([b["id"] for b in d["bin"]], d["videos"]), (["made"], []))
+        self.assertEqual(self.post(port, "/api/stage", {"op": "restore", "vps": "vps1", "id": "made"})[0], 200)
+        code, doc = self.post(port, "/api/stage", {"op": "restore", "vps": "vps1", "id": "made"})
+        self.assertEqual((code, doc["error"]), (409, "vps1/made is not in the bin"))
+        self.assertEqual(self.post(port, "/api/stage", {"op": "look", "vps": "vps9"})[0], 409)
+
+
+# --------------------------------------------------------------------------- the relay
+
+class RelayTest(TempDirTest):
+    """fleet relay: a VPS's or a channel's work goes to other VPSs from its next video on, always
+    through this computer, in a folder of its own on each VPS, with the keys its MCP servers name."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2", "vps3")
+        for name, chans in (("vps1", "Space Facts"), ("vps2", "History"), ("vps3", "Cooking")):
+            self.cfg.nodes[name].channels = chans
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.jobs, self.silent, self.looks = [], set(), {}
+        self.pushed, self.moved, self.order = [], [], []
+
+    @staticmethod
+    def ready(**over) -> dict:
+        st = healthy(**dict({"features": ["relay", "space", "delete"]}, **over))
+        st["skills_report"] = {"skills": [{"name": s["name"], "state": "ok"} for s in fleet.skills_listed()]}
+        return st
+
+    def keys(self, node: str, **values) -> None:
+        """The key file this computer keeps for a VPS (fleet secrets)."""
+        f = self.cfg.secrets_dir / node / "claude.env"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("".join(f"{k}={v}\n" for k, v in values.items()), encoding="utf-8")
+        if POSIX:
+            f.chmod(0o600)
+
+    def mcp(self, **env) -> None:
+        """An MCP server in the lab, for every channel, whose env names these variables."""
+        with fleet.lab_locked(self.cfg):
+            d = fleet.load_lab(self.cfg)
+            fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="search", fields={
+                "command": "npx", "args": "-y search-mcp", "env": env}))
+            fleet.save_lab(self.cfg, d)
+
+    def faked(self, fn, *args, **kw):
+        """fn with the VPSs faked: their status, their queues, the keys they keep, and handovers."""
+        def fake_remote(c, n, command, stdin=None, **_):
+            words = command.split()
+            self.order.append(("ask", n.name, " ".join(words[-3:])))
+            if words[-3:-1] == ["relay-env", "set"]:
+                body = (stdin or b"").decode("utf-8")
+                self.pushed.append((n.name, words[-1], body))
+                said = {"slug": words[-1], "keys": [x.split("=", 1)[0] for x in body.splitlines() if x]}
+            elif words[-3:-1] == ["relay-env", "drop"]:
+                self.pushed.append((n.name, words[-1], None))
+                said = {"slug": words[-1], "keys": "dropped"}
+            else:
+                raise AssertionError(f"{n.name} was asked {command}")
+            return subprocess.CompletedProcess([], 0, json.dumps(said).encode(), b"")
+
+        def fake_hand_over(c, frm, to, jid, extra=None, fresh_only=False):
+            self.order.append(("move", jid, [r["channel"] for r in fleet.load_relays(c)["relays"]]))
+            self.moved.append((frm.name, to.name, jid, extra, fresh_only))
+            return f"moved {jid} (channel x) from {frm.name} to {to.name}"
+
+        def fake_jobs(c, nodes, state=""):
+            names = [n.name for n in nodes]
+            return ([dict(j) for j in self.jobs if j["node"] in names and j["node"] not in self.silent],
+                    [x for x in names if x in self.silent])
+
+        def look(c, n):
+            return dict(self.looks.get(n.name) or self.ready(), node=n.name)
+        with mock.patch.object(fleet, "remote", side_effect=fake_remote), \
+                mock.patch.object(fleet, "hand_over", side_effect=fake_hand_over), \
+                mock.patch.object(fleet, "fetch_jobs", side_effect=fake_jobs), \
+                mock.patch.object(fleet, "relay_target_look", side_effect=look), \
+                mock.patch.object(fleet, "fetch_status", side_effect=look):
+            return fn(*args, **kw)
+
+    def test_new_videos_of_a_relayed_channel_go_to_its_relay(self):
+        self.assertEqual([fleet.relay_slug(c) for c in ("Space Facts", "space_facts", "History")],
+                         ["space-facts", "space-facts", "history"])
+        self.assertRegex(fleet.relay_slug("Café & Co"), r"^caf-co-[0-9a-f]{6}$")  # a name that does not fit: a mark of its own
+        self.assertRegex(fleet.relay_slug("日本"), r"^channel-[0-9a-f]{6}$")
+        pool = list(self.cfg.nodes.values())
+        relays = [{"channel": "Space Facts", "slug": "space-facts", "from": ["vps1"], "to": ["vps2", "vps3"]}]
+        nodes, dedicated, r = fleet.channel_route(self.cfg, pool, "space facts", relays)
+        self.assertEqual(([n.name for n in nodes], dedicated, r["slug"]), (["vps2", "vps3"], True, "space-facts"))
+        self.assertEqual([n.name for n in fleet.channel_route(self.cfg, pool, "History", relays)[0]], ["vps2"])
+        self.assertEqual(fleet.relayed_channels(self.cfg, "vps2", relays), ["History", "Space Facts"])
+        self.assertIsNone(fleet.relay_field(relays, "Space Facts", "vps1"))  # on its own VPS: no relay folder
+        self.assertEqual(fleet.relay_field(relays, "Space Facts", "vps2")["from"], "vps1")
+        self.assertIsNone(fleet.relay_field(relays, "History", "vps2"))
+        # a planned video that a trend shift kept on vps1 follows the relay too; the others go by their channel
+        self.assertEqual(fleet.plan_spec(self.cfg, {"on": "vps1", "channel": "Space Facts"}, relays), "vps2,vps3")
+        self.assertEqual(fleet.plan_spec(self.cfg, {"on": "vps1", "channel": "Cooking", "shifted_from": "Space Facts"},
+                                         relays), "vps2,vps3")
+        self.assertEqual(fleet.plan_spec(self.cfg, {"on": "vps3", "channel": "Space Facts"}, relays), "vps3")
+        self.assertEqual(fleet.plan_spec(self.cfg, {"channel": "Space Facts"}, relays), "auto")
+
+    def test_a_dispatch_goes_where_the_relay_says_and_the_job_knows_it(self):
+        fleet.save_relays(self.cfg, {"version": 1, "history": [], "relays": [
+            {"channel": "Space Facts", "from": ["vps1"], "to": ["vps2"], "since": "2026-12-01T10:00:00Z"}]})
+        uploaded = []
+        with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: healthy()), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: uploaded.append((n.name, j))):
+            rc, out, err = quietly(fleet.dispatch_jobs, self.cfg, [
+                {"prompt": "a", "channel": "space facts"},
+                {"prompt": "b", "channel": "History", "relay": {"slug": "x", "from": "vps9"}}], "auto", False, False)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([n for n, _ in uploaded], ["vps2", "vps2"])
+        self.assertEqual(uploaded[0][1]["relay"], {"slug": "space-facts", "channel": "Space Facts", "from": "vps1",
+                                                   "since": "2026-12-01T10:00:00Z"})
+        self.assertNotIn("relay", uploaded[1][1])  # a job cannot name a relay folder itself
+        self.assertIn("relayed from vps1", out)
+        self.cfg.nodes["vps2"].enabled = False  # the relay's VPS is off: the job does not go back by itself
+        with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: healthy()), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: uploaded.append((n.name, j))):
+            rc, _, err = quietly(fleet.dispatch_jobs, self.cfg, [{"prompt": "c", "channel": "Space Facts"}], "auto", False, False)
+        self.assertEqual((rc, len(uploaded)), (1, 2))
+        self.assertIn("relayed to vps2, which is not enabled", err)
+        self.assertIn('fleet relay end "Space Facts"', err)
+
+    def test_start_takes_the_keys_first_then_moves_only_videos_that_never_started(self):
+        self.mcp(BRAVE_API_KEY="${BRAVE_API_KEY}", AUTH="${ANTHROPIC_API_KEY}", MODE="${MODE:-fast}", NEED="${MISSING_KEY}")
+        self.keys("vps1", BRAVE_API_KEY="bk-one", ANTHROPIC_API_KEY="sk-never", UNUSED="x")
+        self.keys("vps2", BRAVE_API_KEY="bk-two")
+        self.jobs = [
+            {"node": "vps1", "id": "fresh-1", "state": "inbox", "channel": "Space Facts", "title": "Black holes"},
+            {"node": "vps1", "id": "fresh-2", "state": "inbox", "channel": "space facts", "title": "Comets"},
+            {"node": "vps1", "id": "began", "state": "inbox", "channel": "Space Facts", "attempts": 1},
+            {"node": "vps1", "id": "waited", "state": "inbox", "channel": "Space Facts", "limit_waits": 2},
+            {"node": "vps1", "id": "rolling", "state": "running", "channel": "Space Facts"},
+            {"node": "vps1", "id": "halfway", "state": "outgoing", "channel": "Space Facts"},
+            {"node": "vps1", "id": "made", "state": "done", "channel": "Space Facts"},
+            {"node": "vps1", "id": "someone-else", "state": "inbox", "channel": "Gardening"},
+        ]
+        self.looks["vps3"] = self.ready(queue=dict(healthy()["queue"], inbox=4))
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "vps1", "vps2,vps3", "vps1 is at its weekly limit")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([(m[0], m[1], m[2], m[4]) for m in self.moved],
+                         [("vps1", "vps2", "fresh-1", True), ("vps1", "vps2", "fresh-2", True)])  # the least busy takes them
+        stamp = self.moved[0][3]["relay"]
+        self.assertEqual((stamp["slug"], stamp["channel"], stamp["from"]), ("space-facts", "Space Facts", "vps1"))
+        self.assertEqual(sorted((s["id"], s["why"]) for s in plan["stays"]), [
+            ("began", "it had started there, so it finishes there"),
+            ("halfway", "it is halfway through a handover (fleet jobs vps1 --state outgoing)"),
+            ("rolling", "it is being made there now, so it finishes there"),
+            ("waited", "it had started there, so it finishes there")])
+        # the keys reach both VPSs before a video moves, and the relay is written before too
+        asks = [i for i, x in enumerate(self.order) if x[0] == "ask"]
+        first_move = next(i for i, x in enumerate(self.order) if x[0] == "move")
+        self.assertEqual((len(asks), max(asks) < first_move), (2, True))
+        self.assertEqual(self.order[first_move][2], ["Space Facts"])
+        b64 = base64.b64encode(b"bk-one").decode()
+        self.assertEqual(self.pushed, [("vps2", "space-facts", f"BRAVE_API_KEY={b64}\n"),
+                                       ("vps3", "space-facts", f"BRAVE_API_KEY={b64}\n")])  # never the Claude credentials
+        k = plan["channels"][0]["keys"]
+        self.assertEqual((k["values"], k["never"], k["missing"]),
+                         ({"BRAVE_API_KEY": "bk-one"}, ["ANTHROPIC_API_KEY"], ["MISSING_KEY"]))
+        notes = "\n".join(plan["notes"])
+        self.assertIn("a relay never takes those along (each VPS works on its own Claude account)", notes)
+        self.assertIn("which the key file of vps1 on this computer does not hold either", notes)
+        self.assertIn("vps2 has its own BRAVE_API_KEY: Space Facts's jobs there use the one of vps1", notes)
+        r = fleet.load_relays(self.cfg)
+        self.assertEqual([(x["channel"], x["from"], x["to"], x["keys"], x["why"], x["by"]) for x in r["relays"]],
+                         [("Space Facts", ["vps1"], ["vps2", "vps3"], ["BRAVE_API_KEY"], "vps1 is at its weekly limit", "command")])
+        self.assertEqual([x["what"] for x in r["history"]],
+                         ["relayed Space Facts from vps1 to vps2, vps3 (vps1 is at its weekly limit)",
+                          "moved 2 queued video(s) of Space Facts"])
+        text = "\n".join(out)
+        self.assertIn("Space Facts is relayed: its new videos go to vps2, vps3 instead of vps1.", text)
+        self.assertIn("BRAVE_API_KEY went to ~/fleet/relay/space-facts/ on vps2, vps3, for Space Facts's jobs only", text)
+        self.assertIn("It lasts until you end it: fleet relay end vps1", text)
+        self.assertNotIn("bk-one", text + json.dumps(r))  # a key is never printed or written in the relay's file
+
+    def test_its_keys_follow_the_lab_and_the_key_files(self):
+        self.mcp(BRAVE_API_KEY="${BRAVE_API_KEY}")
+        self.keys("vps1", BRAVE_API_KEY="bk-one", NEWS_KEY="nk-one")
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps2,vps3")
+        self.pushed.clear()
+        uploaded = []
+        send = mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: uploaded.append(n.name))
+        with send:
+            rc, _, err = quietly(self.faked, fleet.dispatch_jobs, self.cfg, [{"prompt": "a", "channel": "Space Facts"}],
+                                 "auto", False, False)
+        self.assertEqual((rc, uploaded, self.pushed), (0, ["vps2"], []))  # the same keys: nothing to send
+        with fleet.lab_locked(self.cfg):  # the owner adds an MCP server that needs another key
+            d = fleet.load_lab(self.cfg)
+            fleet.lab_apply(self.cfg, d, dict(op="add", kind="mcp", name="news", fields={
+                "command": "npx", "args": "-y news-mcp", "env": {"NEWS_KEY": "${NEWS_KEY}"}}))
+            fleet.save_lab(self.cfg, d)
+        with send:
+            rc, _, err = quietly(self.faked, fleet.dispatch_jobs, self.cfg, [{"prompt": "b", "channel": "Space Facts"},
+                                                                            {"prompt": "c", "channel": "Space Facts"}],
+                                 "auto", False, False)
+        both = "BRAVE_API_KEY=" + base64.b64encode(b"bk-one").decode() + "\nNEWS_KEY=" + base64.b64encode(b"nk-one").decode() + "\n"
+        self.assertEqual(self.pushed, [("vps2", "space-facts", both), ("vps3", "space-facts", both)])  # once, to each
+        self.assertIn("the relayed channel Space Facts now has the keys BRAVE_API_KEY, NEWS_KEY on vps2, vps3", err)
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["keys"], ["BRAVE_API_KEY", "NEWS_KEY"])
+        self.pushed.clear()  # a new key in vps1's key file: fleet secrets push gives the relay's VPSs the new one
+        self.keys("vps1", BRAVE_API_KEY="bk-new", NEWS_KEY="nk-one")
+        rc, out, _ = quietly(self.faked, fleet.relay_refresh_keys, self.cfg, ["vps1"])
+        self.assertEqual((rc, [p[0] for p in self.pushed]), (0, ["vps2", "vps3"]))
+        self.assertIn("BRAVE_API_KEY=" + base64.b64encode(b"bk-new").decode(), self.pushed[0][2])
+        self.assertIn("vps2: refreshed the keys of the relayed channel Space Facts: BRAVE_API_KEY, NEWS_KEY", out)
+        self.pushed.clear()
+        self.assertEqual(quietly(self.faked, fleet.relay_refresh_keys, self.cfg, ["vps3"])[0], 0)
+        self.assertEqual(self.pushed, [])  # no relay takes its keys from vps3
+
+    def test_what_stops_a_relay(self):
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        for what, to, why in (("vps1", "vps1", "cannot relay its work to itself"),
+                              ("vps1", "vps9", "unknown VPS 'vps9'"),
+                              ("vps1", "", "say where to"),
+                              ("", "vps2", "say whose work"),
+                              ("Gardening", "vps2", "Gardening"),
+                              ("History", "vps2", "History is made on vps2 already, so there is nothing to relay")):
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                self.faked(fleet.relay_start, self.cfg, what, to)
+        self.cfg.nodes["vps3"].enabled = False
+        with self.assertRaisesRegex(fleet.FleetError, "vps3 is not enabled"):
+            self.faked(fleet.relay_start, self.cfg, "vps1", "vps3")
+        self.cfg.nodes["vps3"].enabled = True
+        self.assertEqual([n.name for n in fleet.relay_targets(self.cfg, "all", {"vps1"})], ["vps2", "vps3"])
+        self.cfg.nodes["vps3"].channels = "all"
+        with self.assertRaisesRegex(fleet.FleetError, "vps3 makes no channel of its own"):
+            self.faked(fleet.relay_start, self.cfg, "vps3", "vps1")
+        old = self.ready(features=[], worker_version="1.11.0")
+        broken = self.ready(providers=[{"provider": "claude", "installed": True, "ok": False, "error": "no credentials"}])
+        for st, why in ((old, "vps2's worker (1.11.0) cannot keep a relayed channel in a folder of its own yet: run fleet sync vps2"),
+                        (broken, "on vps2, claude is not ok (no credentials): the videos would fail there"),
+                        ({"reachable": False, "error": "timed out"}, "vps2 does not answer (timed out)")):
+            self.looks["vps2"] = st
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                self.faked(fleet.relay_start, self.cfg, "vps1", "vps2")
+            plan, out, rc = self.faked(fleet.relay_start, self.cfg, "vps1", "vps2", dry=True)
+            self.assertIn("STOP: " + why, "\n".join(fleet.relay_plan_lines(plan)))
+        self.assertEqual((self.moved, self.pushed), ([], []))  # nothing moved, no key went anywhere
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"], [])
+        # a VPS skill a channel uses that the new VPS lacks: fix it first, or go on with --anyway
+        lacking = self.ready()
+        lacking["skills_report"]["skills"][0]["state"] = "missing"
+        self.looks["vps2"] = lacking
+        with self.assertRaisesRegex(fleet.FleetError, "lacks the VPS skill .* fleet skills install vps2"):
+            self.faked(fleet.relay_start, self.cfg, "vps1", "vps2")
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "vps1", "vps2", anyway=True)
+        self.assertEqual((rc, [m[2] for m in self.moved]), (0, ["fresh"]))
+        self.assertIn("note: vps2 lacks the VPS skill", "\n".join(out))
+
+    def test_a_silent_vps_keeps_its_queue_until_the_next_try(self):
+        self.silent = {"vps1"}
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "Space Facts", "vps3")
+        self.assertEqual((rc, self.moved), (0, []))
+        self.assertIn("vps1 does not answer, so its queued videos stay there for now; run the same fleet relay again later",
+                      "\n".join(out))
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["to"], ["vps3"])  # new videos go to vps3 already
+        self.silent = set()
+        plan, out, rc = self.faked(fleet.relay_start, self.cfg, "Space Facts", "vps3")  # the same again: it moves now
+        self.assertEqual([m[2] for m in self.moved], ["fresh"])
+
+    def test_more_vps_and_a_relay_that_goes_on(self):
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps2")
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps3")  # vps1's work goes to vps3 as well
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["to"], ["vps2", "vps3"])
+        self.faked(fleet.relay_start, self.cfg, "vps2", "vps3")  # vps2 itself goes away: its own and what it took on
+        got = {r["channel"]: (r["from"], r["to"]) for r in fleet.load_relays(self.cfg)["relays"]}
+        self.assertEqual(got, {"Space Facts": (["vps1"], ["vps3"]), "History": (["vps2"], ["vps3"])})
+        with self.assertRaisesRegex(fleet.FleetError, "vps3 takes .* by a relay; end it by the channel's name"):
+            fleet.relay_end_plan(self.cfg, "vps3", fleet.load_relays(self.cfg), look=False)
+        self.assertIn("Space Facts: vps1 -> vps3", "\n".join(fleet.relay_lines(self.cfg, fleet.load_relays(self.cfg))))
+
+    def test_end_sends_back_only_what_the_relay_brought(self):
+        self.faked(fleet.relay_start, self.cfg, "vps1", "vps2,vps3")
+        self.pushed.clear()
+        self.jobs = [
+            {"node": "vps2", "id": "came", "state": "inbox", "channel": "Space Facts", "relay": "space-facts", "relay_from": "vps1"},
+            {"node": "vps3", "id": "routed", "state": "inbox", "channel": "Space Facts", "relay": "space-facts", "relay_from": "vps1"},
+            {"node": "vps2", "id": "making", "state": "running", "channel": "Space Facts", "relay": "space-facts"},
+            {"node": "vps2", "id": "own", "state": "inbox", "channel": "History"},
+            {"node": "vps3", "id": "by-name", "state": "inbox", "channel": "Space Facts"},  # sent there by name: it stays
+        ]
+        plan, out, rc = self.faked(fleet.relay_end, self.cfg, "Space Facts", dry=True)
+        self.assertEqual((rc, self.moved), (0, []))
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["channel"], "Space Facts")  # a look changes nothing
+        plan, out, rc = self.faked(fleet.relay_end, self.cfg, "Space Facts")
+        self.assertEqual(rc, 0)
+        self.assertEqual(sorted((m[0], m[1], m[2], m[3], m[4]) for m in self.moved),
+                         [("vps2", "vps1", "came", {"relay": None}, True), ("vps3", "vps1", "routed", {"relay": None}, True)])
+        self.assertEqual([(s["id"], s["why"]) for s in plan["stays"]], [("making", "it is being made there now, so it finishes there")])
+        self.assertEqual(self.pushed, [("vps2", "space-facts", None), ("vps3", "space-facts", None)])  # their keys go
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"], [])
+        self.assertIn("Space Facts: its new videos go to vps1 again", "\n".join(out))
+        with self.assertRaisesRegex(fleet.FleetError, "Space Facts is not relayed"):
+            fleet.relay_end(self.cfg, "Space Facts")
+        with self.assertRaisesRegex(fleet.FleetError, "no relay takes work away from vps1"):
+            fleet.relay_end(self.cfg, "vps1")
+
+    def test_hermes_proposes_and_only_the_owner_starts_it(self):
+        a = fleet.parse_cli(["relay", "propose", "vps1", "to", "vps2"])
+        with self.assertRaisesRegex(fleet.FleetError, "say why with --why"):
+            fleet.cmd_relay(self.cfg, a)
+        a = fleet.parse_cli(["relay", "propose", "vps1", "to", "vps9", "--why", "x"])
+        with self.assertRaisesRegex(fleet.FleetError, "unknown VPS 'vps9'"):  # checked before it waits
+            fleet.cmd_relay(self.cfg, a)
+        a = fleet.parse_cli(["relay", "propose", "vps1", "to", "vps2", "--why", "vps1 is at its limit until Friday"])
+        rc, out, _ = quietly(fleet.cmd_relay, self.cfg, a)
+        self.assertEqual(rc, 0)
+        self.assertIn("proposal 1 waits for the owner: relay vps1's work to vps2", out)
+        self.assertEqual((self.moved, fleet.load_relays(self.cfg)["relays"]), ([], []))  # nothing happened yet
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        said = self.faked(fleet.lab_decide, self.cfg, 1, True, "the lab")
+        self.assertIn("approved proposal 1:\nSpace Facts is relayed", said)
+        self.assertEqual([m[2] for m in self.moved], ["fresh"])
+        r = fleet.load_relays(self.cfg)["relays"][0]
+        self.assertEqual((r["by"], r["why"]), ("the lab (proposal 1)", "vps1 is at its limit until Friday"))
+        self.assertEqual(fleet.load_lab(self.cfg)["proposals"][0]["status"], "approved")
+        rc, out, _ = quietly(fleet.cmd_relay, self.cfg, fleet.parse_cli(["relay", "propose", "end", "vps1", "--why", "back"]))
+        self.assertEqual(fleet.load_lab(self.cfg)["proposals"][1]["line"], "end the relay of vps1")
+        self.looks["vps1"] = {"reachable": False, "error": "timed out"}  # a relay that cannot be made says so
+        self.jobs = [{"node": "vps2", "id": "back", "state": "inbox", "channel": "Space Facts", "relay": "space-facts"}]
+        said = self.faked(fleet.lab_decide, self.cfg, 2, True, "the lab")
+        self.assertIn("stays on vps2: back (Space Facts has no VPS of its own that answers now)", said)
+        with self.assertRaisesRegex(fleet.FleetError, "proposal 2 is already approved"):
+            fleet.lab_decide(self.cfg, 2, False, "the lab")
+
+    def test_the_lab_looks_first_then_starts_it(self):
+        self.jobs = [{"node": "vps1", "id": "fresh", "state": "inbox", "channel": "Space Facts"}]
+        got = self.faked(fleet.relay_post, self.cfg, {"op": "relay", "what": "vps1", "to": "all", "check": True})
+        self.assertEqual((got["ok"], got["check"], got["plan"]["to"]), (True, True, ["vps2", "vps3"]))
+        self.assertEqual([m["id"] for m in got["plan"]["moves"]], ["fresh"])
+        self.assertEqual((self.moved, self.pushed, fleet.load_relays(self.cfg)["relays"]), ([], [], []))
+        got = self.faked(fleet.relay_post, self.cfg, {"op": "relay", "what": "vps1", "to": ["vps2", "vps3"], "why": "busy"})
+        self.assertEqual((got["ok"], got["check"], [m[2] for m in self.moved]), (True, False, ["fresh"]))
+        self.assertEqual(fleet.load_relays(self.cfg)["relays"][0]["by"], "the lab")
+        self.assertEqual(fleet.relay_summary(self.cfg)[0]["to"], ["vps2", "vps3"])
+        got = self.faked(fleet.relay_post, self.cfg, {"op": "relay-end", "what": "Space Facts"})
+        self.assertEqual((got["ok"], fleet.relay_summary(self.cfg)), (True, []))
+
+    def test_the_relay_file(self):
+        self.assertEqual(fleet.load_relays(self.cfg), {"version": 1, "relays": [], "history": []})
+        f = fleet.relay_file(self.cfg)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"relays": [
+            {"channel": "Space Facts", "from": ["vps1", "vps2"], "to": ["vps2", "BAD NAME"]},
+            {"channel": "space-facts", "from": ["vps3"], "to": ["vps3"]},  # the same channel again: the first counts
+            {"channel": "History", "to": []},  # nowhere to go: no relay
+            "junk"]}), encoding="utf-8")
+        self.assertEqual([(r["channel"], r["slug"], r["from"], r["to"]) for r in fleet.load_relays(self.cfg)["relays"]],
+                         [("Space Facts", "space-facts", ["vps1"], ["vps2"])])
+        f.write_text("{nope", encoding="utf-8")
+        with self.assertRaisesRegex(fleet.FleetError, "cannot be read"):
+            fleet.load_relays(self.cfg)
+        with self.assertRaisesRegex(fleet.FleetError, "cannot be read"):  # a dispatch waits for it to be fixed
+            fleet.dispatch_jobs(self.cfg, [{"prompt": "x", "channel": "History"}], "auto", True, False)
+        self.assertEqual(fleet.relay_summary(self.cfg), [])  # the studio still opens
+        self.assertEqual(fleet.relay_args(["Space", "Facts", "to", "vps2", "vps3"]), ("Space Facts", "vps2,vps3"))
+        with self.assertRaisesRegex(fleet.FleetError, "usage: fleet relay WHAT to TARGETS"):
+            fleet.relay_args(["vps1", "vps2"])
+
+
+# --------------------------------------------------------------------------- the stages' insides
+
+def pulled_job(cfg, jid, node="vps1", title="Black holes", finished="2026-12-01T10:00:00Z", size=4096) -> Path:
+    """A job that fleet pull brought to this computer."""
+    d = cfg.results_dir / node / jid
+    (d / "output").mkdir(parents=True, exist_ok=True)
+    (d / "job.json").write_text(json.dumps({"id": jid, "channel": "Space Facts", "title": title}), encoding="utf-8")
+    (d / "status.json").write_text(json.dumps({"state": "done", "finished_at": finished}), encoding="utf-8")
+    (d / "output" / "final.mp4").write_bytes(b"\0" * size)
+    return d
+
+
+class StageTest(TempDirTest):
+    """Inside a stage: a VPS's finished videos, where each one is, and deletes that never lose one:
+    this computer takes a video before its VPS lets it go, and keeps its copy in a bin for 30 days."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.vps = {}    # what vps1's worker holds: id -> state, pulled, kb
+        self.asked = []  # what vps1 was asked, without the worker's path
+
+    def here(self, jid, node="vps1", **kw) -> Path:
+        return pulled_job(self.cfg, jid, node, **kw)
+
+    def faked(self, fn, *args, **kw):
+        """fn with vps1's worker faked as fleet-worker answers: delete refuses a job that is not
+        finished (3) or not pulled (4); pull brings one finished job and marks it pulled."""
+        def fake_remote(c, n, command, **_):
+            words = command.split()
+            self.asked.append(" ".join(words[-2:]))
+            if words[-2] == "delete":
+                jid, j = words[-1], self.vps.get(words[-1])
+                if j is None:
+                    return ran(0, json.dumps({"id": jid, "deleted": False, "why": "there is no workspace for it here"}).encode())
+                if j["state"] in ("inbox", "outgoing", "running"):
+                    return ran(3, b"", f"job {jid} is running here: it is not finished\n".encode())
+                if not j["pulled"]:
+                    return ran(4, b"", f"job {jid} has not been pulled to the home machine, so it stays\n".encode())
+                del self.vps[jid]
+                return ran(0, json.dumps({"id": jid, "deleted": True, "kb": j["kb"]}).encode())
+            if words[-2:] == ["jobs", "--json"]:
+                return ran(0, json.dumps([{"id": k, "state": v["state"]} for k, v in self.vps.items()]).encode())
+            raise AssertionError(f"{n.name} was asked {command}")
+
+        def fake_pull(c, n, only=""):
+            j = self.vps.get(only)
+            if not j or j["pulled"] or j["state"] not in ("done", "failed"):
+                return []  # fleet-worker finished lists only finished jobs not pulled yet
+            if j.get("broken"):
+                (self.cfg.results_dir / n.name / only / "output").mkdir(parents=True, exist_ok=True)  # half a copy
+                return [{"id": only, "pull_error": "connection reset"}]
+            self.here(only, n.name)
+            j["pulled"] = True
+            return [{"id": only}]
+
+        def fake_fetch(c, n, jid, dest):
+            if jid not in self.vps:
+                raise fleet.FleetError(f"no workspace for {jid}")
+            self.here(jid, n.name)
+        with mock.patch.object(fleet, "remote", side_effect=fake_remote), \
+                mock.patch.object(fleet, "pull_node", side_effect=fake_pull), \
+                mock.patch.object(fleet, "fetch_workspace", side_effect=fake_fetch):
+            return fn(*args, **kw)
+
+    def test_where_each_video_is(self):
+        self.here("both")
+        self.here("here-only", title="Comets")
+        space = {"disk": {"total_kb": 100, "used_kb": 40, "free_kb": 60}, "jobs": [
+            {"id": "both", "state": "done", "pulled": True, "kb": 3, "finished_at": "2026-12-01T10:00:00Z"},
+            {"id": "vps-only", "state": "done", "pulled": False, "kb": 5, "title": "Nebulae", "channel": "Space Facts",
+             "finished_at": "2026-12-01T12:00:00Z", "videos": [{"bytes": 4000, "path": "final.mp4"}], "relay_from": "vps2"},
+            {"id": "failed", "state": "failed", "pulled": True, "kb": 1, "finished_at": "2026-12-01T11:00:00Z",
+             "check": {"ok": False, "problems": ["the video is 12 seconds long"]}},
+            {"id": "../evil", "state": "done"}, "junk"]}
+        rows = fleet.stage_videos(self.cfg, "vps1", space)
+        self.assertEqual([r["id"] for r in rows], ["vps-only", "failed", "here-only", "both"])  # the newest first
+        got = {r["id"]: r for r in rows}
+        self.assertEqual({k: got["both"][k] for k in ("on_vps", "pulled", "on_pc", "vps_bytes", "video", "title")},
+                         {"on_vps": True, "pulled": True, "on_pc": True, "vps_bytes": 3072,
+                          "video": "media/vps1/both/final.mp4", "title": "Black holes"})
+        self.assertEqual({k: got["vps-only"][k] for k in ("on_vps", "pulled", "on_pc", "video", "video_bytes", "relay_from", "title")},
+                         {"on_vps": True, "pulled": False, "on_pc": False, "video": None, "video_bytes": 4000,
+                          "relay_from": "vps2", "title": "Nebulae"})
+        self.assertEqual((got["failed"]["problems"], got["failed"]["on_pc"]), (["the video is 12 seconds long"], False))
+        on_disk = sum(f.stat().st_size for f in (self.cfg.results_dir / "vps1" / "here-only").rglob("*") if f.is_file())
+        self.assertEqual({k: got["here-only"][k] for k in ("on_vps", "pulled", "on_pc", "pc_bytes", "title")},
+                         {"on_vps": False, "pulled": True, "on_pc": True, "pc_bytes": on_disk, "title": "Comets"})
+        rows = fleet.stage_videos(self.cfg, "vps1", None)  # the VPS was not asked yet: unknown, not gone
+        self.assertEqual([(r["id"], r["on_vps"]) for r in rows], [("here-only", None), ("both", None)])
+        self.assertEqual((fleet.stage_number(self.cfg, "vps2"), fleet.size_words(4096 * 1024), fleet.size_words(15 << 30)),
+                         ("2", "4.0 MB", "15 GB"))
+
+    def test_a_delete_takes_the_video_here_first_and_keeps_it_in_the_bin(self):
+        self.vps = {"unpulled": {"state": "done", "pulled": False, "kb": 4096},
+                    "pulled": {"state": "done", "pulled": True, "kb": 2048},
+                    "lost-here": {"state": "failed", "pulled": True, "kb": 1024}}
+        self.here("pulled")
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "unpulled", by="the stage")
+        self.assertEqual(said, "vps1/unpulled: pulled unpulled from vps1 first; deleted from vps1 (4.0 MB freed there); "
+                               "this computer's copy is in the bin for 30 days: fleet videos restore vps1 unpulled")
+        self.assertEqual(self.asked, ["jobs --json", "delete unpulled"])
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "pulled")
+        self.assertIn("vps1/pulled: deleted from vps1 (2.0 MB freed there); this computer's copy is in the bin", said)
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "lost-here")  # this computer's copy went: it comes again
+        self.assertIn("vps1/lost-here: this computer took lost-here from vps1 again first; deleted from vps1", said)
+        self.assertEqual(self.vps, {})
+        self.assertEqual(sorted(x.name for x in (self.cfg.results_dir / "vps1").iterdir()), [])
+        items = fleet.bin_items(self.cfg, "vps1")
+        self.assertEqual(sorted((i["id"], i["title"], i["by"]) for i in items),
+                         [("lost-here", "Black holes", "command"), ("pulled", "Black holes", "command"),
+                          ("unpulled", "Black holes", "the stage")])
+        first = next(i for i in items if i["id"] == "unpulled")
+        self.assertEqual(first["vps"], "deleted from vps1 (4.0 MB freed there)")
+        self.assertEqual(fleet.parse_stamp(first["purge_at"]) - fleet.parse_stamp(first["binned_at"]), 30 * 86400)
+        self.assertGreater(first["bytes"], 4096)
+        # it comes back, on this computer only
+        self.assertIn("vps1/unpulled is back in", fleet.video_restore(self.cfg, "vps1", "unpulled"))
+        self.assertTrue((self.cfg.results_dir / "vps1" / "unpulled" / "output" / "final.mp4").is_file())
+        self.assertFalse((self.cfg.results_dir / "vps1" / "unpulled" / ".binned").exists())
+        with self.assertRaisesRegex(fleet.FleetError, "vps1/unpulled is not in the bin"):
+            fleet.video_restore(self.cfg, "vps1", "unpulled")
+        self.here("pulled")  # something of that name came here since: the bin's copy waits
+        with self.assertRaisesRegex(fleet.FleetError, "is there already"):
+            fleet.video_restore(self.cfg, "vps1", "pulled")
+
+    def test_what_a_delete_never_does(self):
+        self.vps = {"rolling": {"state": "running", "pulled": False, "kb": 10},
+                    "queued": {"state": "inbox", "pulled": False, "kb": 1},
+                    "flaky": {"state": "done", "pulled": False, "kb": 9, "broken": True}}
+        self.here("queued")  # even with something of its name here: the VPS refuses
+        for jid, why in (("rolling", "rolling is not finished on vps1: cancel it first (fleet cancel vps1 rolling)"),
+                         ("queued", "queued is not finished on vps1: cancel it first"),
+                         ("flaky", "vps1 could not send flaky to this computer: connection reset"),
+                         ("nowhere", "there is no nowhere on vps1 or on this computer")):
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                self.faked(fleet.video_delete, self.cfg, "vps1", jid)
+        self.assertEqual(set(self.vps), {"rolling", "queued", "flaky"})  # nothing was deleted on the VPS
+        self.assertFalse((self.cfg.results_dir / "vps1" / "flaky").exists())  # and half a copy is not kept as a whole one
+        self.assertTrue((self.cfg.results_dir / "vps1" / "queued").is_dir())
+        self.assertEqual(fleet.bin_items(self.cfg), [])
+        for name, jid in (("../vps1", "x"), ("vps1", "../x"), ("", "x"), ("vps1", "")):
+            with self.assertRaisesRegex(fleet.FleetError, "name the VPS and the job"):
+                fleet.video_delete(self.cfg, name, jid)
+        with self.assertRaisesRegex(fleet.FleetError, "name the VPS and the job"):
+            fleet.video_restore(self.cfg, "vps1", "../../x")
+
+    def test_free_only_frees_the_vps(self):
+        self.vps = {"keep": {"state": "done", "pulled": False, "kb": 2048}}
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "keep", keep_here=True)
+        here = self.cfg.results_dir / "vps1" / "keep"
+        self.assertEqual(said, f"vps1/keep: pulled keep from vps1 first; deleted from vps1 (2.0 MB freed there); "
+                               f"this computer keeps it in {here}")
+        self.assertTrue((here / "output" / "final.mp4").is_file())
+        self.assertEqual((self.vps, fleet.bin_items(self.cfg)), ({}, []))
+        said = self.faked(fleet.video_delete, self.cfg, "vps1", "keep", keep_here=True)  # once more: nothing there
+        self.assertEqual(said, f"vps1/keep: vps1 no longer had it; this computer keeps it in {here}")
+
+    def test_a_vps_that_is_off_and_the_bin_that_empties_itself(self):
+        self.cfg.nodes["vps2"].enabled = False
+        self.here("old", node="vps2")
+        with self.assertRaisesRegex(fleet.FleetError, "vps2 is not an enabled VPS .* there is no copy on it to free"):
+            fleet.video_delete(self.cfg, "vps2", "old", keep_here=True)
+        self.assertEqual(fleet.video_delete(self.cfg, "vps2", "old"),
+                         "vps2/old: vps2 is not an enabled VPS in fleet.ini, so it was not asked; this computer's copy is "
+                         "in the bin for 30 days: fleet videos restore vps2 old")
+        with self.assertRaisesRegex(fleet.FleetError, "there is no old of vps2 on this computer"):
+            fleet.video_delete(self.cfg, "vps2", "old")
+        self.here("older", node="vps2")
+        fleet.video_delete(self.cfg, "vps2", "older")
+        note = fleet.bin_root(self.cfg) / "vps2" / "older" / ".binned"
+        meta = json.loads(note.read_text(encoding="utf-8"))
+        note.write_text(json.dumps(dict(meta, at="2020-01-01T00:00:00Z")), encoding="utf-8")  # 30 days are over
+        with fleet.stage_lock("vps2"):  # a delete or a restore on that stage runs now: the next look does it
+            self.assertEqual(fleet.bin_purge(self.cfg), 0)
+        self.assertTrue(note.parent.is_dir())
+        self.assertEqual(fleet.bin_purge(self.cfg), 1)
+        self.assertEqual([i["id"] for i in fleet.bin_items(self.cfg)], ["old"])
+        self.assertEqual(fleet.bin_empty(self.cfg, "vps1"), (0, 0))  # another VPS's bin
+        count, size = fleet.bin_empty(self.cfg, "vps2", "old")
+        self.assertEqual((count, size > 4096, fleet.bin_items(self.cfg)), (1, True, []))
+
+    def test_the_stage_posts(self):
+        self.vps = {"a": {"state": "done", "pulled": True, "kb": 1024}, "b": {"state": "done", "pulled": False, "kb": 1}}
+        self.here("a")
+        looks = mock.Mock()
+        post = lambda body: self.faked(fleet.stage_post, self.cfg, looks, body)  # noqa: E731
+        self.assertIn("deleted from vps1", post({"vps": "vps1", "op": "delete", "id": "a"})["said"])
+        looks.stale.assert_called_with("vps1")  # the stage looks at the VPS again at once
+        self.assertIn("this computer keeps it", post({"vps": "vps1", "op": "free", "id": "b"})["said"])
+        self.assertIn("vps1/a is back in", post({"vps": "vps1", "op": "restore", "id": "a"})["said"])
+        self.faked(fleet.video_delete, self.cfg, "vps1", "a")
+        self.assertRegex(post({"vps": "vps1", "op": "purge", "id": "a"})["said"], r"^deleted vps1/a for good \(\d")
+        with self.assertRaisesRegex(fleet.FleetError, "vps1/a is not in the bin"):
+            post({"vps": "vps1", "op": "purge", "id": "a"})
+        self.assertEqual(post({"vps": "vps1", "op": "empty-bin"})["said"], "the bin was empty")
+        self.assertEqual(post({"vps": "vps1", "op": "look"})["said"], "looking at it now")
+        for body, why in (({"vps": "vps9", "op": "look"}, "there is no VPS vps9 in fleet.ini"),
+                          ({"vps": "vps1", "op": "format-disk"}, "which change?"),
+                          ({"vps": "vps1"}, "which change?")):
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)):
+                post(body)
+
+    def test_looks_happen_in_the_background(self):
+        report = {"node": "vps1", "disk": {"total_kb": 10, "used_kb": 4, "free_kb": 6}, "jobs": []}
+        calls = []
+
+        def fake_space(c, n):
+            calls.append(n.name)
+            if n.name == "vps2":
+                raise fleet.FleetError("vps2: its worker is older than this fleet command: run fleet sync vps2")
+            return report
+        looks = fleet.StageLooks(self.cfg, fresh=60)
+
+        def settled(name):
+            for _ in range(200):
+                d = looks.get(name)
+                if not d["busy"]:
+                    return d
+                time.sleep(0.01)
+            self.fail("the look did not end")
+        with mock.patch.object(fleet, "fetch_space", side_effect=fake_space):
+            self.assertTrue(looks.get("vps1")["busy"])  # the page never waits on SSH
+            self.assertEqual(settled("vps1")["space"], report)
+            self.assertEqual(calls, ["vps1"])  # a minute old at most: not asked again
+            looks.stale("vps1")
+            self.assertTrue(looks.get("vps1")["busy"])
+            settled("vps1")
+            self.assertEqual(calls, ["vps1", "vps1"])
+            d = settled("vps2")
+            self.assertEqual((d["space"], d["error"][:5]), (None, "vps2:"))
+
+    def test_fleet_videos(self):
+        self.here("here-only")
+        space = {"disk": {"total_kb": 50 << 20, "used_kb": 20 << 20, "free_kb": 30 << 20},
+                 "mem": {"total_kb": 8 << 20, "available_kb": 6 << 20}, "jobs": [
+                     {"id": "made", "state": "done", "pulled": False, "kb": 2048, "title": "Comets", "channel": "Space Facts",
+                      "finished_at": "2026-12-02T10:00:00Z"}]}
+
+        def fake_space(c, n):
+            if n.name == "vps2":
+                raise fleet.FleetError("vps2: no answer (exit 255)")
+            return space
+        with mock.patch.object(fleet, "fetch_space", side_effect=fake_space):
+            rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos"]))
+            self.assertEqual(rc, 1)  # vps2 did not answer
+            self.assertIn("vps1: disk 20 GB used of 50 GB, 30 GB free; memory 2.0 GB used of 8.0 GB", out)
+            self.assertRegex(out, r"made\s+done\s+2\.0 MB\s+on the VPS, NOT PULLED yet\s+Space Facts: Comets")
+            self.assertIn("here-only  done", out)
+            self.assertIn("here only", out)
+            self.assertIn("vps2:  (vps2: no answer (exit 255))", out)
+            rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "vps1", "--json"]))
+            self.assertEqual((rc, [v["id"] for v in json.loads(out)["vps1"]["videos"]]), (0, ["made", "here-only"]))
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "delete", "vps1", "here-only"]))
+        self.assertEqual(rc, 2)  # without --yes it only says what it would do
+        self.assertIn("Add --yes to do it.", out)
+        self.assertTrue((self.cfg.results_dir / "vps1" / "here-only").is_dir())
+        self.vps = {"here-only": {"state": "done", "pulled": True, "kb": 8}}
+        rc, out, err = self.faked(quietly, fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "delete", "vps1", "here-only",
+                                                                                         "zz", "--yes"]))
+        self.assertEqual(rc, 1)
+        self.assertIn("vps1/here-only: deleted from vps1", out)
+        self.assertIn("vps1/zz: there is no zz on vps1 or on this computer", err)
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "bin"]))
+        self.assertIn("vps1/here-only", out)
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "bin", "--empty"]))
+        self.assertEqual((rc, len(fleet.bin_items(self.cfg))), (2, 1))
+        rc, out, _ = quietly(fleet.cmd_videos, self.cfg, fleet.parse_cli(["videos", "bin", "--empty", "--yes"]))
+        self.assertEqual((rc, fleet.bin_items(self.cfg)), (0, []))
+        self.assertIn("Deleted 1 video(s) from the bin for good", out)
+        with self.assertRaisesRegex(fleet.FleetError, "usage: fleet videos restore VPS JOB_ID"):
+            fleet.cmd_videos(self.cfg, fleet.parse_cli(["videos", "restore", "vps1"]))
+
+
+STUB = REPO / "tests" / "lib" / "hermes-stub.py"
+
+
+def popen_py(real):
+    """subprocess.Popen that starts a .py file with this Python: Windows cannot run one by itself."""
+    def popen(argv, *args, **kw):
+        if isinstance(argv, (list, tuple)) and str(argv[0]).endswith(".py"):
+            argv = [sys.executable, *argv]
+        return real(argv, *args, **kw)
+    return popen
+
+
+class HermesLinkTest(TempDirTest):
+    """The lab's line to Hermes, against tests/lib/hermes-stub.py: live over ACP, or basic with hermes chat."""
+
+    def setUp(self):
+        super().setUp()
+        (self.tmp / "hermes" / "profiles" / "director").mkdir(parents=True)
+        self.log = self.tmp / "acp.log"
+        self.links = []
+        for p in (mock.patch.dict(os.environ, {"HERMES_HOME": str(self.tmp / "hermes"), "HERMES_STUB_LOG": str(self.log)}),
+                  mock.patch.object(fleet.subprocess, "Popen", side_effect=popen_py(subprocess.Popen)),
+                  mock.patch.object(fleet, "hermes_acp_ok", return_value=(True, "ACP: OK"))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        for link in self.links:  # before the folder goes: Windows keeps a running program's files
+            procs = [p for p in (link.proc, link.chat) if p]
+            link.close()
+            for p in procs:
+                with contextlib.suppress(Exception):
+                    p.wait(10)
+        super().tearDown()
+
+    def link(self, saved=""):
+        if saved:
+            (self.tmp / "hermes.json").write_text(json.dumps({"session": saved}), encoding="utf-8")
+        link = fleet.HermesLink(str(STUB), self.tmp / "hermes.json", str(REPO))
+        self.links.append(link)
+        return link
+
+    def until(self, link, kind, after=0, timeout=30) -> list:
+        """The events after number `after`, up to the first of this kind."""
+        got, n, end = [], after, time.time() + timeout
+        while time.time() < end:
+            r = link.after(n, 1)
+            for e in r["events"]:
+                got.append(e)
+                if e["kind"] == kind:
+                    return got
+            n = r["n"]
+        self.fail(f"no {kind} event in {timeout} s: {got}")
+
+    def test_the_note_before_each_message(self):
+        p = fleet.lab_prompt("Turn off web search", "the tool WebSearch")
+        self.assertTrue(p.startswith("[The owner is talking to you from the lab in the fleet studio, maybe by voice."))
+        self.assertTrue(p.endswith(" They are looking at: the tool WebSearch.]\n\nTurn off web search"))
+        self.assertEqual(fleet.unprompt(p), "Turn off web search")
+        self.assertEqual(fleet.unprompt(fleet.lab_prompt("hi")), "hi")
+        self.assertEqual(fleet.unprompt("[A note of their own]\n\nhi"), "[A note of their own]\n\nhi")
+        with self.assertRaisesRegex(fleet.FleetError, "600 at most"):
+            fleet.lab_prompt("hi", "x" * 601)
+
+    def test_live_line(self):
+        link = self.link()
+        for words, pattern in (("", "say something first"), ("x" * 8001, "too long")):
+            with self.assertRaisesRegex(fleet.FleetError, pattern):
+                link.say(words)
+        link.say("What does Cooking get?", "the tool WebSearch")
+        ev = self.until(link, "idle")
+        self.assertEqual((ev[0]["kind"], ev[0]["text"]), ("you", "What does Cooking get?"))
+        self.assertEqual([e["kind"] for e in ev].count("you"), 1)  # Hermes' echo of the words is not shown again
+        self.assertEqual([(e["mode"], e["text"]) for e in ev if e["kind"] == "status"], [("live", "Live line to Hermes")])
+        self.assertEqual([e["text"] for e in ev if e["kind"] == "thought"], ["Looking at the lab first."])
+        self.assertEqual([(e["id"], e["title"], e["status"]) for e in ev if e["kind"] == "tool"],
+                         [("tc-1", "fleet lab show", "in_progress"), ("tc-1", "", "completed")])
+        self.assertEqual("".join(e["text"] for e in ev if e["kind"] == "chunk"),
+                         "The lab has what every job needs. **Nothing** to change today.")
+        self.assertEqual([e["stop"] for e in ev if e["kind"] == "done"], ["end_turn"])
+        self.assertEqual(link.state()["session"], "stub-1")
+        self.assertEqual(json.loads((self.tmp / "hermes.json").read_text(encoding="utf-8"))["session"], "stub-1")
+        sent = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([m.get("method") for m in sent], ["initialize", "session/new", "session/prompt"])
+        words = sent[2]["params"]["prompt"][0]["text"]
+        self.assertTrue(words.startswith("[The owner is talking to you from the lab"))
+        self.assertTrue(words.endswith("They are looking at: the tool WebSearch.]\n\nWhat does Cooking get?"))
+
+    def test_hermes_asks_before_a_risky_step(self):
+        link = self.link()
+        link.say("Clean up the renders ASK")
+        card = self.until(link, "ask")[-1]
+        self.assertEqual((card["title"], card["tool"], card["text"], card["diff"]),
+                         ("Remove the old renders", "execute", "rm -rf ./old-renders", None))
+        self.assertEqual(link.state()["asks"], [card["id"]])
+        self.assertTrue(100 < card["until"] - time.time() < 118.2)  # as long as Hermes waits: its approvals.timeout
+        with self.assertRaisesRegex(fleet.FleetError, "still answering"):
+            link.say("And another thing")
+        link.answer(card["id"], allow=False)
+        ev = self.until(link, "idle", after=card["n"])
+        self.assertEqual([(e["id"], e["answer"]) for e in ev if e["kind"] == "asked"], [(card["id"], "denied")])
+        self.assertEqual(ev[0]["kind"], "asked")  # the card closes before Hermes goes on
+        self.assertTrue("".join(e["text"] for e in ev if e["kind"] == "chunk").startswith("You answered deny. "))
+        with self.assertRaisesRegex(fleet.FleetError, "that question is closed"):
+            link.answer(card["id"], allow=True)
+        link.say("Once more ASK")
+        card = self.until(link, "ask", after=ev[-1]["n"])[-1]
+        link.answer(card["id"], allow=True)
+        ev = self.until(link, "idle", after=card["n"])
+        self.assertTrue("".join(e["text"] for e in ev if e["kind"] == "chunk").startswith("You answered allow_once. "))
+
+    def test_stop(self):
+        link = self.link()
+        link.say("A long one SLOW")
+        self.until(link, "tool")
+        link.cancel()
+        ev = self.until(link, "idle")
+        self.assertEqual([e["stop"] for e in ev if e["kind"] == "done"], ["cancelled"])
+        self.assertFalse(link.state()["busy"])
+
+    def test_the_conversation_comes_back(self):
+        link = self.link(saved="stub-7")
+        link.ensure()
+        ev = self.until(link, "status")
+        self.assertEqual([(e["kind"], e.get("text"), e.get("replay")) for e in ev],
+                         [("you", "An earlier question", True), ("chunk", "An earlier answer.", True),
+                          ("status", "Live line to Hermes", None)])
+        self.assertEqual(link.state()["session"], "stub-7")
+        link.fresh()
+        self.assertEqual(link.state()["session"], "stub-2")
+        self.assertEqual(self.until(link, "status", after=ev[-1]["n"])[-1]["clear"], True)
+        gone = self.link(saved="stub-gone")  # Hermes no longer has it: a new conversation starts
+        gone.ensure()
+        self.until(gone, "status")
+        self.assertEqual(gone.state()["session"], "stub-1")
+
+    def test_basic_mode_without_acp(self):
+        with mock.patch.object(fleet, "hermes_acp_ok", return_value=(False, "ACP support is not installed")):
+            link = self.link()
+            link.say("First question")
+            one = self.until(link, "idle")
+            link.say("Second question")
+            two = self.until(link, "idle", after=one[-1]["n"])
+        status = [e for e in one if e["kind"] == "status"]
+        self.assertEqual(status[0]["mode"], "basic")
+        self.assertIn("ACP support is not installed", status[0]["why"])
+        self.assertEqual([e["text"] for e in one if e["kind"] == "chunk"], ["A whole answer to: First question"])
+        self.assertEqual([e["text"] for e in two if e["kind"] == "chunk"],
+                         ["A whole answer to: Second question (resumed stub-basic-1)"])
+        self.assertEqual(link.state()["session"], "stub-basic-1")
+        steps = [(e["id"], e["status"]) for e in one + two if e["kind"] == "tool"]
+        self.assertEqual([s for _, s in steps], ["in_progress", "completed"] * 2)
+        self.assertEqual(len({i for i, _ in steps}), 2)  # each turn is its own step on the page
+
+    def test_the_page_talks_through_the_studio(self):
+        cfg = make_cfg(self.tmp, "vps1")
+        cfg.path.write_text("", encoding="utf-8")
+        with mock.patch.object(fleet, "find_hermes", return_value=str(STUB)):
+            desk = fleet.LabDesk(cfg, {"127.0.0.1", "::1"})
+        self.links.append(desk.link)
+        self.assertEqual(desk.link.cwd, fleet.REPO_ROOT.as_posix())  # the folder its terminal.cwd names, as on Telegram
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+        page = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+                "X-Fleet-Lab": desk.key}
+        code, doc = lab_call(port, "/api/hermes/say", {"text": "Hello", "context": "the skill hook-writer"}, page)
+        self.assertEqual((code, doc["ok"], doc["state"]["busy"]), (200, True, True))
+        n, seen = 0, []
+        for _ in range(60):
+            code, got = lab_call(port, f"/api/hermes/events?after={n}&wait=1")
+            self.assertEqual(code, 200)
+            seen += got["events"]
+            n = got["n"]
+            if any(e["kind"] == "idle" for e in seen):
+                break
+        self.assertIn("The lab has what every job needs.", "".join(e.get("text", "") for e in seen if e["kind"] == "chunk"))
+        self.assertEqual(lab_call(port, "/api/hermes/answer", {"id": "nope", "allow": True}, page),
+                         (409, {"error": "that question is closed: Hermes stopped waiting for the answer"}))
+        code, doc = lab_call(port, "/api/hermes/new", {}, page)
+        self.assertEqual((code, doc["state"]["session"]), (200, "stub-2"))
+        desk.local = {"::1"}  # another device: it follows the line only with the key
+        self.assertEqual(lab_call(port, "/api/hermes/events?wait=0"), (403, {"error": "this device needs the lab's key"}))
+        self.assertEqual(lab_call(port, "/api/hermes/events?wait=0", headers={"X-Fleet-Lab": desk.key})[0], 200)
 
 
 # --------------------------------------------------------------------------- video check and report
@@ -2468,6 +3901,109 @@ class TrendsTest(TempDirTest):
         self.trends("pitch", "History", "The first coins", brief="Why people made coins, and what came before them.")
         self.assertEqual(self.trends("drop", "2")[1], 'dropped pitch 2 (History: "The first coins")\n')
         self.assertEqual(self.data()["pitches"][1]["status"], "dropped")
+
+    def zeppelin(self):
+        """fleet studio as the zeppelin's page reaches it: its port, the lab's desk, and a post as the
+        page sends it, with some headers changed (None: left out)."""
+        with mock.patch.object(fleet, "find_hermes", return_value=None):
+            desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"})
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, self.cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+
+        def post(body, **over):
+            h = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+                 "X-Fleet-Lab": desk.key}
+            h.update(over)
+            return lab_call(port, "/api/zeppelin", body, {k: v for k, v in h.items() if v is not None})
+        return port, desk, post
+
+    def test_the_zeppelin_shows_the_looker_and_only_this_computer_gets_the_key(self):
+        self.rising()
+        self.trends("look", wake=True)
+        self.trends("watch", "History", region="gb")
+        brief = "What a black hole does to a star that comes too close, in simple words."
+        self.trends("pitch", "Space Facts", "Why black holes make spaghetti", brief=brief, source="yt:a")
+        port, desk, _ = self.zeppelin()
+        code, d = lab_call(port, "/api/zeppelin")
+        self.assertEqual((code, d["key"], d["writable"], d["fleet_version"]), (200, desk.key, True, fleet.VERSION))
+        self.assertEqual((d["at_hours"], d["units"], d["search_hours"], d["pitch_hours"]),
+                         (list(fleet.TRENDS_AT), fleet.TRENDS_UNITS, fleet.TRENDS_HOURS, fleet.TRENDS_PITCH_HOURS))
+        t = d["trends"]
+        self.assertEqual((t["key"], t["quota"]), (True, {"used": 2 * fleet.TRENDS_UNITS, "budget": self.cfg.trends_budget}))
+        self.assertEqual([(x["n"], x["status"], x["source"]["id"], x["source"]["by"], x["answered_at"]) for x in t["pitches"]],
+                         [(1, "waiting", "yt:a", "Sky Lab", None)])
+        space, history = sorted(t["channels"], key=lambda c: c["channel"], reverse=True)
+        self.assertEqual((space["channel"], space["on"], space["own_words"], [f["id"] for f in space["finds"]]),
+                         ("Space Facts", "vps1", False, ["yt:a", "yt:c", "yt:b"]))
+        self.assertEqual((history["own_words"], history["region"], history["language"]), (False, "GB", ""))
+        self.assertEqual([(x["units"], x["rising"], x["errors"]) for x in t["looks"]], [(2 * fleet.TRENDS_UNITS, 2, [])])
+        self.assertNotIn("looks", fleet.studio_trends(self.cfg)["trends"])  # the board and the lot get less
+        desk.local = {"::1"}  # as if the page were on another device: it reads, but gets no key
+        code, d = lab_call(port, "/api/zeppelin")
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, False))
+        code, d = lab_call(port, "/api/zeppelin", headers={"X-Fleet-Lab": desk.key})
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, True))
+        self.assertEqual(lab_call(port, "/api/zeppelin", headers={"Host": "evil.example"})[0], 403)
+
+    def test_the_zeppelin_answers_pitches_only_from_its_page_with_the_key(self):
+        self.rising()
+        self.trends("look", wake=True)
+        brief = "What a black hole does to a star that comes too close, in simple words."
+        self.trends("pitch", "Space Facts", "Why black holes make spaghetti", brief=brief, source="yt:a")
+        self.trends("pitch", "History", "The first coins", brief="Why people made coins, and what came before them.")
+        port, desk, post = self.zeppelin()
+        for over, code in (({"Origin": None}, 403), ({"Origin": "http://evil.example"}, 403), ({"Content-Type": "text/plain"}, 415),
+                           ({"X-Fleet-Lab": None}, 403), ({"X-Fleet-Lab": "not-the-key"}, 403),
+                           ({"Host": "evil.example", "Origin": "http://evil.example"}, 403)):
+            self.assertEqual(post({"op": "drop", "n": 2}, **over)[0], code, over)
+        self.assertEqual(self.data()["pitches"][1]["status"], "waiting")  # none of those dropped it
+        for body, msg in (({"op": "wait", "n": 2}, "which answer? go, shift or drop"), ({"n": 2}, "which answer? go, shift or drop"),
+                          ({"op": "drop", "n": "2"}, "which pitch?"), ({"op": "drop", "n": True}, "which pitch?"),
+                          ({"op": "drop", "n": 0}, "which pitch?"), ({"op": "drop"}, "which pitch?")):
+            self.assertEqual(post(body), (409, {"error": msg}), body)
+        code, doc = post({"op": "drop", "n": 9})
+        self.assertEqual(code, 409)
+        self.assertIn("there is no pitch 9", doc["error"])
+        self.assertEqual(post({"op": "drop", "n": 2}), (200, {"ok": True, "said": 'dropped pitch 2 (History: "The first coins")'}))
+        self.assertEqual(self.data()["pitches"][1]["status"], "dropped")
+        sent = []
+        with mock.patch.object(fleet, "dispatch_jobs", self.dispatch(sent)):
+            code, doc = post({"op": "go", "n": 1})
+            self.assertEqual(code, 200)
+            job = sent[0][1][0]
+            self.assertEqual(doc["said"], f'queued pitch 1 "Why black holes make spaghetti" on vps1 as {job["id"]}, '
+                                          "first in its queue")
+            self.assertEqual(post({"op": "shift", "n": 1}),  # it came with no new topics: only its own video changes
+                             (200, {"ok": True, "said": "pitch 1 came with no new topics for other videos, so only its own "
+                                                       "video changes the day"}))
+        self.assertEqual((len(sent), sent[0][0], sent[0][2]), (1, "auto", True))  # once, and first in its queue
+        code, doc = post({"op": "drop", "n": 1})
+        self.assertEqual(code, 409)
+        self.assertIn("already queued on vps1", doc["error"])
+        code, d = lab_call(port, "/api/zeppelin")
+        self.assertEqual([(x["n"], x["status"]) for x in d["trends"]["pitches"]], [(2, "dropped"), (1, "go")])  # the latest first
+        self.assertTrue(all(x["answered_at"] for x in d["trends"]["pitches"]))
+
+    def test_what_a_command_said_comes_before_its_error(self):
+        def says_then_fails(cfg, a):
+            print("turned today's 2 other video(s) to Space Facts, each one on its VPS and at its time:")
+            print("  #4 15:00 on vps2")
+            raise fleet.FleetError("pitch 1 was not queued: no VPS can take a claude job")
+
+        def only_fails(cfg, a):
+            raise fleet.FleetError("there is no pitch 4")
+        terminal = sys.stdout
+        with self.assertRaises(fleet.FleetError) as e:
+            fleet.said_by(says_then_fails, self.cfg, None)
+        self.assertEqual(str(e.exception), "turned today's 2 other video(s) to Space Facts, each one on its VPS and at its "
+                                           "time:\n#4 15:00 on vps2\npitch 1 was not queued: no VPS can take a claude job")
+        with self.assertRaisesRegex(fleet.FleetError, "^there is no pitch 4$"):
+            fleet.said_by(only_fails, self.cfg, None)
+        self.assertIs(sys.stdout, terminal)  # the terminal is back
 
     def test_a_go_that_fails_can_be_said_again(self):
         self.key()

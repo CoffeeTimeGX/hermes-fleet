@@ -18,6 +18,10 @@
 #                        keeps what it made, for the home machine to pull
 #   work/<id>/           workspace: job.json, output/, logs/, result.json, status.json
 #                        (logs/check.json: what fleet-check found in the video)
+#   relay/<slug>/        a channel whose work another VPS relayed here (`fleet relay` on
+#                        the home machine): its jobs work in relay/<slug>/<id>/ (work/<id>
+#                        is a link there), and keys.env holds the keys its MCP servers
+#                        name, for its jobs only. This VPS's own work never sees them.
 #   logs/worker.log      worker log (rotated weekly by logrotate)
 #   .paused              set by `pause`: start no new jobs until `resume`
 #   .limit               the account hit a usage limit: start no new jobs until
@@ -51,10 +55,16 @@
 #   released <id>        the other VPS has the job: forget it here, or file it as
 #                        moved when it had started here
 #   unrelease <id>       the handover did not happen: put the job back in the queue
+#   relay-env set <slug> the keys of a relayed channel, as NAME=<base64> lines on stdin
+#   relay-env drop <slug> the relay ended: forget its keys once none of its jobs is
+#                        queued or running here (until then they stay for those jobs)
+#   space [--json]       disk, memory, and the space each finished job takes here
+#   delete <id>          delete a finished job's workspace: only one the home machine
+#                        has pulled (nothing unpulled is ever deleted)
 #   version
 set -euo pipefail
 
-WORKER_VERSION="1.11.0"
+WORKER_VERSION="1.13.0"
 
 for _env in /etc/fleet/worker.env /etc/fleet/worker.local.env; do
   if [[ -r "$_env" && -z "${FLEET_IGNORE_ENV_FILES:-}" ]]; then
@@ -89,6 +99,8 @@ SCHEDULE_FILE="$FLEET_ROOT/schedule.json"
 SCHEDULE_CACHE="$FLEET_ROOT/.schedule-gate"  # "<until>\t<reason>": the last answer, good until <until>
 STARTS_FILE="$FLEET_ROOT/.starts"            # "<epoch> <id>" for each job start
 LAST_END_FILE="$FLEET_ROOT/.last-end"        # the epoch the last running job ended
+RELAY_DIR="$FLEET_ROOT/relay"                # relayed channels: relay/<slug>/<id>/ and keys.env
+FEATURES='["relay","space","delete"]'        # what the home machine may ask of this worker
 ID_PATTERN='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
 NAME_PATTERN='^[a-z0-9][a-z0-9-]{0,62}$'
 [[ "$MAX_PARALLEL" -ge 1 ]] || MAX_PARALLEL=1
@@ -108,6 +120,65 @@ ensure_dirs() {
 }
 
 valid_id() { [[ "$1" =~ $ID_PATTERN ]]; }
+
+# job_slug <job-file>: the relay a job came with (`fleet relay`), or nothing.
+job_slug() {
+  local slug
+  slug="$(jq -r '.relay.slug? // empty' "$1" 2>/dev/null || true)"
+  if [[ "$slug" =~ $NAME_PATTERN ]]; then printf '%s\n' "$slug"; fi
+}
+
+# make_workspace <id> <job-file>: the job's workspace, work/<id>. A relayed channel's job works
+# in the relay's own folder, relay/<slug>/<id>/, and work/<id> is a link to it, so everything
+# else finds it where it always does.
+make_workspace() {
+  local id="$1" slug real
+  slug="$(job_slug "$2")"
+  if [[ -n "$slug" ]] && { [[ -L "$WORK/$id" ]] || [[ ! -e "$WORK/$id" ]]; }; then
+    real="$RELAY_DIR/$slug/$id"
+    mkdir -p "$real"
+    [[ -L "$WORK/$id" ]] || ln -s "../relay/$slug/$id" "$WORK/$id"
+  fi
+  mkdir -p "$WORK/$id"
+}
+
+# remove_workspace <id>: delete work/<id>, and the relay folder it links to.
+remove_workspace() {
+  local w="$WORK/$1" real
+  if [[ -L "$w" ]]; then
+    real="$(readlink -f -- "$w" 2>/dev/null || true)"
+    if [[ -n "$real" && "$real" == "$RELAY_DIR/"* ]]; then rm -rf -- "$real"; fi
+    rm -f -- "$w"
+  elif [[ -d "$w" ]]; then
+    rm -rf -- "$w"
+  fi
+}
+
+# relay_busy <slug>: how many jobs of this relay are queued, being handed over or running here.
+relay_busy() {
+  local n=0 f
+  for f in "$JOBS"/inbox/*.json "$JOBS"/outgoing/*.json "$JOBS"/running/*.json; do
+    [[ -e "$f" ]] || continue
+    [[ "$(job_slug "$f")" == "$1" ]] && n=$((n + 1))
+  done
+  echo "$n"
+}
+
+# relay_tidy: a relay that ended keeps its keys until its last job here is over; then they go,
+# and so does its folder once it holds no workspace.
+relay_tidy() {
+  local d slug
+  for d in "$RELAY_DIR"/*/; do
+    [[ -d "$d" ]] || continue
+    slug="$(basename "$d")"
+    [[ "$slug" =~ $NAME_PATTERN ]] || continue
+    if [[ -e "$d/.drop" ]] && [[ "$(relay_busy "$slug")" == 0 ]]; then
+      rm -f -- "$d/keys.env" "$d/.drop"
+      log "relay $slug: its keys are gone (the relay ended and its last job here is over)"
+    fi
+    rmdir -- "$d" 2>/dev/null || true   # only when empty
+  done
+}
 
 # json_write <file> <jq args...>: build a JSON file from scratch, atomically.
 json_write() {
@@ -334,6 +405,14 @@ cmd__run() {
   cp -f "$job" "$wd/job.json"
   echo "$$" >"$wd/pid"
   export FLEET_JOB_ID="$id" FLEET_WORKDIR="$wd" FLEET_OUTPUT_DIR="$wd/output" TMPDIR="$wd/.tmp"
+  local slug
+  slug="$(job_slug "$job")"
+  if [[ -n "$slug" ]]; then
+    # A relayed channel's job: the keys its MCP servers name come from its own folder.
+    export FLEET_RELAY_ENV="$RELAY_DIR/$slug/keys.env"
+  else
+    unset FLEET_RELAY_ENV
+  fi
 
   local provider timeout_min adapter err started
   provider="$(jq -r '.provider // "claude"' "$job")"
@@ -406,7 +485,7 @@ claim_next() {
   if [[ -n "$f" ]]; then
     id="$(basename "$f" .json)"
     if valid_id "$id" && jq -e 'type == "object" and (.prompt | type == "string")' "$f" >/dev/null 2>&1; then
-      mkdir -p "$WORK/$id"
+      make_workspace "$id" "$f"
       mv -f "$f" "$JOBS/running/$id.json" || { flock -u 9; return 0; }
       touch "$JOBS/running/$id.json"   # mtime = claim time (see starting_up)
       printf '%s %s\n' "$(date +%s)" "$id" >>"$STARTS_FILE"   # the schedule counts starts
@@ -455,6 +534,7 @@ cmd_recover() {
       finish_job "$id" failed 1 "lost its process (reboot or crash) and has no retries left"
     fi
   done
+  relay_tidy
 }
 
 cmd_loop() {
@@ -503,7 +583,8 @@ job_json_line() {
        submitted_at:(.submitted_at // null), started_at:$s.started_at, finished_at:$s.finished_at,
        duration_s:$s.duration_s, exit_code:$s.exit_code, log_tail:$s.log_tail,
        reason:(if $st == "outgoing" then "being handed over to \(.handover.to // "another VPS")" else $s.reason end),
-       attempts:$s.attempts, limit_waits:$s.limit_waits, check:($s.check // null), pulled:$pulled}' "$f" 2>/dev/null \
+       attempts:$s.attempts, limit_waits:$s.limit_waits, check:($s.check // null), pulled:$pulled,
+       relay:(.relay.slug? // null), relay_from:(.relay.from? // null)}' "$f" 2>/dev/null \
      || jq -nc --arg st "$state" --arg id "$id" '{id:$id, state:$st, invalid:true}'
 }
 
@@ -574,6 +655,10 @@ cmd_status() {
   unpulled=$(cmd_finished | jq 'length')
   dfree=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "%.1f", $4/1048576}')
   dpct=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{gsub("%","",$5); print 100-$5}')
+  local dtotal dused relays
+  dtotal=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "%.1f", $2/1048576}')
+  dused=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "%.1f", $3/1048576}')
+  relays="$(relay_list)"
   load=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo 0)
   mem=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
   memtot=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 0)
@@ -607,12 +692,15 @@ cmd_status() {
     --argjson up "${up:-0}" --argjson hb "$hb_age" --argjson paused "$paused" --arg preason "$preason" \
     --argjson reboot "$reboot" --argjson providers "$(provider_report)" --arg t "$(now)" --arg hold "$hold" \
     --argjson limit "$limit" --argjson stuck "$stuck" --argjson schedule "$schedule" \
-    '{node:$node, worker_version:$v, service:$service, heartbeat_age_s:$hb, time:$t,
+    --argjson dtotal "${dtotal:-0}" --argjson dused "${dused:-0}" --argjson relays "$relays" \
+    --argjson features "$FEATURES" \
+    '{node:$node, worker_version:$v, service:$service, heartbeat_age_s:$hb, time:$t, features:$features,
       max_parallel:$max, paused:$paused, paused_reason:(if $paused then $preason else null end),
       on_hold:(if $hold == "" then null else $hold end), limit:$limit, schedule:$schedule,
       queue:{inbox:$inbox, running:$running, done:$done, failed:$failed, unpulled:$unpulled},
       stuck_handovers:$stuck,
-      disk_free_gb:$dfree, disk_free_pct:$dpct, min_free_gb:$minfree,
+      disk_free_gb:$dfree, disk_free_pct:$dpct, disk_total_gb:$dtotal, disk_used_gb:$dused, min_free_gb:$minfree,
+      relays:$relays,
       low_disk:(($dfree < $minfree) or ($hold | startswith("low disk"))),
       load1:($load|tonumber), cpus:$cpus, mem_available_mb:$mem, mem_total_mb:$memtot,
       uptime_s:$up, reboot_required:$reboot, providers:$providers}')
@@ -661,7 +749,7 @@ cmd_cancel() {
   local q
   for q in inbox outgoing; do
     if [[ -f "$JOBS/$q/$id.json" ]]; then
-      mkdir -p "$WORK/$id"
+      make_workspace "$id" "$JOBS/$q/$id.json"
       mv -f "$JOBS/$q/$id.json" "$JOBS/running/$id.json"
       finish_job "$id" failed 130 "cancelled before it started"
       echo "cancelled queued job $id"
@@ -840,19 +928,173 @@ cmd_gc() {
   if [[ "${1:-}" == "--days" ]]; then days="${2:-7}"; fi
   [[ "$days" =~ ^[0-9]+$ ]] || die "--days must be a whole number"
   local d id n=0
-  for d in "$WORK"/*/; do
-    [[ -d "$d" ]] || continue
+  for d in "$WORK"/*; do
+    [[ -d "$d" ]] || continue   # a workspace, or a link to a relayed one
     id="$(basename "$d")"
+    valid_id "$id" || continue
     [[ -f "$d/.pulled" ]] || continue
     if [[ -n "$(find "$d/.pulled" -mtime +"$days" 2>/dev/null)" ]]; then
-      rm -rf -- "$d"
+      remove_workspace "$id"
       rm -f -- "$JOBS/done/$id.json" "$JOBS/failed/$id.json" "$JOBS/moved/$id.json"
       n=$((n + 1))
     fi
   done
   find "$JOBS/failed" -maxdepth 1 -name '*.invalid' -mtime +"$days" -delete 2>/dev/null || true
+  relay_tidy
   log "gc removed $n pulled workspaces older than ${days}d"
   echo "removed $n pulled workspace(s) older than $days day(s)"
+}
+
+# relay_list: the relayed channels this VPS has a folder for, as a JSON list.
+relay_list() {
+  local d slug rows=()
+  for d in "$RELAY_DIR"/*/; do
+    [[ -d "$d" ]] || continue
+    slug="$(basename "$d")"
+    [[ "$slug" =~ $NAME_PATTERN ]] || continue
+    rows+=("$(jq -nc --arg s "$slug" --argjson k "$([[ -s "$d/keys.env" ]] && echo true || echo false)" \
+      --argjson e "$([[ -e "$d/.drop" ]] && echo true || echo false)" --argjson b "$(relay_busy "$slug")" \
+      '{slug:$s, keys:$k, ending:$e, jobs:$b}')")
+  done
+  if [[ ${#rows[@]} -eq 0 ]]; then echo '[]'; else printf '%s\n' "${rows[@]}" | jq -cs .; fi
+}
+
+# relay-env set <slug>: keep the keys a relayed channel's MCP servers name, for its jobs only,
+# in relay/<slug>/keys.env. Lines NAME=<base64 value> on stdin. The Claude credentials and the
+# fleet's own settings never come this way: this VPS works on its own Claude account.
+# relay-env drop <slug>: the relay ended. Its keys go when no job of it is queued or running.
+cmd_relay_env() {
+  local sub="${1:-}" slug="${2:-}" d tmp line name n=0 names=()
+  [[ "$sub" =~ ^(set|drop)$ && "$slug" =~ $NAME_PATTERN ]] || die "usage: fleet-worker relay-env set|drop <slug>"
+  ensure_dirs
+  d="$RELAY_DIR/$slug"
+  if [[ "$sub" == drop ]]; then
+    [[ -d "$d" ]] || { jq -nc --arg s "$slug" '{slug:$s, keys:"none"}'; return 0; }
+    n="$(relay_busy "$slug")"
+    if [[ "$n" == 0 ]]; then
+      rm -f -- "$d/keys.env" "$d/.drop"
+      rmdir -- "$d" 2>/dev/null || true
+      log "relay $slug ended: its keys are gone"
+      jq -nc --arg s "$slug" '{slug:$s, keys:"gone"}'
+    else
+      : >"$d/.drop"
+      log "relay $slug ended: its keys stay until its $n job(s) here are over"
+      jq -nc --arg s "$slug" --argjson n "$n" '{slug:$s, keys:"kept", jobs:$n}'
+    fi
+    return 0
+  fi
+  mkdir -p "$d"
+  tmp="$d/.keys.env.tmp.$$"
+  ( umask 077; : >"$tmp" )
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ -z "$line" ]] && continue
+    if [[ ! "$line" =~ ^([A-Za-z_][A-Za-z0-9_]{0,99})=([A-Za-z0-9+/]*={0,2})$ ]]; then
+      rm -f -- "$tmp"; die "relay-env: a line is not NAME=<base64>"
+    fi
+    name="${BASH_REMATCH[1]}"
+    if [[ "$name" =~ ^(CLAUDE_|ANTHROPIC_|FLEET_) || "$name" =~ ^(PATH|HOME|USER|LOGNAME|SHELL|PWD|TMPDIR|IFS|ENV|BASH_ENV|LD_PRELOAD|LD_LIBRARY_PATH|NODE_OPTIONS|PYTHONPATH|PYTHONHOME)$ ]]; then
+      rm -f -- "$tmp"; die "relay-env: $name never comes with a relay"
+    fi
+    printf '%s\n' "$line" >>"$tmp"
+    names+=("$name")
+  done
+  if [[ ${#names[@]} -eq 0 ]]; then
+    rm -f -- "$tmp" "$d/keys.env"
+  else
+    chmod 600 "$tmp"
+    mv -f -- "$tmp" "$d/keys.env"
+  fi
+  rm -f -- "$d/.drop"
+  log "relay $slug: keys for its jobs: ${names[*]:-none}"
+  if [[ ${#names[@]} -eq 0 ]]; then jq -nc --arg s "$slug" '{slug:$s, keys:[]}'
+  else printf '%s\n' "${names[@]}" | jq -R . | jq -cs --arg s "$slug" '{slug:$s, keys:.}'; fi
+}
+
+# kb <path>: the space a file or folder takes, in KB; 0 when it is not there. Links inside
+# are not followed (work/ does not count the relayed workspaces twice); "<link>/" counts
+# the folder a link names.
+kb() {
+  local k=""
+  [[ -e "$1" ]] && k="$(timeout 120 du -sk -- "$1" 2>/dev/null | awk 'NR==1{print $1+0}' || true)"
+  echo "${k:-0}"
+}
+
+# space [--json]: disk, memory, and what each finished job takes here: its workspace, its
+# videos, and whether the home machine has pulled it.
+cmd_space() {
+  ensure_dirs
+  local s f id wd rows=() vids total
+  for s in "done" failed moved; do
+    for f in "$JOBS/$s"/*.json; do
+      [[ -e "$f" ]] || continue
+      id="$(basename "$f" .json)"
+      valid_id "$id" || continue
+      wd="$WORK/$id"
+      vids="[]"
+      if [[ -d "$wd/output" ]]; then
+        vids="$(cd "$wd/output" && find . -maxdepth 3 -type f \( -iname '*.mp4' -o -iname '*.m4v' -o -iname '*.mov' -o -iname '*.webm' \) \
+                  -printf '%s\t%P\n' 2>/dev/null | head -n 20 \
+                  | jq -Rc 'split("\t") | {bytes: (.[0] | tonumber), path: .[1]}' | jq -cs . || echo '[]')"
+      fi
+      total="$(kb "$wd/")"
+      rows+=("$(job_json_line "$s" "$f" | jq -c --argjson k "$total" --argjson v "${vids:-[]}" \
+        '{id, state, channel, title, finished_at, pulled, relay, relay_from, check, kb:$k, videos:$v}')")
+    done
+  done
+  local jobs="[]"
+  [[ ${#rows[@]} -eq 0 ]] || jobs="$(printf '%s\n' "${rows[@]}" | jq -cs .)"
+  local report
+  report="$(jq -nc --arg node "$FLEET_NODE" --arg t "$(now)" \
+    --argjson disk "$(df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "{\"total_kb\":%d,\"used_kb\":%d,\"free_kb\":%d}", $2, $3, $4}')" \
+    --argjson mem "$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} /^SwapTotal/{st=$2} /^SwapFree/{sf=$2} END{printf "{\"total_kb\":%d,\"available_kb\":%d,\"swap_total_kb\":%d,\"swap_free_kb\":%d}", t, a, st, sf}' /proc/meminfo 2>/dev/null || echo '{}')" \
+    --argjson work "$(kb "$WORK")" --argjson relay "$(kb "$RELAY_DIR")" --argjson logs "$(kb "$LOGDIR")" \
+    --argjson app "$(kb "$APP_DIR")" --argjson jobs "$jobs" --argjson relays "$(relay_list)" \
+    --arg load "$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || echo '0 0 0')" --argjson cpus "$(nproc 2>/dev/null || echo 1)" \
+    --argjson up "$(cut -d. -f1 /proc/uptime 2>/dev/null || echo 0)" \
+    '{node:$node, time:$t, disk:$disk, mem:$mem, cpus:$cpus, uptime_s:$up,
+      load:($load | split(" ") | map(tonumber? // 0)),
+      folders:{work_kb:$work, relay_kb:$relay, logs_kb:$logs, app_kb:$app}, relays:$relays, jobs:$jobs}')"
+  if [[ "${1:-}" == "--json" ]]; then
+    echo "$report"
+  else
+    jq -r '"\(.node): disk \(.disk.used_kb / 1048576 * 10 | round / 10) of \(.disk.total_kb / 1048576 * 10 | round / 10) GB used, \(.disk.free_kb / 1048576 * 10 | round / 10) GB free; memory \((.mem.total_kb - .mem.available_kb) / 1024 | round) of \(.mem.total_kb / 1024 | round) MB used",
+      "  work \(.folders.work_kb / 1024 | round) MB, relayed work \(.folders.relay_kb / 1024 | round) MB, logs \(.folders.logs_kb / 1024 | round) MB",
+      (.jobs[] | "  \(.state)\t\(.id)\t\(.kb / 1024 | round) MB\t\(if .pulled then "pulled" else "NOT PULLED" end)\t\(.channel // "-")")' <<<"$report"
+  fi
+}
+
+# delete <id>: delete a finished job's workspace and its entry, as gc would after a week.
+# Only a job the home machine has pulled: nothing unpulled is ever deleted.
+cmd_delete() {
+  local id="${1:-}" s found="" k
+  valid_id "$id" || die "usage: fleet-worker delete <id>"
+  ensure_dirs
+  exec 9>"$LOCK"
+  flock -w 30 9 || die "could not lock the queue"
+  for s in inbox outgoing running; do
+    if [[ -f "$JOBS/$s/$id.json" ]]; then
+      echo "job $id is $([[ $s == running ]] && echo running || echo "still queued") here: it is not finished" >&2
+      exit 3
+    fi
+  done
+  for s in "done" failed moved; do [[ -f "$JOBS/$s/$id.json" ]] && found="$s"; done
+  if [[ ! -e "$WORK/$id" && ! -L "$WORK/$id" ]]; then
+    rm -f -- "$JOBS/done/$id.json" "$JOBS/failed/$id.json" "$JOBS/moved/$id.json"
+    flock -u 9
+    jq -nc --arg id "$id" '{id:$id, deleted:false, why:"there is no workspace for it here"}'
+    return 0
+  fi
+  if [[ ! -f "$WORK/$id/.pulled" ]]; then
+    echo "job $id has not been pulled to the home machine, so it stays (fleet pull first)" >&2
+    exit 4
+  fi
+  k="$(kb "$WORK/$id/")"
+  remove_workspace "$id"
+  rm -f -- "$JOBS/done/$id.json" "$JOBS/failed/$id.json" "$JOBS/moved/$id.json"
+  flock -u 9
+  log "deleted job $id (${found:-no entry}, $k KB) at the home machine's request"
+  jq -nc --arg id "$id" --argjson k "$k" '{id:$id, deleted:true, kb:$k}'
 }
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
@@ -878,6 +1120,9 @@ main() {
     release) cmd_release "$@" ;;
     released) cmd_released "$@" ;;
     unrelease) cmd_unrelease "$@" ;;
+    relay-env) cmd_relay_env "$@" ;;
+    space) cmd_space "$@" ;;
+    delete) cmd_delete "$@" ;;
     version) echo "$WORKER_VERSION" ;;
     ""|-h|--help|help) usage ;;
     *) die "unknown command '$cmd' (try: fleet-worker help)" ;;

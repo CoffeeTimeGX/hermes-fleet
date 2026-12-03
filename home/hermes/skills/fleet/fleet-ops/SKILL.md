@@ -1,7 +1,7 @@
 ---
 name: fleet-ops
-description: Run the 5-VPS video fleet from the home machine with the `fleet` CLI. Check health, queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, collect finished videos, check them, plan the week for the owner to approve, pitch videos on rising trends, publish when asked, set work schedules, keep the owner's ideas list, and triage failures.
-version: 1.10.0
+description: Run the 5-VPS video fleet from the home machine with the `fleet` CLI. Check health, queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
+version: 1.13.0
 metadata:
   hermes:
     tags: [fleet, vps, ssh, video, claude]
@@ -18,7 +18,7 @@ videos", "is vps3 alive", "pause vps2", "move vps2's queue to vps4", "I want to 
 the fleet", "is that video all right", "what happened yesterday", "plan next week",
 "approve 3-5", "put it on YouTube", "vps1 should only work 8 to 11 pm", "idea: a weekly
 summary", "what ideas do we have", "what's trending", "go 3", "shift 3", "drop 3", "watch air
-fryers for Cooking".
+fryers for Cooking", "what does Cooking get", "turn off web search for Cooking", "lab approve 3".
 
 ## The fleet
 - 5 Hostinger VPSs, `vps1` to `vps5`, one Hostinger account each. The inventory is
@@ -83,6 +83,7 @@ fryers for Cooking".
      with the next `fleet pull` as a `[MOVED]` line.
    - New jobs for the channel still go to the channel's VPS. For a lasting change, the
      owner changes `channels` in the inventory (skill `fleet-provision`).
+   - To send its next videos elsewhere too, until it ends, see "The relay".
 7. **Maintenance.** `fleet pause <vps>` stops a VPS from starting new jobs (running jobs
    finish). `fleet resume <vps>` undoes it. It does not override the schedule.
 8. **Check videos.** `fleet check <vps> <job-id>` looks at a finished video again and
@@ -144,6 +145,9 @@ planned videos that no VPS has yet.
    queues it. Show the lines it prints. "drop 3": `fleet trends drop 3`. Never say go or
    shift yourself, and never send a pitch to another VPS. A pitch nobody answers expires
    after two days.
+6. The owner can also answer inside the zeppelin, in `fleet studio`: its Go, "Go and shift
+   the day" and Drop buttons do the same as "go 3", "shift 3" and "drop 3". A pitch
+   answered there no longer waits in `fleet trends`: do not ask about it again.
 - "What's trending" or "what did the zeppelin see": `fleet trends`, and send what it prints.
   `fleet trends look` looks now (it uses the day's YouTube quota).
 - What a channel watches: `fleet trends watch "<channel>" --words "air fryer, one pan"`
@@ -204,6 +208,62 @@ planned videos that no VPS has yet.
 - An idea is a note, not an order. Do not start work on one (no jobs, no settings, no
   accounts) unless the owner asks for that work.
 
+## The lab: what every job works with
+The lab, on this computer, holds what each channel's jobs get: skills, subagents, standing
+orders, MCP servers, tools switched off, VPS skills switched off, and the harness (model,
+effort, budget a video, turns, timeout, permission mode). Each part is on for every channel,
+for some, or for all but some. A job gets them when `fleet dispatch` sends it; jobs already
+queued keep what they had. The owner sees the lab in the studio, where they can also talk
+with you at its hologram.
+- Look: `fleet lab` (everything, and the proposals that wait), `fleet lab kit "<channel>"`
+  (what that channel's next job gets), `fleet lab history`.
+- You never change the lab on your own: you propose, the owner answers. One proposal is
+  one change, with a reason the owner can judge in a sentence:
+  - `fleet lab propose off tool WebSearch --channel "Cooking" --why "<why>"`
+  - `fleet lab propose add skill hook-writer --about "<when to use it>" --file ~/fleet-jobs/hook-writer.md --why "<why>"`
+  - `fleet lab propose set budget=4 --channel "History" --why "<why>"`
+  The owner answers in the lab, or tells you "lab approve 3" or "lab reject 3": then run
+  `fleet lab approve 3` or `fleet lab reject 3` and show the line it prints. A proposal
+  nobody answers expires after 14 days. Never approve or reject one without their word.
+- When the owner asks for a lab change in so many words ("turn off WebSearch for Cooking"),
+  make it with the same command without `propose`: `fleet lab off tool WebSearch --channel
+  "Cooking"`. Show the line it prints.
+- A message that starts with a note in brackets about the lab comes from the owner at the
+  hologram. Answer as usual, short and plain: they may hear it read aloud. A risky command
+  waits there for the owner's yes.
+- A job file with `"lab": false` gets nothing from the lab. Use it only when the owner asks.
+
+## The relay: a VPS's next videos on another VPS
+A relay sends a VPS's work (all its channels, or one channel) to other VPSs from the next
+video on, until it ends. It goes through this computer: the VPSs never talk to each other.
+Queued jobs move now; a job that has started stays and finishes where it started. The
+channel's lab and the keys its MCP servers name go with it; Claude accounts never move.
+- Look: `fleet relay` (relays on now), `fleet relay history`.
+- You never start or end one on your own. When a VPS is stuck for long (a weekly limit, a
+  repair), tell the owner and propose one, with a reason they can judge in a sentence:
+  - `fleet relay propose vps1 to vps2 --why "vps1 is at its weekly limit until Friday"`
+  - `fleet relay propose "Space Facts" to vps2,vps3 --why "<why>"` (one channel; the least
+    busy VPS takes each video)
+  - `fleet relay propose end vps1 --why "vps1's limit has reset"`
+  The proposal waits in the lab. When the owner says "lab approve 4", run
+  `fleet lab approve 4`: that starts the relay. Show the lines it prints.
+- When the owner asks for a relay in so many words ("relay vps1 to vps2"), run
+  `fleet relay vps1 to vps2 --dry-run` first and show the plan, then
+  `fleet relay vps1 to vps2 --why "<their reason>"`. To end it: `fleet relay end vps1`.
+- `FIX FIRST: vps2 lacks the VPS skill ...`: tell the owner; `fleet skills install vps2`
+  fixes it. Use `--anyway` only when they say so.
+
+## Videos: list, and delete only when asked
+- `fleet videos` lists every finished video of each VPS: on the VPS, on this computer or
+  both, its size, and each VPS's disk and memory. `fleet videos vps2` for one VPS.
+- Delete or free a video only when the owner asks for that video. Show what it does first
+  (the command without `--yes`), then run it with `--yes`:
+  - `fleet videos delete vps2 <job-id> --yes`: gone from the VPS; this computer's copy
+    goes to the bin for 30 days (`fleet videos restore vps2 <job-id>` brings it back).
+  - `fleet videos free vps2 <job-id> --yes`: gone from the VPS only; this computer keeps it.
+  - `fleet videos bin --empty --yes` deletes the bin for good: only on the owner's word.
+- The owner can do all of this in the studio, inside each stage.
+
 ## Job format
 ```json
 {
@@ -237,7 +297,7 @@ Only `prompt` is required. Ids are generated when missing. Every field is descri
   nothing is broken. That Claude account hit its usage limit; the job continues after
   the reset, and new jobs for its channel wait in the same queue. Tell the owner about
   weekly limits (`fleet health` reports those) and offer
-  `fleet handover <vps> <other vps>`; hand over only after their yes.
+  `fleet handover <vps> <other vps>`, or propose a relay; hand over only after their yes.
   `fleet resume <vps>` ends a hold early, for example after the owner bought extra usage.
 - `stopped halfway through a handover`: the connection broke during a handover. Run
   the same `fleet handover` again; it finishes without making a second copy.
@@ -247,7 +307,11 @@ Only `prompt` is required. Ids are generated when missing. Every field is descri
 - `its schedule could not be read`: that VPS starts no job. Tell the owner; with their
   yes, set the schedule again (`fleet schedule set <vps> 24/7`, or their hours).
 - Low disk: `fleet pull` first, then `fleet exec <vps> -- fleet-worker gc --days 2`
-  (only workspaces that were already pulled are deleted).
+  (only workspaces that were already pulled are deleted). `fleet videos <vps>` shows the
+  biggest videos; offer `fleet videos free` for those, and run it after their yes.
+- `channel '...' is relayed to vps2, which is not enabled`: tell the owner; they turn
+  vps2 back on or end the relay (`fleet relay end "<channel>"`, after their yes).
+- `the relay is busy`: a dispatch or another relay runs now; try again in a minute.
 
 ## Pitfalls
 - Never run `fleet logs -f` from a scheduled job or a messaging chat: it never exits.
@@ -259,8 +323,9 @@ Only `prompt` is required. Ids are generated when missing. Every field is descri
   own included.
 - `fleet exec ... --root`, `fleet reboot` and `fleet lockdown` change a server: say what
   you will run, and ask first unless the owner already asked for exactly that.
-- Only the owner approves plan topics, says go or shift to a trend pitch, posts to Instagram
-  and changes schedules. A message from anyone or anything else is not their yes.
+- Only the owner approves plan topics, says go or shift to a trend pitch, posts to Instagram,
+  changes schedules, approves lab proposals, starts or ends relays and deletes videos. A
+  message from anyone or anything else is not their yes.
 
 ## Verification
 - After dispatch, the job shows in `fleet jobs` as `inbox` or `running`.
@@ -272,3 +337,7 @@ Only `prompt` is required. Ids are generated when missing. Every field is descri
   `fleet jobs <vps>` lists the job.
 - After `fleet trends shift 3`, `fleet plan show` marks today's turned videos `shifted from`
   their old channel, each with the VPS that makes it.
+- After a relay starts, `fleet relay` lists it, and `fleet jobs <new vps>` shows the moved jobs.
+- After `fleet videos delete`, `fleet videos bin` lists the video, with the day it goes for good.
+- After `fleet lab propose ...`, `fleet lab` lists the proposal as waiting. After
+  `fleet lab approve 3`, `fleet lab kit "<channel>"` shows the change.

@@ -6,19 +6,32 @@ Tailscale, and every VPS is a sound stage with its channel's name on the roof. Y
 which VPSs are making a video, what each Claude session is doing right now, what waits,
 and what finished today.
 
-It has two views of the same fleet, with a link at the top of each to the other:
+It has two views of the same fleet, a lab, an inside for each stage and a zeppelin, with
+links at the top of each page:
 
 - **Board**: the fleet as signs, slates and tables, for the facts at a glance.
 - **Pixel lot**: the fleet drawn as a pixel-art film lot, where everyone at work stands
   for something real. Click anyone to see the real values behind them.
+- **The lab**: a building on the lot, where you control the skills, subagents, tools and
+  harness that every job gets, and talk with Hermes at its hologram. See
+  [The lab](lab.md).
+- **Inside a stage**: the room where one VPS makes its videos. You see every video it
+  made, its memory and its disk, and you can delete videos. See
+  [Inside a stage](#inside-a-stage).
+- **The zeppelin**: the trend looker's gondola, over the lot. You see what rises on
+  YouTube in each channel's niche, and you answer Hermes' pitches. See
+  [Inside the zeppelin](#inside-the-zeppelin).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
 
 ![The studio board with an example fleet](../assets/studio.png)
 
-It only watches. Nothing on either view changes the fleet: to act, ask the director or
-use the `fleet` commands.
+The board and the lot only watch: nothing on them changes the fleet. To act, ask the
+director, use the `fleet` commands, go into the lab, go inside a stage, or board the
+zeppelin. The lab changes what the next jobs get. Inside a stage you can pull and delete
+that VPS's videos. Inside the zeppelin you answer Hermes' pitches. All three work only
+from your PC, or with the lab's key.
 
 ## Open it
 
@@ -29,8 +42,11 @@ fleet studio
 ```
 
 ```
-Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html)
-It looks at the VPSs every 20 seconds and only watches: it changes nothing.
+Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
+It looks at the VPSs every 20 seconds. Only three places change anything, and only
+from this computer: the lab (what the next jobs get), the inside of a stage, where you
+can delete a video (its VPS lets it go once this computer has it, and this computer keeps
+its copy in a bin for 30 days), and the zeppelin, where you answer Hermes' pitches.
 Press Ctrl+C to stop it.
 ```
 
@@ -50,7 +66,8 @@ looked at the VPSs.
 
 **Each stage** is one VPS:
 
-- The **roof** carries the stage number and the channels the VPS makes.
+- The **roof** carries the stage number and the channels the VPS makes. **Go inside**
+  on it takes you into the stage: see [Inside a stage](#inside-a-stage).
 - A **slate** for each running job: its title (or id), its channel, the take (the
   attempt, with the usage-limit waits it went through) and how long it has been rolling.
   Under **Now** is the session's latest step, such as *Running: Render the video* or a
@@ -128,12 +145,13 @@ Around the lot:
 | The screen | On the lawn, by the marquee | The videos you have collected with `fleet pull`. It shows the newest of each channel in turn. | The video on the screen, its channel and VPS, and **Watch** |
 | Nova, the head of development | At the easel by the pitch room, before stage 1 | Your ideas list: notes and features to build into the fleet later, best first. | Every idea in order, the one being pitched marked, `fleet ideas` |
 | The trend looker, a zeppelin | Over the lot | The trend looker on your PC: what is rising on YouTube in each channel's niche, and the videos Hermes pitches on it. | The last look, each channel's top find, the pitches, the day's quota, `fleet trends` |
+| Mira, the lab chief | At the door of the lab, the building with the glass dome after the last stage | The lab on your PC: what every job works with, and Hermes' proposals to change it. The lamp over the door blinks amber while a proposal waits. | What the lab holds, the proposals that wait, `fleet lab`, and **Enter the lab** |
 
 On each stage:
 
 | Who | Stands for | On the card |
 | --- | --- | --- |
-| The sound stage, with its number on the front | One VPS and its channels. Its lamp works like the lamp on the board. | Its lamp, sessions, disk, load and memory, `fleet status vps1` |
+| The sound stage, with its number on the front | One VPS and its channels. Its lamp works like the lamp on the board. Double-click it to go inside. | Its lamp, sessions, disk, load and memory, `fleet status vps1`, and **Enter stage 1** |
 | The air handler on the roof | How hard the VPS works. The busier it is, the more steam. | Load, memory and disk |
 | The stage manager, with a headset | The worker on the VPS that starts each job. | The worker, its heartbeat and the queue, `fleet status vps1` |
 | The crew on set | A running job, one person each. Their trade follows the session's latest step (see the next table). | The job, its take, its latest step, `fleet logs vps1 <job-id> -f` |
@@ -184,6 +202,13 @@ evenings"*, or run `fleet ideas add`. Until you change the list, it holds the st
 ideas. The first of them, the trend looker, is wrapped: it is the zeppelin over the lot.
 See [`fleet ideas`](../reference/cli.md#fleet-ideas).
 
+### The lab
+
+The building with the glass dome, after the last stage, is the lab. Click Mira at its
+door, then **Enter the lab**, or double-click the building: you go in through an airlock.
+The lab opens over the lot, so full screen stays. Inside you control what every job works
+with, and talk with Hermes at the hologram. See [The lab](lab.md).
+
 ### The trend looker
 
 The zeppelin that drifts over the lot is the [trend looker](trends.md). It runs on your
@@ -194,7 +219,8 @@ channel's niche.
   stays dark until the trend looker has a YouTube key, and shows a red **!** when the
   last look had a problem.
 - While a pitch waits for your answer, a banner trails behind it: **PITCH 3**. Say *go 3*
-  to Hermes and the video is next on its channel's VPS.
+  to Hermes, or press **Go** inside the zeppelin, and the video is next on its channel's
+  VPS.
 - When the pitch can [shift the day](trends.md#shift-the-day), the banner also asks
   **SHIFT 3?**, and flyers flutter down from the gondola onto the roofs of the stages whose
   videos of today would turn to the trend. Each of those stages' cards says what would
@@ -202,7 +228,9 @@ channel's niche.
 - After dark its lights blink, and a searchlight sweeps the lot.
 
 Click it to open its card: the last look, each channel's top find and how fast it
-rises, the pitches and what became of them, and the YouTube quota used today.
+rises, the pitches and what became of them, and the YouTube quota used today. Then click
+**Board the zeppelin**, or double-click the zeppelin, to go inside: see
+[Inside the zeppelin](#inside-the-zeppelin).
 
 ![The trend looker's card: a pitch that can shift the day, and what each of today's other videos would become](../assets/studio-pixel-trends.png){ width="480" }
 
@@ -266,7 +294,7 @@ while the tab is hidden.
 
 The sounds are recordings made with [Lumina SFX](../providers/skills.md#lumina-sfx), the
 same sound library the VPSs use, in `home/studio/sounds/` (about 400 KB, loaded when you
-turn sound on). A lot opened as a plain file cannot load them, so it makes simpler sounds
+turn sound on). The lab has sounds of its own: see [Sound in the lab](lab.md#sound). A lot opened as a plain file cannot load them, so it makes simpler sounds
 of its own in the page instead.
 
 ### The screening room
@@ -294,8 +322,14 @@ waited for a usage limit. It does not show each step a session took.
 ### Full screen
 
 Click **Full screen** at the top right of the picture, or press F. The lot fills the
-screen. After three seconds without the mouse, the controls on the right fade; move the
-mouse to bring them back. To leave, click **Exit full screen**, or press F or Esc.
+screen, and the rest of the page is still under it: scroll down with the mouse wheel to
+the tally and the call sheet, as outside full screen. After three seconds without the
+mouse, the controls on the right fade; move the mouse to bring them back. To leave, click
+**Exit full screen**, or press F or Esc.
+
+The lab opens in full screen too when you go in from here, and it works the same way: the
+lab fills the screen, and its console is under it. See
+[Full screen in the lab](lab.md#full-screen).
 
 While the lot fills the screen, your PC's screen stays on, so you can leave the lot open
 on a spare screen day and night. Browsers allow that only on your PC's own address
@@ -305,13 +339,220 @@ yourself. Turn the phone sideways for a bigger lot.
 ### Zoom in
 
 To look closer, click **+** at the top right of the picture, or hold Ctrl and turn the
-mouse wheel over the picture. A touchpad pinch works too, and in full screen the mouse
-wheel zooms on its own. On a phone, pinch the picture with two fingers. The pixels stay
+mouse wheel over the picture, in full screen too. A touchpad pinch works too. On a phone,
+pinch the picture with two fingers. The pixels stay
 sharp at every step, up to six times the whole view.
 
 Zoomed in, drag the picture to look around. **−** zooms out, and **See all** shows the
 whole picture again. The keys + and - zoom too, and 0 shows the whole picture. When you
 pick a name on the call sheet, the picture moves to show that person.
+
+## Inside a stage
+
+Each stage has an inside: the room where its VPS makes the videos. Go in to see every
+video that VPS made, watch it, pull it or delete it, and to see what the VPS is doing,
+how full its memory and its disk are, and what takes the disk.
+
+![Inside stage 2: the room on the left, and its videos on the right](../assets/stage.png)
+
+To go in:
+
+- On the pixel lot, click a stage, then **Enter stage 2** on its card. Or double-click
+  the stage.
+- On the board, click **Go inside** on the stage's roof.
+- Or open the stage's address yourself: `http://127.0.0.1:8740/stage.html?vps=vps2`.
+
+You go in as on a film set. The picture closes in a circle on the stage, and its
+clapperboard comes up in the stage's colour: the stage's number, its VPS and its channels,
+in big letters. It claps (**Action!**), and the circle opens on the room. To leave, click
+**Exit** at the top right of the room, or the door in the room. The board comes up again
+with **Cut!**, then **That's a wrap**, and you are back where you came from, on the lot or
+on the board. Any key or click skips it.
+
+![The way into stage 2: its clapperboard, before it claps](../assets/way-in-stage.png){ width="560" }
+
+Every stage has the same room, with everything in the same place. Only its colour and
+its number differ, so what you learn in one works in all of them. Point at a part of the
+room to see what it stands for, and click it to open its tab on the right:
+
+| In the room | It stands for | It opens |
+| --- | --- | --- |
+| The vault, the shelves of film cans | Every video the VPS made, on the VPS and on your PC. | **Videos** |
+| The screen | The newest video. Click it to watch it. | **Videos** |
+| The big number on the back wall | The VPS and its channels. | **Now** |
+| The ON AIR sign | What the VPS does now, like the lamp on the board: **ON AIR** while it makes a video, **READY**, **HOLD** at a usage limit, **OFF** outside its schedule, **DARK** when paused, **CHECK** when something needs a look. | **Now** |
+| The set, the camera and the lights | The video being made. The lights are on while it rolls. | **Now** |
+| The editing desk | The running job's latest step. | **Now** |
+| The relay light, over the machine room | A [relay](relay.md) to or from this VPS. | **Now** |
+| The machine room | The VPS's processor, and how hard it works. | **Machine** |
+| The two dials, DISK and MEM | How full its disk and its memory are. | **Machine** |
+| The bin, by the desk | The videos you deleted, kept on your PC for 30 days. | **Bin** |
+| The door | The way out. | |
+
+### Videos
+
+**Videos** lists every video the VPS made, newest first. Each one says where it is:
+
+- **On vps2**, with its size there: the VPS still has it.
+- **Here**, with its size: your PC has it, in your results folder.
+- **Not pulled yet**: only the VPS has it. **Pull** brings it to your PC now, and **Pull
+  them now** at the top brings all of them, as `fleet pull vps2` does.
+- **Relayed from vps1**: the VPS made it for another VPS's channel, through a relay.
+
+The buttons at the top show only some of them: **Not pulled yet**, **On the VPS**,
+**Only here** (your PC has it, the VPS no longer does) and **Failed**.
+
+Each video has these buttons:
+
+| Button | What it does |
+| --- | --- |
+| **Watch** | Plays it over the page. It plays once your PC has it. |
+| **Pull** | Brings it to your PC now. |
+| **Free vps2** | Deletes it from the VPS only, to free its disk. Your PC keeps its copy, and takes one first if it has none. |
+| **Delete** | Deletes it from the VPS, and moves your PC's copy into the bin for 30 days. |
+
+A button that deletes asks first: it turns into **Sure? Delete**. Press it again within
+four seconds to do it. A note at the foot of the list says what happened.
+
+A video is never lost by mistake:
+
+- Nothing leaves a VPS before your PC has it. When your PC has no copy, it pulls one
+  first, then the VPS deletes its own.
+- A video that is still being made, or waits in the queue, cannot be deleted. Cancel it
+  first with `fleet cancel vps2 <job-id>`.
+- A deleted video stays in the bin on your PC for 30 days. **Restore** in the **Bin** tab
+  brings it back.
+
+### Now
+
+**Now** shows what the VPS does: its lamp, the video on the set with its latest step, the
+queue, the channels it makes, the relays to or from it, its work schedule and its usage
+limit.
+
+### Machine
+
+![Inside stage 1, on the Machine tab: memory, swap, disk and processor, and what takes its disk](../assets/stage-machine.png)
+
+**Machine** shows the VPS's memory, swap, disk and processor, each as a bar that turns
+amber at 75% and red at 90%. Under them:
+
+- **What takes its disk**: the videos and their work, relayed work, logs, the fleet's
+  tools (Claude Code, Node.js and the skills), and the system.
+- **On this computer**: how much room the VPS's videos and its bin take on your PC, and
+  how much your PC's drive has free.
+- **The machine**: how long the VPS has been up, its worker and Claude Code versions, and
+  whether a system update waits for a restart.
+
+Memory and load come with each look of the studio. The disk is looked at when you go in,
+and again each minute while you stay. **Look again** asks the VPS now.
+
+### Bin
+
+**Bin** lists the stage's deleted videos. Your PC keeps each one for 30 days after you
+deleted it, then deletes it for good.
+
+- **Restore** puts it back with the stage's other videos on your PC. The VPS no longer
+  has it.
+- **Delete for good** deletes your PC's copy now.
+- **Empty the bin** deletes all of the stage's videos in the bin for good.
+
+The bin is the `.bin` folder in your results folder. See
+[Results](results.md#delete-a-video).
+
+### In the stage
+
+**Full screen**, or F, fills the screen with the room, as on the lot: scroll down for the
+tabs. **Sound off** turns on the stage's sounds: the room's air, the machine room's fans
+(louder the harder the VPS works), a film reel while a video is made, and a drawer that
+shuts when a video goes in the bin. It is the same switch as on the lot.
+
+From another device, the stage shows but does not change anything until the device has
+the lab's key. Open the lab's address with `#key=` that `fleet studio --tailnet` printed,
+then go to the stage from there. See [Watch from your phone](#watch-from-your-phone).
+
+To see a stage without a fleet, open `home/studio/stage.html` from the repository in your
+browser, and pick a stage. It shows an example stage with made-up videos, and changes
+stay on the page.
+
+## Inside the zeppelin
+
+The zeppelin over the lot is the [trend looker](trends.md). Its gondola is where you see
+what rises on YouTube in each channel's niche, and where you answer the videos Hermes
+pitches on it, without a message to Hermes.
+
+![Inside the zeppelin: the gondola on the left, a pitch that waits for your answer on the right](../assets/zeppelin.png)
+
+To go in:
+
+- On the pixel lot, click the zeppelin, then **Board the zeppelin** on its card. Or
+  double-click the zeppelin.
+- On the board, click **The zeppelin**, beside **Pixel lot** and **The lab**.
+- Or open its address yourself: `http://127.0.0.1:8740/zeppelin.html`.
+
+You board through the clouds: the lot sinks under them, a brass porthole comes up with the
+zeppelin's name plate, the altimeter climbs, a bell rings (**All aboard!**), and the
+porthole opens on the gondola. Coming out, it goes the other way down to the lot
+(**Landed**). Any key or click skips it.
+
+![Boarding the zeppelin: the porthole, its name plate and the altimeter](../assets/way-in-zeppelin.png){ width="560" }
+
+Point at a part of the gondola to see what it stands for, and click it to open its tab:
+
+| In the gondola | It stands for | It opens |
+| --- | --- | --- |
+| The pitch table, under the lamp | The pitches that wait for your answer. A marker hangs over it while one waits. | **Pitches** |
+| The flyer chute | A pitch that can shift the day: flyers flutter in it while one waits. | **Pitches** |
+| The glass in the floor | The lot far below, where the pitches become videos. | **Pitches** |
+| The trend board | A line for each channel's niche, bright while its top find rises. | **Rising** |
+| The windows | The niches the looker watches. The sky follows your clock. | **Rising** |
+| The spyglass | The last look, and when it was. | **Looker** |
+| The quota gauge | How much of today's YouTube quota the looker spent. | **Looker** |
+| The clock | The time, and the hour of the next look. | **Looker** |
+| The radio | The YouTube key: its lamp is green with a key, red without. | **Looker** |
+| The hatch | The way out. | |
+
+### Pitches
+
+Each pitch waits for your answer: its title, its channel and the VPS that makes it, what
+the video would show, and the video that rises. When the pitch can
+[shift the day](trends.md#shift-the-day), the card lists today's other videos and what
+each one would become.
+
+- **Go** makes the video next on its channel's VPS, first in its queue. It is the same as
+  saying *go 3* to Hermes.
+- **Go and shift the day** does that too, and turns today's other planned videos to the
+  same subject, each one on its own VPS and at its own time. It is the same as *shift 3*.
+- **Drop** lets the pitch go, like *drop 3*.
+
+Each answer takes two presses: the button asks **Sure?** first, and forgets after four
+seconds. The answers you gave stay under **Answered**, with what became of them. A pitch
+nobody answers fades after 48 hours.
+
+### Rising
+
+What the looker found in each channel's niche, the fastest first: each video's title, who
+made it, its views and its views an hour. A link opens the video on YouTube. Each channel
+says what the looker searches for, where and in which language, and from how many views
+an hour a video counts as rising. Change that with
+[`fleet trends watch`](trends.md#what-it-looks-for).
+
+### Looker
+
+When Hermes sends the looker (at 08:00, 13:00 and 18:00 on your PC's clock), how much of
+today's YouTube quota it spent, the last looks and what each one found, and the rules it
+keeps. It also says whether the looker has its YouTube key.
+
+**Full screen**, or F, fills the screen with the gondola: scroll down for the tabs.
+**Sound off** turns on its sounds: the wind outside, the engines, and a chime when a pitch
+comes in. It is the same switch as on the lot.
+
+From another device, the zeppelin shows but takes no answer until the device has the
+lab's key, as with the stages. Open the lab's `#key=` address that
+`fleet studio --tailnet` printed, then go to the zeppelin from there.
+
+To see the zeppelin without a fleet, open `home/studio/zeppelin.html` from the repository
+in your browser. It shows an example with made-up trends and pitches, and answers stay on
+the page.
 
 ## Watch from your phone
 
@@ -322,14 +563,24 @@ fleet studio --tailnet
 ```
 
 ```
-Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html)
-It looks at the VPSs every 20 seconds and only watches: it changes nothing.
+Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
+It looks at the VPSs every 20 seconds. Only three places change anything, and only
+from this computer: the lab (what the next jobs get), the inside of a stage, where you
+can delete a video (its VPS lets it go once this computer has it, and this computer keeps
+its copy in a bin for 30 days), and the zeppelin, where you answer Hermes' pitches.
+To use the lab, the stages' insides and the zeppelin on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+and go on from there. Keep that address to yourself: it lets the device change the lab,
+delete videos, answer pitches and talk to Hermes (it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
 Open that address on your phone, with the Tailscale app connected. It works on your other
 devices on your tailnet too. With the fleet's
 [Tailscale policy](../tailscale.md), only your own devices can open it.
+
+Your phone can look at the lab and inside the stages with the first address. To change
+the lab, talk with Hermes or delete videos from the phone, open the address with `#key=`
+instead, and go to the stages from the lab. See [The lab](lab.md#from-another-device).
 
 The first time, Windows may ask whether Python may communicate on networks. Allow it on
 private networks: Tailscale marks its own network as private on Windows. If you
@@ -362,15 +613,27 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   devices on your tailnet can.
 - The server answers only requests addressed to your PC by its own name or address, so
   a web page from somewhere else cannot read the studio through your browser.
+- The board and the lot only read. The lab, the inside of a stage and the inside of the
+  zeppelin are the only pages that send changes. The server takes them only from those
+  pages, with the lab's key that only your PC gets (or the `#key=` address), as JSON. See
+  [Security](../reference/security.md#the-lab).
+- Inside the zeppelin, an answer runs `fleet trends go`, `shift` or `drop` on your PC,
+  as if you had typed it, and shows what it printed.
+- Inside a stage, your PC asks the VPS once a minute for its disk (`fleet-worker space`),
+  over the same SSH connection as `fleet status`. A delete runs `fleet-worker delete` on
+  the VPS, which refuses a video that is not finished or not pulled yet. Your PC's copy
+  goes to the bin, the `.bin` folder in your results folder.
 - The page loads its fonts from Google Fonts; everything else comes from your PC.
 - The screening room plays the files in your results folder (`results_dir` in
   `fleet.ini`) straight from your PC: only what finished jobs left in their `output`
   folder, and only videos and pictures (MP4, MOV, WebM, PNG, JPEG, WebP, GIF). Nothing
   is uploaded anywhere. MP4 videos play in every common browser.
 
-To see the studio without a fleet, open `home/studio/studio.html` (the board) or
-`home/studio/pixel.html` (the pixel lot) from the repository in your browser. They show
-an example lot with made-up jobs.
+To see the studio without a fleet, open `home/studio/studio.html` (the board),
+`home/studio/pixel.html` (the pixel lot), `home/studio/lab.html` (the lab),
+`home/studio/stage.html` (inside a stage) or `home/studio/zeppelin.html` (inside the
+zeppelin) from the repository in your browser. They show an example lot with made-up
+jobs, and an example lab, stages and zeppelin whose changes stay on the page.
 
 ## If something looks wrong
 
@@ -384,4 +647,11 @@ an example lot with made-up jobs.
 | *This job left no video file that the studio can play* | The job's `output` folder holds no MP4, MOV or WebM file. Look in your results folder, or at the job with `fleet logs vps1 <job-id>`. |
 | A video does not play | Your browser cannot play that format. Open the file from your results folder instead. |
 | You hear nothing with **Sound on** | Click or tap the page once. Check that the browser tab and your device are not muted. |
+| Inside a stage: *You can look, but not change* | This device has no lab key. Open the lab's `#key=` address, then go to the stage from there. |
+| Inside a stage: *... is not finished on vps2: cancel it first* | The video is being made or waits in the queue. Cancel it first: `fleet cancel vps2 <job-id>`. |
+| Inside a stage: *vps2 does not answer, so nothing was deleted* | Your PC cannot reach the VPS now, and nothing changed. Try again later: [VPS unreachable](../runbooks/vps-unreachable.md). |
+| Inside a stage: *its worker is older than this fleet command* | Run `fleet sync vps2`, then try again. |
+| Inside a stage: *Could not look at vps2* | The VPS did not answer. Only the videos on your PC show until it does. Click **Look again** on the **Machine** tab later. |
+| Inside the zeppelin: *You can look, but not answer* | This device has no lab key. Open the lab's `#key=` address, then go to the zeppelin from there. |
+| Inside the zeppelin: *pitch 3 is already queued on vps1* | It was answered already, maybe in a message to Hermes. Look under **Answered**. |
 | `Tailscale is not connected on this computer` | Open Tailscale on your PC and sign in, then run `fleet studio --tailnet` again. |

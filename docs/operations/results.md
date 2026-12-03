@@ -11,6 +11,7 @@ folder per job:
 ```
 fleet-results/
   index.jsonl                                   one line per pulled job
+  .bin/                                         deleted videos, kept 30 days
   vps2/
     20261118-101145-space-facts-a81kd/
       output/                                   the deliverables
@@ -29,6 +30,9 @@ fleet-results/
 
 To keep results somewhere else, such as an external disk, set `results_dir` in your
 inventory (see [Configuration](../reference/config.md#fleetini)).
+
+A video made through a [relay](relay.md) is filed under the VPS that made it, such as
+`fleet-results\vps2\<job-id>\` for a video of vps1's channel that vps2 made.
 
 A job you moved with `fleet handover` after it had started, for example one that waited
 for a usage limit, comes home twice: what it made on the first VPS, marked `[MOVED]` in
@@ -107,8 +111,62 @@ fleet exec vps2 -- rm /home/fleet/fleet/work/20261118-101145-space-facts-a81kd/.
 fleet pull vps2
 ```
 
+## See your videos
+
+```
+fleet videos
+```
+
+```
+vps2: disk 25 GB used of 96 GB, 71 GB free; memory 1.8 GB used of 7.7 GB
+  20261202-221500-history-a1b2c  done      68 MB  on the VPS and here                History: Ancient Olympic games
+  20261202-191300-history-k9d2e  done      49 MB  on the VPS, NOT PULLED yet         History: The first postal service
+  20261126-121300-history-p4q8r  done      42 MB  here only                          History: How the printing press spread
+In the bin: 2 video(s), 81 MB (fleet videos bin; each goes for good 30 days after it was deleted)
+```
+
+It lists every finished video of each VPS, where it is (on the VPS, here on your PC, or
+both) and how big it is, with each VPS's disk and memory. `fleet videos vps2` shows one
+VPS. Inside a stage in the studio you see the same, and more: see
+[Inside a stage](studio.md#inside-a-stage).
+
+## Delete a video
+
+Delete a video in the studio, inside its stage, or with a command:
+
+```
+fleet videos delete vps2 20261202-221500-history-a1b2c --yes
+```
+
+```
+vps2/20261202-221500-history-a1b2c: deleted from vps2 (68 MB freed there); this computer's copy is in the bin for 30 days: fleet videos restore vps2 20261202-221500-history-a1b2c
+```
+
+Without `--yes`, it only says what it would do. A delete is safe:
+
+- The VPS deletes its copy only once your PC has one. When your PC has none, it pulls the
+  video first.
+- A video that is being made or waits in the queue is not deleted. Cancel it first with
+  `fleet cancel`.
+- Your PC's copy goes into the bin, `.bin` in your results folder, for 30 days.
+
+To free a VPS's disk and keep the video on your PC, use `free` instead:
+
+```
+fleet videos free vps2 20261202-221500-history-a1b2c --yes
+```
+
+The bin:
+
+| You type | What it does |
+| --- | --- |
+| `fleet videos bin` | Lists what is in the bin, and when each one goes for good. |
+| `fleet videos restore vps2 20261202-221500-history-a1b2c` | Puts it back in `fleet-results\vps2\`. Only your PC has it now. |
+| `fleet videos bin --empty --yes` | Deletes everything in the bin for good. `fleet videos bin vps2 --empty --yes` empties one VPS's. |
+
 ## Space on your PC
 
-Videos are large, and the fleet never deletes anything on your PC. Move or delete old
-job folders yourself when you no longer need them. The index keeps their lines, so it
-remains a record of everything the fleet made.
+Videos are large. The fleet deletes nothing on your PC by itself, except the videos you
+deleted: 30 days after that, their copies in the bin go for good. Move or delete old job
+folders yourself when you no longer need them, or delete them in the studio. The index
+keeps their lines, so it remains a record of everything the fleet made.

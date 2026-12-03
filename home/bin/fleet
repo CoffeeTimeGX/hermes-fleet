@@ -15,12 +15,23 @@ Everyday
   fleet cancel NODE JOB_ID                 cancel a queued or running job
   fleet retry NODE JOB_ID [--to T]         queue a copy of a finished or failed job
   fleet handover FROM TO [JOB_ID ...]      move queued jobs to another VPS (only when you ask)
+  fleet relay [WHAT to TARGETS | end WHAT] move a VPS's or a channel's work to other VPSs from its
+                                           next video on, through this computer (only when you ask)
   fleet pull [TARGETS] [--quiet]           download finished jobs into results_dir
+  fleet videos [TARGETS]                   each VPS's finished videos: on the VPS, here, their size
+  fleet videos delete|free VPS JOB_ID --yes
+                                           delete a video (its VPS's copy once this computer has it;
+                                           this computer's into a bin for 30 days), or free its VPS only
+  fleet videos restore VPS JOB_ID | bin    bring one back from the bin, or see what is in it
   fleet check NODE JOB_ID                  look at a finished job's video again
   fleet report [--hours 24]                the daily report: what was made, what went wrong
   fleet plan show|slots|import|approve|reject|edit|remove|run
                                            the week plan: topics you approve, queued on time
   fleet ideas [add|edit|move|remove]       the ideas list: notes and features for later, best first
+  fleet lab [show|kit|add|edit|remove|on|off|set|approve|reject]
+                                           the lab: skills, subagents, standing orders, MCP servers,
+                                           tools and harness settings for each channel's jobs, and
+                                           Hermes' skills and routines; Hermes proposes, you approve
   fleet trends [look|go N|shift N|drop N|watch|key]
                                            the trend looker: what is rising on YouTube in each
                                            channel's niche; "go N" makes a pitch next on its VPS,
@@ -32,7 +43,7 @@ Everyday
   fleet schedule [show|set|open|close] [TARGETS] [24/7] [--hours 08:00-23:00] [--days mon-fri]
            [--off DAYS] [--cycle 3h/1h] [--gap 45m] [--random 4/day] [--cap 3] [--for 2h]
                                            when each VPS may start jobs; it trumps everything
-  fleet studio [--tailnet]                 watch every VPS at work in your browser
+  fleet studio [--tailnet]                 watch every VPS at work in your browser, and the lab
 
 Setup and maintenance
   fleet init [--no-hermes]                 set up this home machine (installers call it)
@@ -64,6 +75,7 @@ import configparser
 import contextlib
 import glob
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -84,7 +96,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.11.0"
+VERSION = "1.13.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -335,6 +347,14 @@ def last_json(b, default=None):
     raise ValueError("no JSON in output")
 
 
+def said_json(b):
+    """last_json, or None when the output holds no JSON (a worker that failed early)."""
+    try:
+        return last_json(b)
+    except ValueError:
+        return None
+
+
 def tar_dir(src: Path) -> bytes:
     """Pack a folder for a VPS. Text files are normalised to LF so a Windows
     checkout with CRLF line endings still produces runnable bash scripts."""
@@ -464,6 +484,11 @@ def health_problems(cfg: Config, a=HEALTH_DEFAULTS, statuses=None) -> dict:
     nodes = resolve_targets(cfg, None)
     res = statuses if statuses is not None else parallel(nodes, lambda n: fetch_status(cfg, n))
     problems = {}
+    try:
+        relays = load_relays(cfg)["relays"]
+    except FleetError as e:
+        relays = []
+        problems["relay:file"] = f"the relay's file cannot be read, so dispatches stop: {e}"
     for name, st in res.items():
         if isinstance(st, Exception):
             problems[f"{name}:check"] = f"{name}: health check crashed: {st}"
@@ -500,8 +525,10 @@ def health_problems(cfg: Config, a=HEALTH_DEFAULTS, statuses=None) -> dict:
             problems[f"{name}:reboot"] = f"{name}: security updates need a reboot (fleet reboot {name} when idle)"
         lim = active_limit(st)
         if lim and number(lim.get("until"), 0) - number(lim.get("since"), 0) > LIMIT_ALERT_HOURS * 3600:
-            own = dedicated_channels(cfg.nodes[name])
-            meanwhile = (f"new {', '.join(own)} jobs wait there too, unless you move them with fleet handover"
+            own = [c for c in dedicated_channels(cfg.nodes[name])
+                   if name in [n.name for n in channel_route(cfg, nodes, c, relays)[0]]]
+            meanwhile = (f"new {', '.join(own)} jobs wait there too, unless you move them with fleet handover "
+                         f"or move its work from the next video on with fleet relay {name} to another VPS"
                          if own else "fleet dispatch sends new jobs to other VPSs meanwhile")
             problems[f"{name}:limit"] = (
                 f"{name}: {lim.get('provider', 'provider')} usage limit reached ({lim.get('message', '')}); "
@@ -721,17 +748,71 @@ def provider_broken(why, provider: str) -> bool:
 
 
 def dispatch_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool, first: bool = False) -> int:
+    """See route_jobs. A dispatch holds the relay's lock, so a relay that starts meanwhile waits
+    for it and moves what it queued, and the relay's file stays whole when a dispatch updates
+    the keys of a relayed channel (relay_keys_follow)."""
+    if dry_run:
+        return route_jobs(cfg, jobs, spec, dry_run, as_json, first)
+    with relay_locked(cfg):
+        return route_jobs(cfg, jobs, spec, dry_run, as_json, first)
+
+
+def relay_keys_follow(cfg: Config, lab: dict, r: dict, done: set) -> None:
+    """Before a relayed channel's next job: when the lab names other keys for its MCP servers than
+    the relay took (an MCP server added or removed since), its VPSs get the keys as they are now,
+    through this computer. Once a dispatch, under the relay's lock (dispatch_jobs)."""
+    if r["slug"] in done:
+        return
+    done.add(r["slug"])
+    values = relay_keys(cfg, lab, r["channel"], r["from"])["values"]
+    if sorted(values) == sorted(r.get("keys") or []):
+        return
+    ok = True
+    for t in r["to"]:
+        if t in cfg.nodes and cfg.nodes[t].enabled:
+            try:
+                relay_push_keys(cfg, cfg.nodes[t], r["slug"], values)
+            except FleetError as e:
+                ok = False
+                print(f"warning: {t}: the keys of the relayed channel {r['channel']} were not updated ({e}); "
+                      f"the next dispatch tries again", file=sys.stderr)
+    if not ok:
+        return
+    d = load_relays(cfg)
+    for x in d["relays"]:
+        if x["slug"] == r["slug"]:
+            x["keys"] = sorted(values)
+    save_relays(cfg, d)
+    r["keys"] = sorted(values)
+    print(f"note: the relayed channel {r['channel']} now has the keys {', '.join(sorted(values)) or 'none'} on "
+          f"{', '.join(r['to'])}, as its MCP servers in the lab name them", file=sys.stderr)
+
+
+def relay_field(relays: list, channel: str, node: str):
+    """What a job of this channel carries on this VPS: the relay's stamp when the channel is
+    relayed there, else None (no stamp)."""
+    r = relay_for(relays, channel)
+    return relay_stamp(r, ",".join(r["from"])) if r and node in r["to"] else None
+
+
+def route_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool, first: bool = False) -> int:
     """auto: the VPS that makes videos for the job's channel (`channels` in
     fleet.ini; the least busy one when several do). The job waits there when that
     VPS is busy, paused or at its usage limit: work never moves to another VPS by
-    itself, only with `fleet handover`. It is refused when the provider there is not
+    itself, only with `fleet handover` or a relay (`fleet relay`: while one lasts, the
+    channel's jobs go to the relay's VPSs instead). It is refused when the provider there is not
     installed or has no credentials, because it would only fail. A channel that no
     VPS names goes to the least busy ready VPS with `channels = all`. all: a copy on
     every VPS. A node list: the least busy ready node in the list (or, if none is
     ready, it still queues there and warns, because you asked for those nodes). first: each
-    job starts before the others in its VPS's queue."""
+    job starts before the others in its VPS's queue. Each job first gets what the lab has
+    for its channel (lab_stamp)."""
     explicit = spec not in ("auto", "all")
     pool = resolve_targets(cfg, spec if explicit else None)
+    lab = load_lab(cfg)  # a lab file that cannot be read stops the dispatch: its switches must hold
+    relays = load_relays(cfg)["relays"]  # and so does the relay's: its work must not go to the VPS it left
+    jobs = [validate_job(lab_stamp(cfg, job, lab), str(job.get("id") or job.get("title") or job["channel"]))
+            for job in jobs]
     status = {} if dry_run else parallel(pool, lambda n: fetch_status(cfg, n))
     loads = {}
     for n in pool:
@@ -740,11 +821,17 @@ def dispatch_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bo
             q = st["queue"]
             busy = number(q.get("inbox"), 0) + number(q.get("running"), 0)
             loads[n.name] = [busy, max(1, int(number(st.get("max_parallel"), n.sessions)))]
-    queued, rc = [], 0
+    queued, rc, keyed = [], 0, set()
     for job in jobs:
         prov, ch = job["provider"], job["channel"]
         label = job.get("id") or job.get("title") or ch
-        home, dedicated = (pool, False) if spec != "auto" else channel_home(pool, ch)
+        home, dedicated, relay = (pool, False, None) if spec != "auto" else channel_route(cfg, pool, ch, relays)
+        if not home and relay:
+            print(f"fleet: {label}: channel '{ch}' is relayed to {', '.join(relay['to'])}, which is not enabled in "
+                  f"{cfg.path}. Turn it back on, or end the relay: fleet relay end \"{relay['channel']}\"",
+                  file=sys.stderr)
+            rc = 1
+            continue
         if not home:
             print(f"fleet: {label}: no VPS makes videos for channel '{ch}'. Add the channel to `channels` of "
                   f"its VPS in {cfg.path}, or name a VPS with --to", file=sys.stderr)
@@ -792,6 +879,10 @@ def dispatch_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bo
         for n in targets:
             j = dict(job, id=base_id if len(targets) == 1 else f"{base_id}-{n.name}", node=n.name,
                      submitted_at=now_iso())
+            j.pop("relay", None)
+            stamp = relay_field(relays, ch, n.name)
+            if stamp:
+                j["relay"] = stamp  # a relayed channel's job works in the relay's folder there, with its keys
             if dry_run:
                 print(json.dumps(j, indent=2))
                 continue
@@ -803,9 +894,11 @@ def dispatch_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bo
                 until = ("the limit resets" if why.startswith(LIMIT_WORDS) else
                          "its schedule lets it start" if why.startswith(SCHEDULE_WORDS) else "that is fixed")
                 print(f"warning: {n.name}: {why}; {j['id']} waits in its queue until {until}", file=sys.stderr)
-            if explicit and not serves(n, ch):
+            if explicit and not serves(n, ch) and not stamp:
                 print(f"note: {n.name} does not make videos for channel '{ch}' (its channels: "
                       f"{n.channels or 'none'}); the job goes there because you named it", file=sys.stderr)
+            if stamp:
+                relay_keys_follow(cfg, lab, relay_for(relays, ch), keyed)
             try:
                 upload_job(cfg, n, j, first)
             except FleetError as e:
@@ -815,7 +908,8 @@ def dispatch_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bo
             queued.append({"node": n.name, "id": j["id"], "channel": j["channel"]})
             if not as_json:
                 print(f"queued {j['id']} on {n.name} (channel {j['channel']}, provider {j['provider']})"
-                      + (", first in its queue" if first else ""))
+                      + (", first in its queue" if first else "")
+                      + (f", relayed from {stamp['from']}" if stamp and stamp.get("from") else ""))
     if as_json:
         print(json.dumps(queued))
     return rc
@@ -904,9 +998,10 @@ def cmd_retry(cfg: Config, a) -> int:
     return dispatch_jobs(cfg, [validate_job(job, a.job_id)], a.to or n.name, False, False)
 
 
-def receive_handover(cfg: Config, n: Node, job: dict) -> str:
+def receive_handover(cfg: Config, n: Node, job: dict, first: bool = False) -> str:
     """Queue a handed-over job on n. Answers "queued", "already" when an earlier try
-    that broke halfway delivered it, or "taken" when n has another job with that id."""
+    that broke halfway delivered it, or "taken" when n has another job with that id.
+    first: it was sent to start before the others (--first), and keeps that place."""
     root, jid = shlex.quote(root_of(cfg, n)), job["id"]
     frm, token = shlex.quote(job["handed_over_from"]), shlex.quote(job["handed_over_at"])
     cmd = (f"set -e; r={root}; id={jid}\n"
@@ -919,8 +1014,9 @@ def receive_handover(cfg: Config, n: Node, job: dict) -> str:
            f"if [ -e \"$r/work/$id\" ]; then echo taken; exit 0; fi\n"
            f"mkdir -p \"$r/jobs/inbox\"\n"
            f"cat > \"$r/jobs/inbox/.$id.tmp\"\n"
-           f"mv \"$r/jobs/inbox/.$id.tmp\" \"$r/jobs/inbox/$id.json\"\n"
-           f"echo queued\n")
+           + (f"touch -d '@{FIRST_MTIME}' \"$r/jobs/inbox/.$id.tmp\" || true\n" if first else "")
+           + "mv \"$r/jobs/inbox/.$id.tmp\" \"$r/jobs/inbox/$id.json\"\n"
+           "echo queued\n")
     r = remote(cfg, n, cmd, stdin=json.dumps(job, indent=2).encode("utf-8"), timeout=60)
     said = (text(r.stdout).splitlines() or [""])[-1].strip()
     if r.returncode != 0 or said not in ("queued", "already", "taken"):
@@ -928,9 +1024,12 @@ def receive_handover(cfg: Config, n: Node, job: dict) -> str:
     return said
 
 
-def hand_over(cfg: Config, frm: Node, to: Node, jid: str) -> str:
+def hand_over(cfg: Config, frm: Node, to: Node, jid: str, extra=None, fresh_only: bool = False) -> str:
     """Move one queued job from frm to to and say what happened. It keeps its id
-    unless to already has a job by that name. Raises FleetError when the job stays."""
+    unless to already has a job by that name, and its place before the others when it
+    was sent with --first. extra: fields to set in the job (None removes one). fresh_only:
+    a job that had started on frm stays there (a relay never moves one). Raises FleetError
+    when the job stays."""
     w = worker(cfg, frm)
     r = remote(cfg, frm, f"{w} release {jid} {to.name}", timeout=60)
     if r.returncode != 0:
@@ -942,12 +1041,22 @@ def hand_over(cfg: Config, frm: Node, to: Node, jid: str) -> str:
     except (ValueError, KeyError, TypeError, AttributeError):
         remote(cfg, frm, f"{w} unrelease {jid}", timeout=60)
         raise FleetError(f"{jid} stays on {frm.name}: its job file could not be read") from None
+    if fresh_only and ho.get("started"):
+        u = remote(cfg, frm, f"{w} unrelease {jid}", timeout=60)
+        back = "" if u.returncode == 0 else f" (run the same command again to put it back in {frm.name}'s queue)"
+        raise FleetError(f"{jid} stays on {frm.name}: it had started there, so it finishes there{back}")
     j = dict(job, node=to.name, handed_over_from=frm.name, handed_over_at=token)
+    for k, v in (extra or {}).items():
+        if v is None:
+            j.pop(k, None)
+        else:
+            j[k] = v
+    first = number(ho.get("queued"), 0) == FIRST_MTIME
     base = re.sub(r"-h\d+$", "", jid)[:120]
     try:
         for k in range(10):
             j["id"] = jid if k == 0 else f"{base}-h{k}"
-            said = receive_handover(cfg, to, j)
+            said = receive_handover(cfg, to, j, first)
             if said != "taken":
                 break
         else:
@@ -1025,6 +1134,7 @@ def cmd_handover(cfg: Config, a) -> int:
         elif why:
             print(f"warning: {to.name}: {why}; the jobs wait in its queue there", file=sys.stderr)
     moved = []
+    relays = load_relays(cfg)["relays"]
     for j in movable:
         why = broken.get(j.get("provider") or "claude")
         if why:
@@ -1033,17 +1143,19 @@ def cmd_handover(cfg: Config, a) -> int:
             rc = 1
             continue
         try:
-            print(hand_over(cfg, frm, to, j["id"]))
+            # on a relay's VPS, a relayed channel's job works in the relay's folder; elsewhere not
+            print(hand_over(cfg, frm, to, j["id"], extra={"relay": relay_field(relays, str(j.get("channel")), to.name)}))
             moved.append(j)
         except FleetError as e:
             print(f"fleet: {e}", file=sys.stderr)
             rc = 1
     enabled = [n for n in cfg.nodes.values() if n.enabled]
     other = sorted({j["channel"] for j in moved if isinstance(j.get("channel"), str)
-                    and to.name not in [n.name for n in channel_home(enabled, j["channel"])[0]]})
+                    and to.name not in [n.name for n in channel_route(cfg, enabled, j["channel"], relays)[0]]})
     if other:
         print(f"note: only these jobs moved. New {', '.join(other)} jobs still go to the VPS that fleet.ini "
-              f"names for {'that channel' if len(other) == 1 else 'those channels'}.")
+              f"names for {'that channel' if len(other) == 1 else 'those channels'} (or to its relay's). To move "
+              f"a VPS's work from its next video on: fleet relay {frm.name} to {to.name}")
     return rc
 
 
@@ -1349,14 +1461,15 @@ def fetch_workspace(cfg: Config, n: Node, jid: str, dest: Path) -> None:
         part.unlink(missing_ok=True)
 
 
-def pull_node(cfg: Config, n: Node) -> list:
+def pull_node(cfg: Config, n: Node, only: str = "") -> list:
+    """Bring n's finished jobs that this computer does not have yet (only: that one job)."""
     r = remote(cfg, n, f"{worker(cfg, n)} finished --json", timeout=60)
     if r.returncode != 0:
         raise FleetError(f"unreachable: {text(r.stderr)[-200:]}")
     pulled = []
     for j in last_json(r.stdout, []):
         jid = j.get("id", "")
-        if not ID_RE.match(jid):
+        if not ID_RE.match(jid) or (only and jid != only):
             continue
         dest = cfg.results_dir / n.name / jid
         dest.mkdir(parents=True, exist_ok=True)
@@ -1538,10 +1651,18 @@ def report_data(cfg: Config, hours: float) -> dict:
                f"it) or \"drop {x['n']}\"" if can_shift(x) else f"Say \"go {x['n']}\" or \"drop {x['n']}\"")
         needs.append(f"Trend looker: pitch {x['n']} for {x['channel']} waits for your answer: \"{x['title']}\". {say}")
     needs += [f"Trend looker: {e}" for e in trends.get("problems", [])]
+    lab = lab_summary(cfg)
+    if lab.get("error"):
+        needs.append(f"Lab: {lab['error']}")
+    for x in lab.get("waiting", [])[:5]:
+        needs.append(f"Lab: proposal {x['n']} from {x.get('by') or 'Hermes'} waits for your answer: {x['line']}"
+                     + (f" (why: {x['why']})" if x.get("why") else "")
+                     + f". Say \"lab approve {x['n']}\" or \"lab reject {x['n']}\", or answer in the lab")
     return {"hours": hours, "nodes": per_node, "problems": with_problems, "failed": failed, "needs": needs,
             "plan": {k: len(v) for k, v in plan.items() if isinstance(v, list)},
             "published": publish_summary(cfg, since),
-            "trends": {k: len(v) if isinstance(v, list) else v for k, v in trends.items() if k != "problems"}}
+            "trends": {k: len(v) if isinstance(v, list) else v for k, v in trends.items() if k != "problems"},
+            "relays": relay_summary(cfg)}
 
 
 def report_text(d: dict) -> str:
@@ -1582,6 +1703,9 @@ def report_text(d: dict) -> str:
     if sent:
         words = {"youtube": "YouTube draft(s)", "tiktok": "TikTok inbox upload(s)", "instagram": "Instagram Reel(s)"}
         lines.append("Published: " + ", ".join(f"{n} {words.get(k, k)}" for k, n in sorted(sent.items())))
+    for r in d.get("relays") or []:
+        lines.append(f"Relay: {r['channel']} is made on {', '.join(r['to'])} instead of {', '.join(r['from'])} "
+                     f"since {short_time(parse_stamp(r.get('since')) or time.time())} (fleet relay end to bring it back)")
     t = d.get("trends") or {}
     if t and not t.get("error"):
         if not t.get("key"):
@@ -2050,6 +2174,19 @@ def plan_remove(cfg: Config, a) -> int:
     return 0 if gone or not ids else 1
 
 
+def plan_spec(cfg: Config, i: dict, relays=None) -> str:
+    """Where a plan item goes: auto (its channel's VPS, or its relay's), or for a video a shift
+    turned to a trend, the VPS it had (`on`), unless a relay moved the work of its first
+    channel away from that VPS: then the relay's VPSs."""
+    on = [x for x in str(i.get("on") or "").split(",") if x.strip()]
+    if not on:
+        return "auto"
+    r = relay_for(load_relays(cfg)["relays"] if relays is None else relays, str(i.get("shifted_from") or i.get("channel")))
+    if r and any(x in r["from"] for x in on):
+        on = [x for x in on if x not in r["from"]] + [x for x in r["to"] if x not in on]
+    return ",".join(dict.fromkeys(on))
+
+
 def plan_run(cfg: Config, a) -> int:
     """Queue the approved items whose time has come, on their channel's VPS, or for a video a
     shift turned to a trend, on the VPS it had before."""
@@ -2074,8 +2211,10 @@ def plan_run(cfg: Config, a) -> int:
             return 0
         if ready:
             queued, said = {}, []
-            for spec in dict.fromkeys(str(i.get("on") or "auto") for i, _ in ready):
-                jobs = [job for i, job in ready if str(i.get("on") or "auto") == spec]
+            relays = load_relays(cfg)["relays"]
+            specs = {i["id"]: plan_spec(cfg, i, relays) for i, _ in ready}
+            for spec in dict.fromkeys(specs.values()):
+                jobs = [job for i, job in ready if specs[i["id"]] == spec]
                 out, err = io.StringIO(), io.StringIO()
                 try:
                     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -2318,6 +2457,1529 @@ def studio_ideas(cfg: Config) -> dict:
         return {"ideas": [], "ideas_error": str(e)[:300]}
     return {"ideas": [{"title": i["title"], "note": i["note"], "status": i["status"]} for i in d["ideas"]],
             "ideas_starter": bool(d.get("starter"))}
+
+
+# --------------------------------------------------------------------------- the lab
+
+# The lab is where the owner keeps what the fleet's agents work with, in lab/lab.json next to
+# fleet.ini. Its parts go into each job of their channels when the job is sent (lab_stamp), so
+# nothing on a VPS changes: skills, subagents, standing orders and MCP servers become files in
+# the job's workspace, switched-off tools become deny rules, and the harness settings (model,
+# effort, budget, turns, timeout, permission mode) go over the job file's own.
+LAB_PARTS = ("skill", "agent", "rule", "mcp")
+LAB_KINDS = LAB_PARTS + ("tool", "vps-skill", "hermes-skill", "routine")
+LAB_WORDS = {"skill": "skill", "agent": "subagent", "rule": "standing orders", "mcp": "MCP server", "tool": "tool",
+             "vps-skill": "VPS skill", "hermes-skill": "Hermes skill", "routine": "Hermes routine"}
+LAB_ABOUT_MAX, LAB_BODY_MAX, LAB_HISTORY_KEEP, LAB_PROPOSAL_DAYS = 300, 100_000, 300, 14
+LAB_SETTINGS, LAB_MCP = ".claude/settings.local.json", ".mcp.json"
+LAB_MARK = ".fleet-lab.json"  # in a Hermes skill folder that the lab made: the lab may change only those
+TOOL_RULE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,80}(\([^()\r\n]{1,200}\))?$")
+ENV_REF_RE = re.compile(r"\$\{[A-Za-z_][A-Za-z0-9_]*(:-[^}]*)?\}")
+HEADER_RE = re.compile(r"^[A-Za-z0-9-]{1,100}$")
+ROUTINE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
+MCP_TYPES = ("stdio", "http", "sse")
+HARNESS_FIELDS = ("model", "effort", "max_budget_usd", "max_turns", "timeout_minutes", "permission_mode")
+HARNESS_KEYS = {"model": "model", "effort": "effort", "budget": "max_budget_usd", "max_budget_usd": "max_budget_usd",
+                "turns": "max_turns", "max_turns": "max_turns", "timeout": "timeout_minutes",
+                "timeout_minutes": "timeout_minutes", "mode": "permission_mode", "permission_mode": "permission_mode"}
+CLAUDE_TOOLS = (  # Claude Code's tools that matter in a video job (code.claude.com/docs/en/tools-reference)
+    ("Bash", "runs commands: ffmpeg, Python, the skills' scripts"), ("Read", "reads files and pictures"),
+    ("Edit", "changes files"), ("Write", "writes new files"), ("WebSearch", "searches the web"),
+    ("WebFetch", "opens web pages"), ("Agent", "hands work to a subagent"), ("Skill", "uses skills"),
+    ("Monitor", "follows a long command as it runs"), ("Workflow", "runs many subagents at once"),
+    ("NotebookEdit", "edits Jupyter notebooks"))
+
+
+def lab_dir(cfg: Config) -> Path:
+    return cfg.path.parent / "lab"
+
+
+def lab_file(cfg: Config) -> Path:
+    return lab_dir(cfg) / "lab.json"
+
+
+def lab_locked(cfg: Config):
+    """Hold the lab's lock: the studio, Hermes and the owner can change it at once."""
+    return file_lock(lab_dir(cfg) / "lab.lock", "the lab")
+
+
+def new_lab() -> dict:
+    return {"version": 1, "parts": [], "switches": {"tool": {}, "vps-skill": {}},
+            "harness": {"all": {}, "channels": {}}, "proposals": [], "next_proposal": 1, "history": []}
+
+
+def clean_switch(sw) -> dict:
+    """A switch: on, and only for some channels or for all but some. Channels go by channel_key."""
+    sw = sw if isinstance(sw, dict) else {}
+    names = lambda v: [str(c).strip() for c in v if str(c).strip()] if isinstance(v, list) else []  # noqa: E731
+    return {"on": sw.get("on", True) is not False, "only": names(sw.get("only")), "except": names(sw.get("except"))}
+
+
+def load_lab(cfg: Config) -> dict:
+    p, d = lab_file(cfg), new_lab()
+    if not p.exists():
+        return d
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise FleetError(f"{p} cannot be read ({e}); fix it or move it away") from None
+    if not isinstance(raw, dict) or not isinstance(raw.get("parts", []), list):
+        raise FleetError(f"{p} is not the lab's file")
+    d["parts"] = [dict(x, **clean_switch(x)) for x in raw.get("parts", [])
+                  if isinstance(x, dict) and x.get("kind") in LAB_PARTS + ("hermes-skill",)
+                  and NAME_RE.match(str(x.get("name", "")))]
+    sw = raw.get("switches") if isinstance(raw.get("switches"), dict) else {}
+    for kind in ("tool", "vps-skill"):
+        got = sw.get(kind) if isinstance(sw.get(kind), dict) else {}
+        d["switches"][kind] = {str(k): clean_switch(v) for k, v in got.items()}
+    h = raw.get("harness") if isinstance(raw.get("harness"), dict) else {}
+    every = h.get("all") if isinstance(h.get("all"), dict) else {}
+    d["harness"]["all"] = {k: v for k, v in every.items() if k in HARNESS_FIELDS}
+    chans = h.get("channels") if isinstance(h.get("channels"), dict) else {}
+    d["harness"]["channels"] = {str(c): {k: v for k, v in f.items() if k in HARNESS_FIELDS}
+                                for c, f in chans.items() if isinstance(f, dict)}
+    d["proposals"] = [x for x in raw.get("proposals", []) if isinstance(x, dict) and isinstance(x.get("id"), int)]
+    d["next_proposal"] = max([int(number(raw.get("next_proposal"), 1))] + [x["id"] + 1 for x in d["proposals"]])
+    d["history"] = [x for x in raw.get("history", []) if isinstance(x, dict)][-LAB_HISTORY_KEEP:]
+    old = (datetime.now(timezone.utc) - timedelta(days=LAB_PROPOSAL_DAYS)).isoformat()
+    for x in d["proposals"]:
+        if x.get("status") == "waiting" and str(x.get("at", "")) < old:
+            x["status"] = "expired"
+    return d
+
+
+def save_lab(cfg: Config, d: dict) -> None:
+    d["history"] = d["history"][-LAB_HISTORY_KEEP:]
+    d["proposals"] = [x for x in d["proposals"] if x.get("status") == "waiting"] + \
+        [x for x in d["proposals"] if x.get("status") != "waiting"][-50:]
+    d["proposals"].sort(key=lambda x: x["id"])
+    p = lab_file(cfg)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, p)
+
+
+def switch_applies(sw: dict, channel: str) -> bool:
+    key = channel_key(channel)
+    if sw.get("on", True) is False:
+        return False
+    if sw.get("only") and key not in {channel_key(c) for c in sw["only"]}:
+        return False
+    return key not in {channel_key(c) for c in sw.get("except") or []}
+
+
+def flip(sw: dict, on: bool, channel: str = "") -> dict:
+    """The switch turned on or off everywhere, or for one channel only."""
+    sw = clean_switch(sw)
+    if not channel:
+        return {"on": on, "only": [], "except": []}
+    key = channel_key(channel)
+    drop = lambda names: [c for c in names if channel_key(c) != key]  # noqa: E731
+    if on:
+        if not sw["on"]:
+            return {"on": True, "only": [channel], "except": []}
+        if sw["only"]:
+            return dict(sw, only=drop(sw["only"]) + [channel])
+        return dict(sw, **{"except": drop(sw["except"])})
+    if not sw["on"]:
+        return sw
+    if sw["only"]:
+        left = drop(sw["only"])
+        return dict(sw, only=left) if left else {"on": False, "only": [], "except": []}
+    return dict(sw, **{"except": drop(sw["except"]) + [channel]})
+
+
+def switch_words(sw: dict) -> str:
+    sw = clean_switch(sw)
+    if not sw["on"]:
+        return "off"
+    if sw["only"]:
+        return "on for " + ", ".join(sw["only"])
+    return "on" + (" except for " + ", ".join(sw["except"]) if sw["except"] else "")
+
+
+def lab_part(d: dict, kind: str, name: str):
+    return next((p for p in d["parts"] if p["kind"] == kind and p["name"] == name), None)
+
+
+def lab_text(v, what: str, most: int, one_line: bool = False) -> str:
+    s = str(v if v is not None else "")
+    s = " ".join(s.split()) if one_line else s.replace("\r\n", "\n").strip("\n")
+    if len(s) > most:
+        raise FleetError(f"{what} has {len(s)} characters; {most} at most")
+    return s
+
+
+def split_front(doc: str) -> tuple:
+    """The simple "key: value" lines of a SKILL.md's or an agent file's frontmatter, and the rest."""
+    m = re.match(r"^---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)", doc, re.S)
+    if not m:
+        return {}, doc
+    front = {}
+    for row in m.group(1).splitlines():
+        k, sep, v = row.partition(":")
+        if sep and re.match(r"^[A-Za-z][\w-]*$", k.strip()):
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            front[k.strip()] = v
+    return front, doc[m.end():].lstrip("\n")
+
+
+def yaml_str(s: str) -> str:
+    return json.dumps(s, ensure_ascii=False)  # a JSON string is also a YAML string
+
+
+def part_file(p: dict) -> tuple:
+    """(path in the job's workspace, content) for a skill, a subagent or standing orders."""
+    body, kind, name = p.get("body") or "", p["kind"], p["name"]
+    if kind == "rule":
+        return f".claude/rules/lab-{name}.md", body.rstrip("\n") + "\n"
+    path = f".claude/agents/{name}.md" if kind == "agent" else f".claude/skills/{name}/SKILL.md"
+    if kind != "agent" and split_front(body)[0]:
+        return path, body.rstrip("\n") + "\n"  # a whole SKILL.md, frontmatter and all
+    front = [f"name: {name}", f"description: {yaml_str(p.get('about') or name)}"]
+    if kind == "agent":
+        if p.get("tools"):
+            front.append(f"tools: {yaml_str(p['tools'])}")
+        if p.get("model"):
+            front.append(f"model: {p['model']}")
+    return path, "---\n" + "\n".join(front) + "\n---\n\n" + body.rstrip("\n") + "\n"
+
+
+def mcp_entry(p: dict) -> dict:
+    if p.get("type", "stdio") == "stdio":
+        e = {"type": "stdio", "command": p.get("command", ""), "args": list(p.get("args") or [])}
+        if p.get("env"):
+            e["env"] = dict(p["env"])
+        return e
+    e = {"type": p["type"], "url": p.get("url", "")}
+    if p.get("headers"):
+        e["headers"] = dict(p["headers"])
+    return e
+
+
+def lab_refs(values, what: str, key_re) -> dict:
+    """Environment variables or headers for an MCP server. Their values name a variable of the
+    VPS's provider file, like ${BRAVE_API_KEY}: a key itself must never sit in a job."""
+    if isinstance(values, list):
+        pairs = {}
+        for v in values:
+            k, sep, val = str(v).partition("=")
+            if not sep:
+                raise FleetError(f"{what} {v!r} needs the form NAME=${{VARIABLE}}")
+            pairs[k.strip()] = val.strip()
+        values = pairs
+    if not isinstance(values, dict):
+        raise FleetError(f"{what} must be NAME=${{VARIABLE}} pairs")
+    out = {}
+    for k, v in values.items():
+        k, v = str(k).strip(), str(v).strip()
+        if not key_re.match(k):
+            raise FleetError(f"{what} name {k!r} is not valid")
+        if not ENV_REF_RE.search(v) or len(v) > 500:
+            raise FleetError(f"{what} {k}: write a variable such as ${{{k.upper().replace('-', '_')}}}, not the value "
+                             f"itself: the value goes in the VPS's provider file (fleet secrets push claude), so no key "
+                             f"ever sits in a job. A plain value goes in as ${{NAME:-value}}")
+        out[k] = v
+    return out
+
+
+def lab_fields(kind: str, f: dict, old=None) -> dict:
+    """A part with the fields in f changed, checked."""
+    p = dict(old or {})
+    if "about" in f:
+        p["about"] = lab_text(f["about"], "the description", LAB_ABOUT_MAX, one_line=True)
+    if "body" in f:
+        p["body"] = lab_text(f["body"], "the text", LAB_BODY_MAX)
+    if kind in ("skill", "hermes-skill") and not p.get("about"):
+        p["about"] = lab_text(split_front(p.get("body") or "")[0].get("description", ""), "the description",
+                              LAB_ABOUT_MAX, one_line=True)
+    if kind == "agent":
+        if "tools" in f:
+            tools = [t.strip() for t in re.split(r"[,\n]", str(f["tools"] or "")) if t.strip()]
+            for t in tools:
+                if not TOOL_RULE_RE.match(t):
+                    raise FleetError(f"{t!r} is not a tool name, like Read or Bash(ffmpeg *)")
+            p["tools"] = ", ".join(tools)
+        if "model" in f:
+            p["model"] = str(f["model"] or "").strip()
+            if not MODEL_RE.match(p["model"]):
+                raise FleetError(f"invalid model {p['model']!r}: sonnet, opus, haiku, inherit or a model id")
+    if kind == "mcp":
+        if "type" in f:
+            p["type"] = str(f["type"] or "stdio").strip().lower()
+        p.setdefault("type", "stdio")
+        if p["type"] not in MCP_TYPES:
+            raise FleetError(f"an MCP server's type is stdio, http or sse, not {p['type']!r}")
+        if "command" in f:
+            p["command"] = lab_text(f["command"], "the command", 300, one_line=True)
+        if "args" in f:
+            args = f["args"] if isinstance(f["args"], list) else shlex.split(str(f["args"] or ""))
+            p["args"] = [lab_text(x, "an argument", 500, one_line=True) for x in args][:40]
+        if "url" in f:
+            p["url"] = str(f["url"] or "").strip()
+        if "env" in f:
+            p["env"] = lab_refs(f["env"] or {}, "environment variable", ENV_KEY_RE)
+        if "headers" in f:
+            p["headers"] = lab_refs(f["headers"] or {}, "header", HEADER_RE)
+        if p["type"] == "stdio" and not p.get("command"):
+            raise FleetError('a stdio MCP server needs the command that starts it, like --command npx --args="-y @scope/server"')
+        if p["type"] != "stdio" and not re.match(r"^https?://[^\s/?#]+[^\s]*$", p.get("url") or ""):
+            raise FleetError(f"an {p['type']} MCP server needs its address: --url https://...")
+    if kind in ("skill", "agent", "hermes-skill") and not p.get("about"):
+        raise FleetError(f"a {LAB_WORDS[kind]} needs a description (--about): it is what Claude reads to decide when "
+                         f"to use it")
+    if kind in ("skill", "agent", "rule", "hermes-skill") and not (p.get("body") or "").strip():
+        raise FleetError(("standing orders need their text" if kind == "rule" else f"a {LAB_WORDS[kind]} needs its text")
+                         + ' (--body "..." or --file FILE)')
+    return p
+
+
+def known_channel(cfg: Config, channel: str) -> str:
+    """The channel as the fleet names it, or an error naming the ones it knows."""
+    names = plan_channels(cfg)
+    hit = next((c for c in names if channel_key(c) == channel_key(channel)), None)
+    if not hit:
+        raise FleetError(f"no channel {channel!r}: the fleet knows {', '.join(names) or 'none yet'} "
+                         f"(channels in {cfg.path}, or a file in {channels_dir(cfg)})")
+    return hit
+
+
+def harness_value(field: str, v):
+    """A harness setting checked as a job's field is, or None to clear it."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    s = str(v).strip()
+    if field == "model":
+        if not MODEL_RE.match(s):
+            raise FleetError(f"invalid model {s!r}")
+        return s
+    if field == "effort":
+        if s not in EFFORTS:
+            raise FleetError(f"effort is one of {', '.join(sorted(e for e in EFFORTS if e))}, not {s!r}")
+        return s
+    if field == "permission_mode":
+        if s not in PERMISSION_MODES:
+            raise FleetError(f"mode is one of {', '.join(sorted(m for m in PERMISSION_MODES if m))}, not {s!r}")
+        return s
+    if field == "max_budget_usd":
+        try:
+            usd = float(s.lstrip("$"))
+        except ValueError:
+            usd = 0
+        if not 0 < usd <= 10000:
+            raise FleetError(f"the budget is dollars for one video, like 5 or 2.50, not {s!r}")
+        return round(usd, 2)
+    lo, hi = (1, 10000) if field == "max_turns" else (1, 1440)
+    if not s.isdigit() or not lo <= int(s) <= hi:
+        raise FleetError(f"{'turns' if field == 'max_turns' else 'timeout (minutes)'} is a whole number from {lo} to {hi}")
+    return int(s)
+
+
+def harness_set(cfg: Config, d: dict, channel: str, fields: dict) -> str:
+    if not fields:
+        raise FleetError("say what to set, like model=opus effort=high budget=5 turns=300 timeout=180 mode=acceptEdits "
+                         "(an empty value, like model=, clears it)")
+    chans = d["harness"]["channels"]
+    if channel:
+        channel = known_channel(cfg, channel)
+        key = next((c for c in chans if channel_key(c) == channel_key(channel)), channel)
+        target = chans.setdefault(key, {})
+    else:
+        target = d["harness"]["all"]
+    said = []
+    for k, v in fields.items():
+        field = HARNESS_KEYS.get(str(k).strip().lower())
+        if not field:
+            raise FleetError(f"no setting {k!r}: model, effort, budget, turns, timeout or mode")
+        val = harness_value(field, v)
+        if val is None:
+            target.pop(field, None)
+            said.append(f"{k} cleared")
+        else:
+            target[field] = val
+            said.append(harness_words({field: val}))
+    for c in [c for c, f in chans.items() if not f]:
+        del chans[c]
+    return f"harness for {channel or 'every channel'}: " + ", ".join(said)
+
+
+def harness_words(f: dict) -> str:
+    say = {"model": lambda v: f"model {v}", "effort": lambda v: f"effort {v}",
+           "max_budget_usd": lambda v: f"budget ${float(v):.2f} a video", "max_turns": lambda v: f"{v} turns",
+           "timeout_minutes": lambda v: f"timeout {v} min", "permission_mode": lambda v: f"mode {v}"}
+    return ", ".join(say[k](v) for k, v in f.items() if k in say)
+
+
+def lab_harness(d: dict, channel: str) -> dict:
+    out = dict(d["harness"]["all"])
+    for c, f in d["harness"]["channels"].items():
+        if channel_key(c) == channel_key(channel):
+            out.update(f)
+    return out
+
+
+def lab_kit(d: dict, channel: str) -> dict:
+    """What the lab gives a job of this channel."""
+    files, servers = [], {}
+    for p in d["parts"]:
+        if p["kind"] not in LAB_PARTS or not switch_applies(p, channel):
+            continue
+        if p["kind"] == "mcp":
+            servers[p["name"]] = mcp_entry(p)
+        else:
+            path, content = part_file(p)
+            files.append({"path": path, "content": content, "part": f"{p['kind']}:{p['name']}"})
+    denied = sorted(t for t, sw in d["switches"]["tool"].items() if not switch_applies(sw, channel))
+    hidden = sorted(s for s, sw in d["switches"]["vps-skill"].items() if not switch_applies(sw, channel))
+    settings = {}
+    if denied:
+        settings["permissions"] = {"deny": denied}
+    if hidden:
+        settings["skillOverrides"] = {s: "off" for s in hidden}
+    if servers:
+        settings["enabledMcpjsonServers"] = sorted(servers)
+    return {"files": files, "servers": servers, "settings": settings, "harness": lab_harness(d, channel),
+            "denied": denied, "hidden": hidden}
+
+
+def merge_settings(a: dict, b: dict) -> dict:
+    """b's settings over a's; lists are joined, as Claude Code joins them across settings files."""
+    out = dict(a)
+    for k, v in b.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = merge_settings(out[k], v)
+        elif isinstance(v, list) and isinstance(out.get(k), list):
+            out[k] = out[k] + [x for x in v if x not in out[k]]
+        else:
+            out[k] = v
+    return out
+
+
+def lab_stamp(cfg: Config, job: dict, d=None) -> dict:
+    """Give a job what the lab has for its channel: skills, subagents, standing orders and MCP
+    servers as files in its workspace, switched-off tools and VPS skills in its settings, and the
+    lab's harness settings over the job's own. A job sent again (fleet retry) gets the lab as it
+    is now; "lab": false in a job file keeps the lab out of it."""
+    if job.get("lab") is False:
+        return job
+    d = load_lab(cfg) if d is None else d
+    old = job.pop("lab", None)
+    for k, v in ((old or {}).get("was") or {}).items() if isinstance(old, dict) else ():
+        if k in HARNESS_FIELDS:  # what the lab set last time goes back first
+            if v is None:
+                job.pop(k, None)
+            else:
+                job[k] = v
+    own = [f for f in job.get("files") or [] if not (isinstance(f, dict) and f.get("lab"))]
+    kit = lab_kit(d, job["channel"])
+
+    def own_json(path: str) -> dict:
+        f = next((f for f in reversed(own) if isinstance(f, dict) and f.get("path") == path
+                  and f.get("encoding", "utf-8") == "utf-8"), None)
+        try:
+            v = json.loads(f["content"]) if f else {}
+        except (ValueError, TypeError):
+            v = {}
+        return v if isinstance(v, dict) else {}
+
+    files = [{"path": f["path"], "content": f["content"], "lab": True} for f in kit["files"]]
+    if kit["settings"]:
+        merged = merge_settings(own_json(LAB_SETTINGS), kit["settings"])
+        files.append({"path": LAB_SETTINGS, "content": json.dumps(merged, indent=2) + "\n", "lab": True})
+    if kit["servers"]:
+        mine = own_json(LAB_MCP)
+        servers = dict(mine["mcpServers"]) if isinstance(mine.get("mcpServers"), dict) else {}
+        servers.update(kit["servers"])
+        files.append({"path": LAB_MCP, "content": json.dumps(dict(mine, mcpServers=servers), indent=2) + "\n",
+                      "lab": True})
+    was = {}
+    for k, v in kit["harness"].items():
+        was[k] = job.get(k)
+        job[k] = v
+    job["files"] = own + files
+    gave = [f["part"] for f in kit["files"]] + [f"mcp:{s}" for s in sorted(kit["servers"])] + \
+        [f"tool-off:{t}" for t in kit["denied"]] + [f"vps-skill-off:{s}" for s in kit["hidden"]] + \
+        [f"{k}={v}" for k, v in sorted(kit["harness"].items())]
+    if gave:
+        job["lab"] = {"at": now_iso(), "gave": gave, "was": was}
+    if not job["files"]:
+        job.pop("files", None)
+    return job
+
+
+def change_line(ch: dict) -> str:
+    """A lab change in words, as the history and the proposals say it."""
+    if ch.get("op") in RELAY_OPS:
+        return relay_change_line(ch)
+    op, kind, name = ch.get("op"), ch.get("kind"), ch.get("name")
+    channel = ch.get("channel") or ""
+    fields = ch.get("fields") if isinstance(ch.get("fields"), dict) else {}
+    if op == "set":
+        return f"set the harness for {channel or 'every channel'}: " + \
+            ", ".join(f"{k}={v}" if str(v).strip() else f"{k} cleared" for k, v in fields.items())
+    word, where = LAB_WORDS.get(kind, kind), f" for {channel}" if channel else ""
+    return {"add": f"add the {word} {name}", "edit": f"change the {word} {name}", "remove": f"remove the {word} {name}",
+            "on": f"turn on the {word} {name}{where}", "off": f"turn off the {word} {name}{where}",
+            "run": f"run the {word} {name} now"}.get(op, f"{op} {word} {name}")
+
+
+def hermes_exe() -> str:
+    exe = find_hermes()
+    if not exe:
+        raise FleetError("Hermes is not installed on this computer")
+    return exe
+
+
+def hermes_lab_skills(exe: str) -> Path:
+    """The folder of the director profile where the lab keeps the Hermes skills it makes."""
+    home = director_home(exe)
+    if not home:
+        raise FleetError(f"the Hermes profile '{HERMES_PROFILE}' does not exist yet: run fleet init")
+    return home / "skills" / "fleet-lab"
+
+
+def hermes_skill_files(exe: str, p: dict, remove: bool = False) -> None:
+    """Write (or remove) a Hermes skill the lab made: <director profile>/skills/fleet-lab/NAME/.
+    A switched-off one keeps its file as SKILL.md.off, where Hermes does not look."""
+    folder = hermes_lab_skills(exe) / p["name"]
+    if folder.exists() and not (folder / LAB_MARK).exists():
+        raise FleetError(f"{folder} holds a skill the lab did not make, so the lab leaves it alone")
+    if remove:
+        if folder.exists():
+            shutil.rmtree(folder)
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    on, off = folder / "SKILL.md", folder / "SKILL.md.off"
+    content = part_file(dict(p, kind="skill"))[1]
+    write_file(on if p.get("on", True) else off, content)
+    with contextlib.suppress(OSError):
+        (off if p.get("on", True) else on).unlink()
+    write_file(folder / LAB_MARK, json.dumps({"name": p["name"], "made_by": "fleet lab"}) + "\n")
+
+
+def hermes_routines(home) -> list:
+    """The director's scheduled jobs, from its cron/jobs.json."""
+    raw = read_json(Path(home) / "cron" / "jobs.json", {}) if home else {}
+    jobs = raw.get("jobs") if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+    out = []
+    for j in jobs or []:
+        if isinstance(j, dict) and ROUTINE_RE.match(str(j.get("id", ""))):
+            sched = j.get("schedule_display") or j.get("schedule")
+            if isinstance(sched, dict):
+                sched = sched.get("display") or sched.get("expr") or sched.get("value") or json.dumps(sched)[:60]
+            out.append({"id": str(j["id"]), "name": str(j.get("name") or j["id"])[:80],
+                        "on": j.get("enabled", True) is not False and j.get("state") != "paused",
+                        "schedule": str(sched or "")[:60], "next": j.get("next_run_at"),
+                        "last": j.get("last_status"), "last_at": j.get("last_run_at")})
+    return out
+
+
+def find_routine(home, name: str) -> dict:
+    rs = hermes_routines(home)
+    hit = [r for r in rs if r["id"] == name] or [r for r in rs if r["name"].casefold() == name.casefold()]
+    if len(hit) != 1:
+        raise FleetError(f"no routine {name!r}" if not hit else f"{len(hit)} routines are called {name!r}: use its id")
+    return hit[0]
+
+
+def lab_apply(cfg: Config, d: dict, ch: dict, dry: bool = False) -> str:
+    """Make one change to the lab, d (changed in place), and say what changed. The caller holds
+    the lab's lock and saves d. dry: check the change only, touch nothing outside d."""
+    op, kind = ch.get("op"), str(ch.get("kind") or "")
+    name = str(ch.get("name") or "").strip()
+    channel = " ".join(str(ch.get("channel") or "").split())
+    fields = ch.get("fields") if isinstance(ch.get("fields"), dict) else {}
+    if op == "set":
+        return harness_set(cfg, d, channel, fields)
+    if op in RELAY_OPS:
+        if not dry:
+            raise FleetError("a relay starts with fleet relay, or when the owner approves its proposal")
+        relay_check(cfg, ch)
+        return change_line(ch)
+    if op not in ("add", "edit", "remove", "on", "off", "run"):
+        raise FleetError(f"unknown change {op!r}")
+    if kind not in LAB_KINDS:
+        raise FleetError(f"unknown kind {kind!r}: one of {', '.join(LAB_KINDS)}")
+    word = LAB_WORDS[kind]
+    if channel and kind in ("hermes-skill", "routine"):
+        raise FleetError(f"a {word} belongs to Hermes, not to a channel")
+    if channel:
+        channel = known_channel(cfg, channel)
+    if kind == "routine":
+        if op not in ("on", "off", "run"):
+            raise FleetError("the lab turns Hermes routines on or off, or runs one now; make one with "
+                             f"hermes -p {HERMES_PROFILE} cron create")
+        if dry:
+            return change_line(ch)
+        exe = hermes_exe()
+        r = find_routine(director_home(exe), name)
+        verb = {"on": "resume", "off": "pause", "run": "run"}[op]
+        res = hermes_cmd(exe, "cron", verb, r["id"], timeout=180)
+        if res.returncode != 0:
+            raise FleetError(f"hermes could not {verb} {r['name']}: {(text(res.stderr) or text(res.stdout))[-300:]}")
+        return {"on": f"turned on the routine {r['name']}", "off": f"paused the routine {r['name']}",
+                "run": f"started the routine {r['name']} now"}[op]
+    if op == "run":
+        raise FleetError("only a Hermes routine runs now")
+    if kind in ("tool", "vps-skill"):
+        if op not in ("on", "off"):
+            raise FleetError(f"a {word} is switched on or off: fleet lab off {kind} {name or 'NAME'}")
+        if kind == "tool" and not TOOL_RULE_RE.match(name):
+            raise FleetError(f"{name!r} is not a tool, like WebSearch, mcp__brave-search__brave_web_search or Bash(curl *)")
+        if kind == "vps-skill" and name not in [s.get("name") for s in skills_listed()]:
+            raise FleetError(f"no VPS skill {name!r}: fleet skills list shows them")
+        sws = d["switches"][kind]
+        sw = flip(sws.get(name, {}), op == "on", channel)
+        if sw == {"on": True, "only": [], "except": []}:
+            sws.pop(name, None)
+        else:
+            sws[name] = sw
+        return f"{word} {name}: {switch_words(sw)}"
+    if not NAME_RE.match(name):
+        raise FleetError(f"a name in the lab is lowercase letters, digits and dashes, like hook-writer, not {name!r}")
+    p = lab_part(d, kind, name)
+    if op == "add":
+        if p:
+            raise FleetError(f"the lab already has the {word} {name}: change it with fleet lab edit {kind} {name}")
+        p = dict(lab_fields(kind, fields), kind=kind, name=name, on=fields.get("on", True) is not False,
+                 only=[known_channel(cfg, c) for c in fields.get("only") or []], updated=now_iso())
+        p["except"] = []
+        if kind == "hermes-skill" and not dry:
+            hermes_skill_files(hermes_exe(), p)
+        d["parts"].append(p)
+        return f"added the {word} {name}" + (f" for {', '.join(p['only'])}" if p["only"] else "")
+    if not p:
+        if kind == "hermes-skill" and op in ("on", "off"):
+            raise FleetError(f"{name} is not one of the lab's Hermes skills. Hermes has no command that switches its "
+                             f"other skills: ask Hermes in the lab, or run hermes -p {HERMES_PROFILE} skills config")
+        raise FleetError(f"the lab has no {word} {name}: fleet lab show lists what it has")
+    if op == "edit":
+        q = lab_fields(kind, fields, old=p)
+        if "only" in fields:
+            q.update(only=[known_channel(cfg, c) for c in fields.get("only") or []], **{"except": []})
+        q["updated"] = now_iso()
+        if kind == "hermes-skill" and not dry:
+            hermes_skill_files(hermes_exe(), q)
+        d["parts"][d["parts"].index(p)] = q
+        return f"changed the {word} {name}"
+    if op == "remove":
+        if kind == "hermes-skill" and not dry:
+            hermes_skill_files(hermes_exe(), p, remove=True)
+        d["parts"].remove(p)
+        return f"removed the {word} {name}"
+    if kind == "hermes-skill" and channel:
+        raise FleetError("a Hermes skill is on or off for Hermes as a whole")
+    p.update(flip(p, op == "on", channel), updated=now_iso())
+    if kind == "hermes-skill" and not dry:
+        hermes_skill_files(hermes_exe(), p)
+    return f"{word} {name}: {switch_words(p)}"
+
+
+def lab_note(d: dict, said: str, by: str) -> None:
+    d["history"].append({"at": now_iso(), "by": by, "what": said})
+
+
+def lab_answer(cfg: Config, d: dict, n: int, yes: bool, by: str) -> tuple:
+    """Approve or reject proposal n: (it was made, what to say)."""
+    x = next((x for x in d["proposals"] if x["id"] == n), None)
+    if not x:
+        raise FleetError(f"no proposal {n}: fleet lab show lists the ones that wait")
+    if x.get("status") != "waiting":
+        raise FleetError(f"proposal {n} is already {x.get('status')}")
+    x["answered"] = now_iso()
+    if not yes:
+        x["status"] = "rejected"
+        lab_note(d, f"rejected proposal {n}: {x.get('line')}", by)
+        return True, f"rejected proposal {n}: {x.get('line')}"
+    try:
+        said = lab_apply(cfg, d, x["change"])
+    except FleetError as e:
+        x.update(status="failed", error=str(e)[:300])
+        lab_note(d, f"proposal {n} could not be made: {e}", by)
+        return False, f"proposal {n} could not be made: {e}"
+    x["status"] = "approved"
+    lab_note(d, f"approved proposal {n} from {x.get('by', 'Hermes')}: {said}", by)
+    return True, f"approved proposal {n}: {said}"
+
+
+def lab_decide(cfg: Config, n: int, yes: bool, by: str) -> str:
+    """Approve or reject proposal n, as the owner. A relay that Hermes proposed starts once the
+    owner approves it: it asks the VPSs, so it runs after the lab's lock is let go."""
+    with lab_locked(cfg):
+        d = load_lab(cfg)
+        x = next((x for x in d["proposals"] if x["id"] == n), None)
+        relay = bool(x and yes and x.get("status") == "waiting" and (x.get("change") or {}).get("op") in RELAY_OPS)
+        if not relay:
+            ok, said = lab_answer(cfg, d, n, yes, by)
+            save_lab(cfg, d)
+            if not ok:
+                raise FleetError(said)
+            return said
+        x.update(status="approved", answered=now_iso())
+        lab_note(d, f"approved proposal {n} from {x.get('by', 'Hermes')}: {x.get('line')}", by)
+        save_lab(cfg, d)
+        ch = dict(x["change"])
+    try:
+        said = relay_apply(cfg, ch, by=f"{by} (proposal {n})")
+    except FleetError as e:
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            for y in d["proposals"]:
+                if y["id"] == n:
+                    y.update(status="failed", error=str(e)[:300])
+            lab_note(d, f"proposal {n} could not be made: {str(e)[:300]}", by)
+            save_lab(cfg, d)
+        raise FleetError(f"proposal {n} could not be made: {e}") from None
+    return f"approved proposal {n}:\n{said}"
+
+
+def lab_change_args(a, op: str, args: list) -> dict:
+    """The change that `fleet lab add|edit|remove|on|off|run|set ...` asks for."""
+    if op == "set":
+        fields = {}
+        for x in args:
+            k, sep, v = x.partition("=")
+            if not sep:
+                raise FleetError(f"{x!r}: give settings as NAME=VALUE, like model=opus budget=5 (model= clears it)")
+            fields[k.strip()] = v
+        return {"op": "set", "channel": " ".join(a.channel or []), "fields": fields}
+    if len(args) != 2:
+        raise FleetError(f"usage: fleet lab {op} KIND NAME, where KIND is one of {', '.join(LAB_KINDS)}")
+    kind, name = args
+    chans = [c.strip() for x in a.channel or [] for c in x.split(",") if c.strip()]
+    ch = {"op": op, "kind": kind, "name": name}
+    if op in ("on", "off"):
+        if len(chans) > 1:
+            raise FleetError("name one channel at a time with --channel")
+        ch["channel"] = chans[0] if chans else ""
+        return ch
+    fields = {}
+    if a.file:
+        try:
+            fields["body"] = Path(os.path.expanduser(a.file)).read_text(encoding="utf-8-sig")
+        except OSError as e:
+            raise FleetError(f"{a.file}: {e.strerror or e}") from None
+    for key in ("about", "body", "tools", "model", "type", "command", "url"):
+        v = getattr(a, key, None)
+        if v is not None:
+            fields[key] = v
+    if a.args_ is not None:
+        fields["args"] = a.args_
+    if a.env is not None:
+        fields["env"] = a.env
+    if a.header is not None:
+        fields["headers"] = a.header
+    if chans:
+        fields["only"] = chans
+    if op == "add" and a.off:
+        fields["on"] = False
+    ch["fields"] = fields
+    return ch
+
+
+def lab_lines(cfg: Config, d: dict) -> list:
+    rows = [f"The lab ({lab_file(cfg)})"]
+    for kind, title in (("skill", "Skills"), ("agent", "Subagents"), ("rule", "Standing orders"),
+                        ("mcp", "MCP servers"), ("hermes-skill", "Hermes skills the lab made")):
+        ps = [p for p in d["parts"] if p["kind"] == kind]
+        if ps:
+            rows.append(f"\n{title}")
+            for p in ps:
+                what = p.get("about") or (" ".join([p.get("command", "") or p.get("url", "")] + p.get("args", []))
+                                          if kind == "mcp" else "")
+                if not what:
+                    line = ((p.get("body") or "").strip().splitlines() or [""])[0]
+                    what = line[:57] + "..." if len(line) > 60 else line
+                state = switch_words(p)
+                if len(state) > 24:  # a long list of channels: what it does goes on the next line
+                    rows += [f"  {p['name']:<22} {state}"[:150], f"  {'':<22} {what}"[:150]]
+                else:
+                    rows.append(f"  {p['name']:<22} {state:<24} {what}"[:150])
+    for kind, title in (("tool", "Tools"), ("vps-skill", "VPS skills")):
+        if d["switches"][kind]:
+            rows.append(f"\n{title} switched by the lab (the rest are on everywhere)")
+            for name, sw in sorted(d["switches"][kind].items()):
+                rows.append(f"  {name:<22} {switch_words(sw)}")
+    h = d["harness"]
+    if h["all"] or h["channels"]:
+        rows.append("\nHarness (these win over each job file's own)")
+        if h["all"]:
+            rows.append(f"  every channel: {harness_words(h['all'])}")
+        for c, f in sorted(h["channels"].items()):
+            rows.append(f"  {c}: {harness_words(f)}")
+    waiting = [x for x in d["proposals"] if x.get("status") == "waiting"]
+    if waiting:
+        rows.append("\nProposals waiting for you")
+        for x in waiting:
+            rows.append(f"  {x['id']}. {x.get('by', 'Hermes')}: {x.get('line')}" + (f". Why: {x['why']}" if x.get("why") else ""))
+        rows.append(f"  Answer: fleet lab approve {waiting[0]['id']}, or fleet lab reject {waiting[0]['id']}")
+    if len(rows) == 1:
+        rows.append("\nNothing yet: every job runs as its job file says. Add a skill with:\n"
+                    "  fleet lab add skill hook-writer --about \"Writes the first 3 seconds\" --file hook.md")
+    return rows
+
+
+def kit_lines(d: dict, channel: str) -> list:
+    k = lab_kit(d, channel)
+    rows = [f"A {channel} job gets from the lab:"]
+    rows += [f"  {f['path']}" for f in k["files"]]
+    rows += [f"  MCP server {s}" for s in sorted(k["servers"])]
+    rows += [f"  no {t}" for t in k["denied"]] + [f"  no VPS skill {s}" for s in k["hidden"]]
+    if k["harness"]:
+        rows.append(f"  {harness_words(k['harness'])}")
+    return rows if len(rows) > 1 else [f"A {channel} job gets nothing from the lab: it runs as its job file says."]
+
+
+def cmd_lab(cfg: Config, a) -> int:
+    act, args = a.action, list(a.args)
+    if act in ("show", "history", "kit"):
+        d = load_lab(cfg)
+        if act == "kit":
+            if len(args) != 1:
+                raise FleetError("usage: fleet lab kit CHANNEL")
+            channel = known_channel(cfg, args[0])
+            print(json.dumps(lab_kit(d, channel), indent=2, ensure_ascii=False) if a.json
+                  else "\n".join(kit_lines(d, channel)))
+            return 0
+        if act == "history":
+            rows = d["history"][-40:]
+            print(json.dumps(rows, indent=2, ensure_ascii=False) if a.json else
+                  "\n".join(f"{x.get('at', '')[:16].replace('T', ' ')}  {x.get('by', '?'):<10} {x.get('what')}"
+                            for x in rows) or "nothing has changed in the lab yet")
+            return 0
+        if a.json:
+            print(json.dumps(dict(d, kits={c: lab_kit(d, c) for c in plan_channels(cfg)}), indent=2, ensure_ascii=False))
+            return 0
+        print("\n".join(lab_lines(cfg, d)))
+        return 0
+    if act in ("approve", "reject"):
+        if len(args) != 1 or not str(args[0]).lstrip("#").isdigit():
+            raise FleetError(f"usage: fleet lab {act} NUMBER")
+        print(lab_decide(cfg, int(str(args[0]).lstrip("#")), act == "approve", "command"))
+        return 0
+    if act == "propose":
+        if args[:1] == ["relay"]:
+            raise FleetError("a relay is proposed with fleet relay propose WHAT to TARGETS --why \"why\"")
+        if not args or args[0] not in ("add", "edit", "remove", "on", "off", "run", "set"):
+            raise FleetError("usage: fleet lab propose add|edit|remove|on|off|run|set ... --why \"why\"")
+        ch = lab_change_args(a, args[0], args[1:])
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            lab_apply(cfg, json.loads(json.dumps(d)), ch, dry=True)  # checked on a copy: it waits for the owner
+            n = d["next_proposal"]
+            d["next_proposal"] = n + 1
+            line = change_line(ch)
+            d["proposals"].append({"id": n, "at": now_iso(), "by": a.by or "Hermes", "line": line, "change": ch,
+                                   "why": lab_text(a.why or "", "--why", 600, one_line=True), "status": "waiting"})
+            lab_note(d, f"{a.by or 'Hermes'} proposed {n}: {line}", a.by or "Hermes")
+            save_lab(cfg, d)
+        print(f"proposal {n} waits for the owner: {line}. They answer in the lab, or with "
+              f"fleet lab approve {n} / fleet lab reject {n}")
+        return 0
+    ch = lab_change_args(a, act, args)
+    with lab_locked(cfg):
+        d = load_lab(cfg)
+        said = lab_apply(cfg, d, ch)
+        lab_note(d, said, "command")
+        save_lab(cfg, d)
+    print(said)
+    if act in ("add", "edit") and ch.get("kind") in LAB_PARTS:
+        print("It goes into each job of its channels from the next one sent; jobs already queued keep what they had.")
+    return 0
+
+
+def lab_summary(cfg: Config) -> dict:
+    """The lab for the report and the pixel lot: what it holds, what waits for the owner."""
+    try:
+        d = load_lab(cfg)
+    except FleetError as e:
+        return {"error": str(e)[:300]}
+    count = lambda kind: sum(1 for p in d["parts"] if p["kind"] == kind)  # noqa: E731
+    return {"skills": count("skill"), "agents": count("agent"), "rules": count("rule"), "mcp": count("mcp"),
+            "tools_off": sum(1 for sw in d["switches"]["tool"].values() if not sw["on"] or sw["except"] or sw["only"]),
+            "harness": bool(d["harness"]["all"] or d["harness"]["channels"]),
+            "waiting": [{"n": x["id"], "line": x.get("line"), "why": x.get("why"), "by": x.get("by")}
+                        for x in d["proposals"] if x.get("status") == "waiting"]}
+
+
+# --------------------------------------------------------------------------- the relay
+# A relay moves a channel's work to other VPSs, always through this computer: the VPSs never
+# reach each other. The channel's videos that have not started move; one that has started
+# finishes where it is. Its new videos go to the relay's VPSs until the owner ends it. The lab
+# gives every job its kit by channel (lab_stamp), so the skills, subagents, standing orders, MCP
+# servers and harness go with each job. The keys its MCP servers name go from the old VPS's key
+# file on this computer to a folder of the relay's own on the new VPS (~/fleet/relay/<slug>/), for
+# its jobs only; the Claude credentials never do: each VPS works on its own Claude account.
+
+RELAY_NEVER = re.compile(r"^(CLAUDE_|ANTHROPIC_|FLEET_)|^(PATH|HOME|USER|LOGNAME|SHELL|PWD|TMPDIR|IFS|ENV|BASH_ENV|"
+                         r"LD_PRELOAD|LD_LIBRARY_PATH|NODE_OPTIONS|PYTHONPATH|PYTHONHOME)$")
+RELAY_OPS = ("relay", "relay-end")
+RELAY_HISTORY_KEEP = 200
+RELAY_OTHERS = ("all", "others", "all-others")
+RELAY_REF_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(:-[^}]*)?\}")
+
+
+def relay_file(cfg: Config) -> Path:
+    return lab_dir(cfg) / "relay.json"
+
+
+def relay_locked(cfg: Config):
+    """Hold the relay's lock: a relay that starts and a dispatch that routes must not cross."""
+    return file_lock(lab_dir(cfg) / "relay.lock", "the relay")
+
+
+def relay_slug(channel) -> str:
+    """The relay's folder name on a VPS: the channel's key in letters, digits and dashes."""
+    key = channel_key(channel)
+    slug = re.sub(r"[^a-z0-9]+", "-", key).strip("-")[:40].strip("-")
+    if slug != key or not slug:
+        slug = (slug[:33].strip("-") or "channel") + "-" + hashlib.sha1(key.encode("utf-8")).hexdigest()[:6]
+    return slug
+
+
+def load_relays(cfg: Config) -> dict:
+    p, d = relay_file(cfg), {"version": 1, "relays": [], "history": []}
+    if not p.exists():
+        return d
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise FleetError(f"{p} cannot be read ({e}); fix it or move it away") from None
+    if not isinstance(raw, dict) or not isinstance(raw.get("relays", []), list):
+        raise FleetError(f"{p} is not the relay's file")
+    seen = set()
+    for r in raw.get("relays") or []:
+        if not isinstance(r, dict) or not isinstance(r.get("channel"), str) or not r["channel"].strip():
+            continue
+        key = channel_key(r["channel"])
+        to = [x for x in r.get("to") or [] if isinstance(x, str) and NODE_RE.match(x)]
+        if key in seen or not to:
+            continue
+        seen.add(key)
+        frm = [x for x in r.get("from") or [] if isinstance(x, str) and NODE_RE.match(x) and x not in to]
+        d["relays"].append(dict(r, channel=r["channel"].strip(), slug=relay_slug(r["channel"]), to=to, **{"from": frm}))
+    d["history"] = [x for x in raw.get("history") or [] if isinstance(x, dict)][-RELAY_HISTORY_KEEP:]
+    return d
+
+
+def save_relays(cfg: Config, d: dict) -> None:
+    d["history"] = d["history"][-RELAY_HISTORY_KEEP:]
+    p = relay_file(cfg)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, p)
+
+
+def relay_for(relays: list, channel: str):
+    key = channel_key(channel)
+    return next((r for r in relays if channel_key(r["channel"]) == key), None)
+
+
+def channel_route(cfg: Config, pool: list, channel: str, relays=None) -> tuple:
+    """Where a channel's new jobs go, as (nodes, dedicated, relay): its own VPSs (channel_home),
+    or while a relay moves its work, the relay's VPSs in place of the ones it left."""
+    home, dedicated = channel_home(pool, channel)
+    r = relay_for(load_relays(cfg)["relays"] if relays is None else relays, channel)
+    if not r:
+        return home, dedicated, None
+    left = [n for n in home if n.name not in r["from"]]
+    return left + [n for n in pool if n.name in r["to"] and n.name not in {m.name for m in left}], True, r
+
+
+def relay_words(r: dict) -> str:
+    return f"{r['channel']}: {', '.join(r['from']) or 'its VPS'} -> {', '.join(r['to'])}"
+
+
+def relay_stamp(r: dict, frm: str) -> dict:
+    """What a job of a relayed channel carries: the worker keeps it in the relay's folder."""
+    return {"slug": r["slug"], "channel": r["channel"], "from": frm, "since": r.get("since") or now_iso()}
+
+
+def relayed_channels(cfg: Config, node: str, relays: list) -> list:
+    """The channels a VPS makes: its own, and the ones relayed to it."""
+    n = cfg.nodes[node]
+    own = [c for c in dedicated_channels(n)]
+    return own + [r["channel"] for r in relays if node in r["to"] and channel_key(r["channel"]) not in
+                  {channel_key(c) for c in own}]
+
+
+def relay_what(cfg: Config, what: str, relays: list) -> tuple:
+    """(the channels WHAT names, the VPS it names or None): a VPS stands for the channels it
+    makes, its own and the ones relayed to it."""
+    what = " ".join(str(what or "").split())
+    if not what:
+        raise FleetError("say whose work: a VPS, like vps1, or a channel, like \"Space Facts\"")
+    if what in cfg.nodes:
+        chans = relayed_channels(cfg, what, relays)
+        if not chans:
+            n = cfg.nodes[what]
+            raise FleetError(f"{what} makes no channel of its own (channels = {n.channels or 'none'}), so there is no "
+                             f"work of its own to relay. Its queued jobs move with fleet handover {what} <vps>")
+        return chans, cfg.nodes[what]
+    return [known_channel(cfg, what)], None
+
+
+def relay_targets(cfg: Config, spec, others_than: set) -> list:
+    """The VPSs a relay sends work to: names, or all (every enabled VPS but the ones it leaves)."""
+    spec = ",".join(str(x) for x in spec) if isinstance(spec, (list, tuple)) else str(spec or "")
+    spec = spec.replace(" ", ",").strip(", ").lower()
+    if not spec:
+        raise FleetError("say where to: a VPS, like vps2, several, like vps2,vps3, or all (every other VPS)")
+    if spec in RELAY_OTHERS:
+        out = [n for n in cfg.nodes.values() if n.enabled and n.name not in others_than]
+        if not out:
+            raise FleetError("there is no other enabled VPS to relay to")
+        return out
+    out = []
+    for name in dict.fromkeys(x.strip() for x in spec.split(",") if x.strip()):
+        if name not in cfg.nodes:
+            raise FleetError(f"unknown VPS '{name}' (known: {', '.join(cfg.nodes) or 'none'})")
+        if not cfg.nodes[name].enabled:
+            raise FleetError(f"{name} is not enabled in {cfg.path}, so it cannot take work")
+        out.append(cfg.nodes[name])
+    return out
+
+
+def relay_key_names(lab: dict, channel: str) -> tuple:
+    """(the variables the channel's MCP servers name, like BRAVE_API_KEY in ${BRAVE_API_KEY};
+    those of them that have a default, ${NAME:-value})."""
+    names, defaults = [], set()
+    for e in lab_kit(lab, channel)["servers"].values():
+        vals = [e.get("command", ""), e.get("url", "")] + list(e.get("args") or []) + \
+            list((e.get("env") or {}).values()) + list((e.get("headers") or {}).values())
+        for v in vals:
+            for m in RELAY_REF_RE.finditer(str(v)):
+                if m.group(1) not in names:
+                    names.append(m.group(1))
+                if m.group(2):
+                    defaults.add(m.group(1))
+    return names, defaults
+
+
+def relay_keys(cfg: Config, lab: dict, channel: str, sources: list) -> dict:
+    """The keys a relayed channel's jobs need, from the key files of the VPSs it leaves, on this
+    computer (secrets_dir). Never from a VPS, and never the Claude credentials."""
+    names, defaults = relay_key_names(lab, channel)
+    have = {}
+    for s in sources:
+        f = secret_file(cfg, cfg.nodes[s], "claude") if s in cfg.nodes else None
+        for k, v in (read_env_file(f).items() if f else ()):
+            if v and ENV_KEY_RE.match(k):
+                have.setdefault(k, v)
+    out = {"names": names, "values": {}, "missing": [], "never": []}
+    for k in names:
+        if RELAY_NEVER.match(k):
+            out["never"].append(k)
+        elif k in have:
+            out["values"][k] = have[k]
+        elif k not in defaults:
+            out["missing"].append(k)
+    return out
+
+
+def relay_target_look(cfg: Config, n: Node) -> dict:
+    """A VPS that would take relayed work: its status and its skills, in one look."""
+    st = fetch_status(cfg, n)
+    if st.get("reachable"):
+        r = remote(cfg, n, f"bash {shlex.quote(root_of(cfg, n) + '/app/skills/install.sh')} --json", timeout=120)
+        rep = said_json(r.stdout)
+        st["skills_report"] = rep if isinstance(rep, dict) else None
+    return st
+
+
+def relay_target_checks(cfg: Config, n: Node, st: dict, lab: dict, channels: list) -> tuple:
+    """(what stops a relay to n, what can be fixed later and is skipped with --anyway, notes)."""
+    hard, soft, notes = [], [], []
+    if not st.get("reachable"):
+        hard.append(f"{n.name} does not answer ({str(st.get('error', ''))[:160]}): its work would wait there unseen")
+        return hard, soft, notes
+    if "relay" not in (st.get("features") or []):
+        hard.append(f"{n.name}'s worker ({st.get('worker_version') or 'old'}) cannot keep a relayed channel in a folder "
+                    f"of its own yet: run fleet sync {n.name} first")
+    why = node_readiness(st, "claude")
+    if provider_broken(why, "claude"):
+        hard.append(f"on {n.name}, {why}: the videos would fail there (fleet health)")
+    elif why:
+        notes.append(f"{n.name} is {why}: the videos wait in its queue until that ends")
+    if "claude" not in n.providers:
+        hard.append(f"{n.name} does not offer the provider claude (providers in {cfg.path})")
+    rep = st.get("skills_report")
+    listed = [s.get("name") for s in skills_listed()]
+    if isinstance(rep, dict):
+        states = {s.get("name"): s.get("state") for s in rep.get("skills") or [] if isinstance(s, dict)}
+        for name in listed:
+            used = [c for c in channels if not lab["switches"]["vps-skill"].get(name)
+                    or switch_applies(lab["switches"]["vps-skill"][name], c)]
+            state = states.get(name)
+            if not used or state == "ok":
+                continue
+            if state == "missing" or state is None:
+                soft.append(f"{n.name} lacks the VPS skill {name}, which {', '.join(used)} uses: "
+                            f"fleet skills install {n.name}")
+            else:
+                notes.append(f"{n.name}'s VPS skill {name} is {state}: fleet skills install {n.name}")
+    elif listed:
+        notes.append(f"{n.name}'s VPS skills could not be checked (fleet skills check {n.name})")
+    sch = st.get("schedule") if isinstance(st.get("schedule"), dict) else None
+    if sch and sch.get("summary"):
+        notes.append(f"{n.name}'s schedule decides when the videos start there: {sch.get('summary')}")
+    return hard, soft, notes
+
+
+def relay_loads(statuses: dict) -> dict:
+    """[queued and running, sessions] for each VPS that answered: the least busy takes a job first."""
+    out = {}
+    for name, st in statuses.items():
+        if isinstance(st, dict) and st.get("reachable"):
+            q = st.get("queue") or {}
+            out[name] = [number(q.get("inbox"), 0) + number(q.get("running"), 0),
+                         max(1, int(number(st.get("max_parallel"), 1)))]
+    return out
+
+
+def least_busy(names: list, loads: dict) -> str:
+    best = min(names, key=lambda x: (loads.get(x, [0, 1])[0] / loads.get(x, [0, 1])[1], x))
+    loads.setdefault(best, [0, 1])[0] += 1
+    return best
+
+
+def relay_jobs(cfg: Config, nodes: list, keys: set) -> tuple:
+    """(the jobs of these channels on these VPSs, the VPSs that did not answer)."""
+    found, silent = fetch_jobs(cfg, nodes) if nodes else ([], [])
+    return [j for j in found if channel_key(str(j.get("channel") or "")) in keys], silent
+
+
+def sort_out(jobs: list) -> tuple:
+    """(the jobs that may move: queued and never started; the others, each with why it stays)."""
+    move, stay = [], []
+    for j in jobs:
+        state = j.get("state")
+        if state == "inbox" and not (j.get("started_at") or j.get("attempts") or j.get("limit_waits")):
+            move.append(j)
+        elif state == "inbox":
+            stay.append(dict(j, why="it had started there, so it finishes there"))
+        elif state == "outgoing":
+            stay.append(dict(j, why=f"it is halfway through a handover (fleet jobs {j['node']} --state outgoing)"))
+        elif state == "running":
+            stay.append(dict(j, why="it is being made there now, so it finishes there"))
+    return move, stay
+
+
+def relay_plan(cfg: Config, what: str, to_spec, d: dict, look: bool = True) -> dict:
+    """What `fleet relay WHAT to TARGETS` would do: checked, nothing changed. look: ask the VPSs
+    (status, skills, queues); without it only fleet.ini and the files here are checked."""
+    lab = load_lab(cfg)
+    chans, node = relay_what(cfg, what, d["relays"])
+    pool = [n for n in cfg.nodes.values() if n.enabled]
+    if node is not None:
+        others_than = {node.name}
+    else:
+        others_than = {n.name for n in channel_home(pool, chans[0])[0]}
+    targets = relay_targets(cfg, to_spec, others_than)
+    tn = [n.name for n in targets]
+    plan = {"what": " ".join(str(what).split()), "node": node.name if node else None, "to": tn, "channels": [],
+            "hard": [], "soft": [], "notes": [], "targets": {}, "moves": [], "stays": [], "silent": []}
+    for ch in chans:
+        home = channel_home(pool, ch)[0]
+        old = relay_for(d["relays"], ch)
+        route_now = channel_route(cfg, pool, ch, d["relays"])[0]
+        if node is not None:
+            if node.name in tn:
+                raise FleetError(f"{node.name} cannot relay its work to itself")
+            if node.name in {n.name for n in home}:
+                frm = sorted(set(old["from"] if old else []) | {node.name})
+                to = [x for x in dict.fromkeys((old["to"] if old else []) + tn) if x not in frm]
+            else:  # a channel relayed to this VPS goes on to the new ones
+                frm = list(old["from"]) if old else []
+                to = [x for x in dict.fromkeys([x for x in (old["to"] if old else []) if x != node.name] + tn)
+                      if x not in frm]
+            leaves = [node.name]
+        else:  # the VPSs it leaves: its own, and the ones a relay of it sends to now (asked again when one was silent)
+            frm = [n.name for n in home if n.name not in tn]
+            to = list(tn)
+            leaves = [x for x in dict.fromkeys(frm + [n.name for n in route_now]) if x not in tn]
+        if not frm or set(to) <= {n.name for n in home}:
+            made = ", ".join(n.name for n in home) or "no VPS"
+            raise FleetError(f"{ch} is made on {made} already, so there is nothing to relay"
+                             + (f": to end its relay, fleet relay end \"{ch}\"" if old else ""))
+        plan["channels"].append({"channel": ch, "slug": relay_slug(ch), "home": [n.name for n in home],
+                                 "from": frm, "to": to, "leaves": leaves, "was": old,
+                                 "keys": relay_keys(cfg, lab, ch, frm)})
+    for c in plan["channels"]:
+        k = c["keys"]
+        if k["never"]:
+            plan["notes"].append(f"{c['channel']}'s MCP servers name {', '.join(k['never'])}: a relay never takes "
+                                 f"those along (each VPS works on its own Claude account)")
+        if k["missing"]:
+            plan["notes"].append(f"{c['channel']}'s MCP servers name {', '.join(k['missing'])}, which the key file of "
+                                 f"{', '.join(c['from'])} on this computer does not hold either")
+        for t in tn:
+            mine = secret_file(cfg, cfg.nodes[t], "claude")
+            own = read_env_file(mine) if mine else {}
+            same = sorted(x for x in k["values"] if own.get(x) and own[x] != k["values"][x])
+            if same:
+                plan["notes"].append(f"{t} has its own {', '.join(same)}: {c['channel']}'s jobs there use the one of "
+                                     f"{', '.join(c['from'])}, and {t}'s own jobs keep {t}'s")
+    if not look:
+        return plan
+    keys = {channel_key(c["channel"]) for c in plan["channels"]}
+    leave_nodes = [cfg.nodes[x] for x in dict.fromkeys(x for c in plan["channels"] for x in c["leaves"])
+                   if x in cfg.nodes]
+    looks = parallel(targets, lambda n: relay_target_look(cfg, n))
+    for n in targets:
+        st = looks[n.name] if isinstance(looks[n.name], dict) else {"reachable": False, "error": str(looks[n.name])}
+        hard, soft, notes = relay_target_checks(cfg, n, st, lab, [c["channel"] for c in plan["channels"]])
+        plan["targets"][n.name] = {"reachable": bool(st.get("reachable")), "queue": st.get("queue"),
+                                   "hard": hard, "soft": soft, "notes": notes}
+        plan["hard"] += hard
+        plan["soft"] += soft
+        plan["notes"] += notes
+    loads = relay_loads({k: v for k, v in looks.items() if isinstance(v, dict)})
+    found, silent = relay_jobs(cfg, leave_nodes, keys)
+    plan["silent"] = silent
+    for name in silent:
+        plan["notes"].append(f"{name} does not answer, so its queued videos stay there for now; run the same "
+                             f"fleet relay again later to move them")
+    move, stay = sort_out(found)
+    ready = [t for t in tn if t in loads]
+    for j in move:
+        if not ready:
+            stay.append(dict(j, why="no VPS of the relay answers"))
+            continue
+        plan["moves"].append({"id": j["id"], "title": j.get("title"), "channel": j.get("channel"),
+                              "from": j["node"], "to": least_busy(ready, loads)})
+    plan["stays"] = [{"id": j["id"], "title": j.get("title"), "on": j["node"], "why": j["why"]} for j in stay]
+    return plan
+
+
+def relay_plan_lines(plan: dict, done: bool = False) -> list:
+    rows = []
+    for c in plan["channels"]:
+        rows.append(f"{c['channel']}: new videos go to {', '.join(c['to'])} instead of {', '.join(c['from'])}")
+        k = c["keys"]
+        if k["values"]:
+            rows.append(f"  keys for its MCP servers: {', '.join(k['values'])} "
+                        f"{'went' if done else 'go'} to ~/fleet/relay/{c['slug']}/ on {', '.join(plan['to'])}")
+    word = "moved" if done else "moves"
+    for m in plan["moves"]:
+        rows.append(f"  {word}: {m['id']} ({m.get('title') or m.get('channel')}) from {m['from']} to {m['to']}")
+    for s in plan["stays"]:
+        rows.append(f"  stays on {s['on']}: {s['id']} ({s['why']})")
+    if not plan["moves"] and not plan["stays"]:
+        rows.append("  no video of it waits in a queue now")
+    for x in plan["hard"]:
+        rows.append(f"  STOP: {x}")
+    for x in plan["soft"]:
+        rows.append(f"  FIX FIRST: {x} (or start it anyway with --anyway)")
+    for x in plan["notes"]:
+        rows.append(f"  note: {x}")
+    return rows
+
+
+def relay_push_keys(cfg: Config, n: Node, slug: str, values: dict) -> list:
+    """Give n the keys of a relayed channel, in its relay folder: what n says it keeps."""
+    body = "".join(f"{k}={base64.b64encode(v.encode('utf-8')).decode('ascii')}\n" for k, v in values.items())
+    r = remote(cfg, n, f"{worker(cfg, n)} relay-env set {slug}", stdin=body.encode("utf-8"), timeout=60)
+    said = said_json(r.stdout)
+    if r.returncode != 0 or not isinstance(said, dict):
+        raise FleetError(f"{n.name} could not keep the keys: {text(r.stderr)[-200:] or 'exit ' + str(r.returncode)}")
+    return said.get("keys") or []
+
+
+def relay_drop_keys(cfg: Config, n: Node, slug: str) -> str:
+    r = remote(cfg, n, f"{worker(cfg, n)} relay-env drop {slug}", timeout=60)
+    said = said_json(r.stdout)
+    if r.returncode != 0 or not isinstance(said, dict):
+        return f"{n.name} did not answer; its keys for {slug} go once its worker tidies up"
+    if said.get("keys") == "kept":
+        return f"{n.name} keeps the keys until its {said.get('jobs')} job(s) of it are over"
+    return ""
+
+
+def relay_note(d: dict, what: str, by: str) -> None:
+    d["history"].append({"at": now_iso(), "by": by, "what": what})
+
+
+def relay_start(cfg: Config, what: str, to_spec, why: str = "", by: str = "command", anyway: bool = False,
+                dry: bool = False) -> tuple:
+    """Start (or change) a relay: (the plan, what was done, in lines). The relay's lock is held
+    throughout, so a dispatch waits and then routes by it."""
+    with relay_locked(cfg):
+        d = load_relays(cfg)
+        plan = relay_plan(cfg, what, to_spec, d)
+        if dry:
+            return plan, relay_plan_lines(plan), 0
+        if plan["hard"] or (plan["soft"] and not anyway):
+            raise FleetError("the relay did not start:\n" + "\n".join(f"- {x}" for x in plan["hard"] + plan["soft"])
+                             + ("\nFix those, or start it anyway with --anyway." if not plan["hard"] else ""))
+        targets = [cfg.nodes[t] for t in plan["to"]]
+        # 1. The keys first, so that the first video there finds them.
+        for c in plan["channels"]:
+            for n in targets:
+                relay_push_keys(cfg, n, c["slug"], c["keys"]["values"])
+        # 2. From now on, new videos of these channels go to the relay's VPSs.
+        since = now_iso()
+        for c in plan["channels"]:
+            d["relays"] = [r for r in d["relays"] if channel_key(r["channel"]) != channel_key(c["channel"])]
+            d["relays"].append({"channel": c["channel"], "slug": c["slug"], "from": c["from"], "to": c["to"],
+                                "since": (c["was"] or {}).get("since") or since, "changed": since, "by": by,
+                                "why": lab_text(why or "", "the reason", 600, one_line=True),
+                                "keys": sorted(c["keys"]["values"])})
+            relay_note(d, f"relayed {c['channel']} from {', '.join(c['from'])} to {', '.join(c['to'])}"
+                       + (f" ({why})" if why else ""), by)
+        save_relays(cfg, d)
+        # 3. The videos that have not started move, through this computer.
+        lines, rc = [], 0
+        by_ch = {channel_key(r["channel"]): r for r in d["relays"]}
+        for m in plan["moves"]:
+            r = by_ch[channel_key(m["channel"])]
+            try:
+                lines.append(hand_over(cfg, cfg.nodes[m["from"]], cfg.nodes[m["to"]], m["id"],
+                                       extra={"relay": relay_stamp(r, m["from"])}, fresh_only=True))
+            except FleetError as e:
+                lines.append(f"fleet: {e}")
+                rc = 1
+        moved = sum(1 for x in lines if x.startswith("moved "))
+        relay_note(d, f"moved {moved} queued video(s) of {', '.join(c['channel'] for c in plan['channels'])}", by)
+        save_relays(cfg, d)
+    out = [f"{c['channel']} is relayed: its new videos go to {', '.join(c['to'])} instead of {', '.join(c['from'])}."
+           for c in plan["channels"]]
+    for c in plan["channels"]:
+        if c["keys"]["values"]:
+            out.append(f"  {', '.join(c['keys']['values'])} went to ~/fleet/relay/{c['slug']}/ on "
+                       f"{', '.join(plan['to'])}, for {c['channel']}'s jobs only")
+    out += ["  " + x for x in lines]
+    out += [f"  stays on {s['on']}: {s['id']} ({s['why']})" for s in plan["stays"]]
+    out += [f"  note: {x}" for x in plan["notes"] + (plan["soft"] if anyway else [])]
+    end = plan["node"] or plan["channels"][0]["channel"]
+    out.append(f"It lasts until you end it: fleet relay end {shlex.quote(end) if ' ' in end else end}")
+    return plan, out, rc
+
+
+def relay_end_plan(cfg: Config, what: str, d: dict, look: bool = True) -> dict:
+    """What `fleet relay end WHAT` would do: the relays it ends or narrows, and the queued videos
+    that go back to their own VPS."""
+    what = " ".join(str(what or "").split())
+    pool = [n for n in cfg.nodes.values() if n.enabled]
+    plan = {"what": what, "node": None, "ends": [], "narrows": [], "moves": [], "stays": [], "notes": [],
+            "silent": [], "drop": []}
+    if what in cfg.nodes:
+        plan["node"] = what
+        hit = [r for r in d["relays"] if what in r["from"]]
+        if not hit:
+            into = [r["channel"] for r in d["relays"] if what in r["to"]]
+            if into:
+                raise FleetError(f"{what} takes {', '.join(into)} by a relay; end it by the channel's name, like "
+                                 f"fleet relay end \"{into[0]}\", or by the VPS it came from")
+            raise FleetError(f"no relay takes work away from {what}")
+    else:
+        r = relay_for(d["relays"], what)
+        if not r:
+            raise FleetError(f"{what} is not relayed (fleet relay shows the relays)")
+        hit = [r]
+    for r in hit:
+        frm = [x for x in r["from"] if x != what] if plan["node"] else []
+        if frm:
+            plan["narrows"].append(dict(r, **{"from": frm}))
+        else:
+            plan["ends"].append(r)
+    if not look:
+        return plan
+    for r in plan["ends"] + plan["narrows"]:
+        home = [n.name for n in channel_home(pool, r["channel"])[0]]
+        if r in plan["ends"]:
+            plan["drop"] += [(x, r["slug"]) for x in r["to"]]
+        found, silent = relay_jobs(cfg, [cfg.nodes[x] for x in r["to"] if x in cfg.nodes], {channel_key(r["channel"])})
+        plan["silent"] += [x for x in silent if x not in plan["silent"]]
+        # only the videos the relay brought go back: the ones it moved, and the new ones it routed
+        found = [j for j in found if j.get("relay") == r["slug"]]
+        if plan["node"]:  # ending one VPS's relay: the videos that came from it
+            found = [j for j in found if plan["node"] in str(j.get("relay_from") or plan["node"]).split(",")]
+        move, stay = sort_out(found)
+        for j in move:
+            back = [x for x in str(j.get("relay_from") or "").split(",") if x in home] or home
+            if plan["node"]:
+                back = [plan["node"]] if plan["node"] in home else back
+            j["back"] = back
+        plan["stays"] += [{"id": j["id"], "title": j.get("title"), "on": j["node"], "why": j["why"]} for j in stay]
+        plan["moves"] += [{"id": j["id"], "title": j.get("title"), "channel": j.get("channel"), "from": j["node"],
+                           "to": None, "back": j["back"]} for j in move]
+    wanted = sorted({x for m in plan["moves"] for x in m["back"]})
+    looks = parallel([cfg.nodes[x] for x in wanted if x in cfg.nodes], lambda n: fetch_status(cfg, n)) if wanted else {}
+    loads = relay_loads(looks)
+    for m in list(plan["moves"]):
+        ready = [x for x in m.pop("back") if x in loads]
+        if not ready:
+            plan["moves"].remove(m)
+            plan["stays"].append({"id": m["id"], "title": m.get("title"), "on": m["from"],
+                                  "why": f"{m.get('channel')} has no VPS of its own that answers now"})
+            continue
+        m["to"] = least_busy(ready, loads)
+    for name in plan["silent"]:
+        plan["notes"].append(f"{name} does not answer, so its queued videos stay there for now")
+    return plan
+
+
+def relay_end(cfg: Config, what: str, by: str = "command", dry: bool = False) -> tuple:
+    with relay_locked(cfg):
+        d = load_relays(cfg)
+        plan = relay_end_plan(cfg, what, d)
+        rows = [f"{r['channel']}: its new videos go to {', '.join(r['from'])} again" for r in plan["ends"]]
+        rows += [f"{r['channel']}: {plan['node']} makes its videos again, with {', '.join(r['to'])}"
+                 for r in plan["narrows"]]
+        if dry:
+            rows += [f"  moves back: {m['id']} from {m['from']} to {m['to']}" for m in plan["moves"]]
+            rows += [f"  stays on {s['on']}: {s['id']} ({s['why']})" for s in plan["stays"]]
+            return plan, rows + [f"  note: {x}" for x in plan["notes"]], 0
+        ended = {channel_key(r["channel"]) for r in plan["ends"]}
+        narrowed = {channel_key(r["channel"]): r for r in plan["narrows"]}
+        keep = []
+        for r in d["relays"]:
+            k = channel_key(r["channel"])
+            if k in ended:
+                continue
+            keep.append(dict(r, **{"from": narrowed[k]["from"]}, changed=now_iso()) if k in narrowed else r)
+        d["relays"] = keep
+        for r in plan["ends"]:
+            relay_note(d, f"ended the relay of {r['channel']}: back to {', '.join(r['from'])}", by)
+        for r in plan["narrows"]:
+            relay_note(d, f"{plan['node']} makes {r['channel']} again", by)
+        save_relays(cfg, d)
+        lines, rc = [], 0
+        for m in plan["moves"]:
+            try:
+                lines.append(hand_over(cfg, cfg.nodes[m["from"]], cfg.nodes[m["to"]], m["id"],
+                                       extra={"relay": None}, fresh_only=True))
+            except FleetError as e:
+                lines.append(f"fleet: {e}")
+                rc = 1
+        for name, slug in plan["drop"]:
+            if name in cfg.nodes:
+                said = relay_drop_keys(cfg, cfg.nodes[name], slug)
+                if said:
+                    lines.append(said)
+    out = rows + ["  " + x for x in lines]
+    out += [f"  stays on {s['on']}: {s['id']} ({s['why']})" for s in plan["stays"]]
+    out += [f"  note: {x}" for x in plan["notes"]]
+    return plan, out, rc
+
+
+def relay_lines(cfg: Config, d: dict) -> list:
+    if not d["relays"]:
+        return ["No relay: each channel's videos are made on its own VPS (channels in fleet.ini).",
+                "Move a VPS's work to another one:  fleet relay vps1 to vps2  (or: to all)"]
+    rows = ["Relays (each channel's new videos go to the VPSs after the arrow):"]
+    for r in d["relays"]:
+        rows.append(f"  {relay_words(r)}   since {short_time(parse_stamp(r.get('since')) or 0)}"
+                    + (f", by {r['by']}" if r.get("by") and r["by"] != "command" else "")
+                    + (f": {r['why']}" if r.get("why") else ""))
+        if r.get("keys"):
+            rows.append(f"    keys there: {', '.join(r['keys'])} (in ~/fleet/relay/{r['slug']}/)")
+    rows.append("End one:  fleet relay end <channel or the VPS it came from>")
+    return rows
+
+
+def relay_change_line(ch: dict) -> str:
+    if ch.get("op") == "relay-end":
+        return f"end the relay of {ch.get('what')}"
+    return f"relay {ch.get('what')}'s work to {ch.get('to')}"
+
+
+def relay_apply(cfg: Config, ch: dict, by: str) -> str:
+    """Start or end a relay as a proposal asked, once the owner approved it."""
+    if ch.get("op") == "relay-end":
+        _, out, rc = relay_end(cfg, str(ch.get("what") or ""), by=by)
+    else:
+        _, out, rc = relay_start(cfg, str(ch.get("what") or ""), ch.get("to"), str(ch.get("why") or ""), by=by)
+    if rc:
+        raise FleetError("\n".join(out))
+    return "\n".join(out)
+
+
+def relay_check(cfg: Config, ch: dict) -> None:
+    """Check a proposed relay against fleet.ini and the files here: nothing is asked of a VPS."""
+    d = load_relays(cfg)
+    if ch.get("op") == "relay-end":
+        relay_end_plan(cfg, str(ch.get("what") or ""), d, look=False)
+    else:
+        relay_plan(cfg, str(ch.get("what") or ""), ch.get("to"), d, look=False)
+
+
+def relay_args(words: list) -> tuple:
+    """(WHAT, TARGETS) from `WHAT to TARGETS`: a channel's name may be several words."""
+    if "to" not in words:
+        raise FleetError("usage: fleet relay WHAT to TARGETS, like: fleet relay vps1 to vps2, or "
+                         "fleet relay \"Space Facts\" to all")
+    i = len(words) - 1 - words[::-1].index("to")
+    what, to = " ".join(words[:i]), ",".join(words[i + 1:])
+    if not what or not to:
+        raise FleetError("usage: fleet relay WHAT to TARGETS")
+    return what, to
+
+
+def cmd_relay(cfg: Config, a) -> int:
+    words = [w for w in (a.args or []) if w.strip()]
+    act = words[0] if words and words[0] in ("show", "end", "propose", "history") else "start" if words else "show"
+    if act in ("show", "history"):
+        d = load_relays(cfg)
+        if a.json:
+            print(json.dumps(d["history"][-60:] if act == "history" else d["relays"], indent=2, ensure_ascii=False))
+        elif act == "history":
+            print("\n".join(f"{x.get('at', '')[:16].replace('T', ' ')}  {x.get('by', '?'):<12} {x.get('what')}"
+                            for x in d["history"][-40:]) or "no relay yet")
+        else:
+            print("\n".join(relay_lines(cfg, d)))
+        return 0
+    if act == "propose":
+        rest = words[1:]
+        if rest[:1] == ["end"]:
+            ch = {"op": "relay-end", "what": " ".join(rest[1:])}
+        else:
+            what, to = relay_args(rest)
+            ch = {"op": "relay", "what": what, "to": to}
+        if not a.why:
+            raise FleetError("say why with --why: the owner reads it before they answer")
+        relay_check(cfg, ch)
+        ch["why"] = lab_text(a.why, "--why", 600, one_line=True)
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            n = d["next_proposal"]
+            d["next_proposal"] = n + 1
+            line = relay_change_line(ch)
+            d["proposals"].append({"id": n, "at": now_iso(), "by": a.by or "Hermes", "line": line, "change": ch,
+                                   "why": ch["why"], "status": "waiting"})
+            lab_note(d, f"{a.by or 'Hermes'} proposed {n}: {line}", a.by or "Hermes")
+            save_lab(cfg, d)
+        print(f"proposal {n} waits for the owner: {line}. They answer in the lab, or with "
+              f"fleet lab approve {n} / fleet lab reject {n}")
+        return 0
+    if act == "end":
+        what = " ".join(words[1:])
+        _, out, rc = relay_end(cfg, what, dry=a.dry_run)
+        print(("Would do (nothing changed yet):\n" if a.dry_run else "") + "\n".join(out))
+        return rc
+    what, to = relay_args(words)
+    if a.dry_run:
+        plan, out, _ = relay_start(cfg, what, to, a.why or "", dry=True)
+        print("Would do (nothing changed yet):\n" + "\n".join(out))
+        return 2 if plan["hard"] or plan["soft"] else 0
+    _, out, rc = relay_start(cfg, what, to, a.why or "", anyway=a.anyway)
+    print("\n".join(out))
+    return rc
+
+
+def relay_summary(cfg: Config) -> list:
+    """The relays for the studio and the report."""
+    try:
+        return [{"channel": r["channel"], "slug": r["slug"], "from": r["from"], "to": r["to"],
+                 "since": r.get("since"), "why": r.get("why") or "", "keys": r.get("keys") or [], "by": r.get("by")}
+                for r in load_relays(cfg)["relays"]]
+    except FleetError:
+        return []
 
 
 # --------------------------------------------------------------------------- publishing
@@ -3049,6 +4711,7 @@ TRENDS_PITCH_HOURS = 48     # a pitch nobody answered expires after this long: t
 TRENDS_KEEP_DAYS = 30       # answered pitches leave trends.json after this long
 TREND_WORDS_MAX = 8
 TRENDS_SWAP_MAX = 8         # today's videos one pitch can turn to its trend
+TRENDS_AT = (8, 13, 18)     # when Hermes' fleet-trends job sends the looker, on this computer's clock
 PITCH_TITLE_MAX = 100       # YouTube's limit for a title
 PITCH_STATUSES = ("waiting", "go", "dropped", "expired")
 WAKE_NOT = '{"wakeAgent": false}'  # the last line of a Hermes cron script that lets the agent sleep
@@ -3158,13 +4821,14 @@ def trend_channels(cfg: Config, d: dict) -> list:
 
 
 def made_on(cfg: Config, channel: str) -> str:
-    nodes = channel_home([n for n in cfg.nodes.values() if n.enabled], channel)[0]
+    nodes = channel_route(cfg, [n for n in cfg.nodes.values() if n.enabled], channel)[0]
     return ", ".join(n.name for n in nodes) or "no VPS yet"
 
 
 def slot_on(cfg: Config, i: dict) -> str:
-    """Where a plan item is made: the VPS a shift kept for it, or its channel's own."""
-    return str(i.get("on") or "") or made_on(cfg, str(i.get("channel")))
+    """Where a plan item is made: the VPS a shift kept for it (or the relay's, while one moves
+    that VPS's work), or its channel's own."""
+    return plan_spec(cfg, i) if i.get("on") else made_on(cfg, str(i.get("channel")))
 
 
 def day_left(cfg: Config, d: dict) -> list:
@@ -3713,29 +5377,36 @@ def cmd_trends(cfg: Config, a) -> int:
             "drop": trends_drop, "watch": trends_watch, "key": trends_set_key}[a.action](cfg, a)
 
 
-def studio_trends(cfg: Config) -> dict:
-    """The trend looker as the studio's zeppelin shows it, or what is wrong with trends.json."""
+def studio_trends(cfg: Config, more: bool = False) -> dict:
+    """The trend looker as the studio's zeppelin shows it, or what is wrong with trends.json. With
+    more, what the inside of the zeppelin adds: more of the answered pitches, the last looks, and
+    all of each channel's watch."""
     try:
         d = load_trends(cfg)
     except FleetError as e:
         return {"trends": {"error": str(e)[:300]}}
     last, today = d["looks"][-1] if d["looks"] else {}, datetime.now().date().isoformat()
-    chans =[{"channel": w["channel"], "words": w["words"], "off": w["off"], "min_vph": w["min_vph"],
-              "on": made_on(cfg, w["channel"]),
-              "finds": [{k: f.get(k) for k in ("id", "title", "by", "views", "hours", "vph", "url")}
-                        for f in d["finds"].get(channel_key(w["channel"]), [])[:3]]} for w in trend_channels(cfg, d)]
+    keep = ("channel", "words", "off", "min_vph") + (("own_words", "region", "language") if more else ())
+    chans = [dict({k: w[k] for k in keep}, on=made_on(cfg, w["channel"]),
+                  finds=[{k: f.get(k) for k in ("id", "title", "by", "views", "hours", "vph", "url")}
+                         for f in d["finds"].get(channel_key(w["channel"]), [])[:5 if more else 3]])
+             for w in trend_channels(cfg, d)]
     shown = [x for x in d["pitches"] if x["status"] == "waiting"] + \
-        [x for x in reversed(d["pitches"]) if x["status"] != "waiting"][:4]
-    return {"trends": {
+        [x for x in reversed(d["pitches"]) if x["status"] != "waiting"][:12 if more else 4]
+    out = {
         "key": bool(trends_key(cfg)), "last_look": last.get("at"), "errors": (last.get("errors") or [])[:3],
         "quota": {"used": d["quota"]["units"] if d["quota"]["day"] == quota_day() else 0, "budget": cfg.trends_budget},
         "channels": chans,
         "pitches": [dict({k: x.get(k) for k in ("n", "channel", "title", "brief", "status", "at", "node", "job_id",
-                                                "shifted_at", "shifted")},
+                                                "shifted_at", "shifted") + (("answered_at", "source") if more else ())},
                          can_shift=can_shift(x),
                          swaps=[{"id": w.get("id"), "title": w.get("title"), "was": w.get("was") or {}}
                                 for w in x.get("swaps") or []] if x.get("swap_day") == today else [])
-                    for x in shown]}}
+                    for x in shown]}
+    if more:
+        out["looks"] = [{"at": x.get("at"), "units": int(number(x.get("units"), 0)), "rising": int(number(x.get("rising"), 0)),
+                         "errors": [str(e)[:300] for e in x.get("errors") or []][:3]} for x in reversed(d["looks"][-12:])]
+    return {"trends": out}
 
 
 def trends_summary(cfg: Config, since: float) -> dict:
@@ -3899,6 +5570,32 @@ def cmd_secrets(cfg: Config, a) -> int:
         r = remote(cfg, n, cmd, stdin=body)
         print(f"{n.name}: {'pushed ' + ', '.join(values) if r.returncode == 0 else 'FAILED ' + text(r.stderr)}")
         rc = rc or r.returncode
+    if a.name == "claude":
+        rc = relay_refresh_keys(cfg, [n.name for n in resolve_targets(cfg, a.targets)]) or rc
+    return rc
+
+
+def relay_refresh_keys(cfg: Config, sources: list) -> int:
+    """A relay took keys from these VPSs' key files: give its VPSs the new ones, through this computer."""
+    rc = 0
+    try:
+        relays, lab = load_relays(cfg)["relays"], load_lab(cfg)
+    except FleetError as e:
+        print(f"note: the relays' keys were not refreshed: {e}")
+        return 1
+    for r in relays:
+        if not set(r["from"]) & set(sources):
+            continue
+        values = relay_keys(cfg, lab, r["channel"], r["from"])["values"]
+        for t in r["to"]:
+            if t not in cfg.nodes:
+                continue
+            try:
+                relay_push_keys(cfg, cfg.nodes[t], r["slug"], values)
+                print(f"{t}: refreshed the keys of the relayed channel {r['channel']}: {', '.join(values) or 'none'}")
+            except FleetError as e:
+                print(f"{t}: the relayed channel {r['channel']}'s keys were not refreshed: {e}")
+                rc = 1
     return rc
 
 
@@ -4361,7 +6058,7 @@ def cmd_hermes_cron(cfg: Config, a) -> int:
         ("fleet-plan", ["every 1h", "--no-agent", "--script", "fleet_plan.py"]),
         ("fleet-week-plan", ["0 10 * * 0", WEEK_PLAN_PROMPT, "--skill", "fleet-ops", "--workdir", REPO_ROOT.as_posix()]),
         # The trend looker: Hermes only wakes when its script finds something new and rising.
-        ("fleet-trends", ["0 8,13,18 * * *", TRENDS_PROMPT, "--script", "fleet_trends.py", "--skill", "fleet-ops",
+        ("fleet-trends", [f"0 {','.join(map(str, TRENDS_AT))} * * *", TRENDS_PROMPT, "--script", "fleet_trends.py", "--skill", "fleet-ops",
                           "--workdir", REPO_ROOT.as_posix()]),
     ]
     rc = 0
@@ -4536,7 +6233,8 @@ def studio_snapshot(cfg: Config, every: int) -> dict:
     except OSError:
         screenings = []
     return dict({"generated_at": now_iso(), "every": every, "fleet_version": VERSION, "nodes": out,
-                 "screenings": screenings}, **studio_ideas(cfg), **studio_trends(cfg))
+                 "screenings": screenings, "lab": lab_summary(cfg), "relays": relay_summary(cfg)},
+                **studio_ideas(cfg), **studio_trends(cfg))
 
 
 # The screening room: the finished videos `fleet pull` collected, which the studio plays from
@@ -4641,6 +6339,484 @@ def media_path(root: Path, path: str):
     return real if home in real.parents and real.is_file() else None
 
 
+# --------------------------------------------------------------------------- the stages' insides
+
+# Each VPS's stage on the pixel lot has an inside (stage.html): the videos that VPS made, where each
+# one is (on the VPS, on this computer, or both), the room they take, and the VPS's memory and disk.
+# A video leaves a VPS only once this computer has it: the worker refuses otherwise, and the stage
+# pulls it first. This computer's copy goes into a bin (results_dir/.bin) for BIN_DAYS days before
+# it is gone, so a delete can be undone. `fleet videos` does the same from the terminal.
+BIN_DAYS = 30
+_stage_locks: dict = {}
+_stage_locks_guard = threading.Lock()
+_size_seen: dict = {}
+_pc_seen: dict = {}
+
+
+def stage_lock(name: str):
+    with _stage_locks_guard:
+        return _stage_locks.setdefault(name, threading.Lock())
+
+
+def bin_root(cfg: Config) -> Path:
+    return cfg.results_dir / ".bin"
+
+
+def stamp_at(t: float) -> str:
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def size_words(b) -> str:
+    b = max(0.0, number(b, 0))
+    for unit, k in (("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
+        if b >= k:
+            return f"{b / k:.1f} {unit}" if b < 10 * k else f"{b / k:.0f} {unit}"
+    return f"{int(b)} bytes"
+
+
+def folder_bytes(d: Path, cap: int = 20000) -> int:
+    """How much a job's folder takes on this computer, counted again only when it changes."""
+    try:
+        key = tuple((d / x).stat().st_mtime_ns if (d / x).exists() else 0 for x in ("", "output", "logs"))
+    except OSError:
+        return 0
+    seen = _size_seen.get(str(d))
+    if seen and seen[0] == key:
+        return seen[1]
+    total, looked = 0, 0
+    for top, _dirs, names in os.walk(d):
+        for name in names:
+            looked += 1
+            try:
+                total += os.lstat(os.path.join(top, name)).st_size
+            except OSError:
+                pass
+        if looked > cap:
+            break
+    if len(_size_seen) > 4000:
+        _size_seen.clear()
+    _size_seen[str(d)] = (key, total)
+    return total
+
+
+def job_title(job: dict, folder=None) -> str:
+    """A job's title: its own, its metadata.json's, or the start of its prompt."""
+    t = job.get("title") if isinstance(job, dict) else None
+    if not t and folder is not None:
+        meta = read_json(folder / "output" / "metadata.json", {})
+        t = meta.get("title") if isinstance(meta, dict) else None
+    if not t and isinstance(job, dict):
+        t = " ".join(str(job.get("prompt") or "").split())[:90]
+    return " ".join(str(t or "").split())[:160]
+
+
+def pc_video(name: str, d: Path) -> dict:
+    """One job that `fleet pull` brought to this computer, as the stage shows it."""
+    try:
+        key = tuple((d / x).stat().st_mtime_ns if (d / x).exists() else 0 for x in ("", "output", "status.json"))
+    except OSError:
+        key = None
+    seen = _pc_seen.get(str(d))
+    if key and seen and seen[0] == key:
+        return dict(seen[1], pc_bytes=folder_bytes(d))
+    job, st = read_json(d / "job.json", {}), read_json(d / "status.json", {})
+    job, st = (job if isinstance(job, dict) else {}), (st if isinstance(st, dict) else {})
+    files = media_files(d / "output")
+    videos = [(rel, size) for rel, size in files if rel.suffix.lower() in VIDEO_TYPES]
+    best = max(videos, key=lambda v: (any(w in v[0].stem.lower() for w in ("final", "video")), v[1])) if videos else None
+    posters = [r for r, _ in files if r.suffix.lower() not in VIDEO_TYPES
+               and any(w in r.stem.lower() for w in ("thumb", "cover", "poster"))]
+    chk = st.get("check") if isinstance(st.get("check"), dict) else {}
+    relay = job.get("relay") if isinstance(job.get("relay"), dict) else {}
+    row = {"id": d.name, "title": job_title(job, d), "channel": job.get("channel") or st.get("channel"),
+           "state": st.get("state") or "done", "finished_at": st.get("finished_at"), "relay_from": relay.get("from"),
+           "videos": len(videos), "video": media_url(name, d.name, best[0]) if best else None,
+           "video_bytes": best[1] if best else 0, "poster": media_url(name, d.name, posters[0]) if posters else None,
+           "problems": [str(x)[:200] for x in chk.get("problems") or []][:6] if chk.get("ok") is False else []}
+    if key:
+        if len(_pc_seen) > 4000:
+            _pc_seen.clear()
+        _pc_seen[str(d)] = (key, row)
+    return dict(row, pc_bytes=folder_bytes(d))
+
+
+def pc_videos(cfg: Config, name: str) -> dict:
+    """The jobs of a VPS on this computer, by id."""
+    try:
+        found = sorted(x for x in (cfg.results_dir / name).iterdir() if ID_RE.match(x.name))
+    except OSError:
+        return {}
+    return {d.name: pc_video(name, d) for d in found if d.is_dir() and not d.is_symlink()}
+
+
+def stage_videos(cfg: Config, name: str, space) -> list:
+    """Every finished job of a VPS, newest first: on the VPS (its space report), on this computer, or both."""
+    pc, rows = pc_videos(cfg, name), {}
+    for j in (space or {}).get("jobs") or []:
+        if not isinstance(j, dict) or not ID_RE.match(str(j.get("id", ""))):
+            continue
+        jid = j["id"]
+        row = dict(pc.get(jid) or {"id": jid, "title": " ".join(str(j.get("title") or "").split())[:160],
+                                   "channel": j.get("channel"), "state": j.get("state"), "finished_at": j.get("finished_at"),
+                                   "relay_from": j.get("relay_from"), "videos": len(j.get("videos") or []), "video": None,
+                                   "video_bytes": max([number(v.get("bytes"), 0) for v in j.get("videos") or [] if isinstance(v, dict)] or [0]),
+                                   "poster": None, "pc_bytes": 0,
+                                   "problems": [str(x)[:200] for x in ((j.get("check") or {}).get("problems") or [])][:6]
+                                   if isinstance(j.get("check"), dict) and j["check"].get("ok") is False else []})
+        row.update(on_vps=True, pulled=bool(j.get("pulled")), vps_bytes=int(number(j.get("kb"), 0)) * 1024,
+                   state=j.get("state") or row.get("state"))
+        rows[jid] = row
+    for jid, row in pc.items():
+        if jid not in rows:  # gone from the VPS (its clean-up, or freed), or the VPS was not asked yet
+            rows[jid] = dict(row, on_vps=False if space is not None else None, pulled=True, vps_bytes=0)
+    for row in rows.values():
+        row["on_pc"] = row["id"] in pc
+    return sorted(rows.values(), key=lambda r: (str(r.get("finished_at") or ""), r["id"]), reverse=True)
+
+
+def bin_items(cfg: Config, name: str = "") -> list:
+    """What waits in the bin, oldest first: each with when it goes for good."""
+    root, out = bin_root(cfg), []
+    try:
+        nodes = sorted(x for x in root.iterdir() if x.is_dir() and NAME_RE.match(x.name) and (not name or x.name == name))
+    except OSError:
+        return out
+    for nd in nodes:
+        for d in sorted(x for x in nd.iterdir() if x.is_dir() and ID_RE.match(x.name)):
+            meta = read_json(d / ".binned", {})
+            meta = meta if isinstance(meta, dict) else {}
+            try:
+                at = parse_stamp(meta.get("at")) or d.stat().st_mtime
+            except OSError:
+                continue
+            out.append({"node": nd.name, "id": d.name, "title": str(meta.get("title") or ""), "channel": meta.get("channel"),
+                        "binned_at": stamp_at(at), "purge_at": stamp_at(at + BIN_DAYS * 86400), "bytes": folder_bytes(d),
+                        "by": str(meta.get("by") or ""), "vps": str(meta.get("vps") or "")})
+    return sorted(out, key=lambda x: x["binned_at"])
+
+
+def bin_purge(cfg: Config) -> int:
+    """Delete for good what has been in the bin for BIN_DAYS days."""
+    gone = 0
+    for it in bin_items(cfg):
+        if (parse_stamp(it["purge_at"]) or 0) <= time.time():
+            lock = stage_lock(it["node"])
+            if not lock.acquire(blocking=False):
+                continue  # a delete or a restore on that stage runs now: the next look does it
+            try:
+                shutil.rmtree(bin_root(cfg) / it["node"] / it["id"], ignore_errors=True)
+            finally:
+                lock.release()
+            gone += 1
+    return gone
+
+
+def move_folder(src: Path, dst: Path) -> None:
+    """Move a job's folder within results_dir. On Windows a player may hold one of its files a
+    moment longer: try again for a few seconds before giving up."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    for i in range(8):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if i == 7:
+                raise FleetError(f"could not move {src}: a program has one of its files open (close the player "
+                                 "and try again)") from None
+            time.sleep(0.5)
+        except OSError as e:
+            if getattr(e, "errno", None) != 18:  # EXDEV: results_dir spans two drives
+                raise FleetError(f"could not move {src}: {e}") from None
+            shutil.move(str(src), str(dst))
+            return
+
+
+def fetch_space(cfg: Config, n: Node) -> dict:
+    """The VPS's own report of its disk, memory and finished jobs (fleet-worker space --json)."""
+    r = remote(cfg, n, f"{worker(cfg, n)} space --json", timeout=240)
+    rep = said_json(r.stdout)
+    if r.returncode != 0 or not isinstance(rep, dict) or not isinstance(rep.get("disk"), dict):
+        why = text(r.stderr).strip()[-200:]
+        if r.returncode == 2 or "usage" in why.lower() or "unknown" in why.lower():
+            why = f"its worker is older than this fleet command: run fleet sync {n.name}"
+        raise FleetError(f"{n.name}: {why or 'no answer (exit ' + str(r.returncode) + ')'}")
+    return rep
+
+
+def video_pull(cfg: Config, n: Node, jid: str) -> None:
+    """Bring one finished job to this computer now, as fleet pull would. A copy that did not come
+    whole is not left behind as if it had."""
+    here = cfg.results_dir / n.name / jid
+    new = not here.exists()
+    cfg.results_dir.mkdir(parents=True, exist_ok=True)
+    for j in pull_node(cfg, n, only=jid):
+        if j.get("pull_error"):
+            if new:
+                shutil.rmtree(here, ignore_errors=True)
+            raise FleetError(f"{n.name} could not send {jid} to this computer: {j['pull_error']}")
+
+
+def vps_job_state(cfg: Config, n: Node, jid: str):
+    """The state of one job on its VPS (inbox, running, done, failed, moved...), or None if it has none."""
+    r = remote(cfg, n, f"{worker(cfg, n)} jobs --json", timeout=60)
+    if r.returncode != 0:
+        raise FleetError(f"{n.name} does not answer, so nothing was deleted: {text(r.stderr).strip()[-200:]}")
+    return next((j.get("state") for j in last_json(r.stdout, []) if isinstance(j, dict) and j.get("id") == jid), None)
+
+
+def binned_note(cfg: Config, name: str, jid: str, by: str, vps: str) -> None:
+    d = bin_root(cfg) / name / jid
+    job = read_json(d / "job.json", {})
+    job = job if isinstance(job, dict) else {}
+    try:
+        write_file(d / ".binned", json.dumps({"at": now_iso(), "by": by, "title": job_title(job, d),
+                                              "channel": job.get("channel"), "vps": vps}) + "\n")
+    except OSError:
+        pass  # the bin dates it by the folder instead
+
+
+def video_delete(cfg: Config, name: str, jid: str, by: str = "command", keep_here: bool = False) -> str:
+    """Delete a finished video: from its VPS (this computer takes it first if it had not), then this
+    computer's copy into the bin. keep_here: from the VPS only, to free its disk; this computer keeps it."""
+    if not NAME_RE.match(name or "") or not ID_RE.match(jid or ""):
+        raise FleetError("name the VPS and the job as fleet videos prints them")
+    here, n, rows = cfg.results_dir / name / jid, cfg.nodes.get(name), []
+    with stage_lock(name):
+        if n is None or not n.enabled:  # a VPS that is gone: only this computer's copy is left
+            if keep_here:
+                raise FleetError(f"{name} is not an enabled VPS in {cfg.path}: there is no copy on it to free")
+            if not here.is_dir():
+                raise FleetError(f"there is no {jid} of {name} on this computer")
+            vps = f"{name} is not an enabled VPS in fleet.ini, so it was not asked"
+        else:
+            if not here.is_dir():  # this computer takes it first: it keeps it (free), or its bin does (delete)
+                state = vps_job_state(cfg, n, jid)
+                if state in ("inbox", "outgoing", "running"):
+                    raise FleetError(f"{jid} is not finished on {name}: cancel it first (fleet cancel {name} {jid})")
+                if state is None:
+                    raise FleetError(f"there is no {jid} on {name} or on this computer")
+                video_pull(cfg, n, jid)
+                if here.is_dir():
+                    rows.append(f"pulled {jid} from {name} first")
+                else:  # pulled before, and this computer's copy is gone since: it comes again
+                    here.mkdir(parents=True, exist_ok=True)
+                    try:
+                        fetch_workspace(cfg, n, jid, here)
+                    except FleetError as e:
+                        shutil.rmtree(here, ignore_errors=True)
+                        raise FleetError(f"{name} could not send {jid} to this computer, so it stays there: {e}") from None
+                    rows.append(f"this computer took {jid} from {name} again first")
+            r = remote(cfg, n, f"{worker(cfg, n)} delete {jid}", timeout=180)
+            if r.returncode == 4:  # not pulled yet: this computer takes it first, then the VPS lets it go
+                video_pull(cfg, n, jid)
+                rows.append(f"pulled {jid} from {name} first")
+                r = remote(cfg, n, f"{worker(cfg, n)} delete {jid}", timeout=180)
+            said = said_json(r.stdout)
+            if r.returncode == 3:
+                raise FleetError(f"{jid} is not finished on {name}: cancel it first (fleet cancel {name} {jid})")
+            if r.returncode == 4:
+                raise FleetError(f"{name} still counts {jid} as not pulled, so it stays: fleet pull {name}, then try again")
+            if r.returncode != 0 or not isinstance(said, dict):
+                why = text(r.stderr).strip()[-200:] or f"exit {r.returncode}"
+                if "usage" in why.lower() or "unknown" in why.lower():
+                    why = f"its worker is older than this fleet command: run fleet sync {name}"
+                raise FleetError(f"{name} did not delete {jid} ({why}): nothing was deleted")
+            vps = (f"deleted from {name} ({size_words(number(said.get('kb'), 0) * 1024)} freed there)"
+                   if said.get("deleted") else f"{name} no longer had it")
+        rows.append(vps)
+        if keep_here:
+            rows.append(f"this computer keeps it in {here}")
+        elif here.is_dir():
+            dst = bin_root(cfg) / name / jid
+            if dst.exists():
+                shutil.rmtree(dst, ignore_errors=True)
+            move_folder(here, dst)
+            binned_note(cfg, name, jid, by, vps)
+            rows.append(f"this computer's copy is in the bin for {BIN_DAYS} days: fleet videos restore {name} {jid}")
+        else:
+            rows.append("this computer had no copy of it")
+    return f"{name}/{jid}: " + "; ".join(rows)
+
+
+def video_restore(cfg: Config, name: str, jid: str) -> str:
+    if not NAME_RE.match(name or "") or not ID_RE.match(jid or ""):
+        raise FleetError("name the VPS and the job as fleet videos bin prints them")
+    src, dst = bin_root(cfg) / name / jid, cfg.results_dir / name / jid
+    with stage_lock(name):
+        if not src.is_dir():
+            raise FleetError(f"{name}/{jid} is not in the bin")
+        if dst.exists():
+            raise FleetError(f"{dst} is there already")
+        move_folder(src, dst)
+        with contextlib.suppress(OSError):
+            (dst / ".binned").unlink()
+    return f"{name}/{jid} is back in {dst} (on this computer only: its VPS no longer has it)"
+
+
+def bin_empty(cfg: Config, name: str = "", jid: str = "") -> tuple:
+    """Delete for good what is in the bin: everything, a VPS's, or one job. (count, bytes)"""
+    count, size = 0, 0
+    for it in bin_items(cfg, name):
+        if jid and it["id"] != jid:
+            continue
+        with stage_lock(it["node"]):
+            shutil.rmtree(bin_root(cfg) / it["node"] / it["id"], ignore_errors=True)
+        count, size = count + 1, size + it["bytes"]
+    return count, size
+
+
+def disk_of(path: Path) -> dict:
+    """The disk results_dir is on, in bytes (its nearest folder that exists)."""
+    p = path
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    try:
+        u = shutil.disk_usage(p)
+    except OSError:
+        return {}
+    return {"total": u.total, "used": u.used, "free": u.free}
+
+
+class StageLooks:
+    """Each VPS's space report for its stage, asked in the background and kept for a minute, so a
+    page that looks every few seconds never waits on SSH."""
+
+    def __init__(self, cfg: Config, fresh: float = 60.0):
+        self.cfg, self.fresh, self.lock, self.data = cfg, fresh, threading.Lock(), {}
+
+    def get(self, name: str, now: bool = False) -> dict:
+        with self.lock:
+            d = self.data.setdefault(name, {"at": 0.0, "space": None, "error": None, "busy": False})
+            if (now or time.time() - d["at"] > self.fresh) and not d["busy"]:
+                d["busy"] = True
+                threading.Thread(target=self.look, args=(name,), daemon=True).start()
+            return dict(d)
+
+    def look(self, name: str) -> None:
+        try:
+            space, err = fetch_space(self.cfg, self.cfg.nodes[name]), None
+        except Exception as e:  # the page says why, and asks again later
+            space, err = None, str(e)[:300]
+        with self.lock:
+            d = self.data[name]
+            d.update(at=time.time(), busy=False, error=err)
+            if space is not None:
+                d["space"] = space
+
+    def stale(self, name: str) -> None:
+        with self.lock:
+            if name in self.data:
+                self.data[name]["at"] = 0.0
+
+
+def stage_number(cfg: Config, name: str) -> str:
+    """The stage's number on the lot: the digits its name ends with, else its place."""
+    m = re.search(r"(\d+)$", name)
+    if m:
+        return m.group(1)
+    names = [n.name for n in cfg.nodes.values() if n.enabled]
+    return str(names.index(name) + 1 if name in names else len(names) + 1)
+
+
+def stage_snapshot(cfg: Config, name: str, studio: dict, looks, writable: bool) -> dict:
+    """Everything the inside of a VPS's stage shows."""
+    n = cfg.nodes.get(name)
+    if n is None:
+        raise FleetError(f"there is no VPS {name} in fleet.ini")
+    look = looks.get(name) if looks is not None and n.enabled else {"space": None, "error": None, "busy": False, "at": 0}
+    bin_purge(cfg)
+    try:
+        relays = load_relays(cfg)["relays"]
+    except FleetError:
+        relays = []
+    live = next((x for x in (studio or {}).get("nodes") or [] if isinstance(x, dict) and x.get("name") == name), None)
+    videos = stage_videos(cfg, name, look["space"])
+    binned = bin_items(cfg, name)
+    return {"generated_at": now_iso(), "fleet_version": VERSION, "writable": writable, "name": name, "no": stage_number(cfg, name),
+            "enabled": n.enabled, "channels": channel_names(n), "makes": relayed_channels(cfg, name, relays),
+            "sessions": n.sessions, "live": live,
+            "relays": {"in": [r for r in relays if name in r["to"]], "out": [r for r in relays if name in r["from"]]},
+            "space": look["space"], "space_at": stamp_at(look["at"]) if look["at"] else None, "space_error": look["error"],
+            "looking": look["busy"], "videos": videos, "bin": binned, "bin_days": BIN_DAYS,
+            "pc": {"bytes": sum(v.get("pc_bytes") or 0 for v in videos if v.get("on_pc")), "bin_bytes": sum(b["bytes"] for b in binned),
+                   "disk": disk_of(cfg.results_dir), "folder": str(cfg.results_dir / name)}}
+
+
+def stage_post(cfg: Config, looks, body: dict) -> dict:
+    """A change from a stage's inside: the owner's, from its own page, with the lab's key."""
+    name, op, jid = str(body.get("vps") or ""), body.get("op"), str(body.get("id") or "")
+    n = cfg.nodes.get(name)
+    if n is None:
+        raise FleetError(f"there is no VPS {name} in fleet.ini")
+    if op == "look":
+        said = "looking at it now"
+    elif op == "pull":
+        if not n.enabled:
+            raise FleetError(f"{name} is not enabled")
+        cfg.results_dir.mkdir(parents=True, exist_ok=True)
+        got = pull_node(cfg, n)
+        bad = [j for j in got if j.get("pull_error")]
+        said = (f"pulled {len(got) - len(bad)} finished job(s) from {name}" if got else f"{name} has nothing new to pull") + \
+            (f"; {len(bad)} could not come: {bad[0]['pull_error'][:160]}" if bad else "")
+    elif op in ("delete", "free"):
+        said = video_delete(cfg, name, jid, by="the stage", keep_here=op == "free")
+    elif op == "restore":
+        said = video_restore(cfg, name, jid)
+    elif op == "purge":
+        count, size = bin_empty(cfg, name, jid)
+        if not count:
+            raise FleetError(f"{name}/{jid} is not in the bin")
+        said = f"deleted {name}/{jid} for good ({size_words(size)})"
+    elif op == "empty-bin":
+        count, size = bin_empty(cfg, name)
+        said = f"deleted {count} video(s) of {name} from the bin for good ({size_words(size)})" if count else "the bin was empty"
+    else:
+        raise FleetError("which change?")
+    if looks is not None:
+        looks.stale(name)
+        if n.enabled:
+            looks.get(name)
+    return {"ok": True, "said": said}
+
+
+def zeppelin_snapshot(cfg: Config, writable: bool) -> dict:
+    """Everything the inside of the zeppelin shows: the trend looker, and when Hermes sends it."""
+    return dict(studio_trends(cfg, more=True), generated_at=now_iso(), fleet_version=VERSION, writable=writable,
+                at_hours=list(TRENDS_AT), units=TRENDS_UNITS, search_hours=TRENDS_HOURS, pitch_hours=TRENDS_PITCH_HOURS,
+                quiet_hours=TRENDS_QUIET_HOURS)
+
+
+QUIET_LOCK = threading.Lock()  # contextlib.redirect_stdout swaps sys.stdout for the whole process: one at a time
+
+
+def said_by(fn, cfg: Config, a) -> str:
+    """What a command prints, line by line, without it reaching the terminal. When it fails after it
+    did something ("shift" turns the day even when its own video could not be queued), the error
+    comes after what it said."""
+    out, err = io.StringIO(), io.StringIO()
+    said = lambda: [s.strip() for s in out.getvalue().splitlines() if s.strip()]  # noqa: E731
+    with QUIET_LOCK, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            fn(cfg, a)
+        except FleetError as e:
+            if not said():
+                raise
+            raise FleetError("\n".join(said() + [str(e)])) from e
+    return "\n".join(said())
+
+
+def zeppelin_post(cfg: Config, body: dict) -> dict:
+    """An answer to a pitch from inside the zeppelin: the owner's, from its own page, with the lab's
+    key. The same as saying "go 3", "shift 3" or "drop 3" to Hermes."""
+    op, n = body.get("op"), body.get("n")
+    fn = {"go": trends_go, "shift": trends_shift, "drop": trends_drop}.get(op if isinstance(op, str) else "")
+    if fn is None:
+        raise FleetError("which answer? go, shift or drop")
+    if not isinstance(n, int) or isinstance(n, bool) or not 0 < n < 1_000_000:
+        raise FleetError("which pitch?")
+    return {"ok": True, "said": said_by(fn, cfg, argparse.Namespace(args=[str(n)], json=False))}
+
+
 def studio_page_html() -> bytes:
     """The board (a page fragment) in a full HTML document."""
     page = STUDIO_PAGE.read_text(encoding="utf-8")
@@ -4653,16 +6829,22 @@ def studio_page_html() -> bytes:
 
 
 def studio_files() -> dict:
-    """What the studio serves, by path: the board, the pixel lot, the script they share,
-    marked live so that both ask this computer for the fleet instead of showing their
-    example lot, and the pixel lot's sounds (Lumina SFX recordings, sounds/CREDITS.md)."""
+    """What the studio serves, by path: the board, the pixel lot, the lab, the stages' insides, the
+    zeppelin's, the scripts they share, marked live so that they ask this computer for the fleet instead of showing
+    their example lot, and the sounds of the pixel lot, the lab and the stages (Lumina SFX,
+    sounds/CREDITS.md)."""
     html, js = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
     board = studio_page_html()
     data = b"window.FLEET_STUDIO_LIVE = true;\n" + (STUDIO_DIR / "studio-data.js").read_bytes()
     files = {"/": (board, html), "/index.html": (board, html),
-             "/pixel.html": ((STUDIO_DIR / "pixel.html").read_bytes(), html), "/studio-data.js": (data, js)}
-    for f in sorted((STUDIO_DIR / "sounds").glob("lot-*.mp3")):
-        files[f"/sounds/{f.name}"] = (f.read_bytes(), "audio/mpeg")
+             "/pixel.html": ((STUDIO_DIR / "pixel.html").read_bytes(), html), "/studio-data.js": (data, js),
+             "/lab.html": ((STUDIO_DIR / "lab.html").read_bytes(), html),
+             "/stage.html": ((STUDIO_DIR / "stage.html").read_bytes(), html),
+             "/zeppelin.html": ((STUDIO_DIR / "zeppelin.html").read_bytes(), html),
+             "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js)}
+    for place in ("lot", "lab", "stage"):
+        for f in sorted((STUDIO_DIR / "sounds").glob(f"{place}-*.mp3")):
+            files[f"/sounds/{f.name}"] = (f.read_bytes(), "audio/mpeg")
     return files
 
 
@@ -4677,7 +6859,14 @@ def studio_host_ok(host: str, allowed: set) -> bool:
     return bool(name) and name in allowed
 
 
-def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None):
+LAB_POST_MAX = 1_000_000  # bytes: a skill's text and more
+
+
+def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None, desk=None, cfg=None, looks=None):
+    """The studio's answers. It reads for the board and the lot. Only the lab and the insides of
+    the stages and of the zeppelin write: the lab's changes, the line to Hermes, a stage's video
+    deletes and the answers to pitches come as JSON posts from their own pages, with the key they
+    got from this computer (studio_post_ok)."""
     from http.server import BaseHTTPRequestHandler
 
     class Handler(BaseHTTPRequestHandler):
@@ -4693,9 +6882,16 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(body)
+            # Only the studio's own pages may show it in a frame (the lab opens over the lot that
+            # way): another site cannot frame the lab to trick a click.
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            self.send_header("Content-Security-Policy", "frame-ancestors 'self'")
+            try:
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                self.close_connection = True  # the page left while it waited (the lab's line to Hermes waits up to 25 s)
 
         def do_GET(self):
             if not studio_host_ok(self.headers.get("Host", ""), allowed):
@@ -4708,11 +6904,96 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                 with lock:
                     snap = state["snapshot"]
                 return self.send(200, json.dumps(snap, default=str).encode("utf-8"), "application/json")
+            if path == "/api/lab" and cfg is not None:
+                return self.json(200, lab_snapshot(cfg, desk, self.local(), self.keyed()))
+            if path == "/api/stage" and cfg is not None:
+                q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+                name = (q.get("vps") or [""])[0]
+                if not NAME_RE.match(name) or name not in cfg.nodes:
+                    return self.json(404, {"error": f"there is no VPS {name[:40]!r} in fleet.ini"})
+                with lock:
+                    snap = state["snapshot"]
+                writable = desk is not None and (self.local() or self.keyed())
+                try:
+                    out = stage_snapshot(cfg, name, snap, looks, writable)
+                except FleetError as e:
+                    return self.json(409, {"error": str(e)})
+                if self.local() and desk is not None:
+                    out["key"] = desk.key
+                return self.json(200, out)
+            if path == "/api/zeppelin" and cfg is not None:
+                out = zeppelin_snapshot(cfg, desk is not None and (self.local() or self.keyed()))
+                if self.local() and desk is not None:
+                    out["key"] = desk.key
+                return self.json(200, out)
+            if path == "/api/hermes/events" and desk is not None and desk.link is not None:
+                q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+                after = int(number((q.get("after") or ["0"])[0], 0))
+                wait = min(25.0, max(0.0, number((q.get("wait") or ["20"])[0], 20)))
+                if not self.local() and not self.keyed():
+                    return self.json(403, {"error": "this device needs the lab's key"})
+                return self.json(200, desk.link.after(after, wait))
             if path.startswith("/media/") and media_root is not None:
                 f = media_path(media_root, path[len("/media/"):])
                 if f is not None:
                     return self.media(f)
             return self.send(404, b"not found\n", "text/plain; charset=utf-8")
+
+        def json(self, code: int, doc) -> None:
+            self.send(code, json.dumps(doc, default=str).encode("utf-8"), "application/json")
+
+        def local(self) -> bool:
+            """Asked from this computer itself: it may have the lab's key."""
+            return desk is not None and self.client_address[0] in desk.local
+
+        def keyed(self) -> bool:
+            got = self.headers.get("X-Fleet-Lab", "")
+            return desk is not None and bool(got) and hmac.compare_digest(got.encode("utf-8"), desk.key.encode("utf-8"))
+
+        def do_POST(self):
+            if not studio_host_ok(self.headers.get("Host", ""), allowed):
+                return self.send(403, b"fleet studio answers only to this computer's own names\n",
+                                 "text/plain; charset=utf-8")
+            if desk is None or cfg is None:
+                return self.json(404, {"error": "not found"})
+            why = studio_post_ok(self.headers, self.keyed())
+            if why:
+                return self.json(why[0], {"error": why[1]})
+            size = int(number(self.headers.get("Content-Length"), -1))
+            if size < 0 or size > LAB_POST_MAX:
+                return self.json(413, {"error": "too much at once"})
+            try:
+                body = json.loads(self.rfile.read(size).decode("utf-8") or "{}")
+            except (ValueError, UnicodeDecodeError):
+                return self.json(400, {"error": "not JSON"})
+            if not isinstance(body, dict):
+                return self.json(400, {"error": "send one JSON object"})
+            path = self.path.split("?", 1)[0]
+            try:
+                if path == "/api/lab":
+                    return self.json(200, lab_post(cfg, desk, body))
+                if path == "/api/stage":
+                    return self.json(200, stage_post(cfg, looks, body))
+                if path == "/api/zeppelin":
+                    return self.json(200, zeppelin_post(cfg, body))
+                link = desk.link
+                if path.startswith("/api/hermes/") and link is None:
+                    return self.json(409, {"error": "Hermes is not installed on this computer"})
+                if path == "/api/hermes/say":
+                    link.say(str(body.get("text") or ""), str(body.get("context") or ""))
+                elif path == "/api/hermes/answer":
+                    link.answer(str(body.get("id") or ""), body.get("allow") is True)
+                elif path == "/api/hermes/cancel":
+                    link.cancel()
+                elif path == "/api/hermes/new":
+                    link.fresh()
+                elif path == "/api/hermes/start":
+                    link.ensure()
+                else:
+                    return self.json(404, {"error": "not found"})
+                return self.json(200, {"ok": True, "state": link.state()})
+            except FleetError as e:
+                return self.json(409, {"error": str(e)})
 
         def media(self, f: Path):
             """A video or a picture, whole or the part a player asks for (Range)."""
@@ -4762,6 +7043,610 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
     return Handler
 
 
+# --------------------------------------------------------------------------- the lab in the studio
+
+LAB_SPEND_DAYS = 7
+_spend_seen: dict = {}
+
+
+def lab_spend(cfg: Config, days: int = LAB_SPEND_DAYS) -> dict:
+    """What each channel's videos used in the last days, from the jobs `fleet pull` collected:
+    the jobs, the failed ones, and about how many dollars of usage Claude Code counted."""
+    index = cfg.results_dir / "index.jsonl"
+    if not index.exists():
+        return {}
+    since = time.time() - days * 86400
+    with index.open("rb") as fh:
+        fh.seek(max(0, index.stat().st_size - 2_000_000))
+        rows = fh.read().decode("utf-8", errors="replace").splitlines()
+    out, seen = {}, set()
+    for row in reversed(rows):
+        try:
+            j = json.loads(row)
+        except ValueError:
+            continue
+        if not isinstance(j, dict) or (parse_stamp(j.get("finished_at")) or 0) < since:
+            continue
+        node, jid = str(j.get("node", "")), str(j.get("id", ""))
+        if (node, jid) in seen or not NAME_RE.match(node) or not ID_RE.match(jid):
+            continue
+        seen.add((node, jid))
+        c = out.setdefault(str(j.get("channel") or "general"), {"jobs": 0, "failed": 0, "usd": 0.0})
+        c["jobs"] += 1
+        c["failed"] += j.get("state") == "failed"
+        res = cfg.results_dir / node / jid / "result.json"
+        try:
+            key = (str(res), res.stat().st_mtime_ns)
+        except OSError:
+            continue
+        if key not in _spend_seen:
+            r = read_json(res, {})
+            _spend_seen[key] = number(r.get("total_cost_usd"), 0) if isinstance(r, dict) else 0
+        c["usd"] = round(c["usd"] + _spend_seen[key], 2)
+    if len(_spend_seen) > 5000:
+        _spend_seen.clear()
+    return out
+
+
+def hermes_skill_list(exe: str, home) -> list:
+    """The director's skills: its own folder's, then the ones its external_dirs add (the fleet's)."""
+    dirs = [Path(home) / "skills"] if home else []
+    ext = hermes_get(exe, "skills.external_dirs")
+    for x in ext if isinstance(ext, list) else [ext] if isinstance(ext, str) and ext.strip() else []:
+        dirs.append(Path(os.path.expandvars(os.path.expanduser(str(x)))))
+    out, names = [], set()
+    for base in dirs:
+        if not base.is_dir():
+            continue
+        for top, sub, files in os.walk(base):
+            if len(Path(top).relative_to(base).parts) >= 4:
+                sub[:] = []
+            sub[:] = sorted(s for s in sub if not s.startswith("."))
+            for fname in ("SKILL.md", "SKILL.md.off"):
+                if fname not in files:
+                    continue
+                f = Path(top) / fname
+                try:
+                    front = split_front(f.read_text(encoding="utf-8-sig", errors="replace")[:20000])[0]
+                except OSError:
+                    continue
+                name = str(front.get("name") or f.parent.name)
+                if name in names:
+                    continue
+                names.add(name)
+                lab_made = (f.parent / LAB_MARK).exists()
+                out.append({"name": name, "about": str(front.get("description") or "")[:300],
+                            "version": str(front.get("version") or ""), "on": fname == "SKILL.md",
+                            "from": "lab" if lab_made else "fleet" if REPO_ROOT in f.parents else "hermes"})
+            if len(out) >= 300:
+                return out
+    return out
+
+
+def hermes_acp_ok(exe: str) -> tuple:
+    """(can Hermes talk the Agent Client Protocol, what `hermes acp --check` said)."""
+    try:
+        r = hermes_cmd(exe, "acp", "--check", timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return False, str(e)[:300]
+    said = (text(r.stdout) + "\n" + text(r.stderr)).strip()
+    return r.returncode == 0 and "OK" in said, said[-300:]
+
+
+def hermes_lab_info(exe) -> dict:
+    """Hermes, as the lab shows it: its model, its skills and its routines."""
+    if not exe:
+        return {"found": False, "why": "Hermes is not installed on this computer"}
+    home = director_home(exe)
+    if not home:
+        return {"found": True, "profile": False,
+                "why": f"the Hermes profile '{HERMES_PROFILE}' does not exist yet: run fleet init"}
+    return {"found": True, "profile": True, "home": str(home), "model": hermes_model(exe),
+            "skills": hermes_skill_list(exe, home), "routines": hermes_routines(home)}
+
+
+LAB_VOICE = ("[The owner is talking to you from the lab in the fleet studio, maybe by voice. Your answer is shown "
+             "there and may be read aloud: keep it short and plain, no tables.{where}]\n\n")
+
+
+def lab_prompt(words: str, context: str = "") -> str:
+    where = f" They are looking at: {lab_text(context, 'the context', 600, one_line=True)}." if context else ""
+    return LAB_VOICE.format(where=where) + words
+
+
+def unprompt(words: str) -> str:
+    """A message without the note lab_prompt put before it."""
+    return re.sub(r"^\[The owner is talking to you from the lab.*?\]\n\n", "", words or "", count=1, flags=re.S)
+
+
+class HermesLink:
+    """The lab's line to Hermes, the director: a new way to talk with it, beside the terminal and
+    Telegram. Live: `hermes -p director acp`, the Agent Client Protocol (JSON-RPC, one message a
+    line on stdin and stdout), which streams Hermes' words and tool calls as they come and asks
+    the lab before a risky command or an edit. Basic, when that Hermes has no ACP support: one
+    `hermes chat -Q -q` per message, resumed by its session id, where a risky command does not run
+    but waits (HERMES_EXEC_ASK). The page follows the events through /api/hermes/events."""
+
+    KEEP = 3000
+
+    def __init__(self, exe: str, saved: Path, cwd: str):
+        self.exe, self.saved, self.cwd = exe, saved, cwd
+        self.cv, self.wlock = threading.Condition(), threading.Lock()
+        self.events, self.n, self.boot = [], 0, random_token(6)
+        self.proc, self.mode, self.why, self.busy = None, "", "", False
+        self.asks, self.waits, self.rid = {}, {}, 0
+        self.err, self.chat, self.replaying = [], None, False
+        self.starting, self.ask_wait = False, 300
+        self.ready = threading.Event()
+        saved_d = read_json(saved, {})
+        self.session = str(saved_d.get("session") or "") if isinstance(saved_d, dict) else ""
+
+    # ---- what the page sees
+    def emit(self, kind: str, **data) -> None:
+        with self.cv:
+            self.n += 1
+            self.events.append(dict(data, kind=kind, n=self.n, t=round(time.time(), 3)))
+            del self.events[:-self.KEEP]
+            self.cv.notify_all()
+
+    def after(self, n: int, wait: float) -> dict:
+        deadline = time.time() + max(0.0, wait)
+        with self.cv:
+            while self.n <= n and time.time() < deadline:
+                self.cv.wait(max(0.05, deadline - time.time()))
+            return {"boot": self.boot, "n": self.n, "state": self.state(),
+                    "events": [e for e in self.events if e["n"] > n]}
+
+    def state(self) -> dict:
+        return {"mode": self.mode, "busy": self.busy, "session": self.session, "why": self.why,
+                "asks": sorted(self.asks), "starting": self.starting}
+
+    def remember(self) -> None:
+        with contextlib.suppress(OSError):
+            self.saved.parent.mkdir(parents=True, exist_ok=True)
+            write_file(self.saved, json.dumps({"session": self.session, "at": now_iso()}) + "\n")
+
+    # ---- starting
+    def ensure(self) -> None:
+        with self.cv:
+            if self.starting or self.mode:
+                return
+            self.starting = True
+            self.ready.clear()
+        threading.Thread(target=self.start, daemon=True).start()
+
+    def start(self) -> None:
+        try:
+            try:  # how long Hermes waits for an answer before it says no (Hermes' default: 300 s)
+                wait = hermes_get(self.exe, "approvals.timeout")
+            except (OSError, subprocess.TimeoutExpired):
+                wait = None
+            ok_wait = isinstance(wait, (int, float)) and not isinstance(wait, bool) and 10 <= wait <= 86400
+            self.ask_wait = int(wait) if ok_wait else 300
+            ok, said = hermes_acp_ok(self.exe)
+            if ok:
+                try:
+                    self.open_live()
+                    return
+                except (FleetError, OSError) as e:
+                    self.stop_proc()
+                    said = str(e)
+            self.mode = "basic"
+            self.why = ("Live mode needs Hermes' ACP support; `hermes acp --check` said: " + said)[:400]
+            self.emit("status", mode="basic", text="Hermes answers each message whole (basic mode)", why=self.why)
+        finally:
+            with self.cv:
+                self.starting = False
+                self.cv.notify_all()
+            self.ready.set()
+
+    def open_live(self) -> None:
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if IS_WINDOWS else {}
+        self.proc = subprocess.Popen([self.exe, "-p", HERMES_PROFILE, "acp"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=self.cwd,
+                                     env=dict(os.environ, HERMES_NONINTERACTIVE="1"), **kw)
+        threading.Thread(target=self.read, args=(self.proc,), daemon=True).start()
+        threading.Thread(target=self.drain, args=(self.proc,), daemon=True).start()
+        self.request("initialize", {"protocolVersion": 1, "clientInfo": {"name": "fleet-lab", "version": VERSION},
+                                    "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False},
+                                                           "terminal": False}}, timeout=180)
+        sid = ""
+        if self.session:
+            self.replaying = True
+            try:  # any answer but an error means it is back (older Hermes answers null)
+                self.request("session/load", {"sessionId": self.session, "cwd": self.cwd, "mcpServers": []},
+                             timeout=180)
+                sid = self.session
+            except FleetError:
+                sid = ""
+            finally:
+                self.replaying = False
+        if not sid:
+            res = self.request("session/new", {"cwd": self.cwd, "mcpServers": []}, timeout=180)
+            sid = str((res or {}).get("sessionId") or "")
+            if not sid:
+                raise FleetError("Hermes started no session")
+        self.session, self.mode, self.why = sid, "live", ""
+        self.remember()
+        self.emit("status", mode="live", text="Live line to Hermes")
+
+    def stop_proc(self) -> None:
+        p, self.proc = self.proc, None
+        if p and p.poll() is None:
+            with contextlib.suppress(OSError):
+                p.kill()
+        if p:
+            with contextlib.suppress(OSError, ValueError):
+                p.stdin.close()
+
+    # ---- the protocol
+    def send(self, msg: dict) -> None:
+        data = (json.dumps(msg, ensure_ascii=False) + "\n").encode("utf-8")
+        with self.wlock:
+            p = self.proc
+            if not p or p.poll() is not None:
+                raise FleetError("Hermes is not running")
+            try:
+                p.stdin.write(data)
+                p.stdin.flush()
+            except OSError as e:
+                raise FleetError(f"cannot reach Hermes: {e}") from None
+
+    def request(self, method: str, params: dict, timeout: float = 60.0):
+        box = {"done": threading.Event()}
+        with self.cv:
+            self.rid += 1
+            rid = self.rid
+            self.waits[rid] = box
+        self.send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        if not box["done"].wait(timeout):
+            with self.cv:
+                self.waits.pop(rid, None)
+            raise FleetError(f"Hermes did not answer {method} in time")
+        if "error" in box:
+            err = box["error"] if isinstance(box["error"], dict) else {"message": str(box["error"])}
+            raise FleetError(f"Hermes: {err.get('message') or err}")
+        return box.get("result")
+
+    def read(self, proc) -> None:
+        for raw in iter(proc.stdout.readline, b""):
+            try:
+                msg = json.loads(raw.decode("utf-8", errors="replace"))
+            except ValueError:
+                continue
+            if isinstance(msg, dict):
+                try:
+                    self.handle(msg)
+                except Exception as e:  # one odd message must not stop the line
+                    self.err.append(f"lab: {type(e).__name__}: {e}")
+        with contextlib.suppress(Exception):  # it ended: let it go
+            proc.stdout.close()
+            proc.wait(10)
+        with self.cv:
+            for box in self.waits.values():
+                box["error"] = {"message": "Hermes stopped"}
+                box["done"].set()
+            self.waits.clear()
+            self.asks.clear()
+            gone = (self.proc is proc or self.proc is None) and self.mode == "live"
+            if gone:
+                self.mode = ""
+        if gone:
+            tail = " ".join(self.err[-3:])[-300:]
+            self.emit("status", mode="", text="Hermes stopped" + (f": {tail}" if tail else ""))
+
+    def drain(self, proc) -> None:
+        for raw in iter(proc.stderr.readline, b""):
+            line = raw.decode("utf-8", errors="replace").strip()
+            if line:
+                self.err = (self.err + [line[:300]])[-40:]
+        with contextlib.suppress(Exception):
+            proc.stderr.close()
+
+    def handle(self, msg: dict) -> None:
+        if "method" in msg and "id" in msg:
+            if msg["method"] == "session/request_permission":
+                self.ask(msg["id"], msg.get("params") or {})
+            else:
+                self.send({"jsonrpc": "2.0", "id": msg["id"],
+                           "error": {"code": -32601, "message": f"the lab does not offer {msg['method']}"}})
+        elif "method" in msg:
+            if msg["method"] == "session/update":
+                self.update((msg.get("params") or {}).get("update") or {})
+        elif "id" in msg:
+            with self.cv:
+                box = self.waits.pop(msg["id"], None)
+            if box:
+                box.update({k: msg[k] for k in ("result", "error") if k in msg})
+                box["done"].set()
+
+    @staticmethod
+    def words(c) -> str:
+        return str(c.get("text") or "") if isinstance(c, dict) and c.get("type") == "text" else ""
+
+    def update(self, u: dict) -> None:
+        kind = u.get("sessionUpdate")
+        if kind == "agent_message_chunk":
+            self.emit("chunk", text=self.words(u.get("content")), replay=self.replaying)
+        elif kind == "user_message_chunk" and self.replaying:  # a live turn's words are already on the page
+            self.emit("you", text=unprompt(self.words(u.get("content"))), replay=True)
+        elif kind == "agent_thought_chunk":
+            self.emit("thought", text=self.words(u.get("content"))[:2000], replay=self.replaying)
+        elif kind in ("tool_call", "tool_call_update"):
+            self.emit("tool", id=str(u.get("toolCallId") or ""), title=str(u.get("title") or "")[:300],
+                      tool=str(u.get("kind") or ""), status=str(u.get("status") or ""), replay=self.replaying)
+        elif kind == "plan":
+            self.emit("plan", entries=[{"text": str(e.get("content") or "")[:200], "status": e.get("status")}
+                                       for e in u.get("entries") or [] if isinstance(e, dict)][:20])
+
+    def ask(self, rid, params: dict) -> None:
+        """Hermes asks before a risky command or an edit: a card in the lab, open as long as Hermes waits
+        for the answer (its approvals.timeout); then Hermes takes it as a no."""
+        tc = params.get("toolCall") or {}
+        opts = [o for o in params.get("options") or [] if isinstance(o, dict)]
+        ids = [str(o.get("optionId")) for o in opts]
+        kinds = {str(o.get("optionId")): str(o.get("kind") or "") for o in opts}
+        allow = "allow_once" if "allow_once" in ids else next((i for i in ids if kinds[i] == "allow_once"), None)
+        deny = "deny" if "deny" in ids else next((i for i in ids if kinds[i].startswith("reject")), None)
+        said, diff = "", None
+        for c in tc.get("content") or []:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "content":
+                said += self.words(c.get("content"))
+            elif c.get("type") == "diff":
+                diff = {"path": str(c.get("path") or ""), "old": str(c.get("oldText") or "")[:20000],
+                        "new": str(c.get("newText") or "")[:20000]}
+        key = f"{self.boot}-{rid}"
+        card = {"id": key, "title": str(tc.get("title") or "Hermes asks")[:300], "tool": str(tc.get("kind") or ""),
+                "text": said[:4000], "diff": diff, "until": round(time.time() + self.ask_wait - 2, 1)}
+        with self.cv:
+            self.asks[key] = dict(card, rid=rid, allow=allow, deny=deny)
+        self.emit("ask", **card)
+        timer = threading.Timer(self.ask_wait, self.expire, args=(key,))
+        timer.daemon = True
+        timer.start()
+
+    def expire(self, key: str) -> None:
+        with self.cv:
+            gone = self.asks.pop(key, None)
+        if gone:
+            self.emit("asked", id=key, answer="expired")
+
+    def answer(self, key: str, allow: bool) -> None:
+        with self.cv:
+            card = self.asks.pop(str(key), None)
+        if not card:
+            raise FleetError("that question is closed: Hermes stopped waiting for the answer")
+        option = card["allow"] if allow else card["deny"]
+        outcome = {"outcome": "selected", "optionId": option} if option else {"outcome": "cancelled"}
+        self.emit("asked", id=card["id"], answer="allowed" if allow else "denied")  # the card closes before Hermes goes on
+        self.send({"jsonrpc": "2.0", "id": card["rid"], "result": {"outcome": outcome}})
+
+    # ---- talking
+    def say(self, words: str, context: str = "") -> None:
+        words = (words or "").strip()
+        if not words:
+            raise FleetError("say something first")
+        if len(words) > 8000:
+            raise FleetError("that message is too long: 8,000 characters at most")
+        with self.cv:
+            if self.busy:
+                raise FleetError("Hermes is still answering: wait, or press Stop")
+            self.busy = True
+        self.emit("you", text=words)
+        threading.Thread(target=self.turn, args=(words, context), daemon=True).start()
+
+    def turn(self, words: str, context: str) -> None:
+        try:
+            self.ensure()
+            if not self.ready.wait(300):
+                raise FleetError("Hermes did not start in time")
+            if not self.mode:  # it stopped since: start it again
+                self.ensure()
+                self.ready.wait(300)
+            prompt = lab_prompt(words, context)
+            if self.mode == "live":
+                res = self.request("session/prompt", {"sessionId": self.session,
+                                                      "prompt": [{"type": "text", "text": prompt}]}, timeout=7200)
+                self.emit("done", stop=str((res or {}).get("stopReason") or "end_turn"))
+            else:
+                self.basic(prompt)
+        except FleetError as e:
+            self.emit("error", text=str(e)[:500])
+        except Exception as e:  # the page must hear about it, whatever it was
+            self.emit("error", text=f"{type(e).__name__}: {e}"[:500])
+        finally:
+            with self.cv:
+                self.busy = False
+                left, self.asks = list(self.asks), {}  # the turn is over: nothing waits for an answer now
+                self.cv.notify_all()
+            for key in left:
+                self.emit("asked", id=key, answer="expired")
+            self.emit("idle")
+
+    def basic(self, prompt: str) -> None:
+        argv = [self.exe, "-p", HERMES_PROFILE, "chat", "-Q", "-q", prompt, "--source", "lab"]
+        if self.session:
+            argv += ["--resume", self.session]
+        kw = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if IS_WINDOWS else {}
+        step = f"basic-{self.n}"
+        self.emit("tool", id=step, title="Hermes is working on it", tool="think", status="in_progress")
+        p = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                             cwd=self.cwd, env=dict(os.environ, HERMES_NONINTERACTIVE="1", HERMES_EXEC_ASK="1"), **kw)
+        self.chat = p
+        try:
+            out, err = p.communicate(timeout=3600)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, err = p.communicate()
+            raise FleetError("Hermes took more than an hour, so the lab stopped it") from None
+        finally:
+            self.chat = None
+            self.emit("tool", id=step, title="Hermes is working on it", tool="think", status="completed")
+        ids = re.findall(r"session_id:\s*(\S+)", text(err))
+        if ids:
+            self.session = ids[-1]
+            self.remember()
+        reply = text(out)
+        if p.returncode != 0 and not reply:
+            raise FleetError(f"hermes chat stopped: {text(err)[-300:] or 'exit ' + str(p.returncode)}")
+        self.emit("chunk", text=reply)
+        self.emit("done", stop="end_turn" if p.returncode == 0 else "cancelled")
+
+    def cancel(self) -> None:
+        if self.mode == "live" and self.busy:
+            self.send({"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": self.session}})
+        elif self.chat and self.chat.poll() is None:
+            self.chat.kill()
+
+    def fresh(self) -> None:
+        """Start a new conversation."""
+        with self.cv:
+            if self.busy:
+                raise FleetError("Hermes is still answering: press Stop first")
+        self.session = ""
+        if self.mode == "live":
+            res = self.request("session/new", {"cwd": self.cwd, "mcpServers": []}, timeout=180)
+            self.session = str((res or {}).get("sessionId") or "")
+        self.remember()
+        self.emit("status", mode=self.mode, text="A new conversation", clear=True)
+
+    def close(self) -> None:
+        if self.chat and self.chat.poll() is None:
+            self.chat.kill()
+        self.stop_proc()
+
+
+class LabDesk:
+    """What the studio needs for the lab: its key, Hermes as the lab sees it, and the line to Hermes."""
+
+    def __init__(self, cfg: Config, local: set):
+        self.cfg, self.local = cfg, set(local)
+        self.key = random_token(24)
+        self.lock = threading.Lock()
+        self.exe = find_hermes()
+        self.info, self.looked, self.looking = {"loading": True}, 0.0, False
+        # Hermes works in this repository, as its terminal.cwd says (fleet init): the runbooks
+        # that SOUL.md and its skills name are at hand, as on Telegram.
+        self.link = HermesLink(self.exe, lab_dir(cfg) / "hermes.json", REPO_ROOT.as_posix()) if self.exe else None
+
+    def hermes(self, fresh: bool = False) -> dict:
+        """Hermes' skills and routines, looked at again in the background at most once a minute."""
+        with self.lock:
+            due = fresh or time.time() - self.looked > 60
+            if due and not self.looking:
+                self.looking = True
+                threading.Thread(target=self.look, daemon=True).start()
+            return self.info
+
+    def look(self) -> None:
+        try:
+            info = hermes_lab_info(self.exe)
+        except Exception as e:  # keep the last look
+            info = dict(self.info, error=str(e)[:300])
+        with self.lock:
+            self.info, self.looked, self.looking = info, time.time(), False
+
+    def close(self) -> None:
+        if self.link:
+            self.link.close()
+
+
+def lab_snapshot(cfg: Config, desk, local: bool, keyed: bool = False) -> dict:
+    """Everything the lab page shows. Only this computer itself gets the key with it."""
+    out = {"generated_at": now_iso(), "fleet_version": VERSION, "file": str(lab_file(cfg)),
+           "writable": desk is not None and (local or keyed),
+           "tools": [{"name": n, "about": t} for n, t in CLAUDE_TOOLS],
+           "vps_skills": [{"name": s.get("name"), "about": s.get("about", ""), "tag": s.get("tag", "")}
+                          for s in skills_listed()],
+           "profile": HERMES_PROFILE}
+    if local and desk is not None:
+        out["key"] = desk.key
+    try:
+        d = load_lab(cfg)
+        chans = plan_channels(cfg)
+    except FleetError as e:
+        return dict(out, error=str(e)[:400])
+    kits = {}
+    for c in chans:
+        k = lab_kit(d, c)
+        kits[c] = {"files": [f["path"] for f in k["files"]], "servers": sorted(k["servers"]), "denied": k["denied"],
+                   "hidden": k["hidden"], "harness": k["harness"]}
+    enabled = [n for n in cfg.nodes.values() if n.enabled]
+    try:
+        rd = load_relays(cfg)
+    except FleetError as e:
+        rd = {"relays": [], "history": [], "error": str(e)[:300]}
+    homes = {c: ", ".join(n.name for n in channel_route(cfg, enabled, c, rd["relays"])[0]) for c in chans}
+    own = {c: [n.name for n in channel_home(enabled, c)[0]] for c in chans}
+    out.update(parts=d["parts"], switches=d["switches"], harness=d["harness"], channels=chans, kits=kits,
+               homes=homes, own=own, proposals=d["proposals"][-30:], history=d["history"][-80:], spend=lab_spend(cfg),
+               nodes=[{"name": n.name, "enabled": n.enabled, "channels": channel_names(n),
+                       "makes": relayed_channels(cfg, n.name, rd["relays"])} for n in cfg.nodes.values()],
+               relays=relay_summary(cfg), relay_history=rd["history"][-40:], relay_error=rd.get("error"))
+    if desk is not None:
+        out["hermes"] = desk.hermes() if desk.exe else {"found": False, "why": "Hermes is not installed on this computer"}
+        out["link"] = desk.link.state() if desk.link else None
+    return out
+
+
+def lab_post(cfg: Config, desk, body: dict) -> dict:
+    """One change from the lab page: the same changes as `fleet lab`, made by the owner."""
+    op = body.get("op")
+    if op in ("approve", "reject"):
+        n = body.get("id")
+        if not isinstance(n, int) or isinstance(n, bool):
+            raise FleetError("which proposal?")
+        said = lab_decide(cfg, n, op == "approve", "the lab")
+    elif op in RELAY_OPS:
+        return relay_post(cfg, body)
+    else:
+        ch = {k: body.get(k) for k in ("op", "kind", "name", "channel", "fields")}
+        with lab_locked(cfg):
+            d = load_lab(cfg)
+            said = lab_apply(cfg, d, ch)
+            lab_note(d, said, "the lab")
+            save_lab(cfg, d)
+        if ch.get("kind") in ("hermes-skill", "routine") and desk is not None and desk.exe:
+            desk.look()  # look at Hermes again now, so the page shows the change at once
+    return {"ok": True, "said": said}
+
+
+def relay_post(cfg: Config, body: dict) -> dict:
+    """A relay from the lab page: a look first (check: true), then the real thing."""
+    what = " ".join(str(body.get("what") or "").split())
+    check = body.get("check") is True
+    if body.get("op") == "relay-end":
+        plan, out, rc = relay_end(cfg, what, by="the lab", dry=check)
+        return {"ok": rc == 0, "said": "\n".join(out), "check": check,
+                "plan": {k: plan[k] for k in ("ends", "narrows", "moves", "stays", "notes")}}
+    to = body.get("to")
+    plan, out, rc = relay_start(cfg, what, to, str(body.get("why") or ""), by="the lab",
+                                anyway=body.get("anyway") is True, dry=check)
+    keep = {k: plan[k] for k in ("what", "node", "to", "moves", "stays", "hard", "soft", "notes", "targets")}
+    keep["channels"] = [{"channel": c["channel"], "from": c["from"], "to": c["to"], "slug": c["slug"],
+                         "keys": sorted(c["keys"]["values"]), "missing": c["keys"]["missing"],
+                         "never": c["keys"]["never"]} for c in plan["channels"]]
+    return {"ok": rc == 0, "said": "\n".join(out), "check": check, "plan": keep}
+
+
+def studio_post_ok(headers, keyed: bool):
+    """None when a post may change something, else (HTTP code, why not). A post must come from the
+    studio's own pages (the lab, a stage's inside): its Origin is this studio, it is JSON (so another
+    site's page cannot send it without asking first, and the studio never says yes), and it carries
+    the lab's key."""
+    host = headers.get("Host", "")
+    if headers.get("Origin", "") != f"http://{host}":
+        return 403, "the lab takes changes only from its own page"
+    if headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+        return 415, "send JSON"
+    if not keyed:
+        return 403, ("this device needs the lab's key: open the lab address that fleet studio printed, "
+                     "the one that ends in #key=..., then the stage from there")
+    return None
+
+
 def studio_server(host: str, port: int, handler):
     from http.server import ThreadingHTTPServer
 
@@ -4798,8 +7683,101 @@ def tailscale_self():
     return ips[0], str(me.get("DNSName") or "").rstrip(".").lower()
 
 
+def video_rows(cfg: Config, n: Node) -> tuple:
+    """(the VPS's finished jobs, its space report or None, why there is none)."""
+    try:
+        space, err = fetch_space(cfg, n), None
+    except FleetError as e:
+        space, err = None, str(e)
+    return stage_videos(cfg, n.name, space), space, err
+
+
+def cmd_videos(cfg: Config, a) -> int:
+    words = [w for w in (a.args or []) if w.strip()]
+    act = words[0] if words and words[0] in ("list", "delete", "free", "restore", "bin") else "list"
+    rest = words[1:] if words and words[0] == act else words
+    bin_purge(cfg)
+    if act == "list":
+        nodes = resolve_targets(cfg, ",".join(rest) or "all")
+        res = parallel(nodes, lambda n: video_rows(cfg, n), max_workers=5)
+        out, rc = {}, 0
+        for n in nodes:
+            got = res[n.name]
+            if isinstance(got, Exception):
+                got = (stage_videos(cfg, n.name, None), None, str(got))
+            rows, space, err = got
+            out[n.name] = {"videos": rows, "space": space, "error": err}
+            rc = rc or (1 if err else 0)
+        if a.json:
+            print(json.dumps(out, indent=2, default=str))
+            return rc
+        for name, d in out.items():
+            sp = d["space"] or {}
+            disk, mem = sp.get("disk") or {}, sp.get("mem") or {}
+            head = f"{name}:"
+            if disk:
+                head += (f" disk {size_words(number(disk.get('used_kb'), 0) * 1024)} used of "
+                         f"{size_words(number(disk.get('total_kb'), 0) * 1024)}, {size_words(number(disk.get('free_kb'), 0) * 1024)} free")
+            if mem.get("total_kb"):
+                used = number(mem.get("total_kb"), 0) - number(mem.get("available_kb"), 0)
+                head += f"; memory {size_words(used * 1024)} used of {size_words(number(mem.get('total_kb'), 0) * 1024)}"
+            print(head + (f"  ({d['error']})" if d["error"] else ""))
+            for v in d["videos"]:
+                where = ("on the VPS" + ("" if v.get("pulled") else ", NOT PULLED yet") if v.get("on_vps") else "") + \
+                    (" and here" if v.get("on_vps") and v.get("on_pc") else "here only" if v.get("on_pc") else "")
+                size = size_words(max(v.get("vps_bytes") or 0, v.get("pc_bytes") or 0))
+                print(f"  {v['id']}  {str(v.get('state') or ''):<6} {size:>8}  {where:<34} {v.get('channel') or '-'}: "
+                      f"{(v.get('title') or '')[:60]}")
+            if not d["videos"]:
+                print("  no finished video")
+        items = bin_items(cfg)
+        if items:
+            print(f"In the bin: {len(items)} video(s), {size_words(sum(i['bytes'] for i in items))} "
+                  f"(fleet videos bin; each goes for good {BIN_DAYS} days after it was deleted)")
+        return rc
+    if act == "bin":
+        items = bin_items(cfg, rest[0] if rest else "")
+        if a.empty:
+            if not a.yes:
+                print(f"This deletes {len(items)} video(s) ({size_words(sum(i['bytes'] for i in items))}) for good. "
+                      "Add --yes to do it.")
+                return 2
+            count, size = bin_empty(cfg, rest[0] if rest else "")
+            print(f"Deleted {count} video(s) from the bin for good ({size_words(size)}).")
+            return 0
+        if a.json:
+            print(json.dumps(items, indent=2))
+            return 0
+        if not items:
+            print("The bin is empty.")
+        for i in items:
+            print(f"  {i['node']}/{i['id']}  {size_words(i['bytes']):>8}  goes for good {i['purge_at'][:10]}  "
+                  f"{i.get('channel') or '-'}: {i['title'][:60]}")
+        if items:
+            print("Bring one back: fleet videos restore VPS JOB_ID. Delete them now: fleet videos bin --empty --yes")
+        return 0
+    if len(rest) < 2:
+        raise FleetError(f"usage: fleet videos {act} VPS JOB_ID [JOB_ID ...]" + (" --yes" if act != "restore" else ""))
+    name, ids = rest[0], rest[1:]
+    if act in ("delete", "free") and not a.yes:
+        what = ("deletes it from the VPS (after this computer has it) and puts this computer's copy in the bin for "
+                f"{BIN_DAYS} days") if act == "delete" else "deletes it from the VPS only, once this computer has it"
+        print(f"This {what}: {', '.join(name + '/' + i for i in ids)}. Add --yes to do it.")
+        return 2
+    rc = 0
+    for jid in ids:
+        try:
+            print(video_restore(cfg, name, jid) if act == "restore" else
+                  video_delete(cfg, name, jid, by="command", keep_here=act == "free"))
+        except FleetError as e:
+            print(f"{name}/{jid}: {e}", file=sys.stderr)
+            rc = 1
+    return rc
+
+
 def cmd_studio(cfg: Config, a) -> int:
-    """Serve the studio page: every VPS as a sound stage, seen from above. It only reads."""
+    """Serve the studio pages: the board, the pixel lot, every VPS as a sound stage seen from
+    above, and the lab. Only the lab changes anything, and only what the next jobs get."""
     if a.every < 5:
         raise FleetError("--every must be at least 5 seconds")
     if a.json:
@@ -4811,6 +7789,8 @@ def cmd_studio(cfg: Config, a) -> int:
         shown = dns or host
     else:
         host, allowed, shown = "127.0.0.1", LOOPBACK_NAMES, "127.0.0.1"
+    desk = LabDesk(cfg, {"127.0.0.1", "::1", host})
+    looks = StageLooks(cfg)
     lock, stop = threading.Lock(), threading.Event()
     state = {"snapshot": {"generated_at": None, "every": a.every, "fleet_version": VERSION,
                           "nodes": [dict(studio_base(n), pending=True) for n in cfg.nodes.values() if n.enabled]}}
@@ -4828,15 +7808,23 @@ def cmd_studio(cfg: Config, a) -> int:
             stop.wait(a.every)
 
     try:
-        srv = studio_server(host, a.port, studio_handler(studio_files(), state, lock, allowed, cfg.results_dir))
+        srv = studio_server(host, a.port, studio_handler(studio_files(), state, lock, allowed, cfg.results_dir,
+                                                         desk, cfg, looks))
     except OSError as e:
         raise FleetError(f"cannot open the studio on {host}:{a.port} ({e.strerror or e}). "
                          f"Another program may use that port: pick another with --port") from None
     threading.Thread(target=look, daemon=True).start()
     url = f"http://{shown}:{srv.server_address[1]}/"
-    print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html)\n"
-          f"It looks at the VPSs every {a.every} seconds and only watches: it changes nothing.\n"
-          "Press Ctrl+C to stop it.", flush=True)
+    print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
+          f"It looks at the VPSs every {a.every} seconds. Only three places change anything, and only\n"
+          "from this computer: the lab (what the next jobs get), the inside of a stage, where you\n"
+          "can delete a video (its VPS lets it go once this computer has it, and this computer keeps\n"
+          f"its copy in a bin for {BIN_DAYS} days), and the zeppelin, where you answer Hermes' pitches.", flush=True)
+    if a.tailnet:
+        print(f"To use the lab, the stages' insides and the zeppelin on another of your devices, open {url}lab.html#key={desk.key}\n"
+              "and go on from there. Keep that address to yourself: it lets the device change the lab,\n"
+              "delete videos, answer pitches and talk to Hermes (it works until the studio stops).", flush=True)
+    print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser
         opener = threading.Timer(0.5, lambda: webbrowser.open(url))
@@ -4848,6 +7836,7 @@ def cmd_studio(cfg: Config, a) -> int:
         print("\nFleet studio stopped.")
     finally:
         stop.set()
+        desk.close()
         srv.server_close()
     return 0
 
@@ -4901,6 +7890,24 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("to_node", metavar="TO")
     s.add_argument("job_ids", nargs="*", metavar="JOB_ID", help="the jobs to move (default: every queued job on FROM)")
     s.add_argument("--dry-run", action="store_true", help="show what would move, move nothing")
+    s = sp.add_parser("videos", help="each VPS's finished videos: where they are and their size; delete, free or restore",
+                      usage="fleet videos [TARGETS] | delete VPS JOB_ID... --yes | free VPS JOB_ID... --yes | "
+                            "restore VPS JOB_ID... | bin [VPS] [--empty --yes]")
+    s.add_argument("args", nargs="*", metavar="WORDS")
+    s.add_argument("--yes", action="store_true", help="delete or free: do it (without it, say what it would do)")
+    s.add_argument("--empty", action="store_true", help="bin: delete what is in it for good")
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("relay", help="move a VPS's or a channel's work to other VPSs, from its next video on, "
+                                    "through this computer (only when you ask)",
+                      usage="fleet relay [show | WHAT to TARGETS | end WHAT | propose ... | history]")
+    s.add_argument("args", nargs="*", metavar="WORDS",
+                   help="WHAT to TARGETS: WHAT is a VPS (its channels) or a channel; TARGETS is a VPS, several "
+                        "(vps2,vps3) or all (every other VPS). end WHAT: the channel, or the VPS it came from")
+    s.add_argument("--why", help="why, in a sentence: kept with the relay (needed to propose one)")
+    s.add_argument("--dry-run", action="store_true", help="check it on the VPSs and say what would happen; change nothing")
+    s.add_argument("--anyway", action="store_true", help="start it although a VPS skill is missing on a new VPS")
+    s.add_argument("--by", help="propose: who proposes it (default: Hermes)")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("pause", help="stop starting new jobs on nodes")
     s.add_argument("targets")
     s.add_argument("--reason", default="")
@@ -4952,6 +7959,35 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--at", type=int, help="add: its place in the list (default: the end)")
     s.add_argument("--to", help="move: its new place, 1 for the top")
     s.add_argument("--json", action="store_true")
+    s = sp.add_parser("lab", help="the lab: the skills, subagents, standing orders, MCP servers, tools and harness "
+                                  "settings each channel's jobs get, Hermes' skills and routines, and proposals")
+    s.add_argument("action", nargs="?", default="show",
+                   choices=["show", "kit", "add", "edit", "remove", "on", "off", "run", "set", "propose", "approve",
+                            "reject", "history"],
+                   help="show (the default); kit CHANNEL: what its jobs get; add, edit, remove KIND NAME; on, off "
+                        "KIND NAME [--channel C]; run routine NAME; set [--channel C] model=opus budget=5 ...; "
+                        "propose ACTION ... --why W (for Hermes: it waits for the owner); approve N; reject N; history")
+    s.add_argument("args", nargs="*", metavar="KIND NAME|SETTING=VALUE|NUMBER",
+                   help=f"KIND is one of {', '.join(LAB_KINDS)}")
+    s.add_argument("--channel", action="append", help="on, off, set: one channel; add, edit: only these channels "
+                                                      "(once each, or a comma list)")
+    s.add_argument("--about", help="add, edit: what it does and when to use it, in a sentence")
+    s.add_argument("--body", help="add, edit: its text (a skill's instructions, a subagent's prompt, the orders)")
+    s.add_argument("--file", help="add, edit: read its text from this file (a whole SKILL.md works too)")
+    s.add_argument("--tools", help="add, edit agent: the tools it may use, like \"Read, Grep, Bash(ffmpeg *)\"")
+    s.add_argument("--model", help="add, edit agent: sonnet, opus, haiku, inherit or a model id")
+    s.add_argument("--type", choices=MCP_TYPES, help="add, edit mcp: stdio (the default), http or sse")
+    s.add_argument("--command", help="add, edit mcp: the program that starts it, like npx")
+    s.add_argument("--args", dest="args_", help="add, edit mcp: the command's arguments, like --args=\"-y @brave/brave-search-mcp-server\" "
+                                                "(with the = sign when they start with -)")
+    s.add_argument("--url", help="add, edit mcp: an http or sse server's address")
+    s.add_argument("--env", action="append", help="add, edit mcp: NAME=${VARIABLE}, a variable from the VPS's "
+                                                  "provider file (once each)")
+    s.add_argument("--header", action="append", help="add, edit mcp: NAME=VALUE with a ${VARIABLE} in it")
+    s.add_argument("--off", action="store_true", help="add: add it switched off")
+    s.add_argument("--why", help="propose: why, in a sentence, for the owner")
+    s.add_argument("--by", help="propose: who proposes it (default: Hermes)")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("trends", help="the trend looker: what is rising on YouTube in each channel's niche, and the "
                                      "videos Hermes pitches on it")
     s.add_argument("action", nargs="?", default="show",
@@ -4996,7 +8032,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("report", help="the daily report: what was made, what went wrong, what needs you")
     s.add_argument("--hours", type=float, default=24.0, help="how far back to look (default: %(default)s)")
     s.add_argument("--json", action="store_true")
-    s = sp.add_parser("studio", help="watch every VPS at work in your browser (it only watches)")
+    s = sp.add_parser("studio", help="watch every VPS at work in your browser, and the lab")
     s.add_argument("--port", type=int, default=STUDIO_PORT, help="default: %(default)s")
     s.add_argument("--tailnet", action="store_true",
                    help="open it on this computer's Tailscale address, so your phone can watch too")
@@ -5051,8 +8087,9 @@ def build_parser() -> argparse.ArgumentParser:
 COMMANDS = {
     "list": cmd_list, "ping": cmd_ping, "status": cmd_status, "health": cmd_health, "dispatch": cmd_dispatch,
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "retry": cmd_retry, "handover": cmd_handover,
+    "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
-    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "trends": cmd_trends, "publish": cmd_publish, "studio": cmd_studio,
+    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "studio": cmd_studio,
     "exec": cmd_exec,
     "sync": cmd_sync, "restart": cmd_restart, "reboot": cmd_reboot, "bootstrap": cmd_bootstrap,
     "lockdown": cmd_lockdown, "provider": cmd_provider, "skills": cmd_skills, "secrets": cmd_secrets, "ssh-config": cmd_ssh_config,
@@ -5073,6 +8110,24 @@ def subcommand_index(argv: list):
     return None
 
 
+def words_first(args: list, flags: set) -> list:
+    """A subcommand's words before its options. Python 3.12's argparse takes words after an
+    option, like `fleet lab set --channel History turns=300`; 3.9 to 3.11 refuse them."""
+    if "--" in args:
+        return args
+    words, opts, j = [], [], 0
+    while j < len(args):
+        t = args[j]
+        if t.startswith("-") and len(t) > 1:
+            take = 1 if t in flags or "=" in t else 2
+            opts += args[j:j + take]
+            j += take
+        else:
+            words.append(t)
+            j += 1
+    return words + opts
+
+
 def parse_cli(argv: list) -> argparse.Namespace:
     """For `fleet exec`, everything after the first `--` is the remote command,
     so options such as --root work before or after the node names."""
@@ -5087,6 +8142,12 @@ def parse_cli(argv: list) -> argparse.Namespace:
     if (i is not None and argv[i] == "skills" and len(argv) > i + 1 and not argv[i + 1].startswith("-")
             and argv[i + 1] not in ("list", "check", "install")):
         argv = argv[:i + 1] + ["check"] + argv[i + 1:]  # `fleet skills vps1` checks vps1's skills
+    if i is not None and argv[i] == "lab":
+        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--off", "--json", "-h", "--help"})
+    if i is not None and argv[i] == "relay":
+        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--dry-run", "--anyway", "--json", "-h", "--help"})
+    if i is not None and argv[i] == "videos":
+        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--yes", "--empty", "--json", "-h", "--help"})
     a = build_parser().parse_args(argv)
     if a.cmd == "exec":
         a.command = command

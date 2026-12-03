@@ -94,6 +94,8 @@ nav:
   - Running the fleet:
       - Everyday use: operations/everyday.md
       - The studio: operations/studio.md
+      - The lab: operations/lab.md
+      - The relay: operations/relay.md
       - Work schedule: operations/schedule.md
       - Week plan: operations/week-plan.md
       - Trend looker: operations/trends.md

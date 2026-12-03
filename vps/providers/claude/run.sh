@@ -25,6 +25,20 @@ if [[ -f "$ENV_FILE" ]]; then
   . "$ENV_FILE"
   set +a
 fi
+# A channel relayed here from another VPS (`fleet relay` on the home machine) brings the keys
+# its MCP servers name, in its own folder: NAME=<base64> lines. They are for its jobs only, and
+# they never hold the Claude credentials: this VPS works on its own Claude account.
+if [[ -n "${FLEET_RELAY_ENV:-}" && -f "$FLEET_RELAY_ENV" ]]; then
+  while IFS= read -r _line || [[ -n "$_line" ]]; do
+    if [[ "${_line%$'\r'}" =~ ^([A-Za-z_][A-Za-z0-9_]{0,99})=([A-Za-z0-9+/]*={0,2})$ ]]; then
+      _name="${BASH_REMATCH[1]}" _value="${BASH_REMATCH[2]}"
+      [[ "$_name" =~ ^(CLAUDE_|ANTHROPIC_|FLEET_) ]] && continue
+      [[ "$_name" =~ ^(PATH|HOME|USER|LOGNAME|SHELL|PWD|TMPDIR|IFS|ENV|BASH_ENV|LD_PRELOAD|LD_LIBRARY_PATH|NODE_OPTIONS|PYTHONPATH|PYTHONHOME)$ ]] && continue
+      export "$_name=$(printf '%s' "$_value" | base64 -d 2>/dev/null)"
+    fi
+  done <"$FLEET_RELAY_ENV"
+  unset _line _name _value
+fi
 export PATH="$HOME/.local/bin:$PATH"
 # Ride out short rate limits and capacity errors (429, 529) instead of failing.
 # A usage limit that lasts longer than the wait cap ends the session; the
@@ -91,12 +105,30 @@ answer questions during the run, so make reasonable decisions and note them. End
 plain-text summary of what you produced and where; it is saved as ./output/SUMMARY.txt, so do \
 not create a file with that name yourself."
 
-# Name the fleet's skills that this VPS has (vps/skills/skills.json, `fleet skills install`).
+# skill_off <name>: the job's settings turn this skill off. The lab on the home
+# machine does that with skillOverrides in .claude/settings.local.json, which
+# Claude Code reads before .claude/settings.json.
+skill_off() {
+  local f v
+  for f in .claude/settings.local.json .claude/settings.json; do
+    [[ -f "$f" ]] || continue
+    v="$(jq -r --arg n "$1" '(.skillOverrides? // {}) | if type == "object" then .[$n] // empty else empty end' \
+           "$f" 2>/dev/null || true)"
+    if [[ -n "$v" ]]; then
+      [[ "$v" == "off" ]] && return 0
+      return 1
+    fi
+  done
+  return 1
+}
+
+# Name the fleet's skills that this VPS has (vps/skills/skills.json, `fleet skills install`),
+# leaving out the ones this job turns off.
 SKILLS_LIST="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/skills/skills.json"
 skills=""
 if [[ -f "$SKILLS_LIST" ]]; then
   while IFS=$'\t' read -r sname sabout; do
-    if [[ -f "$HOME/.claude/skills/$sname/.fleet-skill.json" ]]; then
+    if [[ -f "$HOME/.claude/skills/$sname/.fleet-skill.json" ]] && ! skill_off "$sname"; then
       skills+="${skills:+; }$sname (${sabout:-see its SKILL.md})"
     fi
   done < <(jq -r '.skills[]? | [.name, (.about // "")] | @tsv' "$SKILLS_LIST" 2>/dev/null || true)

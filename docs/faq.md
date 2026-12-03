@@ -30,13 +30,17 @@ at its usage limit. See [Queue work](operations/everyday.md#queue-work).
 
 **Can I move work to another VPS?**
 Yes, when you say so. Ask the director (*"Move vps2's waiting jobs to vps4"*) or run
-`fleet handover vps2 vps4`. To give a channel to another VPS for good, change `channels`
-in your inventory. See [Move work to another VPS](operations/everyday.md#move-work-to-another-vps).
+`fleet handover vps2 vps4`. To send its next videos to another VPS too, until you end
+it, use the relay: `fleet relay vps2 to vps4`, or the relay switchboard in the lab. Its
+skills, MCP servers and harness go with the work, and a video that has started finishes
+where it started. To give a channel to another VPS for good, change `channels` in your
+inventory. See [Move work to another VPS](operations/everyday.md#move-work-to-another-vps)
+and [The relay](operations/relay.md).
 
 **What happens when a Claude account reaches its usage limit?**
 That VPS waits for the reset, then continues the interrupted job where it stopped. New
-jobs for its channel wait there too, unless you move them with `fleet handover`. See
-[Usage limits](operations/usage-limits.md).
+jobs for its channel wait there too, unless you move them with `fleet handover` or
+`fleet relay`. See [Usage limits](operations/usage-limits.md).
 
 **Where are my videos?**
 In `fleet-results/<vps>/<job-id>/output/` in your home folder, once they are pulled.

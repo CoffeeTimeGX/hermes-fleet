@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Hermes Fleet Zeppelin</title>
+<meta name="description" content="Inside the zeppelin over your video fleet's lot: what rises on YouTube in your channels' niches, and Hermes' pitches on it, to answer go, shift or drop.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Inside the zeppelin: the trend looker's gondola. It runs on your PC beside Hermes, never on a
+   VPS. What it found rising on YouTube in each channel's niche, the videos Hermes pitches on it,
+   and when it looks. An answer here is yours, the same as "go 3", "shift 3" or "drop 3" to Hermes;
+   nothing else here starts, stops or moves a job. */
+:root {
+  --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
+  --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
+  --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --zep: #2f7f7a;
+  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #13120f; --panel: #1d1b17; --ink: #f0eadc; --ink-soft: #aaa192; --edge: #403a30; --hole: #2b271f;
+    --gold: #ebc061; --on: #4cc184; --off: #8b918d; --some: #f0b23e; --bad: #ff5b4b; --zep: #46a8a1;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+* { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1480px; margin: 0 auto; padding: 18px max(16px, env(safe-area-inset-right, 0px)) 40px max(16px, env(safe-area-inset-left, 0px)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.eyebrow { font: 600 12px/1 var(--font-pixel); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 6px; }
+h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); }
+h1 .no { color: var(--zep); }
+.lede { margin-top: 6px; color: var(--ink-soft); max-width: 72ch; }
+.views { display: inline-flex; border: 2px solid var(--ink); background: var(--panel); box-shadow: 3px 3px 0 var(--ink); }
+.views a, .views span { font: 600 15px/1 var(--font-pixel); padding: 9px 14px; color: var(--ink); text-decoration: none; }
+.views a:hover { background: var(--hole); }
+.views span[aria-current] { background: var(--zep); color: #fff; }
+.notice { padding: 9px 12px; border: 2px dashed var(--edge); background: var(--panel); font-size: 13px; }
+.notice.lost { border: 2px solid var(--bad); }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1120px) { .stage { grid-template-columns: minmax(0, 1.05fr) minmax(420px, 1fr); } .bay { position: sticky; top: 12px; } }
+.bay { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.film { position: relative; background: var(--film); padding: 12px; border-radius: 4px; border: 2px solid #000; }
+.screen { position: relative; margin: 0 auto; width: fit-content; max-width: 100%; }
+#room { display: block; image-rendering: pixelated; image-rendering: crisp-edges; touch-action: manipulation; }
+#room.point { cursor: pointer; }
+.hud { position: absolute; top: 8px; display: flex; gap: 5px; align-items: center; }
+.hud-l { left: 8px; } .hud-r { right: 8px; }
+.badge { font: 600 12px/1 var(--font-pixel); background: #111; color: #fff; padding: 5px 7px 4px; border: 2px solid #fff; letter-spacing: .06em; text-transform: uppercase; }
+.badge.live::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: #7dffb0; animation: blink 1.2s steps(2, jump-none) infinite; }
+.badge.lost { background: #6b1d16; }
+.hbtn { font: 600 12px/1 var(--font-pixel); color: #fff; background: #111; border: 2px solid #fff; padding: 5px 7px 4px; cursor: pointer; white-space: nowrap; }
+.hbtn:hover { background: #2a2a2a; }
+.hbtn[aria-pressed="true"] { background: #fff; color: #111; }
+.hbtn.exit { border-color: #f2c230; color: #f2c230; }
+.hbtn.exit:hover { background: #f2c230; color: #111; }
+@media (max-width: 560px) { .hud .badge, .hud .hbtn { font-size: 10px; padding: 3px 5px 2px; } .hud { gap: 3px; } .hud-r { flex-direction: column; align-items: flex-end; } }
+.nametag { position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap;
+  font: 600 12px/1.1 var(--font-pixel); background: #0c1114; color: #e9fbfc; border: 2px solid var(--zep); padding: 4px 6px 3px; }
+.nametag span { color: #7dffb0; font-weight: 500; }
+.caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; color: var(--ink-soft); font-size: 12.5px; }
+.caption b { font: 600 13px/1.2 var(--font-pixel); color: var(--ink); letter-spacing: .04em; }
+@keyframes blink { 50% { opacity: .15; } }
+html.stage-full .wrap { max-width: none; padding: 0 0 40px; }
+html.stage-full .top { display: none; }
+html.stage-full .stage { display: contents; }
+html.stage-full .bay { position: static; order: -1; }
+html.stage-full .wrap > :not(.stage), html.stage-full .console, html.stage-full .caption { width: min(1448px, calc(100% - 32px)); justify-self: center; }
+html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
+
+.console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--hole); }
+.tabs button { font: 600 14px/1 var(--font-pixel); padding: 9px 12px 8px; border: 0; border-right: 2px solid var(--edge); background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.tabs button:hover { background: var(--panel); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--page); box-shadow: inset 0 -4px 0 var(--zep); }
+.tabs .n { font: 600 11px/1 var(--font-mono); background: var(--bad); color: #fff; padding: 2px 5px; border-radius: 8px; }
+.tabs .n.calm { background: var(--edge); color: var(--ink); }
+.body { padding: 14px; min-width: 0; max-height: min(78vh, 900px); overflow: auto; scrollbar-width: thin; }
+.pane { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.pane h2 { font: 700 20px/1.1 var(--font-pixel); display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.pane h2 small { font: 500 12.5px/1.3 var(--font-mono); color: var(--ink-soft); }
+.pane h3.sec { font: 700 16px/1.1 var(--font-pixel); margin-top: 6px; padding-bottom: 5px; border-bottom: 2px solid var(--edge); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.intro { color: var(--ink-soft); font-size: 13px; }
+.intro code, .hint code, .card code, .meta code, .about code, .err code { font-size: .95em; background: var(--hole); padding: 0 3px; overflow-wrap: anywhere; }
+.list { display: grid; gap: 8px; }
+.empty { color: var(--ink-soft); font-size: 13px; padding: 10px; border: 2px dashed var(--edge); }
+.card { border: 2px solid var(--edge); background: var(--page); padding: 9px 10px; display: grid; gap: 6px; min-width: 0; }
+.card.focus { border-color: var(--zep); box-shadow: 0 0 0 2px var(--zep); }
+.card .row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.card .name { font: 700 15px/1.15 var(--font-pixel); overflow-wrap: anywhere; }
+.card .about { font-size: 13px; overflow-wrap: anywhere; }
+.card .meta, p.meta { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
+.card .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.dot { width: 11px; height: 11px; background: var(--c, var(--zep)); flex: none; border: 1px solid var(--ink); }
+.state { font: 600 11px/1 var(--font-pixel); padding: 3px 6px 2px; border: 2px solid currentColor; text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
+.state.on { color: var(--on); } .state.off { color: var(--off); } .state.some { color: var(--some); } .state.bad { color: var(--bad); }
+.loc { font: 500 11.5px/1 var(--font-mono); padding: 4px 6px 3px; border: 1px solid var(--edge); color: var(--ink-soft); white-space: nowrap; }
+.btn { font: 600 13px/1 var(--font-pixel); padding: 7px 10px 6px; border: 2px solid var(--ink); background: var(--panel); cursor: pointer; box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--hole); }
+.btn:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.btn.go { background: var(--ink); color: var(--page); }
+.btn.go:hover:not(:disabled) { background: var(--zep); border-color: var(--zep); }
+.btn.go.sure { background: var(--zep); border-color: var(--zep); color: #fff; }
+.btn.warn { border-color: var(--bad); color: var(--bad); box-shadow: 2px 2px 0 var(--bad); }
+.btn.warn.sure, .btn.sure { background: var(--bad); color: #fff; border-color: var(--bad); }
+.btn.small { font-size: 12px; padding: 5px 7px 4px; }
+.btn:disabled { opacity: .45; cursor: default; }
+.err { color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
+.hint { color: var(--ink-soft); font-size: 12.5px; }
+.sum { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-soft); }
+.sum b { font: 700 19px/1 var(--font-pixel); color: var(--ink); margin-right: 5px; }
+.find { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 6px 0 0; border-top: 1px dashed var(--edge); font-size: 13px; overflow-wrap: anywhere; }
+.find .vph { font: 600 14px/1.2 var(--font-pixel); white-space: nowrap; color: var(--ink-soft); }
+.find.up .vph { color: var(--on); }
+.find.up .vph::before { content: "▲ "; }
+.swaps { margin: 0; padding-left: 18px; font-size: 12.5px; display: grid; gap: 3px; }
+.rules { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.meter { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 10px; align-items: center; font-size: 13px; }
+.meter b { font: 600 14px/1.2 var(--font-pixel); }
+.meter .track { height: 16px; border: 2px solid var(--ink); background: var(--hole); position: relative; overflow: hidden; }
+.meter .track i { position: absolute; inset: 0 auto 0 0; background: var(--zep); }
+.meter.warn .track i { background: var(--some); } .meter.bad .track i { background: var(--bad); }
+.meter .num { grid-column: 2; color: var(--ink-soft); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.looks { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.looks th, .looks td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--edge); vertical-align: top; overflow-wrap: anywhere; }
+.looks th { font: 600 12px/1.2 var(--font-pixel); color: var(--ink-soft); }
+.looks td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.foot { color: var(--ink-soft); font-size: 12.5px; }
+.foot code { font-size: .95em; }
+@media (prefers-reduced-motion: reduce) { .badge.live::before { animation: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Hermes Fleet Studio · the zeppelin</p>
+      <h1>The <span class="no">zeppelin</span></h1>
+      <p class="lede">The trend looker's gondola, over the lot. Three times a day it looks at what rises on YouTube in each channel's niche; when something does, Hermes pitches you a video on it. Answer here: go makes it next on its channel's VPS, shift also turns today's other videos to it, drop lets it go.</p>
+    </div>
+    <nav class="views" aria-label="Views">
+      <a href="index.html" id="to-board">Board</a>
+      <a href="pixel.html" id="to-lot">Pixel lot</a>
+      <span aria-current="page">Zeppelin</span>
+    </nav>
+  </header>
+  <p class="notice" id="notice" hidden></p>
+  <div class="stage">
+    <figure class="bay">
+      <div class="film">
+        <div class="screen" id="screen">
+          <canvas id="room" width="288" height="236" role="img" aria-label="The zeppelin's gondola, drawn in pixel art. The console lists everything in it."></canvas>
+          <div class="hud hud-l"><span class="badge" id="badge">Example</span></div>
+          <div class="hud hud-r">
+            <button type="button" class="hbtn" id="s-sound" aria-pressed="false" title="The sounds of the way in and of the zeppelin, as on the pixel lot">Sound off</button>
+            <button type="button" class="hbtn" id="full" aria-pressed="false" title="Full screen (F): the console is under the gondola, scroll down">Full screen</button>
+            <button type="button" class="hbtn exit" id="exit" title="Back down through the porthole, to the lot or the board you came from">Exit</button>
+          </div>
+          <div class="nametag" id="nametag" hidden></div>
+        </div>
+      </div>
+      <figcaption class="caption"><b id="take">The zeppelin</b><span id="looked">Looking at the trend looker…</span></figcaption>
+    </figure>
+    <section class="console" aria-label="The zeppelin's console">
+      <div class="tabs" role="tablist" id="tabs" aria-label="Parts of the zeppelin"></div>
+      <div class="body" id="body"><div class="pane" id="pane" role="tabpanel"></div></div>
+    </section>
+  </div>
+  <p class="foot">The same works with <code>fleet trends</code> on your PC (<code>fleet trends go 3</code>, <code>shift 3</code>, <code>drop 3</code>), or by saying go 3, shift 3 or drop 3 to Hermes. Hermes only pitches: it never answers a pitch itself.</p>
+</div>
+<script src="studio-data.js"></script>
+<script src="airlock.js"></script>
+<script>
+(function () {
+  "use strict";
+  const FS = window.FleetStudio || {};
+  const LIVE = FS.LIVE === true;
+  const AL = window.FleetAirlock || null;
+  const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+  const cap = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+  const hueOf = FS.hueOf || (() => "#2aa198");
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const count = (n) => Number(n || 0).toLocaleString("en-US");
+  const num = (n) => String(Math.round(Number(n || 0) * 10) / 10);
+  function agoIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 48 * 3600) return Math.round(s / 3600) + " h ago";
+    return Math.round(s / 86400) + " days ago";
+  }
+  function whenIso(iso) {
+    const t = Date.parse(iso || "");
+    if (Number.isNaN(t)) return "";
+    const d = new Date(t), hm = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " " + hm;
+  }
+  function inWords(ms) { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? "in " + m + " min" : "in " + Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0") + " min"; }
+  const hh = (h) => String(h).padStart(2, "0") + ":00";
+  const andList = (xs) => (xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
+  // A link to the video on YouTube, and nowhere else.
+  const link = (url, words) => (/^https:\/\/(www\.)?youtube\.com\/watch\?v=[A-Za-z0-9_-]{6,20}$/.test(url || "")
+    ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(words) + "</a>" : esc(words));
+
+  // ---------------------------------------------------------------- the key
+  // As in the lab: fleet studio gives this computer the lab's key; another device brings it in the
+  // address it printed (#key=...). It is kept for this tab only. Without it the zeppelin only shows.
+  let KEY = "";
+  (function readKey() {
+    const h = String(location.hash || ""), m = /(?:^#|&)key=([A-Za-z0-9_-]{8,})/.exec(h);
+    if (m) {
+      KEY = m[1];
+      try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page only */ }
+      const rest = h.replace(/^#/, "").split("&").filter((x) => x && !/^key=/.test(x)).join("&");
+      try { history.replaceState(null, "", location.pathname + location.search + (rest ? "#" + rest : "")); } catch (e) { /* a plain file */ }
+    } else {
+      try { KEY = sessionStorage.getItem("fleet-lab-key") || ""; } catch (e) { KEY = ""; }
+    }
+  })();
+  const keyed = () => (KEY ? { "X-Fleet-Lab": KEY } : {});
+
+  // ---------------------------------------------------------------- the example zeppelin
+  // Opened as a plain file, or anywhere but fleet studio, the zeppelin shows the example lot's
+  // trends and pitches. You can answer them: it changes this page only.
+  function exampleJobId(ch) {
+    const d = new Date(), p = (x) => String(x).padStart(2, "0");
+    return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + "-" + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds()) +
+      "-" + ch.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + Math.floor(Math.random() * 60466176).toString(36).padStart(5, "0").slice(-5);
+  }
+  function exampleZeppelin() {
+    const lot = FS.exampleLot ? FS.exampleLot() : {}, tr = JSON.parse(JSON.stringify(lot.trends || {})), t = Date.now();
+    const iso = (min) => new Date(t - min * 60000).toISOString();
+    for (const c of tr.channels || []) {
+      c.own_words = c.channel !== "Mysteries";
+      c.region = c.channel === "Cooking" ? "US" : "";
+      c.language = c.channel === "Cooking" ? "en" : "";
+    }
+    const p3 = (tr.pitches || []).find((x) => x.n === 3), p2 = (tr.pitches || []).find((x) => x.n === 2);
+    if (p3) p3.source = { id: "yt:ex-s1", title: "Black hole spaghetti, explained", by: "Sky Lab", views: 48000, hours: 4, vph: 12000, url: "" };
+    if (p2) { p2.answered_at = iso(25 * 60); p2.job_id = p2.job_id || "20261202-091500-history-k3v9q"; p2.source = { id: "yt:ex-h1", title: "Why Rome's coins shrank", by: "Coin Stories", views: 51000, hours: 30, vph: 1700, url: "" }; }
+    (tr.pitches || []).push({ n: 1, channel: "Cooking", title: "Ramen in five minutes, three ways", status: "dropped", at: iso(50 * 60), answered_at: iso(47 * 60), can_shift: false, swaps: [] });
+    const last = Date.parse(tr.last_look || "") || t;
+    tr.looks = [[0, 404, 5, []], [5 * 60, 404, 3, []], [10 * 60, 404, 2, []], [24 * 60, 404, 4, []],
+      [29 * 60, 303, 1, ["Mysteries: YouTube said HTTP 503: the service is busy, try again later"]], [34 * 60, 404, 2, []]]
+      .map(([back, units, rising, errors]) => ({ at: new Date(last - back * 60000).toISOString(), units, rising, errors }));
+    return { example: true, generated_at: iso(0), fleet_version: "1.13.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
+      search_hours: 48, pitch_hours: 48, quiet_hours: 20 };
+  }
+  function exampleOp(d, b) {  // what fleet studio would do, on the example's own data
+    const tr = d.trends, x = (tr.pitches || []).find((p) => p.n === b.n);
+    if (!x) throw new Error("there is no pitch " + b.n + " (fleet trends shows them)");
+    const now = new Date().toISOString(), on = String(madeOn(zepOf(d), x.channel)).split(",")[0].trim();
+    const goIt = () => { x.status = "go"; x.node = on; x.job_id = exampleJobId(x.channel); x.answered_at = now; return "queued pitch " + x.n + " “" + x.title + "” on " + x.node + " as " + x.job_id + ", first in its queue"; };
+    let said;
+    if (b.op === "go") {
+      if (x.status === "go") return "pitch " + x.n + " is already queued on " + x.node + " as " + x.job_id;
+      said = goIt() + (x.can_shift ? "\n“shift " + x.n + "” also turns today's " + plural(x.swaps.length, "other video", "other videos") + " to it, each on its VPS and at its time" : "");
+    } else if (b.op === "shift") {
+      said = x.status !== "go" ? goIt() + "\n" : "";
+      if (!x.can_shift) said += "pitch " + x.n + " came with no new topics for today's other videos, so only its own video changes the day";
+      else {
+        x.shifted = x.swaps.map((w) => w.id); x.shifted_at = now; x.can_shift = false;
+        said += "turned today's " + plural(x.shifted.length, "other video", "other videos") + " to " + x.channel + ", each one on its VPS and at its time";
+      }
+    } else if (b.op === "drop") {
+      if (x.status === "go") throw new Error("pitch " + x.n + " is already queued on " + x.node + " as " + x.job_id + "; to stop it: fleet cancel " + x.node + " " + x.job_id);
+      x.status = "dropped"; x.answered_at = now; x.can_shift = false;
+      said = "dropped pitch " + x.n + " (" + x.channel + ": “" + x.title + "”)";
+    } else throw new Error("which answer? go, shift or drop");
+    const at = (p) => Date.parse(p.answered_at || p.at || "") || 0;  // waiting first, then the latest answers
+    tr.pitches.sort((p, q) => (p.status === "waiting") !== (q.status === "waiting") ? (p.status === "waiting" ? -1 : 1) : at(q) - at(p));
+    d.generated_at = now;
+    return said;
+  }
+
+  // ---------------------------------------------------------------- talking to fleet studio
+  let snap = null, contact = true, failed = "", example = null, timer = 0, refreshing = null;
+  const writable = () => !!(snap && snap.writable && !(snap.trends || {}).error);
+  async function fetchZep() {
+    if (!LIVE) {
+      if (!example) example = exampleZeppelin();
+      return example;
+    }
+    const r = await fetch("api/zeppelin", { cache: "no-store", headers: keyed() });
+    let d = null;
+    try { d = await r.json(); } catch (e) { d = null; }
+    if (!r.ok) { const e = new Error((d && d.error) || "fleet studio said HTTP " + r.status); e.code = r.status; throw e; }
+    return d;
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (!LIVE) return;
+    timer = setTimeout(refresh, document.hidden ? 60000 : 15000);
+  }
+  async function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = (async () => {
+      try {
+        const d = await fetchZep();
+        snap = d; contact = true; failed = "";
+        if (d.key && !KEY) { KEY = d.key; try { sessionStorage.setItem("fleet-lab-key", KEY); } catch (e) { /* this page */ } }
+      } catch (e) {
+        if (e.code) { failed = e.message; contact = true; } else contact = false;
+      }
+      draw();
+      schedule();
+    })();
+    try { await refreshing; } finally { refreshing = null; }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && LIVE) refresh(); });
+  async function post(body) {  // one answer, then a fresh look; the answer says what was done
+    let said;
+    if (!LIVE) said = exampleOp(example, body);
+    else {
+      const r = await fetch("api/zeppelin", { method: "POST", cache: "no-store", headers: Object.assign({ "Content-Type": "application/json" }, keyed()), body: JSON.stringify(body) });
+      let d = {};
+      try { d = await r.json(); } catch (e) { d = {}; }
+      if (!r.ok) throw new Error(d.error || "fleet studio said HTTP " + r.status);
+      said = d.said;
+    }
+    await refresh();
+    return said;
+  }
+
+  // ---------------------------------------------------------------- what the looker knows
+  function zepOf(d) {
+    const tr = (d && d.trends) || {}, chans = Array.isArray(tr.channels) ? tr.channels : [], ps = Array.isArray(tr.pitches) ? tr.pitches : [];
+    const rising = [];
+    for (const c of chans) for (const f of c.finds || []) if (!c.off && Number(f.vph) >= Number(c.min_vph || 1000)) rising.push([c, f]);
+    rising.sort((a, b) => Number(b[1].vph) - Number(a[1].vph));
+    const waiting = ps.filter((x) => x.status === "waiting"), canShift = (x) => !!(x.can_shift && (x.swaps || []).length);
+    return { tr, chans, ps, rising, waiting, answered: ps.filter((x) => x.status !== "waiting"), canShift,
+      shift: waiting.find(canShift) || ps.find(canShift) || null, errors: (Array.isArray(tr.errors) ? tr.errors : []).map(String),
+      key: !!tr.key, broken: !!tr.error, last: Date.parse(tr.last_look || "") || 0 };
+  }
+  const zep = () => zepOf(snap);
+  const madeOn = (z, ch) => (z.chans.find((c) => c.channel === ch) || {}).on || "its VPS";
+  function nextLook() {
+    const hrs = ((snap && snap.at_hours) || [8, 13, 18]).map(Number).filter((h) => h >= 0 && h < 24).sort((a, b) => a - b);
+    if (!hrs.length) return null;
+    const now = new Date();
+    for (const h of hrs) { const d = new Date(now); d.setHours(h, 0, 0, 0); if (d > now) return d; }
+    const d = new Date(now); d.setDate(d.getDate() + 1); d.setHours(hrs[0], 0, 0, 0);
+    return d;
+  }
+
+  // ---------------------------------------------------------------- the pixel gondola
+  // One tile is 16 x 8 pixels, as on the lot, in the lab and in the stages. A long cabin under the
+  // envelope: windows on the sky along one wall, the trend board, the quota gauge and the hatch on
+  // the other, the pitch table in the middle under its lamp, and a glass panel in the deck over
+  // the lot below. Each part of it opens a tab.
+  const RW = 18, RD = 12, WALL = 76, W = 288, H = 236, OX = 16 + 8 + RD * 8, OY = 14 + WALL;
+  const P = (gx, gy, z) => [Math.round(OX + (gx - gy) * 8), Math.round(OY + (gx + gy) * 4 - (z || 0))];
+  const cv = $("room"), ctx = cv.getContext("2d");
+  ctx.imageSmoothingEnabled = false;
+  function mk(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, w); c.height = Math.max(1, h); const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return [c, g]; }
+  const clampC = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const hex = (r, g, b) => "#" + ((1 << 24) | (clampC(r) << 16) | (clampC(g) << 8) | clampC(b)).toString(16).slice(1);
+  function shade(h, f) { const [r, g, b] = rgb(h); return f >= 0 ? hex(r + (255 - r) * f, g + (255 - g) * f, b + (255 - b) * f) : hex(r * (1 + f), g * (1 + f), b * (1 + f)); }
+  function mix(a, b, k) { const A = rgb(a), B = rgb(b); return hex(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k); }
+  function px(g, x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), w, h); }
+  function poly(g, pts, col) {
+    let y0 = Infinity, y1 = -Infinity;
+    for (const p of pts) { if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+    g.fillStyle = col;
+    for (let y = Math.floor(y0); y < Math.ceil(y1); y++) {
+      const yc = y + 0.5, xs = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i], b = pts[(i + 1) % pts.length];
+        if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.round(xs[k]), xb = Math.round(xs[k + 1]); if (xb > xa) g.fillRect(xa, y, xb - xa, 1); }
+    }
+  }
+  function line(g, x0, y0, x1, y1, col) {
+    g.fillStyle = col;
+    x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy;
+    for (let n = 0; n < 2000; n++) {
+      g.fillRect(x0, y0, 1, 1);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  const seg = (g, a, b, col) => line(g, a[0], a[1], b[0], b[1], col);
+  const flat = (g, x0, y0, x1, y1, col, z) => poly(g, [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], col);
+  const wallR = (x0, x1, z0, z1, y) => [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)];  // a patch of the right wall (or a face that looks the same way)
+  const wallL = (y0, y1, z0, z1, x) => [P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)];  // a patch of the left wall
+  function box(g, x0, y0, x1, y1, z0, z1, top, left, right) {
+    poly(g, [P(x0, y1, z0), P(x1, y1, z0), P(x1, y1, z1), P(x0, y1, z1)], left);
+    poly(g, [P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1)], right);
+    poly(g, [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], top);
+  }
+  function ellipse(g, cx, cy, rx, ry, col) {
+    const pts = [];
+    for (let i = 0; i < 28; i++) { const t = (i / 28) * Math.PI * 2; pts.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry]); }
+    poly(g, pts, col);
+  }
+  function disc(g, cx, cy, r, col) { g.fillStyle = col; for (let dy = -r; dy <= r; dy++) { const w = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy))); g.fillRect(cx - w, cy + dy, 2 * w + 1, 1); } }
+  function bbox(pts) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  function hash(s) { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const F3 = {  // 3 x 5 letters, one octal digit per row (the lot's own)
+    "0": "75557", "1": "26227", "2": "71747", "3": "71317", "4": "55711", "5": "74717", "6": "74757", "7": "71222",
+    "8": "75757", "9": "75717", A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553",
+    H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644",
+    Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222",
+    Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
+    "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", " ": "00000",
+  };
+  // On a wall (sh 1 or -1) each letter steps 2 pixels down or up, so it stays upright and readable.
+  function text(g, str, x, y, col, sh) {
+    g.fillStyle = col;
+    let cx = 0;
+    for (const chr of String(str).toUpperCase()) {
+      const gl = F3[chr], dy = Math.round(cx * (sh || 0) / 2);
+      if (gl) for (let r = 0; r < 5; r++) { const bits = parseInt(gl[r], 8); for (let c = 0; c < 3; c++) if (bits & (1 << (2 - c))) g.fillRect(Math.round(x) + cx + c, Math.round(y) + r + dy, 1, 1); }
+      cx += 4;
+    }
+  }
+  const textW = (s) => String(s).length * 4 - 1;
+  // A picture on the right wall (the windows): column by column, each half a pixel lower than the last.
+  function slant(g, c, gx, gy, ztop) {
+    const X0 = Math.round(OX + (gx - gy) * 8);
+    for (let i = 0; i < c.width; i++) { const X = X0 + i; g.drawImage(c, i, 0, 1, c.height, X, Math.round(OY + (X - OX) / 2 + 8 * gy - ztop), 1, c.height); }
+  }
+  // A picture on the left wall (the trend board), from its front edge at gy1: each column half a pixel higher.
+  function slantL(g, c, gy1, gx, ztop) {
+    const X0 = Math.round(OX + (gx - gy1) * 8);
+    for (let i = 0; i < c.width; i++) g.drawImage(c, i, 0, 1, c.height, X0 + i, Math.round(OY + (gx + gy1) * 4 - ztop - i / 2), 1, c.height);
+  }
+
+  const C = {
+    deckA: "#8a6440", deckB: "#7f5c3b", seam: "#5c4129", seam2: "#6b4c30", slab: "#4a3420", slab2: "#3a2818",
+    wallL: "#33434a", wallR: "#2c3a40", rib: "#41535b", ribR: "#3b4c53", rivet: "#6e858d",
+    wood: "#6b4a2e", wood2: "#573b24", wood3: "#80603d", woodLine: "#4f3520",
+    brass: "#c9962e", brassD: "#8a6420", brassL: "#e8c25f", cap: "#56656c", capD: "#3e4a50",
+    teal: "#2f7f7a", tealD: "#225e5a", cream: "#f3ead2", ink: "#2b1d0e", green: "#7dffb0", red: "#ff4b3e", amber: "#ffcf4a",
+  };
+  // The parts: the tab each opens, its name on the tag.
+  const STATIONS = {
+    table: { tab: "pitches", name: "The pitch table" },
+    chute: { tab: "pitches", name: "The flyer chute", sec: "shift" },
+    floorwin: { tab: "pitches", name: "The lot below" },
+    board: { tab: "rising", name: "The trend board" },
+    windows: { tab: "rising", name: "The windows" },
+    spyglass: { tab: "looker", name: "The spyglass", sec: "looks" },
+    gauge: { tab: "looker", name: "The quota gauge", sec: "quota" },
+    clock: { tab: "looker", name: "The clock", sec: "schedule" },
+    radio: { tab: "looker", name: "The radio", sec: "key" },
+    hatch: { tab: null, name: "The hatch" },
+  };
+  let bgC = null, objs = [], hits = [], spots = {}, wins = [], board = null, gauge = null, clockAt = null, nextAt = null, radioLamp = null, lensAt = null, chuteAt = null, below = null;
+  function obj(key, d, f) { const [c, g] = mk(W, H); f(g); objs.push({ key, d, c }); }
+  function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
+  const WINS = [[3.6, 7.0], [8.0, 11.4], [12.4, 15.8]], WZ0 = 26, WZ1 = 62;
+  const TABLE = { x0: 6.3, x1: 10.5, y0: 4.4, y1: 6.8 }, FW = { x0: 11.6, x1: 15.6, y0: 7.6, y1: 10.4 };
+
+  function buildRoom() {
+    let g;
+    [bgC, g] = mk(W, H);
+    objs = []; hits = []; spots = {}; wins = [];
+    // the deck: its edge where the cabin is cut away, then the planks, with brass along the edges
+    poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], C.slab);
+    poly(g, [P(RW, 0, 0), P(RW, RD, 0), P(RW, RD, -7), P(RW, 0, -7)], C.slab2);
+    for (let y = 0; y < RD; y++) {
+      flat(g, 0, y, RW, y + 1, y % 2 ? C.deckA : C.deckB);
+      for (let x = ((y * 5) % 7) + 1; x < RW; x += 7) seg(g, P(x, y, 0), P(x, y + 1, 0), C.seam);
+    }
+    for (let y = 1; y < RD; y++) seg(g, P(0, y, 0), P(RW, y, 0), C.seam2);
+    seg(g, P(0, RD, 0), P(RW, RD, 0), C.brassD); seg(g, P(RW, 0, 0), P(RW, RD, 0), C.brassD);
+    // the walls: painted metal over a wooden wainscot, a brass rail between, ribs and rivets
+    poly(g, [P(0, 0, 0), P(0, RD, 0), P(0, RD, WALL), P(0, 0, WALL)], C.wallL);
+    poly(g, [P(0, 0, 0), P(RW, 0, 0), P(RW, 0, WALL), P(0, 0, WALL)], C.wallR);
+    poly(g, wallL(0, RD, 0, 18, 0.005), C.wood2); poly(g, wallR(0, RW, 0, 18, 0.005), C.wood);
+    for (let y = 0.75; y < RD; y += 1.5) seg(g, P(0.01, y, 1), P(0.01, y, 17), C.woodLine);
+    for (let x = 0.75; x < RW; x += 1.5) seg(g, P(x, 0.01, 1), P(x, 0.01, 17), C.woodLine);
+    poly(g, wallL(0, RD, 18, 20, 0.01), C.brassD); poly(g, wallR(0, RW, 18, 20, 0.01), C.brass);
+    for (const y of [0.4, 6.7, 9.05]) poly(g, wallL(y - 0.1, y + 0.1, 20, WALL, 0.01), C.rib);
+    for (const x of [3.15, 7.5, 11.9, 16.4]) poly(g, wallR(x - 0.12, x + 0.12, 20, 66, 0.01), C.ribR);
+    for (let y = 0.25; y < RD; y += 0.5) { const q = P(0.01, y, 67); px(g, q[0], q[1], 1, 1, C.rivet); }
+    for (let x = 0.25; x < RW; x += 0.5) { const q = P(x, 0.01, 67); px(g, q[0], q[1], 1, 1, C.rivet); }
+    poly(g, [P(-0.8, -0.8, WALL), P(RW, -0.8, WALL), P(RW, 0, WALL), P(0, 0, WALL)], C.cap);
+    poly(g, [P(-0.8, -0.8, WALL), P(0, 0, WALL), P(0, RD, WALL), P(-0.8, RD, WALL)], C.cap);
+    poly(g, [P(RW, -0.8, -7), P(RW, 0, -7), P(RW, 0, WALL), P(RW, -0.8, WALL)], C.capD);
+    poly(g, [P(-0.8, RD, -7), P(0, RD, -7), P(0, RD, WALL), P(-0.8, RD, WALL)], shade(C.capD, 0.12));
+    const s0 = P(4.6, 0.02, 75);  // its name along the top, in brass
+    text(g, "THE TREND LOOKER", s0[0], s0[1], C.brassL, 1);
+    wallWindows(g); wallClock(g); wallBoard(g); wallGauge(g); wallHatch(g); floorWindow(g);
+    floorRadio(); floorTable(); floorSpyglass(); floorChute();
+    objs.sort((a, b) => a.d - b.d);
+  }
+
+  function wallWindows(g) {  // the right wall: three windows on the sky, a sill under each
+    for (const [x0, x1] of WINS) {
+      poly(g, wallR(x0 - 0.25, x1 + 0.25, WZ0 - 3, WZ1 + 3, 0.012), C.brassD);
+      poly(g, wallR(x0 - 0.12, x1 + 0.12, WZ0 - 2, WZ1 + 2, 0.014), C.brass);
+      poly(g, wallR(x0, x1, WZ0, WZ1, 0.016), "#0e1a24");
+      const w = Math.round((x1 - x0) * 8), h = WZ1 - WZ0, [c, sg] = mk(w, h);
+      wins.push({ x0, x1, w, h, c, g: sg });
+      box(g, x0 - 0.15, 0, x1 + 0.15, 0.45, WZ0 - 6, WZ0 - 3, C.wood3, C.wood, C.wood2);
+      hit("windows", wallR(x0 - 0.2, x1 + 0.2, WZ0 - 4, WZ1 + 3, 0.01), 6);
+    }
+    spots.windows = [9.6, 2.3];
+  }
+  function wallClock(g) {  // the right wall, in the corner: a clock, and the hour of the next look
+    const x0 = 0.55, x1 = 2.95, y = 0.02;
+    poly(g, wallR(x0, x1, 27, 65, y), "#22302f");
+    const c = P((x0 + x1) / 2, y, 56);
+    clockAt = { x: c[0], y: c[1], r: 7 };
+    disc(g, c[0], c[1], 8, C.brassD); disc(g, c[0], c[1], 7, C.cream);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(g, Math.round(c[0] + Math.cos(a) * 6), Math.round(c[1] + Math.sin(a) * 6), 1, 1, i % 3 ? "#8a7b5c" : C.ink); }
+    const q = P(x0 + 0.3, y, 45);
+    text(g, "NEXT", q[0], q[1], "#9fc3bb", 1);
+    nextAt = P(x0 + 0.55, y, 37);
+    hit("clock", wallR(x0, x1, 27, 65, y), 5);
+    spots.clock = [1.9, 1.9];
+  }
+  function wallBoard(g) {  // the left wall: the trend board, a line for each channel's niche
+    const y0 = 0.8, y1 = 6.4, z0 = 16, z1 = 62;
+    poly(g, wallL(y0 - 0.15, y1 + 0.15, z0 - 2, z1 + 2, 0.02), "#596270");
+    poly(g, wallL(y0, y1, z0, z1, 0.03), "#0b1712");
+    const w = Math.round((y1 - y0) * 8), h = z1 - z0, [c, sg] = mk(w, h);
+    board = { gy1: y1, z: z1, w, h, c, g: sg };
+    box(g, 0, y0 + 0.4, 0.45, y1 - 0.4, z0 - 5, z0 - 3, "#3a3f48", "#2a2e35", "#202329");
+    hit("board", wallL(y0, y1, z0, z1, 0.03), 4);
+    spots.board = [1.7, 3.6];
+  }
+  const dialAngle = (f) => Math.PI * (0.75 + 1.5 * clamp01(f));  // from down-left (none), round over the top, to down-right (all)
+  function wallGauge(g) {  // the left wall: the quota gauge, how much of today's YouTube quota the looker spent
+    const y0 = 6.95, y1 = 8.85, z0 = 30, z1 = 62, mid = (y0 + y1) / 2;
+    poly(g, wallL(y0, y1, z0, z1, 0.03), "#596270");
+    poly(g, wallL(y0 + 0.12, y1 - 0.12, z0 + 2, z1 - 2, 0.04), "#1e2329");
+    const c = P(0.05, mid, 51);
+    gauge = { x: c[0], y: c[1], r: 6, v: 0 };
+    disc(g, gauge.x, gauge.y, 7, "#0c0e10"); disc(g, gauge.x, gauge.y, 6, C.cream);
+    for (let i = 0; i <= 8; i++) { const a = dialAngle(i / 8); px(g, Math.round(gauge.x + Math.cos(a) * 5), Math.round(gauge.y + Math.sin(a) * 5), 1, 1, i >= 7 ? "#c0392b" : "#3a3f48"); }
+    text(g, "YT", gauge.x - 3, gauge.y + 9, "#cfd6dd");
+    hit("gauge", wallL(y0, y1, z0, z1, 0.03), 5);
+    spots.gauge = [1.5, mid];
+  }
+  function wallHatch(g) {  // the left wall, at the front: the hatch back down to the lot
+    const y0 = 9.4, y1 = 11.6, z1 = 44, mid = (y0 + y1) / 2;
+    poly(g, wallL(y0 - 0.2, y1 + 0.2, 0, z1 + 4, 0.02), C.brassD);
+    poly(g, wallL(y0, y1, 0, z1, 0.03), C.teal);
+    poly(g, wallL(y0 + 0.15, y1 - 0.15, 2, z1 - 2, 0.035), shade(C.teal, 0.12));
+    const w = P(0.04, mid, 30);
+    disc(g, w[0], w[1], 5, C.brassD); disc(g, w[0], w[1], 4, C.brass); disc(g, w[0], w[1], 3, "#9fd3ff");
+    px(g, w[0] - 1, w[1] - 2, 1, 2, "#e6f6ff");
+    for (let z = 4; z < z1; z += 8) for (const yy of [y0 + 0.12, y1 - 0.12]) { const q = P(0.035, yy, z); px(g, q[0], q[1], 1, 1, C.brassL); }
+    const hd = P(0.04, y0 + 0.45, 17); px(g, hd[0] - 1, hd[1], 3, 2, C.brassL);
+    const e = P(0.03, mid + 0.8, z1 + 12);
+    px(g, e[0] - 1, e[1] - 2, 19, 9, "#0d3b22"); text(g, "EXIT", e[0] + 1, e[1] - 4, C.green, -1);
+    hit("hatch", [P(0.02, y0 - 0.3, 0), P(0.02, y1 + 0.3, 0), P(0.02, y1 + 0.3, z1 + 16), P(0.02, y0 - 0.3, z1 + 16)], 4);
+    spots.hatch = [1.4, mid];
+  }
+  function floorWindow(g) {  // a glass panel in the deck, over the lot below
+    flat(g, FW.x0 - 0.25, FW.y0 - 0.25, FW.x1 + 0.25, FW.y1 + 0.25, C.brassD);
+    flat(g, FW.x0 - 0.12, FW.y0 - 0.12, FW.x1 + 0.12, FW.y1 + 0.12, C.brass);
+    for (const [x, y] of [[FW.x0 - 0.18, FW.y0 - 0.18], [FW.x1 + 0.1, FW.y0 - 0.18], [FW.x1 + 0.1, FW.y1 + 0.1], [FW.x0 - 0.18, FW.y1 + 0.1]]) { const q = P(x, y, 0); px(g, q[0], q[1], 1, 1, C.brassL); }
+    hit("floorwin", [P(FW.x0, FW.y0, 0), P(FW.x1, FW.y0, 0), P(FW.x1, FW.y1, 0), P(FW.x0, FW.y1, 0)], 7);
+    spots.floorwin = [13.6, 11.3];
+    if (!below) below = lotBelow();
+  }
+  function lotBelow() {  // the lot from far above: fields, roads, roofs and trees, in a strip that repeats
+    const w = 128, h = 26, [c, g] = mk(w, h);
+    g.fillStyle = "#5f8f45"; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 70; i++) { const k = hash("field" + i); g.fillStyle = k % 2 ? "#6a9a4d" : "#557f3e"; g.fillRect(k % w, (k >>> 8) % h, 2 + (k >>> 16) % 4, 1 + (k >>> 20) % 2); }
+    g.fillStyle = "#55595f"; g.fillRect(0, 11, w, 3);
+    for (let x = 0; x < w; x += 6) { g.fillStyle = "#e6c84a"; g.fillRect(x, 12, 3, 1); }
+    for (const x of [18, 58, 98]) { g.fillStyle = "#55595f"; g.fillRect(x, 0, 2, h); }
+    const roofs = ["#c0392b", "#d9c7a0", "#8aa0b8", "#e8b04a", "#9b6b4b", "#e0533d", "#3b82d6"];
+    for (let i = 0; i < 26; i++) {
+      const k = hash("roof" + i), x = k % (w - 6), y = (k >>> 8) % 2 ? 2 + ((k >>> 12) % 5) : 16 + ((k >>> 12) % 5), bw = 3 + ((k >>> 16) % 4), bh = 3 + ((k >>> 20) % 2);
+      if ([18, 58, 98].some((r) => x + bw > r - 1 && x < r + 3)) continue;
+      g.fillStyle = roofs[k % roofs.length]; g.fillRect(x, y, bw, bh);
+      g.fillStyle = "rgba(0,0,0,.28)"; g.fillRect(x, y + bh - 1, bw, 1); g.fillRect(x + bw - 1, y, 1, bh);
+    }
+    for (let i = 0; i < 30; i++) { const k = hash("tree" + i); g.fillStyle = "#2f5a2a"; g.fillRect(k % w, (k >>> 8) % h, 2, 2); }
+    for (let i = 0; i < 8; i++) { const k = hash("car" + i); g.fillStyle = ["#d6402f", "#f2f2f2", "#3b82d6", "#e8b04a"][k % 4]; g.fillRect(k % w, 11 + ((k >>> 8) % 2) * 2, 2, 1); }
+    return c;
+  }
+  function floorRadio() {  // in the corner: the radio, its lamp green while the looker has its YouTube key
+    const x0 = 0.35, x1 = 2.55, y0 = 0.12, y1 = 1.25;
+    obj("radio", x1 + y1 - 0.4, (g) => {
+      box(g, x0, y0, x1, y1, 0, 20, C.wood3, C.wood, C.wood2);
+      poly(g, wallR(x0 + 0.25, x0 + 1.3, 5, 15, y1 + 0.01), "#3b2a1a");
+      for (let z = 6; z < 15; z += 2) seg(g, P(x0 + 0.3, y1 + 0.02, z), P(x0 + 1.25, y1 + 0.02, z), "#6b5038");
+      for (const dx of [1.6, 1.95]) { const q = P(x0 + dx, y1 + 0.02, 13); px(g, q[0] - 1, q[1] - 1, 2, 2, C.brassL); }
+      seg(g, P(x1 - 0.3, y0 + 0.25, 20), P(x1 - 0.3, y0 + 0.25, 35), "#8d9ba2");
+      const tip = P(x1 - 0.3, y0 + 0.25, 35); px(g, tip[0] - 1, tip[1] - 1, 2, 2, "#c9d4d8");
+    });
+    radioLamp = P(x0 + 1.78, y1 + 0.02, 7);
+    hit("radio", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 22), P(x0, y0, 22)], 5);
+    spots.radio = [1.6, 2.5];
+  }
+  function floorTable() {  // the pitch table: a map, the pitches that wait pinned on it, the ones that went at its side
+    const T = TABLE, z = 12, zz = zep();
+    obj("table", T.x1 + T.y1, (g) => {
+      for (const [lx, ly] of [[T.x0 + 0.3, T.y1 - 0.3], [T.x1 - 0.3, T.y1 - 0.3], [T.x1 - 0.3, T.y0 + 0.3], [T.x0 + 0.3, T.y0 + 0.3]]) box(g, lx - 0.12, ly - 0.12, lx + 0.12, ly + 0.12, 0, z - 2, C.wood3, C.wood, C.wood2);
+      box(g, T.x0, T.y0, T.x1, T.y1, z - 2, z, C.wood3, C.wood, C.wood2);
+      flat(g, T.x0 + 0.3, T.y0 + 0.25, T.x1 - 0.3, T.y1 - 0.25, "#e9dcb8", z);
+      seg(g, P(T.x0 + 0.5, T.y0 + 1.6, z), P(T.x1 - 1.4, T.y0 + 0.4, z), "#b9a77a");
+      seg(g, P(T.x0 + 1.5, T.y1 - 0.3, z), P(T.x1 - 0.6, T.y0 + 1.0, z), "#9fb8c9");
+      zz.waiting.slice(0, 4).forEach((x, i) => {
+        const cx = T.x0 + 0.55 + i * 0.8, cy = T.y0 + 0.55 + (i % 2) * 0.6;
+        flat(g, cx, cy, cx + 0.62, cy + 0.48, "#fffaf0", z);
+        const q = P(cx + 0.31, cy + 0.12, z); px(g, q[0], q[1] - 2, 1, 2, "#7a2a1f"); px(g, q[0] - 1, q[1] - 3, 2, 1, "#d6402f");
+      });
+      zz.answered.filter((x) => x.status === "go").slice(0, 3).forEach((x, i) => flat(g, T.x1 - 1.0, T.y1 - 0.85, T.x1 - 0.4, T.y1 - 0.4, i % 2 ? "#cfe9d4" : "#dff3e2", z + i));
+    });
+    hit("table", [P(T.x0, T.y1, 0), P(T.x1, T.y1, 0), P(T.x1, T.y0, z), P(T.x0, T.y0, z)], 5);
+    spots.table = [8.4, 7.9];
+  }
+  function floorSpyglass() {  // a brass spyglass on its tripod, at the windows: the looker's
+    const gx = 13.3, gy = 2.7;
+    obj("spyglass", gx + gy, (g) => {
+      const top = P(gx, gy, 16);
+      for (const [dx, dy] of [[-0.5, 0.45], [0.55, 0.3], [0.05, -0.55]]) seg(g, top, P(gx + dx, gy + dy, 0), "#5b4320");
+      const a = P(gx + 0.15, gy + 0.55, 15), b = P(gx - 0.1, gy - 1.3, 23);
+      for (let k = 0; k < 3; k++) line(g, a[0], a[1] + k - 1, b[0], b[1] + k - 1, k === 2 ? C.brassD : C.brass);
+      line(g, a[0], a[1] - 2, b[0], b[1] - 2, C.brassL);
+      px(g, a[0] - 1, a[1] - 1, 2, 3, "#2a2520");
+      px(g, b[0] - 1, b[1] - 2, 3, 4, C.brassL);
+    });
+    lensAt = P(gx - 0.1, gy - 1.3, 23);
+    hit("spyglass", [P(gx - 0.6, gy + 0.7, 0), P(gx + 0.6, gy - 0.6, 0), P(gx - 0.6, gy - 1.5, 27), P(gx + 0.6, gy + 0.7, 27)], 5);
+    spots.spyglass = [14.0, 4.1];
+  }
+  function floorChute() {  // the flyer chute: "shift" drops flyers through it onto the stages of the videos it turns
+    const x0 = 2.4, x1 = 4.0, y0 = 9.0, y1 = 10.2;
+    obj("chute", x1 + y1, (g) => {
+      box(g, x0, y0, x1, y1, 0, 12, shade(C.brass, 0.15), C.brass, C.brassD);
+      flat(g, x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, "#1a1410", 12);
+      const q = P(x0 + 0.25, y1 + 0.01, 9); text(g, "FLY", q[0], q[1], "#4a3110", 1);
+      ["#ffd84a", "#ff9fb0", "#8ce8d8", "#fff4d6"].forEach((col, i) => flat(g, x1 + 0.15, y0 + 0.1 + i * 0.04, x1 + 0.75, y0 + 0.55 + i * 0.04, col, 1 + i));
+    });
+    chuteAt = P((x0 + x1) / 2, (y0 + y1) / 2, 12);
+    hit("chute", [P(x0, y1, 0), P(x1 + 0.8, y1, 0), P(x1 + 0.8, y0, 14), P(x0, y0, 14)], 5);
+    spots.chute = [4.7, 11.0];
+  }
+
+  // ---------------------------------------------------------------- what moves
+  // The sky in the windows follows this device's clock, with clouds drifting past and the engine's
+  // propeller turning. The trend board shows each channel's fastest find, bright while it rises.
+  // The gauge points at the quota spent, the clock at the time, the radio's lamp is green with a
+  // key, red without. The lot drifts by under the glass, and flyers flutter in the chute while a
+  // shift waits for your answer.
+  const SKYKEYS = [[0, "#050919", "#151d46", 0], [330, "#0f1640", "#53467c", 0.1], [390, "#4b73b9", "#f7b779", 0.6], [480, "#4c97e3", "#cfe8f8", 1],
+    [1020, "#4c97e3", "#cfe8f8", 1], [1110, "#5a6fb5", "#f2a873", 0.7], [1170, "#26387a", "#e0866f", 0.35], [1230, "#0f1640", "#2a2552", 0.05], [1440, "#050919", "#151d46", 0]];
+  let skyMemo = { at: -1 };
+  function skyNow() {
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    if (skyMemo.at === m) return skyMemo;
+    let i = 0;
+    while (i < SKYKEYS.length - 2 && SKYKEYS[i + 1][0] <= m) i++;
+    const a = SKYKEYS[i], b = SKYKEYS[i + 1], k = clamp01((m - a[0]) / Math.max(1, b[0] - a[0]));
+    skyMemo = { at: m, top: mix(a[1], b[1], k), low: mix(a[2], b[2], k), day: a[3] + (b[3] - a[3]) * k };
+    return skyMemo;
+  }
+  const winClouds = [];
+  for (let i = 0; i < 9; i++) {
+    const k = hash("wcloud" + i), w = 12 + (k % 14), h = 5 + ((k >>> 8) % 4), [c, g] = mk(w, h + 2);
+    for (let j = 0; j < 3; j++) { const r = Math.max(2, Math.round(h / 2 + (j === 1 ? 1 : 0))); disc(g, Math.round(w * (0.25 + j * 0.25)), h - r + 1, r, "#ffffff"); }
+    g.fillStyle = "rgba(170,195,220,.55)"; g.fillRect(1, h, w - 2, 2);
+    winClouds.push({ c, w, x: (k >>> 4) % 220, y: 2 + ((k >>> 12) % 20), v: 0.5 + ((k >>> 16) % 10) / 10 });
+  }
+  function drawWindows(g, t) {
+    const sky = skyNow(), drift = reduced ? 0 : t * 0.004;
+    wins.forEach((wn, i) => {
+      const s = wn.g, w = wn.w, h = wn.h;
+      for (let y = 0; y < h; y++) { s.fillStyle = mix(sky.top, sky.low, Math.floor((y / h) * 8) / 8); s.fillRect(0, y, w, 1); }
+      if (sky.day < 0.3) for (let k = 0; k < 6; k++) { const q = hash("star" + i + ":" + k); s.fillStyle = "rgba(255,255,255," + (0.5 * (1 - sky.day / 0.3)).toFixed(2) + ")"; s.fillRect(q % w, (q >>> 8) % (h - 10), 1, 1); }
+      s.fillStyle = mix(sky.low, "#2c3a52", 0.5); for (let x = 0; x < w; x++) { const hh2 = 3 + Math.round(2 * Math.sin((x + wn.x0 * 8) / 7) + Math.sin((x + wn.x0 * 8) / 3)); s.fillRect(x, h - hh2, 1, hh2); }
+      s.globalAlpha = 0.35 + 0.65 * sky.day;
+      const span = RW * 8 + 60;
+      for (const c of winClouds) { const wx = (((c.x - drift * c.v) % span) + span) % span - 30, lx = wx - wn.x0 * 8; if (lx > -c.w && lx < w) s.drawImage(c.c, Math.round(lx), c.y); }
+      s.globalAlpha = 1;
+      if (i === wins.length - 1) {  // an engine car on its strut down from the hull, and its propeller
+        const ex = w - 14, ey = h - 17;
+        s.fillStyle = "#30363e"; s.fillRect(ex + 7, 0, 2, ey);
+        s.fillStyle = "#4a515c"; s.fillRect(ex + 1, ey, 10, 6); s.fillRect(ex, ey + 1, 12, 4);
+        s.fillStyle = "#6b7480"; s.fillRect(ex + 1, ey, 10, 1); s.fillRect(ex, ey + 1, 2, 1);
+        s.fillStyle = "#2a2f36"; s.fillRect(ex + 1, ey + 5, 10, 1); s.fillRect(ex + 4, ey + 2, 5, 1);
+        s.fillStyle = "#9aa3ad"; s.fillRect(ex - 1, ey + 2, 1, 2);
+        const k = reduced ? 0 : Math.floor(t / 45) % 3;
+        s.fillStyle = "rgba(210,220,230,.3)"; s.fillRect(ex - 3, ey - 5, 2, 16);
+        s.fillStyle = "#1d2228";
+        if (k === 0) s.fillRect(ex - 2, ey - 5, 1, 16); else if (k === 1) { s.fillRect(ex - 3, ey - 4, 1, 7); s.fillRect(ex - 2, ey + 3, 1, 7); } else { s.fillRect(ex - 2, ey - 4, 1, 7); s.fillRect(ex - 3, ey + 3, 1, 7); }
+      }
+      s.fillStyle = C.brassD; s.fillRect(Math.round(w / 2), 0, 1, h); s.fillRect(0, Math.round(h * 0.45), w, 1);
+      slant(g, wn.c, wn.x0, 0.016, WZ1);
+    });
+  }
+  function drawBoard(g, t) {
+    if (!board) return;
+    const z = zep(), s = board.g, w = board.w, h = board.h, on = reduced || Math.floor(t / 500) % 2 === 0, words = [["TRENDS", 2, 2, C.green]];
+    s.fillStyle = "#0b1712"; s.fillRect(0, 0, w, h);
+    s.fillStyle = "#1e3a2c"; s.fillRect(2, 8, w - 4, 1);
+    if (!snap) words.push(["...", 2, 12, "#3f7f63"]);
+    else if (z.broken) { if (on) words.push(["FILE?", 2, 12, C.red]); }
+    else if (!z.key) { const col = on ? C.red : "#5a2a24"; words.push(["NO", 2, 12, col], ["KEY", 2, 19, col]); }
+    else {
+      const top = Math.max(1000, ...z.chans.map((c) => Number(((c.finds || [])[0] || {}).vph) || 0));
+      z.chans.slice(0, 5).forEach((c, i) => {
+        const y = 11 + i * 6, f = (c.finds || [])[0], up = !c.off && f && Number(f.vph) >= Number(c.min_vph || 1000);
+        s.fillStyle = hueOf(c.channel); s.fillRect(2, y, 3, 3);
+        if (c.off) { words.push(["OFF", 8, y - 1, "#4a5a52"]); return; }
+        const len = f ? Math.max(1, Math.round((Math.log10(Number(f.vph) + 1) / Math.log10(top + 1)) * (w - 17))) : 0;
+        s.fillStyle = up ? "#4ff08a" : "#2f6a4b"; s.fillRect(7, y, len, 3);
+        if (up && on) { s.fillStyle = "#d8ffe6"; s.fillRect(w - 7, y + 2, 5, 1); s.fillRect(w - 6, y + 1, 3, 1); s.fillRect(w - 5, y, 1, 1); }
+      });
+      const n = z.rising.length;
+      words.push([n + " UP", 2, h - 7, n ? C.green : "#3f7f63"]);
+    }
+    slantL(g, board.c, board.gy1, 0.03, board.z);
+    // The words go on after the slant, upright, each letter a step higher, so that they stay readable.
+    const X0 = Math.round(OX + (0.03 - board.gy1) * 8), Y0 = OY + (0.03 + board.gy1) * 4 - board.z;
+    for (const [str, bx, by, col] of words) text(g, str, X0 + bx, Math.round(Y0 - bx / 2) + by, col, -1);
+  }
+  function drawGauge(g, dt) {
+    if (!gauge) return;
+    const q = zep().tr.quota || {}, f = Number(q.budget) > 0 ? clamp01(Number(q.used || 0) / Number(q.budget)) : 0, k = reduced ? 1 : Math.min(1, dt / 400);
+    gauge.v += (f - gauge.v) * k;
+    const a = dialAngle(gauge.v);
+    line(g, gauge.x, gauge.y, gauge.x + Math.cos(a) * 4, gauge.y + Math.sin(a) * 4, f >= 0.9 ? "#c0392b" : "#1d2428");
+    px(g, gauge.x, gauge.y, 1, 1, "#c0392b");
+  }
+  function drawClock(g) {
+    if (!clockAt) return;
+    const d = new Date(), hA = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2 - Math.PI / 2, mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
+    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(mA) * 5, clockAt.y + Math.sin(mA) * 5, C.ink);
+    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(hA) * 3, clockAt.y + Math.sin(hA) * 3, "#c0392b");
+    const nx = nextLook();
+    if (nx && nextAt) text(g, String(nx.getHours()).padStart(2, "0") + "H", nextAt[0], nextAt[1], C.amber, 1);
+  }
+  function drawBelow(g, t) {  // the lot far below, through the glass, drifting by as the zeppelin does
+    if (!below) return;
+    const q = [P(FW.x0, FW.y0, 0), P(FW.x1, FW.y0, 0), P(FW.x1, FW.y1, 0), P(FW.x0, FW.y1, 0)], o = q[0], sky = skyNow();
+    g.save();
+    g.beginPath(); g.moveTo(q[0][0], q[0][1]); for (const p of q.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); g.clip();
+    const off = reduced ? 0 : (t * 0.006) % below.width;
+    g.setTransform(1, 0.5, -1, 0.5, o[0], o[1]);
+    g.drawImage(below, -off, 0); g.drawImage(below, below.width - off, 0);
+    if (!reduced) {  // a cloud now and then, between the gondola and the lot
+      const cx = ((t * 0.016) % 260) - 40;
+      g.globalAlpha = 0.55; g.fillStyle = "#ffffff";
+      g.fillRect(Math.round(cx), 5, 14, 5); g.fillRect(Math.round(cx) + 3, 3, 8, 9);
+      g.globalAlpha = 1;
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (sky.day < 0.9) { g.globalAlpha = 0.65 * (1 - sky.day); poly(g, q, "#060a1d"); g.globalAlpha = 1; }
+    g.globalAlpha = 0.16; poly(g, q, "#9fd3ff"); g.globalAlpha = 1;
+    g.restore();
+    const a = P(FW.x0 + 0.5, FW.y0 + 0.4, 0), b = P(FW.x0 + 1.6, FW.y0 + 0.4, 0);
+    g.globalAlpha = 0.5; line(g, a[0], a[1], b[0], b[1], "#e6f6ff"); g.globalAlpha = 1;
+  }
+  function drawLamp(g, t) {  // the lamp over the pitch table, swaying a little with the airship
+    const cx = (TABLE.x0 + TABLE.x1) / 2, cy = (TABLE.y0 + TABLE.y1) / 2, sw = reduced ? 0 : Math.round(Math.sin(t / 1700) * 1.4);
+    const at = P(cx, cy, 42);
+    line(g, at[0], 0, at[0] + sw, at[1] - 5, "#5d4b2e");
+    px(g, at[0] + sw - 3, at[1] - 6, 7, 2, C.brassL); px(g, at[0] + sw - 4, at[1] - 4, 9, 2, C.brass); px(g, at[0] + sw - 5, at[1] - 2, 11, 1, C.brassD);
+    px(g, at[0] + sw - 1, at[1] - 1, 3, 1, "#fff3c4");
+  }
+  const FLY_PAPER = ["#ffd84a", "#ff9fb0", "#8ce8d8", "#fff4d6"];
+  function drawFlyers(g, t) {  // while a shift waits: flyers flutter up out of the chute
+    const z = zep();
+    if (!chuteAt || !z.shift || !z.key || reduced) return;
+    for (let i = 0; i < 3; i++) {
+      const age = (t + i * 470) % 1400, k = age / 1400, x = chuteAt[0] + Math.round(Math.sin(age / 130 + i) * 3), y = chuteAt[1] - Math.round(18 * Math.sin(Math.PI * k));
+      if (k > 0.95) continue;
+      px(g, x - 1, y, Math.floor(age / 160) % 2 ? 3 : 1, 2, FLY_PAPER[(i + Math.floor((t + i * 470) / 1400)) % 4]);
+    }
+  }
+  const crew = { gx: 9.0, gy: 9.4, to: null, flip: true };
+  function goTo(key) { const s = spots[key]; if (s) crew.to = s.slice(); }
+  function drawCrew(g, t) {  // the navigator: a teal coat, brass buttons and a captain's cap
+    const p = P(crew.gx, crew.gy, 0), x = p[0], y = p[1], step = crew.to && !reduced ? Math.floor(t / 160) % 2 : 0, f = crew.flip ? -1 : 1;
+    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
+    px(g, x - 2, y - 4, 2, 4 - step, "#2a2622"); px(g, x + 1, y - 4, 2, 3 + step, "#2a2622");
+    px(g, x - 3, y - 12, 7, 9, C.teal); px(g, x - 3, y - 12, 1, 9, C.tealD);
+    px(g, x, y - 11, 1, 1, C.brassL); px(g, x, y - 8, 1, 1, C.brassL);
+    px(g, x - 2, y - 17, 5, 5, "#e0b48f");
+    px(g, x - 3, y - 19, 7, 2, "#1d2a33"); px(g, x - 2, y - 20, 5, 1, "#1d2a33"); px(g, x, y - 20, 1, 1, C.brassL);
+    px(g, x + (f > 0 ? 2 : -2), y - 15, 1, 1, "#1d1a15");
+    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 3, "#e0b48f");
+  }
+  function moveCrew(dt) {
+    if (!crew.to) return;
+    const dx = crew.to[0] - crew.gx, dy = crew.to[1] - crew.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
+    if (d <= v || reduced) { crew.gx = crew.to[0]; crew.gy = crew.to[1]; crew.to = null; return; }
+    crew.gx += dx / d * v; crew.gy += dy / d * v;
+    crew.flip = (dx - dy) < 0;
+  }
+  function glows(g, t) {
+    const sky = skyNow(), z = zep();
+    g.save(); g.globalCompositeOperation = "lighter";
+    for (const [x0, x1] of WINS) { g.globalAlpha = 0.03 + 0.07 * sky.day; poly(g, [P(x0, 0.1, 0), P(x1, 0.1, 0), P(x1 + 1.2, 3.2, 0), P(x0 + 1.2, 3.2, 0)], sky.day > 0.4 ? "#fff3d6" : "#8fa6ff"); }
+    const c = P((TABLE.x0 + TABLE.x1) / 2, (TABLE.y0 + TABLE.y1) / 2, 12);
+    g.globalAlpha = 0.16; ellipse(g, c[0], c[1], 22, 11, "#ffe7a8");
+    g.globalAlpha = 0.07; ellipse(g, c[0], c[1] + 6, 40, 18, "#ffe7a8");
+    if (radioLamp) {
+      const ok = z.key && !z.broken, on = ok || reduced || Math.floor(t / 600) % 2 === 0;
+      g.globalAlpha = 1; px(g, radioLamp[0] - 1, radioLamp[1] - 1, 2, 2, ok ? "#4ff08a" : on ? "#ff4b3e" : "#5a1a14");
+      if (on) { g.globalAlpha = 0.25; disc(g, radioLamp[0], radioLamp[1], 3, ok ? "#4ff08a" : "#ff4b3e"); }
+    }
+    if (lensAt && z.last && Date.now() - z.last < 3600000 && (reduced || Math.floor(t / 900) % 3 === 0)) { g.globalAlpha = 0.9; px(g, lensAt[0], lensAt[1] - 1, 1, 1, "#ffffff"); }
+    g.restore();
+  }
+  function arrow(g, x, y, t) {  // over the part you opened
+    const b = reduced ? 0 : Math.round(Math.sin(t / 220) * 2);
+    x = Math.round(x); y = Math.round(y) + b;
+    for (let i = 0; i < 4; i++) px(g, x - 4 + i, y - 6 + i, 9 - 2 * i, 1, "#0d1214");
+    px(g, x - 4, y - 7, 9, 1, "#0d1214");
+    for (let i = 0; i < 3; i++) px(g, x - 3 + i, y - 6 + i, 7 - 2 * i, 1, "#f2c230");
+  }
+  let sparks = [];
+  function zap(key, cols) {  // an answer was given: sparks, or flyers, fly from its part
+    const r = hits.find((h) => h.key === key);
+    if (!r || reduced) return;
+    for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: cols ? cols[i % cols.length] : i % 3 ? C.teal : "#ffffff" });
+  }
+  let last = 0, picked = null;
+  function frame(t) {
+    const dt = last ? Math.min(100, t - last) : 16;
+    last = t;
+    moveCrew(dt);
+    ctx.clearRect(0, 0, W, H);
+    if (bgC) ctx.drawImage(bgC, 0, 0);
+    drawWindows(ctx, t); drawBelow(ctx, t); drawBoard(ctx, t); drawGauge(ctx, dt); drawClock(ctx);
+    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
+    things.push({ d: TABLE.x1 + TABLE.y1 + 0.2, f: () => drawLamp(ctx, t) });
+    things.push({ d: 14.3, f: () => drawFlyers(ctx, t) });
+    things.push({ d: crew.gx + crew.gy, f: () => drawCrew(ctx, t) });
+    things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
+    glows(ctx, t);
+    const sel = picked && hits.find((h) => h.key === picked);
+    if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
+    sparks = sparks.filter((s) => (s.t += dt) < 900);
+    for (const s of sparks) { s.x += s.vx * dt / 16; s.y += s.vy * dt / 16; s.vy += 0.06 * dt / 16; ctx.globalAlpha = 1 - s.t / 900; px(ctx, s.x, s.y, 1, 1, s.col); }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- the frame's size and the mouse
+  const screenEl = $("screen"), tagEl = $("nametag");
+  let scale = 1;
+  function fit() {
+    const boxEl = screenEl.parentElement, dpr = window.devicePixelRatio || 1, full = isFull();
+    const cw = full ? boxEl.clientWidth : Math.max(240, boxEl.clientWidth - 24), ch = full ? boxEl.clientHeight : Math.max(200, window.innerHeight * 0.8);
+    const k = Math.max(1, Math.min(Math.floor((cw * dpr) / W), Math.floor((ch * dpr) / H)));
+    let s = k / dpr;
+    if (k < 2) s = Math.min(cw / W, ch / H);
+    scale = s;
+    cv.style.width = (W * s).toFixed(2) + "px"; cv.style.height = (H * s).toFixed(2) + "px";
+  }
+  window.addEventListener("resize", fit);
+  function pickAt(e) {
+    const r = cv.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * W, y = ((e.clientY - r.top) / r.height) * H;
+    const on = hits.filter((h) => x >= h.x - 1 && x <= h.x + h.w + 1 && y >= h.y - 1 && y <= h.y + h.h + 1).sort((a, b) => a.pri - b.pri);
+    return on[0] || null;
+  }
+  function tagFor(h) {
+    if (!h) return null;
+    if (h.key === "hatch") return { name: "The hatch", role: "back down, to where you came from" };
+    const st = STATIONS[h.key];
+    if (!st || !snap) return null;
+    const z = zep(), q = z.tr.quota || {}, nx = nextLook();
+    let role = "";
+    if (z.broken && h.key !== "floorwin") role = "can't read trends.json";
+    else if (h.key === "table") role = z.waiting.length ? plural(z.waiting.length, "pitch waits", "pitches wait") + " for your answer" : "no pitch waits";
+    else if (h.key === "chute") role = z.shift ? "shift " + z.shift.n + " would turn " + plural(z.shift.swaps.length, "of today's videos", "of today's videos") + " to its trend" : "no shift waits";
+    else if (h.key === "floorwin") role = "pitches become videos on the stages down there";
+    else if (h.key === "board") role = !z.key ? "blind: no YouTube key" : z.rising.length ? plural(z.rising.length, "video rises", "videos rise") + " in your niches" : "nothing rising fast";
+    else if (h.key === "windows") role = "watching " + plural(z.chans.filter((c) => !c.off).length, "channel's niche", "channels' niches");
+    else if (h.key === "spyglass") role = z.last ? "last look " + agoIso(z.tr.last_look) : "no look yet";
+    else if (h.key === "gauge") role = count(q.used) + " of " + count(q.budget || 2000) + " quota units today";
+    else if (h.key === "clock") role = nx ? "next look at " + hh(nx.getHours()) : "";
+    else if (h.key === "radio") role = z.key ? "the YouTube key is set" : "no YouTube key: fleet trends key";
+    return { name: st.name, role };
+  }
+  cv.addEventListener("pointermove", (e) => {
+    const h = pickAt(e), t = tagFor(h);
+    cv.classList.toggle("point", !!t);
+    if (!t) { tagEl.hidden = true; return; }
+    tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
+    tagEl.style.left = (h.x + h.w / 2) * scale + "px";
+    tagEl.style.top = h.y * scale + "px";
+    tagEl.hidden = false;
+  });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("click", (e) => {
+    const h = pickAt(e);
+    if (!h) return;
+    if (h.key === "hatch") return leave("back");
+    if (!snap) return;
+    const st = STATIONS[h.key], z = zep();
+    if (!st || !st.tab) return;
+    openTab(st.tab, h.key === "chute" ? (z.waiting.some(z.canShift) ? "waiting" : "shift") : st.sec || null, h.key);
+    if (isFull()) document.querySelector(".console").scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  });
+
+  // ---------------------------------------------------------------- the console
+  const TABS = [["pitches", "Pitches"], ["rising", "Rising"], ["looker", "Looker"]];
+  const TAB_STATION = { pitches: "table", rising: "board", looker: "spyglass" };
+  let tab = "pitches", section = null;
+  const tabsEl = $("tabs"), paneEl = $("pane"), bodyEl = $("body");
+  tabsEl.innerHTML = TABS.map(([k, label]) => '<button type="button" role="tab" id="tab-' + k + '" data-tab="' + k + '" aria-controls="pane">' + esc(label) + '<span class="n" hidden></span></button>').join("");
+  tabsEl.addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (b) openTab(b.dataset.tab); });
+  tabsEl.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const i = TABS.findIndex((x) => x[0] === tab), j = (i + (e.key === "ArrowRight" ? 1 : -1) + TABS.length) % TABS.length;
+    openTab(TABS[j][0]); $("tab-" + TABS[j][0]).focus(); e.preventDefault();
+  });
+  function openTab(k, sec, station) {
+    tab = k; section = sec || null;
+    picked = station || TAB_STATION[k];
+    goTo(station || TAB_STATION[k]);
+    renderConsole();
+    if (sec) { const el = paneEl.querySelector('[data-sec="' + sec + '"]'); if (el) el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" }); }
+    if (window.innerWidth < 1120 && !isFull()) tabsEl.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
+  }
+  function renderTabs() {
+    const z = zep();
+    for (const [k] of TABS) {
+      const b = $("tab-" + k), n = b.querySelector(".n");
+      b.setAttribute("aria-selected", String(k === tab));
+      b.tabIndex = k === tab ? 0 : -1;
+      let c = 0, calm = true;
+      if (snap && k === "pitches") { c = z.waiting.length; calm = !c; }
+      else if (snap && k === "rising") c = z.rising.length;
+      else if (snap && k === "looker" && (!z.key || z.broken || z.errors.length)) { c = "!"; calm = false; }
+      n.hidden = !c; n.textContent = String(c); n.classList.toggle("calm", calm);
+    }
+  }
+  const empty = (s) => '<p class="empty">' + s + "</p>";
+  const sec = (title, key) => '<h3 class="sec"' + (key ? ' data-sec="' + key + '"' : "") + "><span>" + title + "</span></h3>";
+  // The answers: busy while fleet studio works, and a second press within 4 seconds to be sure.
+  const busy = new Map(), armed = new Map();
+  const SURE = { go: "Sure? Go", shift: "Sure? Shift the day", drop: "Sure? Drop it" };
+  const BUSY = { go: "Sending…", shift: "Shifting…", drop: "Dropping…" };
+  function act(a, n, label, cls, title) {
+    const k = a + ":" + n, b = busy.get(k), sure = (armed.get(k) || 0) > Date.now();
+    return '<button type="button" class="btn small' + (cls ? " " + cls : "") + (sure ? " sure" : "") + '" data-act="' + a + '" data-n="' + esc(n) + '"' +
+      (title ? ' title="' + esc(title) + '"' : "") + (b || !writable() || busy.size ? " disabled" : "") + ">" + esc(b || (sure ? SURE[a] : label)) + "</button>";
+  }
+  function pitchCard(x) {
+    const z = zep(), can = z.canShift(x), src = x.source && x.source.title ? x.source : null;
+    const st = x.status === "waiting" ? '<span class="state some">waits</span>' : x.status === "go" ? '<span class="state on">' + ((x.shifted || []).length ? "go and shift" : "go") + "</span>"
+      : '<span class="state off">' + esc(x.status || "?") + "</span>";
+    const meta = ["Pitch " + x.n, x.channel, x.at ? "pitched " + agoIso(x.at) : "",
+      x.status === "go" ? "queued on " + (x.node || "its VPS") + (x.job_id ? " as " + x.job_id : "") : x.status === "waiting" ? "made on " + madeOn(z, x.channel) : "",
+      x.answered_at && x.status !== "waiting" ? "answered " + agoIso(x.answered_at) : ""].filter(Boolean).join(" · ");
+    let h = '<article class="card' + (x.status === "waiting" ? " focus" : "") + '" data-card="p:' + esc(x.n) + '"' + (can && x.status !== "waiting" ? ' data-sec="shift"' : "") + '>' +
+      '<div class="row"><span class="dot" style="--c:' + hueOf(x.channel || "") + '"></span><span class="name">' + esc(x.title || "?") + "</span>" + st + "</div>";
+    h += '<p class="meta">' + esc(meta) + "</p>";
+    if (x.brief && x.status === "waiting") h += '<p class="about">' + esc(x.brief) + "</p>";
+    if (src) h += '<p class="meta">Rising: ' + link(src.url, "“" + src.title + "”") + esc(" by " + (src.by || "someone") + ", " + count(src.views) + " views in " + num(src.hours) + " h") + "</p>";
+    if (can) {
+      h += '<p class="meta">' + esc((x.status === "go" ? "Shift " + x.n + " still turns" : "Shift " + x.n + " also turns") + " today's " + plural(x.swaps.length, "other video", "other videos") + " to it, each on its VPS and at its time:") + "</p>";
+      h += '<ul class="swaps">' + x.swaps.map((w) => { const was = w.was || {}; return "<li>#" + esc(w.id) + " " + esc([was.time, was.channel, was.on ? "on " + was.on : ""].filter(Boolean).join(" ")) +
+        ": “" + esc(was.title || "?") + "” becomes “" + esc(w.title || "?") + "”</li>"; }).join("") + "</ul>";
+    }
+    if ((x.shifted || []).length) h += '<p class="meta">' + esc("Turned today's " + plural(x.shifted.length, "other video", "other videos") + " to it" + (x.shifted_at ? " at " + whenIso(x.shifted_at) : "") + ".") + "</p>";
+    const acts = [];
+    if (x.status === "waiting") acts.push(act("go", x.n, "Go", "go", "Make it next on " + madeOn(z, x.channel) + ": the same as go " + x.n + " to Hermes"));
+    if (can) acts.push(act("shift", x.n, x.status === "go" ? "Shift the day" : "Go and shift the day", "", "Also turn today's " + plural(x.swaps.length, "other video", "other videos") + " to it: the same as shift " + x.n + " to Hermes"));
+    if (x.status === "waiting") acts.push(act("drop", x.n, "Drop", "warn", "Let it go: the same as drop " + x.n + " to Hermes"));
+    if (acts.length) h += '<div class="row"><span class="acts">' + acts.join("") + "</span></div>";
+    return h + "</article>";
+  }
+  function panePitches() {
+    const z = zep();
+    let h = "<h2>Pitches <small>Hermes' ideas on what rises, for your answer</small></h2>";
+    h += '<p class="intro">Go makes the video next on its channel\'s VPS. Shift does that too, and turns today\'s other planned videos to the same subject, each on its own VPS and at its time. Drop lets it go. A pitch nobody answers fades after ' +
+      esc((snap && snap.pitch_hours) || 48) + " hours.</p>";
+    if (z.broken) return h + '<p class="err">' + esc(z.tr.error) + "</p>";
+    h += sec("Waiting for your answer", "waiting");
+    h += z.waiting.length ? '<div class="list">' + z.waiting.map(pitchCard).join("") + "</div>"
+      : empty("No pitch waits. When the looker finds something rising, Hermes pitches a video on it and tells you, on Telegram or in the terminal.");
+    const later = z.answered.filter((x) => z.canShift(x)), done = z.answered.filter((x) => !z.canShift(x));
+    if (later.length) h += sec("Can still shift the day", "shift") + '<div class="list">' + later.map(pitchCard).join("") + "</div>";
+    h += sec("Answered", "answered");
+    h += done.length ? '<div class="list">' + done.map(pitchCard).join("") + "</div>" : empty("Nothing answered yet.");
+    return h;
+  }
+  function paneRising() {
+    const z = zep();
+    let h = "<h2>Rising <small>What the looker found in each channel's niche, fastest first</small></h2>";
+    if (z.broken) return h + '<p class="err">' + esc(z.tr.error) + "</p>";
+    const watched = z.chans.filter((c) => !c.off).length;
+    h += '<div class="sum"><span><b>' + z.rising.length + "</b>rising</span><span><b>" + watched + "</b>" + (watched === 1 ? "niche watched" : "niches watched") + "</span><span>" +
+      esc(z.last ? "last look " + agoIso(z.tr.last_look) : "no look yet") + "</span></div>";
+    if (!z.key) h += '<p class="err">No YouTube API key yet, so the looker is blind. Make one in Google Cloud, then run <code>fleet trends key</code> on your PC.</p>';
+    if (z.errors.length) h += '<p class="err">The last look hit a snag: ' + esc(z.errors[0]) + "</p>";
+    h += '<div class="list">' + (z.chans.length ? z.chans.map((c) => {
+      const min = Number(c.min_vph || 1000), fs = c.finds || [], up = fs.filter((f) => Number(f.vph) >= min);
+      const where = [c.region ? "in " + c.region : "", c.language ? "in the language " + c.language : ""].filter(Boolean).join(", ");
+      let k = '<article class="card"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel) + '"></span><span class="name">' + esc(c.channel) + "</span>" +
+        (c.off ? '<span class="state off">off</span>' : up.length ? '<span class="state on">rising</span>' : "") + '<span class="loc">made on ' + esc(c.on || "?") + "</span></div>";
+      k += '<p class="meta">' + esc("Looks for " + (c.words || []).join(" | ") + (c.own_words === false ? " (from its week plan ideas)" : "") + (where ? ", " + where : "") +
+        ", rising from " + count(min) + " views an hour") + "</p>";
+      k += fs.length ? fs.map((f) => '<div class="find' + (Number(f.vph) >= min ? " up" : "") + '"><span>' + link(f.url, "“" + f.title + "”") + '<br><span class="meta">' +
+        esc("by " + (f.by || "?") + ", " + count(f.views) + " views in " + num(f.hours) + " h") + '</span></span><span class="vph">' + esc(count(f.vph)) + " an hour</span></div>").join("")
+        : '<p class="hint">' + (c.off ? "Not watched." : z.last ? "Nothing found in the last look." : "Not looked at yet.") + "</p>";
+      return k + "</article>";
+    }).join("") : empty("No channel to watch yet: the looker watches the channels in fleet.ini.")) + "</div>";
+    h += '<p class="hint">To change what it looks for: <code>fleet trends watch "Cooking" --words "easy dinners, one pan"</code>. Add <code>--region US</code>, <code>--language en</code>, <code>--min 2000</code> (the views an hour that count as rising), or <code>--off</code>.</p>';
+    return h;
+  }
+  function meterRow(label, f, words) {
+    const cls = f >= 0.9 ? " bad" : f >= 0.75 ? " warn" : "";
+    return '<div class="meter' + cls + '"><b>' + esc(label) + '</b><div class="track" role="meter" aria-label="' + esc(label) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(clamp01(f) * 100) +
+      '"><i style="width:' + (clamp01(f) * 100).toFixed(1) + '%"></i></div><span class="num">' + esc(words) + "</span></div>";
+  }
+  function paneLooker() {
+    const z = zep(), q = z.tr.quota || {}, hrs = ((snap && snap.at_hours) || [8, 13, 18]).map(Number), nx = nextLook(), units = (snap && snap.units) || 101;
+    const used = Number(q.used || 0), budget = Number(q.budget || 2000);
+    let h = "<h2>Looker <small>When it looks, what it spends, what it saw</small></h2>";
+    h += '<p class="intro">The trend looker runs on your PC, beside Hermes, never on a VPS. It asks YouTube, through Google\'s official YouTube Data API, for the videos of the last ' +
+      esc((snap && snap.search_hours) || 48) + " hours in each channel's niche, most watched first, and works out their views an hour.</p>";
+    if (z.broken) h += '<p class="err">' + esc(z.tr.error) + "</p>";
+    h += sec("Its key", "key");
+    h += z.key ? '<p class="about">It has its YouTube API key, kept on this computer. Change it with <code>fleet trends key</code>.</p>'
+      : '<p class="err">No YouTube API key yet: it cannot look. Make one in Google Cloud (see the trends page of the docs), then run <code>fleet trends key</code> on your PC.</p>';
+    h += sec("When it looks", "schedule");
+    h += '<p class="about">' + esc("Hermes sends it at " + andList(hrs.map(hh)) + " on your PC's clock, with its fleet-trends job." + (nx ? " Next: " + hh(nx.getHours()) + ", " + inWords(nx - Date.now()) + "." : "")) + "</p>";
+    h += '<p class="hint">To look now: <code>fleet trends look</code> on your PC. Each look spends ' + esc(units) + " units of the day's quota for each channel it watches.</p>";
+    h += sec("Today's YouTube quota", "quota");
+    h += meterRow("Quota", budget > 0 ? used / budget : 0, count(used) + " of " + count(budget) + " units used today");
+    h += '<p class="hint">The looker stops for the day at its budget: <code>trends_budget</code> in fleet.ini. YouTube\'s day starts again at midnight, Pacific time.</p>';
+    h += sec("Its last looks", "looks");
+    const looks = (z.tr.looks || []).slice(0, 12);
+    h += looks.length ? '<table class="looks"><thead><tr><th>When</th><th>Units</th><th>Rising</th><th>Problems</th></tr></thead><tbody>' + looks.map((l) =>
+      "<tr><td>" + esc(whenIso(l.at) || "?") + '</td><td class="n">' + esc(count(l.units)) + '</td><td class="n">' + esc(l.rising || 0) + "</td><td>" + esc((l.errors || []).join("; ") || "none") + "</td></tr>").join("") + "</tbody></table>"
+      : empty("No look yet.");
+    h += sec("Its rules");
+    h += '<ul class="rules"><li>Hermes pitches at most one video a channel at each look: a fresh angle on what rises, never a copy, and nothing close to a video already planned or made.</li>' +
+      "<li>A channel that got a pitch waits " + esc((snap && snap.quiet_hours) || 20) + " hours for the next one.</li>" +
+      "<li>A pitch nobody answers fades after " + esc((snap && snap.pitch_hours) || 48) + " hours: trends fade too.</li>" +
+      "<li>Hermes never answers a pitch itself. Only you do: here, on Telegram or in the terminal.</li></ul>";
+    return h;
+  }
+  function renderConsole() {
+    renderTabs();
+    tabsEl.hidden = !snap;
+    if (!snap) { paneEl.innerHTML = failed ? '<p class="err">' + esc(cap(failed)) + "</p>" : empty("Looking at the trend looker…"); return; }
+    const keep = document.activeElement && paneEl.contains(document.activeElement) ? document.activeElement : null;
+    const sig = keep ? [keep.dataset.act, keep.dataset.n].join("|") : null, top = bodyEl.scrollTop;
+    paneEl.setAttribute("aria-labelledby", "tab-" + tab);
+    paneEl.innerHTML = tab === "pitches" ? panePitches() : tab === "rising" ? paneRising() : paneLooker();
+    bodyEl.scrollTop = top;
+    if (sig) { const el = Array.from(paneEl.querySelectorAll("[data-act]")).find((b) => [b.dataset.act, b.dataset.n].join("|") === sig); if (el) el.focus({ preventScroll: true }); }
+  }
+  const OP_PART = { go: "table", shift: "chute", drop: "table" };
+  paneEl.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-act]");
+    if (!b || b.disabled) return;
+    const a = b.dataset.act, n = Number(b.dataset.n), k = a + ":" + n;
+    if (!SURE[a] || !Number.isInteger(n)) return;
+    if (!((armed.get(k) || 0) > Date.now())) {  // a second press within 4 seconds does it
+      armed.set(k, Date.now() + 4000);
+      renderConsole();
+      setTimeout(() => { if (armed.has(k) && armed.get(k) <= Date.now()) { armed.delete(k); renderConsole(); } }, 4100);
+      return;
+    }
+    armed.delete(k);
+    busy.set(k, BUSY[a]);
+    renderConsole();
+    try {
+      const said = await post({ op: a, n });
+      busy.delete(k);
+      toast(said, true);
+      zap(OP_PART[a], a === "shift" ? FLY_PAPER : null);
+      sfx(a);
+    } catch (err) {
+      busy.delete(k);
+      toast(err.message, false);
+      sfx("no");
+    }
+    renderConsole();
+  });
+  let toastT = 0;
+  function toast(msg, ok) {  // a short note at the foot of the console after an answer
+    let el = $("toast");
+    if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere;white-space:pre-line"; bodyEl.appendChild(el); }
+    el.textContent = String(msg || "").split("\n").map(cap).join("\n") + (LIVE ? "" : "\n(The example: nothing really changed.)");
+    el.style.background = ok ? "var(--ink)" : "var(--bad)";
+    el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 6000 : 9000);
+  }
+
+  // ---------------------------------------------------------------- sound
+  // The gondola can be heard when the lot's sound is on (one switch, on the lot, in the lab, in a
+  // stage or here): the wind outside and the engines. A chime when a pitch comes in or goes, the
+  // printer when a shift prints its flyers, a drawer when a pitch is dropped. Lumina SFX recordings
+  // (sounds/, see sounds/CREDITS.md), loaded when the gondola is first heard; until a short one is
+  // in, or where none can load (the page opened as a plain file), the way in's own sounds stand in.
+  const sndBtn = $("s-sound");
+  const ACtx = window.AudioContext || window.webkitAudioContext;
+  const FILES = { wind: "lot-wind", engine: "lab-fans", air: "lab-air", pitch: "lot-pitch", print: "lab-print", bin: "stage-bin", no: "lab-off", on: "lab-on" };
+  const BEDS = { wind: 0.3, engine: 0.12, air: 0.16 };
+  const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
+  const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
+  function soundUI() { const on = soundOn(); sndBtn.textContent = on ? "Sound on" : "Sound off"; sndBtn.setAttribute("aria-pressed", String(on)); }
+  function audioCtx() {
+    if (SND.ac || !ACtx) return SND.ac;
+    try {
+      const ac = new ACtx(), comp = ac.createDynamicsCompressor(), out = ac.createGain();
+      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4;
+      out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      SND.ac = ac; SND.out = out;
+      loadSounds(ac);
+    } catch (e) { SND.ac = null; }
+    return SND.ac;
+  }
+  function loadSounds(ac) {
+    if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
+    for (const [name, file] of Object.entries(FILES)) {
+      fetch("sounds/" + file + ".mp3")
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
+        .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })
+        .catch(() => { /* the way in's sounds stand in */ });
+    }
+  }
+  function seamless(ac, buf) {  // a loop that joins without a seam, whatever the decoder left at the ends
+    const r = buf.sampleRate, trim = Math.round(0.06 * r), fade = Math.round(0.4 * r), m = buf.length - 2 * trim;
+    if (m < fade * 3) return buf;
+    const n = m - fade, o2 = ac.createBuffer(buf.numberOfChannels, n, r);
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c), o = o2.getChannelData(c);
+      for (let i = 0; i < n; i++) o[i] = d[trim + i];
+      for (let i = 0; i < fade; i++) { const x = (i / fade) * Math.PI / 2; o[i] = d[trim + i] * Math.sin(x) + d[trim + n + i] * Math.cos(x); }
+    }
+    return o2;
+  }
+  function bed(ac, name, buf) {
+    const g = ac.createGain(), src = ac.createBufferSource();
+    g.gain.value = 0; g.connect(SND.out);
+    src.buffer = seamless(ac, buf); src.loop = true; src.connect(g); src.start(0, Math.random() * src.buffer.duration);
+    SND.beds[name] = g;
+    ambience();
+  }
+  function ambience() {
+    if (!SND.ac || SND.ac.state !== "running") return;
+    const t = SND.ac.currentTime;
+    for (const name of Object.keys(BEDS)) { const g = SND.beds[name]; if (g) g.gain.setTargetAtTime(BEDS[name], t, 1.2); }
+  }
+  function clip(name, level) {
+    const ac = SND.ac, b = SND.buf[name];
+    if (!ac || !b || ac.state !== "running") return false;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    g.gain.value = level; src.buffer = b; src.connect(g); g.connect(SND.out); src.start();
+    return true;
+  }
+  function startSound() {
+    if (!soundOn() || document.hidden) return;
+    const ac = audioCtx();
+    if (!ac) return;
+    const go = () => {
+      SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0.85, ac.currentTime, 0.25);
+      clearInterval(SND.timer); SND.timer = setInterval(ambience, 1000); ambience();
+    };
+    if (ac.state === "running") go(); else ac.resume().then(go, () => { /* it waits for a click */ });
+  }
+  function hushSound() {
+    clearInterval(SND.timer); SND.timer = 0;
+    if (!SND.ac) return;
+    const ac = SND.ac;
+    SND.out.gain.cancelScheduledValues(ac.currentTime); SND.out.gain.setTargetAtTime(0, ac.currentTime, 0.06);
+    setTimeout(() => { if ((!soundOn() || document.hidden) && ac.state === "running") ac.suspend().catch(() => {}); }, 400);
+  }
+  sndBtn.addEventListener("click", () => {
+    const on = !soundOn();
+    try { localStorage.setItem("fleet-lot-sound", on ? "on" : "off"); } catch (e) { /* this visit */ }
+    soundUI();
+    if (on) { startSound(); sfx("on"); } else hushSound();
+  });
+  const firstTouch = () => { if (soundOn() && !document.hidden && (!SND.ac || SND.ac.state !== "running")) startSound(); };
+  for (const ev of ["pointerdown", "pointerup", "touchend", "keydown"]) document.addEventListener(ev, firstTouch, true);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hushSound(); else if (SND.ac) startSound(); });
+  function sfx(kind) {
+    if (!soundOn()) return;
+    const file = { go: "pitch", pitch: "pitch", shift: "print", drop: "bin", no: "no", on: "on" }[kind];
+    if (file && clip(file, 0.9)) return;
+    if (!AL || !AL.sfx) return;
+    if (kind === "no") AL.sfx.sealed();
+    else if (kind === "shift") AL.sfx.whoosh();
+    else if (kind === "drop") AL.sfx.thud();
+    else AL.sfx.granted();
+  }
+  soundUI();
+  startSound();
+
+  // ---------------------------------------------------------------- leaving, the page around
+  // In a frame over the lot or the board (airlock.js), the page around takes you down: these links
+  // go through it, and the zeppelin never loads another view inside its frame.
+  const framed = !!(AL && AL.embedded);
+  const lookNow = () => (AL && AL.zeppelinLook ? AL.zeppelinLook() : null);
+  function leave(to) { if (AL) AL.leave({ href: "pixel.html", to: to || "back", look: lookNow() }); else location.href = "pixel.html"; }
+  $("exit").addEventListener("click", () => leave("back"));
+  $("to-lot").addEventListener("click", (e) => { if (AL && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); leave("lot"); } });
+  $("to-board").addEventListener("click", (e) => {
+    if (!framed || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault(); AL.leave({ href: $("to-board").getAttribute("href"), to: "board" });
+  });
+
+  // ---------------------------------------------------------------- full screen
+  // As in a stage: the gondola fills the screen, and the page scrolls on to the console under it.
+  // In its frame, the button asks the page around (airlock.js). Where a browser has no full screen
+  // (an iPhone), the gondola fills the window the same way.
+  const fullBtn = $("full"), fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  let fullFromY = 0, inWindow = false;
+  function isFull() { return document.documentElement.classList.contains("stage-full"); }
+  function setFull(on) {
+    if (on === isFull()) return;
+    if (on) fullFromY = window.scrollY;
+    document.documentElement.classList.toggle("stage-full", on);
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullBtn.setAttribute("aria-pressed", String(on));
+    fit();
+    window.scrollTo(0, on ? 0 : fullFromY);
+  }
+  function toggleFull() {
+    if (framed && AL.askFull()) return;
+    const root = document.documentElement;
+    if (fsEl() || inWindow) {
+      inWindow = false;
+      if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
+      setFull(false);
+      return;
+    }
+    const req = root.requestFullscreen || root.webkitRequestFullscreen, fallback = () => { inWindow = true; setFull(true); };
+    if (!req) { fallback(); return; }
+    try { const pr = req.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(fallback); } catch (e) { fallback(); }
+  }
+  if (!framed) for (const ev of ["fullscreenchange", "webkitfullscreenchange"]) document.addEventListener(ev, () => setFull(fsEl() === document.documentElement || inWindow));
+  fullBtn.addEventListener("click", toggleFull);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target, typing = !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t.isContentEditable);
+    if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) { toggleFull(); e.preventDefault(); }
+    else if (e.key === "Escape" && inWindow && !e.defaultPrevented) toggleFull();
+  });
+
+  // ---------------------------------------------------------------- the words around the gondola
+  function chrome() {
+    const badge = $("badge"), note = $("notice"), z = zep();
+    let msg = "", lost = false;
+    if (!LIVE) msg = "This is an example zeppelin with made-up trends and pitches. Answers stay on this page. On your PC, run fleet studio to board your own.";
+    else if (!contact) { msg = "Lost contact with fleet studio on your PC. If you closed it, start it again with fleet studio."; lost = true; }
+    else if (failed) msg = cap(failed);
+    else if (snap && z.broken) msg = cap(z.tr.error);
+    else if (snap && !snap.writable) msg = "You can look, but not answer: this device needs the lab's key. Open the lab address that fleet studio printed, the one that ends in #key=…, then come aboard from there.";
+    note.hidden = !msg; note.textContent = msg; note.classList.toggle("lost", lost);
+    badge.textContent = !LIVE ? "Example" : contact ? "Live" : "Lost contact";
+    badge.className = "badge" + (LIVE && contact ? " live" : "") + (lost ? " lost" : "");
+    if (snap) {
+      const q = z.tr.quota || {};
+      $("take").textContent = "The zeppelin · " + (z.waiting.length ? plural(z.waiting.length, "pitch waits", "pitches wait") : "no pitch waits") + " · " + z.rising.length + " rising";
+      $("looked").textContent = (z.last ? "last look " + agoIso(z.tr.last_look) : "no look yet") + " · quota " + count(q.used) + " of " + count(q.budget || 2000) +
+        (LIVE ? " · looked " + (agoIso(snap.generated_at) || "just now") : " · an example");
+      cv.setAttribute("aria-label", "The zeppelin's gondola, drawn in pixel art: " + (z.waiting.length ? plural(z.waiting.length, "pitch waits", "pitches wait") + " on the table" : "no pitch waits") +
+        ", " + z.rising.length + " rising on the trend board. The console lists everything in it.");
+    }
+  }
+  let built = "", seenWaiting = null;
+  function draw() {
+    if (snap) {  // a new pitch since the last look: a chime
+      const z = zep(), now = new Set(z.waiting.map((x) => x.n));
+      if (seenWaiting && Array.from(now).some((n) => !seenWaiting.has(n))) sfx("pitch");
+      seenWaiting = now;
+    }
+    const z = zep(), sig = JSON.stringify([z.waiting.map((x) => x.n), z.answered.filter((x) => x.status === "go").length]);
+    if (sig !== built || !bgC) { built = sig; buildRoom(); }
+    chrome();
+    renderConsole();
+  }
+
+  // ---------------------------------------------------------------- start
+  // Opened as a plain file from the repository, the board sits next to this page as studio.html.
+  if (location.protocol === "file:") document.querySelectorAll('a[href="index.html"]').forEach((a) => { a.href = "studio.html"; });
+  fit();
+  (async () => {
+    await refresh();
+    fit();
+    requestAnimationFrame(frame);
+    const doors = { full: setFull };
+    if (framed) AL.ready(doors);  // the page around opens its porthole on this gondola
+    else if (AL) AL.arrive("zeppelin", Object.assign({ look: lookNow() }, doors));
+    openTab(zep().waiting.length || !snap ? "pitches" : "rising");
+  })();
+})();
+</script>
+</body>
+</html>

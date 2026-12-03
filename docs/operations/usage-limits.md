@@ -22,7 +22,8 @@ nothing on this page happens. See [Claude accounts](../providers/claude-accounts
    so `fleet dispatch` still queues them on that VPS, and they start after the reset.
    Work never moves to another VPS by itself. When the wait is long, for example at a
    weekly limit, you can move the queue yourself with `fleet handover` (see
-   [Move work to another VPS](everyday.md#move-work-to-another-vps)).
+   [Move work to another VPS](everyday.md#move-work-to-another-vps)), or the next videos
+   too with `fleet relay` (see [The relay](relay.md)).
 6. **After the reset, the job continues.** The VPS starts it again, and the adapter
    resumes the same Claude session (`claude --resume`) with the instruction to check
    what it already made and finish the rest. The files from before the limit are still
@@ -57,12 +58,14 @@ messages you only about a wait longer than 6 hours, which means a weekly limit:
 
 ```
 Fleet health: 1 open problem(s)
-NEW  vps3: claude usage limit reached (You've hit your weekly limit); its queue waits until Fri 20 Nov 09:00 and then continues by itself (new History jobs wait there too, unless you move them with fleet handover)
+NEW  vps3: claude usage limit reached (You've hit your weekly limit); its queue waits until Fri 20 Nov 09:00 and then continues by itself (new History jobs wait there too, unless you move them with fleet handover or move its work from the next video on with fleet relay vps3 to another VPS)
 ```
 
 When the wait ends, you get a `Resolved` message. To move vps3's queue to vps4 in the
 meantime, tell the director *"Move vps3's waiting jobs to vps4"*, or run
-`fleet handover vps3 vps4` yourself.
+`fleet handover vps3 vps4` yourself. To send its next videos to vps4 too, until you end
+it, start a relay: `fleet relay vps3 to vps4`, or the relay switchboard in the lab. The
+director can propose one, and it starts only when you approve. See [The relay](relay.md).
 
 ## End a wait early
 

@@ -6,8 +6,9 @@ says what protects what, and where the limits are.
 
 ## The short version
 
-- **Secrets stay on your PC.** A VPS receives exactly one secret: its own Claude
-  credential.
+- **Secrets stay on your PC.** A VPS receives its own Claude credential, and only the
+  keys you add to the same file yourself, for an MCP server in the
+  [lab](../operations/lab.md).
 - **The VPSs are closed to the internet.** After lockdown, SSH answers only over your
   private Tailscale network, and only your own devices may use it.
 - **The VPSs cannot reach your PC or each other.** Connections always start at your PC.
@@ -27,6 +28,7 @@ says what protects what, and where the limits are.
 | Tailscale auth key | Your PC (`~/.config/fleet/secrets/tailscale.env`) | Adding machines to your tailnet as `tag:fleet` |
 | The fleet SSH key | Your PC (`~/.ssh/fleet_ed25519`) | The `fleet` and `root` users on every VPS |
 | Publishing apps and sign-ins (optional) | Your PC only (`~/.config/fleet/secrets/publish/`) | Uploading to your channels' YouTube, TikTok and Instagram accounts |
+| Keys for the lab's MCP servers (optional) | Your PC (`~/.config/fleet/secrets/<vps>/claude.env`) and that VPS, in the same file as its Claude credential | The outside service, such as a search API |
 
 None of them is in the repository, and none passes through a chat: you type them into
 these files yourself, and Hermes is told never to print them or ask for them. How to
@@ -107,9 +109,9 @@ checks can use it. Protect the PC accordingly:
 The studio (`fleet studio`) is a small web server that runs only while you keep it open.
 It listens on `127.0.0.1`, so only your PC can open it, or with `--tailnet` on your PC's
 Tailscale address, which the fleet's policy lets only your own devices reach. It answers
-only requests addressed to those names, shows what `fleet status` and `fleet jobs` show
-plus each running session's latest step, and has nothing that changes the fleet. Its
-screening room serves the videos and pictures that finished jobs left in your results
+only requests addressed to those names, and shows what `fleet status` and `fleet jobs`
+show plus each running session's latest step. The board and the lot change nothing; the
+lab is the one page that does, as the next section says. The screening room serves the videos and pictures that finished jobs left in your results
 folder, and nothing else from your disk: no listings, no other file types, nothing
 outside a job's `output` folder.
 
@@ -127,6 +129,63 @@ that `fleet init` sets: no `fleet exec all ... rm -rf`, no reading the secrets f
 its own `.env`. Telegram reaches Hermes only from the user ids in
 `TELEGRAM_ALLOWED_USERS`. These are guardrails, not a sandbox, so keep the bot to
 yourself.
+
+## The lab
+
+The [lab](../operations/lab.md) changes the lab's file on your PC, and Hermes' own skills
+and routines. The jobs get the lab's parts when your PC sends them. Two things connect to
+the VPSs, from your PC and only when you ask: the lab's relay switchboard, which moves
+queued videos and a channel's keys through your PC (see [The relay](../operations/relay.md)),
+and the inside of a stage, where you delete a video (see
+[Inside a stage](../operations/studio.md#inside-a-stage)). Inside the zeppelin you answer
+Hermes' pitches, which can queue a video on a VPS (see
+[Inside the zeppelin](../operations/studio.md#inside-the-zeppelin)).
+
+**Who can change it.** The studio takes a change only from the lab's own page, the
+inside of a stage or the inside of the zeppelin: addressed to the studio's own name, from a page of that same address
+(its `Origin`), as JSON, and with the lab's key. Your PC gets the key with the page. Another device needs the address
+with `#key=` that `fleet studio --tailnet` prints, and the key is new each time the
+studio starts. A web page from anywhere else cannot send a change through your browser,
+and it cannot show the studio inside its own page to trick a click: the studio lets only
+its own pages do that, as the lot does with the lab. Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab,
+delete videos, answer pitches and talk to Hermes as you.
+
+**Deleting videos.** A VPS deletes a video only once your PC has it: its worker refuses
+the rest. Your PC's copy goes to a bin for 30 days first. Only the studio's own pages,
+with the key, can ask for a delete.
+
+**Relays.** A relay never moves a Claude credential, `CLAUDE_*`, `ANTHROPIC_*` or `FLEET_*`
+values: each VPS keeps working on its own account. The keys it moves are the ones the
+lab's MCP servers name for that channel. They go over the same SSH connection as
+`fleet secrets push`, into a file only the `fleet` user can read, `relay/<channel>/keys.env`,
+and only that channel's relayed jobs get them. They go once the relay ends and its last
+job there is done.
+
+**Keys for MCP servers.** The lab refuses a key in an MCP server's settings: you write
+`${NAME}`, and the value goes into the VPS's `claude.env` with `fleet secrets push claude`.
+From there, like the Claude credential, the job's session can read it. Use keys with a
+spend limit and only the rights the server needs. An MCP server runs on the VPS with the
+job's rights, so add only servers you trust, from their official packages.
+
+**Switches are guardrails, not walls.** A tool switched off becomes a deny rule in the
+job's `.claude/settings.local.json`, and Claude Code applies deny rules in every
+permission mode. But in the default `bypassPermissions` mode, a session can change the
+files in its own workspace, that settings file included, without asking. The switches keep
+a job on the path you chose; they do not stop a session that a prompt injection turned
+against them. For a hard limit, give the job an exact list of tools with
+`"permission_mode": "dontAsk"` and `allowed_tools` (see
+[Job format](../operations/job-format.md#permissions)).
+
+**Hermes at the hologram** is the same director as in its terminal and on Telegram, with
+the same deny list and approvals. Before a risky command, it asks in a card, and the lab
+offers only **Allow once** and **Deny**: never "always allow". Without an answer, Hermes
+takes a no. In basic mode it cannot ask, so a risky command does not run.
+
+**Voice.** What you type goes from the browser only to your PC, where Hermes reads it as
+it reads your Telegram messages. When you talk, your browser turns your voice into words:
+on your device when it can, otherwise it may send the recording to an online speech
+service, and the lab tells you before the first time. Hermes' answers are read aloud only
+by a voice on your device.
 
 ## The repository is public
 

@@ -31,10 +31,16 @@ wait_for() { local n="$1"; shift; for _ in $(seq 1 "$n"); do "$@" >/dev/null 2>&
 # Capturing first avoids pipefail and SIGPIPE surprises from "CMD | grep -q".
 has() { local pat="$1" out; shift; out="$("$@" 2>&1 || true)"; grep -q -- "$pat" <<<"$out"; }
 
-export HOME="$T/home" FLEET_IGNORE_ENV_FILES=1 FLEET_STATE_DIR="$T/state" LIMIT_MARGIN_SECONDS=1
+# FLEET_SKILLS_ALLOW_ROOT: the VPS skills check answers as it does for the fleet user, also when
+# this test runs as root (it only reads here: nothing installs a skill).
+export HOME="$T/home" FLEET_IGNORE_ENV_FILES=1 FLEET_STATE_DIR="$T/state" LIMIT_MARGIN_SECONDS=1 FLEET_SKILLS_ALLOW_ROOT=1
 mkdir -p "$HOME" "$T/bin" "$T/secrets"/{vps1,vps2,vps3} "$T/jobs"
-# As if `fleet skills install` had put the listed lumina-sfx skill on the nodes.
-mkdir -p "$HOME/.claude/skills/lumina-sfx" && echo '{"name": "lumina-sfx"}' >"$HOME/.claude/skills/lumina-sfx/.fleet-skill.json"
+# As if `fleet skills install` had put the listed lumina-sfx skill on the nodes: the same marker,
+# with the tag and commit of vps/skills/skills.json, so the skills check finds it installed.
+mkdir -p "$HOME/.claude/skills/lumina-sfx"
+jq '.skills[] | select(.name == "lumina-sfx") | {name, repo, tag, commit, installed_at: "2026-01-01T00:00:00Z",
+  by: "hermes-fleet vps/skills/install.sh"}' "$REPO/vps/skills/skills.json" >"$HOME/.claude/skills/lumina-sfx/.fleet-skill.json"
+[[ "$(jq -r .commit "$HOME/.claude/skills/lumina-sfx/.fleet-skill.json")" =~ ^[0-9a-f]{40}$ ]] || fail "lumina-sfx is not in skills.json"
 install -m 755 "$REPO/tests/lib/claude-stub" "$T/bin/claude"
 export PATH="$T/bin:$PATH"
 
@@ -65,7 +71,7 @@ start_worker() {
 
 echo "== inventory, code and credentials"
 check "list shows the inventory" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' list | grep -q vps3"
-[[ "$(F sync | grep -c 'synced worker 1.11.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
+[[ "$(F sync | grep -c 'synced worker 1.13.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
 for n in vps1 vps2 vps3; do printf 'ANTHROPIC_API_KEY=sk-test\n# CLAUDE_CODE_OAUTH_TOKEN=\n' >"$T/secrets/$n/claude.env"; done
 chmod 600 "$T"/secrets/*/claude.env
 chmod 644 "$T/secrets/vps1/claude.env"
@@ -144,6 +150,37 @@ check "pull writes an index" bash -c "[[ \$(wc -l <'$T/results/index.jsonl') -ge
 [[ -z "$(F pull --quiet)" ]] && pass "a second pull is silent" || fail "second pull not silent"
 check "jobs are marked as pulled" J --arg id "$id1" '.[] | select(.id == $id) | .pulled'
 check "logs shows the provider log" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' logs vps1 '$id1' | grep -q 'claude: finished'"
+
+echo "== the lab"
+mkdir -p "$T/channels"
+echo '{"channel": "Lab Demo"}' >"$T/channels/lab-demo.json"
+printf -- '---\nname: hook-writer\ndescription: Writes the first 3 seconds\n---\n\nOpen with a question.\n' >"$T/hook.md"
+has "added the skill hook-writer for Lab Demo" F lab add skill hook-writer --file "$T/hook.md" --channel "Lab Demo" \
+  && pass "lab add takes a whole SKILL.md, for one channel" || fail "lab add"
+has "tool WebSearch: on except for Lab Demo" F lab off tool WebSearch --channel "lab demo" \
+  && pass "lab off switches a tool off for one channel" || fail "lab off tool"
+has "VPS skill lumina-sfx: on except for Lab Demo" F lab off vps-skill lumina-sfx --channel "Lab Demo" \
+  && pass "lab off switches a VPS skill off for one channel" || fail "lab off vps-skill"
+has "harness for Lab Demo: budget .2.50 a video, 42 turns" F lab set --channel "Lab Demo" budget=2.5 turns=42 \
+  && pass "lab set changes one channel's harness" || fail "lab set"
+has "proposal 1 waits for the owner" F lab propose off tool WebFetch --channel "Lab Demo" --why "the brief has the facts" \
+  && [[ "$(F lab kit "Lab Demo")" != *"no WebFetch"* ]] && pass "a proposal changes nothing before the owner answers" \
+  || fail "lab propose"
+has "approved proposal 1" F lab approve 1 && has "no WebFetch" F lab kit "Lab Demo" \
+  && pass "the owner approves it, and the next jobs get it" || fail "lab approve"
+lab_id="$(F dispatch --prompt "LIST what the lab gave" --channel "Lab Demo" --to vps2 --json | jq -r '.[0].id')"
+other_id="$(F dispatch --prompt "LIST another channel" --channel "Other" --to vps2 --json | jq -r '.[0].id')"
+wait_for 30 J --arg a "$lab_id" --arg b "$other_id" '[.[] | select((.id == $a or .id == $b) and .state == "done")] | length == 2' \
+  || { F jobs; fail "the lab's jobs did not finish"; }
+LW="$T/nodes/vps2/work/$lab_id"
+check "the lab's skill reaches the job's workspace" grep -q "Open with a question" "$LW/.claude/skills/hook-writer/SKILL.md"
+check "switched-off tools and VPS skills go into the job's settings" jq -e \
+  '.permissions.deny == ["WebFetch", "WebSearch"] and .skillOverrides["lumina-sfx"] == "off"' "$LW/.claude/settings.local.json"
+check "the lab's harness reaches Claude Code" bash -c "grep -qx 42 '$LW/logs/stub-args.txt' && grep -qx 2.5 '$LW/logs/stub-args.txt'"
+check "a VPS skill switched off is not named to the session" bash -c "! grep -q lumina-sfx '$LW/logs/stub-args.txt'"
+check "the job keeps a note of what the lab gave" jq -e '.lab.gave | index("tool-off:WebSearch") != null' \
+  "$T/nodes/vps2/jobs/done/$lab_id.json"
+check "another channel's job gets nothing from the lab" test ! -e "$T/nodes/vps2/work/$other_id/.claude"
 
 echo "== cancel and retry"
 wait_for 20 J --arg id "$slow_id" '.[] | select(.id == $id) | .state == "running"' || fail "slow job never started"
@@ -269,6 +306,84 @@ has "as $dup-h1" FC handover vps2 vps1 "$dup" && pass "a job whose id is taken o
 check "the renamed job waits there" J --arg id "$dup-h1" '.[] | select(.id == $id) | .node == "vps1" and .state == "inbox"'
 F resume vps1,vps2 >/dev/null
 wait_for 30 J --arg id "$dup-h1" '.[] | select(.id == $id) | .state == "done"' && pass "and runs once resumed" || fail "renamed job"
+
+echo "== relay: a VPS's work goes on elsewhere from its next video, always through this computer"
+# shellcheck disable=SC2016  # ${BRAVE_API_KEY} is the lab's own placeholder, filled in on the VPS
+FC lab add mcp brave --command npx "--args=-y @brave/brave-search-mcp-server" --env 'BRAVE_API_KEY=${BRAVE_API_KEY}' \
+  --channel "Space Facts" >/dev/null || fail "lab add mcp"
+printf 'ANTHROPIC_API_KEY=sk-test\nBRAVE_API_KEY=bk-from-vps1\n' >"$T/secrets/vps1/claude.env"
+F pause vps1 >/dev/null
+r1="$(FC dispatch --prompt "KEYS relayed one" --channel "Space Facts" --json 2>/dev/null | jq -r '.[0].id')" || fail "dispatch r1"
+out="$(FC relay vps1 to vps2 --dry-run 2>&1)" || fail "relay --dry-run found a problem: $out"
+grep -q "moves: $r1 .*from vps1 to vps2" <<<"$out" && [[ -f "$W1/jobs/inbox/$r1.json" && ! -e "$W2/relay/space-facts" ]] \
+  && pass "relay --dry-run says what would move, and changes nothing" || fail "relay dry run: $out"
+out="$(FC relay vps1 to vps2 --why "vps1 is paused for maintenance" 2>&1)" || fail "relay did not start: $out"
+grep -q "Space Facts is relayed: its new videos go to vps2 instead of vps1" <<<"$out" \
+  && grep -q "moved $r1 (channel Space Facts) from vps1 to vps2" <<<"$out" \
+  && pass "relay moves the videos that had not started, through this computer" || fail "relay: $out"
+check "the key the channel's MCP server names went to the relay's own folder, private" bash -c \
+  "[[ \$(stat -c %a '$W2/relay/space-facts/keys.env') == 600 ]] && grep -q '^BRAVE_API_KEY=' '$W2/relay/space-facts/keys.env' \
+   && ! grep -q BRAVE '$HOME/.config/fleet/providers/claude.env'"
+own="$(FC dispatch --prompt "KEYS own History" --channel History --json 2>/dev/null | jq -r '.[0].id')" || fail "dispatch own"
+out="$(FC dispatch --prompt "KEYS relayed two" --channel "space facts" 2>&1)" || fail "relay dispatch: $out"
+grep -q " on vps2 .*relayed from vps1" <<<"$out" && pass "the channel's new videos go to the relay's VPS" || fail "relay dispatch: $out"
+r2="$(awk '/^queued/{print $2}' <<<"$out")"
+wait_for 30 J --arg a "$r1" --arg b "$r2" --arg c "$own" \
+  '[.[] | select((.id == $a or .id == $b or .id == $c) and .node == "vps2" and .state == "done")] | length == 3' \
+  || { F jobs; fail "the relayed videos did not finish on vps2"; }
+pass "the relayed videos are made on vps2"
+check "a relayed video works in the relay's own folder" bash -c "[[ -L '$W2/work/$r1' && -d '$W2/relay/space-facts/$r1/output' ]]"
+check "with the key it brought, on vps2's own Claude account" bash -c \
+  "grep -qx 'BRAVE_API_KEY=bk-from-vps1' '$W2/work/$r1/output/keys.txt' && grep -qx 'ANTHROPIC_API_KEY=sk-test' '$W2/work/$r1/output/keys.txt'"
+check "vps2's own videos do not get the relay's key" bash -c "[[ ! -L '$W2/work/$own' ]] && grep -qx 'BRAVE_API_KEY=unset' '$W2/work/$own/output/keys.txt'"
+check "the job says where its work came from" J --arg id "$r2" '.[] | select(.id == $id) | .relay == "space-facts" and .relay_from == "vps1"'
+has "Space Facts: vps1 -> vps2" FC relay && pass "fleet relay shows the relay" || fail "relay show"
+F pause vps2 >/dev/null
+r3="$(FC dispatch --prompt "goes back home" --channel "Space Facts" --json 2>/dev/null | jq -r '.[0].id')" || fail "dispatch r3"
+F resume vps1 >/dev/null
+out="$(FC relay end vps1 2>&1)" || fail "relay end: $out"
+grep -q "Space Facts: its new videos go to vps1 again" <<<"$out" && grep -q "moved $r3 (channel Space Facts) from vps2 to vps1" <<<"$out" \
+  && pass "relay end sends the channel home, with the videos it had not started" || fail "relay end: $out"
+check "the relay's keys are gone from vps2" test ! -e "$W2/relay/space-facts/keys.env"
+wait_for 30 J --arg id "$r3" '.[] | select(.id == $id) | .node == "vps1" and .state == "done"' \
+  && pass "and they are made on vps1 again, in its own folder" || fail "r3 on vps1"
+check "not in a relay folder" bash -c "[[ -d '$W1/work/$r3' && ! -L '$W1/work/$r3' ]]"
+has " on vps1 " FC dispatch --prompt "home again" --channel "Space Facts" && pass "new videos go to the channel's own VPS again" \
+  || fail "home again"
+F resume vps2 >/dev/null
+FC lab remove mcp brave >/dev/null
+
+echo "== videos: where each one is, its VPS's disk and memory, and deletes that never lose one"
+F pull vps2 >/dev/null
+out="$(F videos vps2 2>&1)"
+grep -q "^vps2: disk .* used of .*; memory .* used of" <<<"$out" && grep -q "$r1 .*on the VPS and here" <<<"$out" \
+  && pass "fleet videos shows a VPS's disk, memory and videos" || fail "fleet videos: $out"
+env FLEET_ROOT="$W2" FLEET_NODE=vps2 "$W2/app/worker/fleet-worker" space --json \
+  | jq -e --arg id "$r1" '.folders.relay_kb > 0 and .mem.total_kb > 0 and any(.jobs[]; .id == $id and .relay == "space-facts")' >/dev/null \
+  && pass "the worker reports its disk, memory and folders, relayed work apart" || fail "space"
+d1="$(F dispatch --prompt "to be deleted" --channel History --to vps2 --json | jq -r '.[0].id')"
+wait_for 30 J --arg id "$d1" '.[] | select(.id == $id) | .state == "done"' || fail "d1 did not finish"
+has "Add --yes to do it" F videos delete vps2 "$d1" && [[ -d "$W2/work/$d1" ]] \
+  && pass "videos delete without --yes deletes nothing" || fail "delete without --yes"
+out="$(F videos delete vps2 "$d1" --yes 2>&1)"
+grep -q "pulled $d1 from vps2 first; deleted from vps2" <<<"$out" && [[ ! -e "$W2/work/$d1" && -d "$T/results/.bin/vps2/$d1/output" ]] \
+  && pass "a video not pulled yet comes here first, then leaves its VPS, into this computer's bin" || fail "delete: $out"
+has "deleted from vps2" F videos delete vps2 "$r1" --yes \
+  && [[ ! -e "$W2/work/$r1" && ! -L "$W2/work/$r1" && ! -e "$W2/relay/space-facts/$r1" ]] \
+  && pass "a relayed video's folder goes with it" || fail "relayed delete"
+has "this computer keeps it in" F videos free vps2 "$own" --yes && [[ ! -e "$W2/work/$own" && -d "$T/results/vps2/$own/output" ]] \
+  && pass "videos free deletes it from the VPS only" || fail "free"
+long="$(F dispatch --prompt "long SLEEP" --channel History --to vps2 --json | jq -r '.[0].id')"
+wait_for 20 J --arg id "$long" '.[] | select(.id == $id) | .state == "running"' || fail "the long job did not start"
+has "is not finished on vps2" F videos delete vps2 "$long" --yes && [[ -d "$W2/work/$long" ]] \
+  && pass "a video being made is never deleted" || fail "running delete"
+F cancel vps2 "$long" >/dev/null
+wait_for 20 J --arg id "$long" '.[] | select(.id == $id) | .state == "failed"' || fail "the long job was not cancelled"
+has "vps2/$d1 is back in" F videos restore vps2 "$d1" && [[ -d "$T/results/vps2/$d1/output" ]] \
+  && pass "videos restore brings one back from the bin" || fail "restore"
+has "vps2/$r1" F videos bin && pass "videos bin lists what waits there" || fail "bin"
+has "Deleted 1 video(s) from the bin for good" F videos bin --empty --yes && [[ ! -e "$T/results/.bin/vps2/$r1" ]] \
+  && pass "videos bin --empty --yes empties it" || fail "empty the bin"
 
 echo "== recovery after a crash or reboot"
 W1="$T/nodes/vps1"

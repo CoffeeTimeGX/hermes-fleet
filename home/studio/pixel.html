@@ -166,13 +166,16 @@ h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); letter-spacing: .01
 .pick select { font: 600 12px/1 var(--font-pixel); color: #fff; background: #111; border: 0; padding: 4px 3px 3px; cursor: pointer; max-width: 13em; }
 .pick select:hover { background: #2a2a2a; }
 .screen.small .pick, .screen.small .pick select { font-size: 10px; }
-/* Full screen: the lot and nothing else. The controls fade when the mouse rests. */
-.film.is-full { padding: 0; border-radius: 0; background: #000; display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
-.film.full { position: fixed; inset: 0; z-index: 1000; height: 100dvh; }
+/* Full screen: the lot fills the screen, and the page goes on under it as usual: scroll down to the
+   tally and the call sheet. The controls fade when the mouse rests. */
+html.lot-full .wrap { max-width: none; padding: 0 0 40px; }
+html.lot-full .top { display: none; }
+html.lot-full .still { order: -1; }
+html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, calc(100% - 32px)); justify-self: center; }
+.film.is-full { padding: 0; border-radius: 0; background: #000; display: flex; align-items: center; justify-content: center; width: 100%; height: 100vh; height: 100dvh; }
 .film.is-full::before, .film.is-full::after { display: none; }
 .film.idle .hud-r, .film.idle .nametag, .film.idle .replaybar { opacity: 0; pointer-events: none; }
 .film.idle, .film.idle #scene, .film.idle .view.zoomed #scene { cursor: none; }
-html.lot-full, html.lot-full body { overflow: hidden; }
 .nametag {
   position: absolute; z-index: 3; pointer-events: none; transform: translate(-50%, calc(-100% - 6px)); white-space: nowrap;
   font: 600 12px/1.1 var(--font-pixel); background: var(--box); color: var(--box-ink); border: 2px solid var(--box-edge); padding: 4px 6px 3px;
@@ -219,6 +222,8 @@ html.lot-full, html.lot-full body { overflow: hidden; }
 .dialog button:hover { background: #fff; }
 .dialog .watch { grid-column: 1 / -1; justify-self: start; font-size: 14px; padding: 8px 16px 7px; }
 .dialog .watch[hidden] { display: none; }
+.dialog .enter { background: #2aa198; border-color: #1d6f69; color: #fff; }
+.dialog .enter:hover { background: #1d6f69; }
 .dnav { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
 .dnav button { min-width: 24px; }
 
@@ -257,11 +262,12 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     <div>
       <p class="eyebrow">Hermes Fleet Studio · the lot</p>
       <h1>Everyone at work</h1>
-      <p class="lede">Each VPS is a sound stage and each job a crew. Click anyone on the lot to see what they stand for. Zoom with + and &minus;, then drag to look around. The light follows this device's clock; press F for full screen.</p>
+      <p class="lede">Each VPS is a sound stage and each job a crew. Click anyone on the lot to see what they stand for. Zoom with + and &minus;, then drag to look around. The light follows this device's clock; press F for full screen, and scroll down to the call sheet there too.</p>
     </div>
     <nav class="views" aria-label="Views">
       <a href="index.html">Board</a>
       <span aria-current="page">Pixel lot</span>
+      <a href="lab.html" id="to-lab" title="Through the airlock: what every job works with, and Hermes at the hologram">Lab</a>
     </nav>
   </header>
   <ul class="tally" id="tally" aria-label="The lot right now"></ul>
@@ -313,6 +319,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
         <dl class="params" id="d-params"></dl>
         <div class="cmd" id="d-cmd" hidden><code id="d-code"></code><button type="button" id="d-copy">Copy</button></div>
         <button type="button" class="watch" id="d-watch" hidden>Watch</button>
+        <button type="button" class="watch enter" id="d-enter" hidden>Enter the lab</button>
         <div class="dnav">
           <button type="button" id="d-prev" aria-label="Previous person">&lt;</button><button type="button" id="d-next" aria-label="Next person">&gt;</button><button type="button" id="d-close" aria-label="Close">X</button>
         </div>
@@ -325,15 +332,17 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     <p class="lede">Everyone on the lot today and what they stand for. Pick a name to find them and see the real values.</p>
     <div class="groups" id="sheet"></div>
   </section>
-  <p class="foot">This page only watches. To change anything, ask the director, or use the <code>fleet</code> command. Times are in this device's local time.</p>
+  <p class="foot">This page only watches. To change what the agents work with, enter the lab; for anything else, ask the director or use the <code>fleet</code> command. Times are in this device's local time.</p>
 </div>
 <script src="studio-data.js"></script>
+<script src="airlock.js"></script>
 <script>
 (function () {
   "use strict";
   const FS = window.FleetStudio;
   const { LIVE, DAY_MS, when, ago, span, timecode, clock, localTimes, stageNo, plural,
     activityText, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState } = FS;
+  const stageHue = FS.stageHue || (() => "#a3322a");  // a stage's own colour: its number here, its inside
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // The lot's own clock: now, or the moment a replay shows.
   const nowMs = () => (FS.now ? FS.now() : Date.now());
@@ -344,13 +353,14 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   // then a lane. Stages stand along the two back edges of a square lot, one every SLOT tiles
   // from B on, so the doors of all of them face you.
   const SW = 5, SD = 4, AD = 3, SLOT = 7, B = 9, WH = 34, RH = 8;
-  let G = 20, OX = 0, OY = 46, W = 0, H = 0, ideasBase = B, towerY = B + 8;
+  let G = 20, OX = 0, OY = 46, W = 0, H = 0, ideasBase = B, towerY = B + 8, labX = B + 0.4;
 
   function plan(n) {
     const R = Math.ceil(n / 2), Lc = Math.floor(n / 2);
     G = Math.max(28, B + Math.max(R, Lc + 1) * SLOT + 5);  // at least 28: room on the lawn for the screen
     ideasBase = B + Lc * SLOT;  // the pitch room, just before stage 1
     towerY = ideasBase + 8;     // then the water tower: G is always at least ideasBase + 12
+    labX = R ? B + (R - 1) * SLOT + SW + 1.9 : B + 0.4;  // the lab, after the last stage on the right
     const out = [];  // read from left to right: the left edge from the outside in, then the right edge
     for (let j = Lc - 1; j >= 0; j--) out.push({ edge: "L", base: B + j * SLOT });
     for (let j = 0; j < R; j++) out.push({ edge: "R", base: B + j * SLOT });
@@ -485,6 +495,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 2, 12], H: [17, 17, 17, 31, 17, 17, 17],
     E: [31, 16, 16, 30, 16, 16, 31], R: [30, 17, 17, 30, 20, 18, 17], M: [17, 27, 21, 21, 17, 17, 17],
     S: [15, 16, 16, 14, 1, 1, 30], F: [31, 16, 16, 30, 16, 16, 16], L: [16, 16, 16, 16, 16, 16, 31], T: [31, 4, 4, 4, 4, 4, 4],
+    A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30],
     " ": [0, 0, 0, 0, 0, 0, 0],
   };
   // Pixel text from (x, y). shear 1 or -1 slants it along a wall that runs down or up to the right.
@@ -846,7 +857,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     for (const p of pts) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
-  const lights = { windows: [], doors: [], posts: [] };  // the lot's own lights; the town keeps its own in city
+  const lights = { windows: [], doors: [], posts: [], lab: [] };  // the lot's own lights; the town keeps its own in city
   let staticHits = [];  // { x, y, w, h, key, pri }: smaller pri wins
 
   function drawGround(g) {
@@ -1004,6 +1015,80 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     staticHits.push(Object.assign(bbox([P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x1, y0, h), P(x0, y0, h), P(x0, y1, h), [cx, cy - 6]]), { key: IDEAS, pri: 5 }));
   }
 
+  // ---------------------------------------------------------------- the lab
+  // After the last stage on the right: a white block with a teal band, a glass dome on its roof
+  // where Hermes stands as a hologram, two tanks, an antenna and a blast door. Through the door
+  // (lab.html) are the skills, subagents, standing orders, tools and harness every job gets.
+  const LAB = "lab", LAB_W = 3.9, LAB_Y0 = 0.5, LAB_Y1 = 4.0, LAB_H = 26, LAB_TEAL = "#2aa198";
+  const labNow = () => (snap && snap.lab && typeof snap.lab === "object" ? snap.lab : null);
+  function drum(g, gx, gy, z0, z1, rx, ry, col) {  // an upright drum, lit from the left
+    const C = P(gx, gy, 0);
+    for (let dx = -rx; dx <= rx; dx++) {
+      const e = Math.sqrt(Math.max(0, 1 - (dx / (rx + 0.5)) ** 2)) * ry, f = dx / rx;
+      const c = shade(col, f < -0.45 ? 0.16 : f < 0.15 ? 0.02 : f < 0.65 ? -0.12 : -0.25);
+      const yt = Math.round(C[1] - z1 + e), yb = Math.round(C[1] - z0 + e);
+      px(g, C[0] + dx, yt, 1, yb - yt + 1, c);
+    }
+    ellipse(g, C[0], C[1] - z1, rx + 0.5, ry, shade(col, 0.22));
+    return C;
+  }
+  function drawLab(g) {
+    const x0 = labX, x1 = labX + LAB_W, y0 = LAB_Y0, y1 = LAB_Y1, h = LAB_H;
+    const wall = "#e6ebec", wallR = shade(wall, -0.17), roof = "#b9c4c7";
+    const lit = (q, c) => { poly(g, q, PAL.glassDark); lights.lab.push({ q, c: c || "#8af7ea" }); };
+    const front = (a0, a1, z0, z1) => [P(a0, y1, z0), P(a1, y1, z0), P(a1, y1, z1), P(a0, y1, z1)];
+    const side = (b0, b1, z0, z1) => [P(x1, b0, z0), P(x1, b1, z0), P(x1, b1, z1), P(x1, b0, z1)];
+    box(g, x0, y0, x1, y1, 0, h, roof, wall, wallR);
+    flat(g, x0 + 0.2, y0 + 0.2, x1 - 0.2, y1 - 0.2, shade(roof, -0.1), h);                     // inside the parapet
+    poly(g, front(x0, x1, 0, 3), shade(wall, -0.3)); poly(g, side(y0, y1, 0, 3), shade(wallR, -0.3));  // the plinth
+    poly(g, front(x0, x1, 14, 16), LAB_TEAL); poly(g, side(y0, y1, 14, 16), shade(LAB_TEAL, -0.2));    // the band
+    seg(g, P(x0, y1, h), P(x1, y1, h), shade(wall, 0.3)); seg(g, P(x1, y0, h), P(x1, y1, h), shade(wall, 0.12));
+    // windows: a strip upstairs, one each side of the door, two on the side
+    lit(front(x0 + 0.25, x1 - 0.25, 18, 23));
+    for (let a = x0 + 0.9; a < x1 - 0.4; a += 0.85) seg(g, P(a, y1, 18), P(a, y1, 22), "#d7dfe1");
+    lit(front(x0 + 0.3, x0 + 1.0, 5, 11)); lit(front(x1 - 1.0, x1 - 0.3, 5, 11));
+    lit(side(y0 + 0.55, y0 + 1.25, 5, 11)); lit(side(y1 - 1.25, y1 - 0.55, 5, 11));
+    // the blast door, in hazard stripes, with "keep clear" on the ground before it
+    const a0 = x0 + 1.35, a1 = x0 + 2.55;
+    flat(g, a0 - 0.15, y1, a1 + 0.15, y1 + 0.6, "#e3b23c");
+    for (let a = a0 - 0.05; a < a1 + 0.1; a += 0.34) poly(g, [P(a, y1 + 0.6), P(a + 0.15, y1 + 0.6), P(a + 0.35, y1), P(a + 0.2, y1)], "#2b2a28");
+    poly(g, front(a0 - 0.16, a1 + 0.16, 0, 16), "#e3b23c");
+    for (let z = 1; z < 16; z += 4) { poly(g, front(a0 - 0.16, a0, z, z + 2), "#2b2a28"); poly(g, front(a1, a1 + 0.16, z + 2, z + 4), "#2b2a28"); }
+    for (let a = a0; a < a1; a += 0.3) poly(g, front(a, a + 0.15, 14, 16), "#2b2a28");
+    poly(g, front(a0, (a0 + a1) / 2 - 0.02, 0, 14), "#8d9ba2"); poly(g, front((a0 + a1) / 2 + 0.02, a1, 0, 14), "#7b8990");
+    seg(g, P((a0 + a1) / 2, y1, 0), P((a0 + a1) / 2, y1, 14), "#3d4a50");
+    for (const z of [4, 10]) seg(g, P(a0 + 0.1, y1, z), P(a1 - 0.1, y1, z), "#6c7a81");
+    const kp = P(a1 + 0.35, y1, 8); px(g, kp[0], kp[1] - 2, 2, 3, "#3d4a50"); px(g, kp[0], kp[1] - 2, 1, 1, "#4ff08a");
+    lights.labDoor = P((a0 + a1) / 2, y1, 7);
+    lights.labLamp = P((a0 + a1) / 2, y1 + 0.1, 18);
+    // LAB on the side, over the band
+    const t0 = P(x1, y1 - 0.55, 25);
+    text(g, "LAB", t0[0], t0[1], "#1d6f69", { big: true, shear: -1 });
+    if (DR.holiday) { stringOf(g, lights.bulbs, strand(P(x0 + 0.1, y1, h - 1), P(x1 - 0.1, y1, h - 1), 2), 4); stringOf(g, lights.bulbs, strand(P(x1, y1 - 0.1, h - 1), P(x1, y0 + 0.1, h - 1), 2), 1); }
+    // on the roof: the antenna, two tanks of something green, the dome
+    const an = P(x0 + 0.5, y0 + 0.6, h);
+    px(g, an[0], an[1] - 18, 1, 18, "#5d6166"); px(g, an[0] - 2, an[1] - 12, 5, 1, "#5d6166"); px(g, an[0] - 1, an[1] - 7, 3, 1, "#5d6166");
+    lights.labBeacon = [an[0], an[1] - 19];
+    for (const [ty, liquid] of [[y0 + 0.75, "#4ff08a"], [y0 + 1.75, "#7dffb0"]]) {
+      const c = drum(g, x1 - 0.6, ty, h, h + 10, 3, 2, "#c9d1d4");
+      lit([[c[0] - 1, c[1] - h - 8], [c[0] + 1, c[1] - h - 8], [c[0] + 1, c[1] - h - 2], [c[0] - 1, c[1] - h - 2]], liquid);
+      px(g, c[0] - 1, c[1] - h - 8, 2, 6, liquid);
+    }
+    const dc = P(x0 + 1.75, y0 + 2.0, h), drx = 12, dry = 6, dh = 12;
+    ellipse(g, dc[0], dc[1] + 1, drx + 1.5, dry + 1.5, "#56676d");
+    for (let dx = -drx; dx <= drx; dx++) {
+      const f = dx / (drx + 0.5), k = Math.sqrt(Math.max(0, 1 - f * f)), top = Math.round(k * dh), base = Math.round(k * dry);
+      px(g, dc[0] + dx, dc[1] - top, 1, top + base, f < -0.55 ? "#c9f1f5" : f < 0.05 ? "#a6dfe6" : f < 0.6 ? "#88cad4" : "#6db1bc");
+    }
+    seg(g, [dc[0], dc[1] - dh], [dc[0], dc[1] + dry], "#5f8a92");
+    for (let dx = -drx; dx <= drx; dx++) { const f = dx / (drx + 0.5); px(g, dc[0] + dx, dc[1] + Math.round(Math.sqrt(Math.max(0, 1 - f * f)) * dry) - 3, 1, 1, "#5f8a92"); }
+    for (const [x, y] of [[-8, -6], [-7, -8], [-5, -9]]) px(g, dc[0] + x, dc[1] + y, 1, 1, "#ffffff");
+    const HOLO = ["#.#.#", "#####", ".###.", ".#.#.", "..#..", ".###.", "#####"];  // Hermes inside, a hologram
+    HOLO.forEach((row, r) => { for (let c = 0; c < 5; c++) if (row[c] === "#") px(g, dc[0] - 2 + c, dc[1] - 9 + r, 1, 1, "#e9feff"); });
+    lights.labDome = [dc[0], dc[1] - 5];
+    staticHits.push(Object.assign(bbox([P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x1, y0, h + 10), P(x0, y0, h), [an[0], an[1] - 19], [dc[0] - drx, dc[1] - dh], P(a0, y1 + 0.6, 0)]), { key: LAB, pri: 5 }));
+  }
+
   // The backdrop on each stage's set: a colour from its channel's name.
   const SETS = ["#20305f", "#6b3f2a", "#2f5b3c", "#5a2b4f", "#2c5e6e", "#7a5a1f", "#3b3b6b", "#6a2f2f"];
   function drawStage(g, st) {
@@ -1064,7 +1149,8 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     // the lamp over the door, the number, the breaker box
     dq(1.93, 2.27, 25, 29, "#2b2a28");
     st.lamp = S(st, 2.1, 0.15, 27);
-    const no = String(st.no), sc = no.length === 1 ? 2 : 1, nc = dim ? mix(PAL.number, "#45413e", dim) : PAL.number;
+    const no = String(st.no), sc = no.length === 1 ? 2 : 1, own = stageHue(no), nc = dim ? mix(own, "#45413e", dim) : own;
+    st.doorAt = S(st, 2.1, 0, 10);  // for the dive in and out of its inside
     const np = S(st, R ? 3.55 : 4.9, 0, 30);
     text(g, no, np[0], np[1], nc, { big: true, scale: sc, shear: R ? 1 : -1 });
     dq(3.95, 4.45, 8, 13, "#80888b");
@@ -2104,7 +2190,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
         set: pick(SETS, hash(ch + "/set")), dnd: ss.state === "hold" || ss.state === "dark" || ss.state === "off" });
     });
     cast = []; castBy = new Map(); props = []; taken.clear();
-    for (const fixed of ["Hermes", "Iris", "Sam", "Rio", "Claude", "Nova"]) taken.add(fixed);
+    for (const fixed of ["Hermes", "Iris", "Sam", "Rio", "Claude", "Nova", "Mira"]) taken.add(fixed);
     const T = { stages: stagesNow.length, rolling: 0, standby: 0, hold: 0, off: 0, dark: 0, trouble: 0, offline: 0, pending: 0,
       waiting: 0, done: 0, failed: 0, collect: 0, answering: 0, newest: null, newestAt: 0, newestOn: null, pulledToday: 0, backAt: null };
     for (const st of stagesNow) {
@@ -2125,6 +2211,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     lotWide(T, now);
     ideasCast();
     trendsCast();
+    labCast();
     for (const st of stagesNow) stageCast(st, now, cut);
     scenery();
   }
@@ -2368,10 +2455,38 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   function trendsCast() {
     add(Object.assign({ key: TRENDS, name: "The trend looker", role: "Zeppelin", where: "Over the lot · on your PC, beside Hermes", group: LOT, order: 6,
       object: "zeppelin", stands: "what is rising on YouTube in your channels' niches, and the videos Hermes pitches on it",
-      live: trendFacts }, trendFacts()));
+      zeppelin: true, live: trendFacts }, trendFacts()));
   }
+  // ---------------------------------------------------------------- the lab chief
+  // Mira keeps the lab: what it holds, and the proposals from Hermes that wait for your answer.
+  // The lamp over the lab's door blinks amber while one waits. "Enter the lab" goes through the airlock.
+  function labCast() {
+    const L = labNow(), waiting = (L && L.waiting) || [];
+    const n = (k) => Number((L || {})[k]) || 0;
+    const held = [[n("skills"), "skill", "skills"], [n("agents"), "subagent", "subagents"], [n("rules"), "set of standing orders", "sets of standing orders"],
+      [n("mcp"), "MCP server", "MCP servers"]].filter((x) => x[0]).map((x) => plural(x[0], x[1], x[2]));
+    const list = (xs) => (xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1]);
+    let quote;
+    if (!L) quote = "This is the lab. Come in to see what every job works with, and to talk with Hermes at the hologram.";
+    else if (L.error) quote = "I can't read the lab's file: " + sentence(short(L.error, 140));
+    else if (waiting.length) quote = (waiting.length === 1 ? "Hermes proposes a change" : "Hermes proposes " + waiting.length + " changes") + ": " + sentence(waiting[0].line) + " Come in and answer at the desk.";
+    else if (!held.length && !n("tools_off") && !L.harness) quote = "The lab is empty: every job runs as its file says. Come in to add a skill, a subagent or standing orders.";
+    else quote = (held.length ? "On the shelves: " + list(held) + ". " : "") + "Each job gets what its channel is meant to get, when it is sent.";
+    const params = L && !L.error ? [["Skills", String(n("skills"))], ["Subagents", String(n("agents"))], ["Standing orders", String(n("rules"))],
+      ["MCP servers", String(n("mcp"))], ["Tools switched off", String(n("tools_off"))], ["Harness", L.harness ? "set in the lab" : "as each job says"],
+      ["Waiting for you", waiting.length ? plural(waiting.length, "proposal", "proposals") : "nothing"]]
+      .concat(waiting.slice(0, 5).map((x) => ["Proposal " + x.n, sentence(x.line) + (x.why ? " Why: " + sentence(x.why) : "")]))
+      : L ? [["Problem", L.error]] : [["Inside", "skills, subagents, standing orders, tools, MCP servers, the harness, and Hermes"]];
+    add({ key: LAB, name: "Mira", role: "Lab chief", where: "The lab · after the last stage", group: LAB, order: 0, lab: true,
+      stands: "the lab on your PC: the skills, subagents, standing orders, tools and harness every job gets, and Hermes' proposals to change them",
+      quote, params, cmd: "fleet lab",
+      look: look(LAB, { shirt: "#f1f4f5", pants: "#2f3a40", prop: "clipboard", vest: "#d9e4e6" }),
+      bubble: () => (waiting.length ? String(waiting.length) : null),
+      pos: () => ({ gx: labX + 4.3, gy: LAB_Y1 + 0.9, flip: true }) });
+  }
+  let zepDoor = null, zepHeld = 0, zepFrom = 0;  // its gondola on the lot; how long it waited while you were aboard
   function zepAt(t) {  // drifting to and fro over the lot, clear of the controls in the corners, turning at each end
-    const tt = reduced ? 0 : t, ph = ((tt % 260000) / 260000) * Math.PI * 2, amp = Math.max(0, Math.min(70, W / 2 - 150));
+    const tt = reduced ? 0 : t - zepHeld, ph = ((tt % 260000) / 260000) * Math.PI * 2, amp = Math.max(0, Math.min(70, W / 2 - 150));
     return { x: Math.round(OX + Math.sin(ph) * amp), y: Math.round(Math.max(24, MTN() * 0.4) + (reduced ? 0 : Math.sin(tt / 1700))),
       d: reduced || Math.cos(ph) < 0 ? -1 : 1 };
   }
@@ -2416,6 +2531,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     }
     // the gondola, its windows lit after dark, on two struts
     const gx = x - 5 + d * 3, gy = y + ry + 2;
+    zepDoor = [gx + 5, gy + 1];
     px(g, gx + 2, gy - 1, 1, 1, edge); px(g, gx + 7, gy - 1, 1, 1, edge);
     px(g, gx, gy, 10, 3, L("#4a515c")); px(g, gx, gy + 2, 10, 1, L("#383e47"));
     for (let i = 0; i < 3; i++) px(g, gx + 2 + i * 3, gy + 1, 1, 1, night > 0.2 ? "#ffd27a" : L("#9fd3ff"));
@@ -2506,7 +2622,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     const prov = claudeOf(s), lim = limitOf(s), unpulled = Number(q.unpulled) || 0;
     const disk = s.disk_free_gb != null ? gb(s.disk_free_gb) + " free (" + s.disk_free_pct + "%)" : "?";
     const gen = when(snap && snap.generated_at);
-    add({ key: st.key + ":stage", name: "Stage " + st.no, role: "Sound stage", where: nm + " · " + chs, group: grp, order: 0, object: "stage",
+    add({ key: st.key + ":stage", name: "Stage " + st.no, role: "Sound stage", where: nm + " · " + chs, group: grp, order: 0, object: "stage", stage: nm, stageNo: st.no,
       stands: "the VPS " + nm,
       quote: "Stage " + st.no + " makes " + chs + ". " + ss.sign + ": " + ss.note + ".",
       params: up ? [["VPS", nm], ["Channels", chs], ["Lamp", ss.sign + ", " + ss.note], ["Sessions", (Number(q.running) || 0) + " of " + (s.max_parallel || n.sessions || 1) + " in use"],
@@ -2963,7 +3079,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   }
   function buildLot() {  // the lot as the fleet stands now
     lotG.clearRect(0, 0, W, H);
-    staticHits = []; lights.windows = []; lights.doors = []; lights.bulbs = [];
+    staticHits = []; lights.windows = []; lights.doors = []; lights.bulbs = []; lights.lab = []; lights.labDoor = null;
     swap = DR.swap;
     try {
       drawGround(lotG);
@@ -2971,6 +3087,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
       const things = stagesNow.map((st) => ({ d: st.base + 4.5, f: () => drawStage(lotG, st) }));
       things.push({ d: ideasBase + 4.5, f: () => drawIdeas(lotG) });
       things.push({ d: towerY + 2.3, f: () => drawTower(lotG) });
+      things.push({ d: labX + 4.45, f: () => drawLab(lotG) });
       things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
       drawFront(lotG);
     } finally { swap = null; }
@@ -3042,6 +3159,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     g.restore();
     g.globalAlpha = 0.55 + 0.4 * k;
     for (const w of lights.windows) poly(g, w, "#ffd27a");
+    for (const w of lights.lab) poly(g, w.q, w.c);  // the lab keeps its own light: cyan, and the green of its tanks
     for (const st of stagesNow) if (st.dnd && st.trailerWin) poly(g, st.trailerWin, "#ffd27a");
     g.globalAlpha = 1;
   }
@@ -3466,6 +3584,8 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     if (lights.marquee) { const [x, y, w, h] = lights.marquee; g.globalAlpha = 0.22 * k; px(g, x - 3, y - 3, w + 6, h + 6, "#ffd88a"); g.globalAlpha = 1; const c = P(G - 3.4, G - 3.4); pool(g, c[0], c[1], 30, "#ffd27a", 0.25 * k); }
     if (lights.fountain) pool(g, lights.fountain[0], lights.fountain[1] + 10, 16, "#7fd0ff", 0.18 * k);
     if (lights.torch) { const { x, y, d } = lights.torch; g.globalAlpha = 0.3 * k; poly(g, [[x, y], [x + d * 26, y - 7], [x + d * 26, y + 9]], "#fff1b0"); }
+    if (lights.labDome) { const [x, y] = lights.labDome; g.globalAlpha = 0.3 * k; disc(g, x, y, 9, "#7ff3ff"); g.globalAlpha = 0.12 * k; disc(g, x, y, 16, "#7ff3ff"); }
+    g.globalAlpha = 1;
     g.restore();
     g.globalAlpha = k; marquee(g, t); g.globalAlpha = 1;  // the marquee in its own light
   }
@@ -3477,6 +3597,11 @@ html.lot-full, html.lot-full body { overflow: hidden; }
       halos(g, lights.posts.map(([gx, gy]) => { const q = P(gx, gy); return { x: q[0], y: q[1] - 20, r: 5, thr: 0.25, c: "#ffc46b" }; }), Lt);
     }
     if (lights.tower && (reduced || Math.floor(t / 900) % 2 === 0)) px(g, lights.tower[0], lights.tower[1], 1, 1, "#ff4b3a");
+    if (lights.labBeacon && (reduced || Math.floor((t + 450) / 900) % 2 === 0)) px(g, lights.labBeacon[0], lights.labBeacon[1], 1, 1, "#ff4b3a");
+    if (lights.labLamp) {  // over the lab's door: amber, and blinking, while a proposal waits for your answer
+      const w = ((labNow() || {}).waiting || []).length, [x, y] = lights.labLamp, on = !w || reduced || Math.floor(t / 600) % 2 === 0;
+      px(g, x - 1, y - 1, 3, 2, w ? (on ? "#ffcf4a" : "#7a5f1a") : "#8af7ea");
+    }
     if (lights.idea) ideaGlow(g, Lt);
     for (const m of cast) {
       const p = m._p;
@@ -3527,7 +3652,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   function fit() {
     const full = isFull(), dpr = window.devicePixelRatio || 1, [LW, LH] = lotFrame();
     let cw, ch;
-    if (full) { cw = window.innerWidth; ch = window.innerHeight; }
+    if (full) { cw = film.clientWidth; ch = film.clientHeight; }  // the whole screen but the page's scroll bar
     else { cw = Math.max(260, film.clientWidth - 20); ch = Math.max(220, Math.min(window.innerHeight * 0.84, cw * 0.72)); }
     const k = Math.min(Math.floor((cw * dpr) / LW), Math.floor((ch * dpr) / LH));
     let w, h, s;
@@ -3580,7 +3705,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
 
   // The dialog box: who you picked, what they stand for, the real values and a command.
   const D = { name: $("d-name"), role: $("d-role"), where: $("d-where"), said: $("d-said"), typed: $("d-typed"),
-    params: $("d-params"), cmd: $("d-cmd"), code: $("d-code"), copy: $("d-copy"), watch: $("d-watch") };
+    params: $("d-params"), cmd: $("d-cmd"), code: $("d-code"), copy: $("d-copy"), watch: $("d-watch"), enter: $("d-enter") };
   let typing = 0, shownQuote = "";
   function select(key, from) {
     const m = castBy.get(key);
@@ -3614,6 +3739,8 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     }
     D.cmd.hidden = !m.cmd;
     D.watch.hidden = !m.film;
+    D.enter.hidden = !m.lab && !m.stage && !m.zeppelin;
+    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : m.zeppelin ? "Board the zeppelin" : "Enter the lab";
     if (D.code.textContent !== (m.cmd || "")) { D.code.textContent = m.cmd || ""; D.copy.textContent = "Copy"; }
     if (fresh || m.quote !== shownQuote) type(m.quote, fresh || !!m.reads);
     drawPortrait($("portrait"), m);
@@ -3679,6 +3806,83 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     const m = castBy.get(selected), s = m && m.film;
     if (s) FS.play(s, s.video ? null : card(s, 54, 96));
   });
+  // Into the lab: the lot dives into its door, then the airlock (airlock.js) takes over. The lab
+  // opens over the lot in the same page, so full screen stays; the lot rests while it is open, and
+  // the lab's Full screen button works the lot's.
+  let inLab = false;
+  function labDoorOnScreen() {
+    if (!lights.labDoor || !W) return null;
+    const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = lights.labDoor;
+    const clip = { left: Math.max(0, v.left), top: Math.max(0, v.top), right: Math.min(window.innerWidth, v.right), bottom: Math.min(window.innerHeight, v.bottom) };
+    if (clip.right - clip.left < 20 || clip.bottom - clip.top < 20) return null;  // the lot is scrolled out of sight
+    return { canvas: cv, clip: { left: clip.left, top: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+      x: Math.max(clip.left, Math.min(clip.right, r.left + (x / W) * r.width)), y: Math.max(clip.top, Math.min(clip.bottom, r.top + (y / H) * r.height)) };
+  }
+  function enterLab() {
+    const AL = window.FleetAirlock;
+    if (!AL) { location.href = "lab.html"; return; }
+    if (AL.busy || AL.inLab) return;
+    closeDialog();
+    AL.enter(Object.assign({ href: "lab.html", from: "lot", door: labDoorOnScreen, isFull, toggleFull,
+      opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, labDoorOnScreen() || {}));
+  }
+  // Into a stage: an iris closes on its door and a clapperboard claps (airlock.js), then its inside
+  // (stage.html): the videos that VPS made, its memory and its disk, the same rooms for every stage.
+  function stageDoorOnScreen(name) {
+    const st = stagesNow.find((x) => x.node.name === name);
+    if (!st || !st.doorAt || !W) return null;
+    const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = st.doorAt;
+    const clip = { left: Math.max(0, v.left), top: Math.max(0, v.top), right: Math.min(window.innerWidth, v.right), bottom: Math.min(window.innerHeight, v.bottom) };
+    if (clip.right - clip.left < 20 || clip.bottom - clip.top < 20) return null;
+    return { canvas: cv, clip: { left: clip.left, top: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+      x: Math.max(clip.left, Math.min(clip.right, r.left + (x / W) * r.width)), y: Math.max(clip.top, Math.min(clip.bottom, r.top + (y / H) * r.height)) };
+  }
+  function stageLookOf(name) {
+    const i = stagesNow.findIndex((x) => x.node.name === name), no = i >= 0 ? stagesNow[i].no : stageNo(name, 0);
+    return window.FleetAirlock && window.FleetAirlock.stageLook ? window.FleetAirlock.stageLook(no, name, stageHue(no), i >= 0 ? stagesNow[i].node.channels : []) : null;
+  }
+  function enterStage(name) {
+    const AL = window.FleetAirlock, href = "stage.html?vps=" + encodeURIComponent(name);
+    if (!AL) { location.href = href; return; }
+    if (AL.busy || AL.inLab) return;
+    closeDialog();
+    AL.enter(Object.assign({ href, from: "lot", look: stageLookOf(name), door: () => stageDoorOnScreen(name), isFull, toggleFull,
+      opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, stageDoorOnScreen(name) || {}));
+  }
+  // Up into the zeppelin: the lot dives toward its gondola, clouds roll up and a porthole opens on the
+  // inside (zeppelin.html): what rises on YouTube, and Hermes' pitches, to answer go, shift or drop.
+  // The zeppelin waits where it is while you are aboard.
+  function zepDoorOnScreen() {
+    if (!zepDoor || !W) return null;
+    const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = zepDoor;
+    const clip = { left: Math.max(0, v.left), top: Math.max(0, v.top), right: Math.min(window.innerWidth, v.right), bottom: Math.min(window.innerHeight, v.bottom) };
+    if (clip.right - clip.left < 20 || clip.bottom - clip.top < 20) return null;
+    return { canvas: cv, clip: { left: clip.left, top: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+      x: Math.max(clip.left, Math.min(clip.right, r.left + (x / W) * r.width)), y: Math.max(clip.top, Math.min(clip.bottom, r.top + (y / H) * r.height)) };
+  }
+  function enterZeppelin() {
+    const AL = window.FleetAirlock;
+    if (!AL || !AL.zeppelinLook) { location.href = "zeppelin.html"; return; }
+    if (AL.busy || AL.inLab) return;
+    closeDialog();
+    AL.enter(Object.assign({ href: "zeppelin.html", from: "lot", look: AL.zeppelinLook(), door: zepDoorOnScreen, isFull, toggleFull,
+      opened: () => { inLab = true; zepFrom = performance.now(); hush(); },
+      closed: () => { inLab = false; zepHeld += performance.now() - zepFrom; start(false); } }, zepDoorOnScreen() || {}));
+  }
+  D.enter.addEventListener("click", () => {
+    const m = selected && castBy.get(selected);
+    if (m && m.stage) enterStage(m.stage); else if (m && m.zeppelin) enterZeppelin(); else enterLab();
+  });
+  $("to-lab").addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;  // a new tab or window: no airlock
+    e.preventDefault(); enterLab();
+  });
+  cv.addEventListener("dblclick", (e) => {
+    const [x, y] = worldAt(e), key = pickAt(x, y), m = key && castBy.get(key);
+    if (key === LAB) enterLab();
+    else if (m && m.stage) enterStage(m.stage);  // a double click on a stage goes in
+    else if (key === TRENDS) enterZeppelin();  // and on the zeppelin, aboard
+  });
   $("d-prev").addEventListener("click", () => step(-1));
   $("d-next").addEventListener("click", () => step(1));
   $("d-close").addEventListener("click", closeDialog);
@@ -3724,7 +3928,8 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   let sheetKeys = [], sheetSig = "";
   function renderSheet() {
     const groups = [{ key: LOT, title: "The lot", c: "var(--gold)", sub: "your PC and the road" },
-      { key: IDEAS, title: "The pitch room", c: TEAL, sub: "your ideas for later" }]
+      { key: IDEAS, title: "The pitch room", c: TEAL, sub: "your ideas for later" },
+      { key: LAB, title: "The lab", c: LAB_TEAL, sub: "what every job works with" }]
       .concat(stagesNow.map((st) => ({ key: st.key, title: "Stage " + st.no + " · " + st.node.name, c: CSSC[st.ss.state], sub: st.ss.sign })));
     const keys = [], parts = [];
     for (const gr of groups) {
@@ -3827,7 +4032,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   Z.fit.addEventListener("click", () => zoomTo(1));
   let wheelAcc = 0, hintAt = -1e9, hintT = 0;
   viewEl.addEventListener("wheel", (e) => {
-    if (!isFull() && !e.ctrlKey && !e.metaKey) {  // the page scrolls as usual; say once in a while how to zoom
+    if (!e.ctrlKey && !e.metaKey) {  // the page scrolls as usual, in full screen too; say once in a while how to zoom
       const now = performance.now();
       if (now - hintAt > 8000) { hintAt = now; zhint.hidden = false; clearTimeout(hintT); hintT = setTimeout(() => { zhint.hidden = true; }, 1600); }
       return;
@@ -3923,19 +4128,24 @@ html.lot-full, html.lot-full body { overflow: hidden; }
     lapse = { from: nowMin(), at: performance.now() };
     syncTime(true);
   });
+  // Full screen takes the whole page: the lot fills the screen and the page scrolls on under it.
+  // Where a browser has no full screen (an iPhone), the lot fills the window the same way.
+  const root = document.documentElement;
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
-  const isFull = () => fsEl() === film || film.classList.contains("full");
+  let inWindow = false, fullWas = false, fullFromY = 0;
+  const isFull = () => fsEl() === root || inWindow;
   function enterFull() {
-    const req = film.requestFullscreen || film.webkitRequestFullscreen;
-    const fallback = () => { film.classList.add("full"); document.documentElement.classList.add("lot-full"); onFull(); };
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    const fallback = () => { inWindow = true; onFull(); };
     if (!req) { fallback(); return; }
-    try { const pr = req.call(film, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(fallback); } catch (e) { fallback(); }
+    try { const pr = req.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(fallback); } catch (e) { fallback(); }
   }
   function exitFull() {
+    inWindow = false;
     if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
-    film.classList.remove("full"); document.documentElement.classList.remove("lot-full");
     onFull();
   }
+  const toggleFull = () => (isFull() ? exitFull() : enterFull());
   let lock = null, idleT = 0;
   function wake(on) {  // keep the screen on while the lot fills it
     if (on && !lock && navigator.wakeLock && document.visibilityState === "visible") {
@@ -3944,31 +4154,36 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   }
   function onFull() {
     const on = isFull();
+    if (on && !fullWas) fullFromY = window.scrollY;
+    root.classList.toggle("lot-full", on);
     film.classList.toggle("is-full", on);
     T.full.textContent = on ? "Exit full screen" : "Full screen";
     T.full.setAttribute("aria-pressed", String(on));
     wake(on); idle(); fit();
+    if (on !== fullWas) window.scrollTo(0, on ? 0 : fullFromY);  // in, the lot at the top; out, back where you were
+    fullWas = on;
+    if (window.FleetAirlock && window.FleetAirlock.fullChanged) window.FleetAirlock.fullChanged();  // the lab, if open, follows
   }
   function idle() {
     film.classList.remove("idle");
     clearTimeout(idleT);
     if (isFull()) idleT = setTimeout(() => { if (isFull() && dialog.hidden) film.classList.add("idle"); }, 3000);
   }
-  T.full.addEventListener("click", () => (isFull() ? exitFull() : enterFull()));
+  T.full.addEventListener("click", toggleFull);
   document.addEventListener("fullscreenchange", onFull);
   document.addEventListener("webkitfullscreenchange", onFull);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && isFull()) wake(true); });
   for (const ev of ["pointermove", "pointerdown", "wheel"]) film.addEventListener(ev, idle, { passive: true });
   document.addEventListener("keydown", (e) => {
     idle();
-    if (inBox(e)) return;
+    if (inLab || inBox(e)) return;
     const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "") && document.activeElement !== T.slider;
     const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !typing;
-    if ((e.key === "f" || e.key === "F") && plain) { isFull() ? exitFull() : enterFull(); e.preventDefault(); }
+    if ((e.key === "f" || e.key === "F") && plain) { toggleFull(); e.preventDefault(); }
     else if ((e.key === "+" || e.key === "=") && plain) { zoomStep(1); e.preventDefault(); }
     else if ((e.key === "-" || e.key === "_") && plain) { zoomStep(-1); e.preventDefault(); }
     else if (e.key === "0" && plain) { zoomTo(1); e.preventDefault(); }
-    else if (e.key === "Escape" && !e.defaultPrevented && film.classList.contains("full")) exitFull();
+    else if (e.key === "Escape" && !e.defaultPrevented && inWindow) exitFull();
   });
 
   // ---------------------------------------------------------------- rolling
@@ -3988,7 +4203,7 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   function loop(now) {
     requestAnimationFrame(loop);
     const step = reduced ? 1000 : 1000 / 24;
-    if (document.hidden || !snap || now - lastT < step - 2) return;
+    if (document.hidden || inLab || !snap || now - lastT < step - 2) return;
     lastT = now - lastT > 4 * step ? now : lastT + step;
     frame(now);
     syncTime(false);
@@ -4293,6 +4508,13 @@ html.lot-full, html.lot-full body { overflow: hidden; }
   window.addEventListener("resize", fit);
   syncTime(true);
   requestAnimationFrame(loop);
+  // Back from the lab, a stage or the zeppelin: the way out opens and the lot zooms out of that door.
+  if (window.FleetAirlock) {
+    const AL = window.FleetAirlock, came = AL.arrival() || "", stage = /^from-stage-(.+)$/.exec(came);
+    if (stage) AL.arrive("lot", { door: () => stageDoorOnScreen(stage[1]), look: stageLookOf(stage[1]), hold: 360 });
+    else if (came === "from-zeppelin" && AL.zeppelinLook) AL.arrive("lot", { door: zepDoorOnScreen, look: AL.zeppelinLook(), hold: 360 });
+    else AL.arrive("lot", { door: labDoorOnScreen, hold: 360 });
+  }
 })();
 </script>
 </body>

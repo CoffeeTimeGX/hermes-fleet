@@ -132,6 +132,7 @@ h1, h2, p, dl, dd, ol { margin: 0; }
 .switch:hover { background: var(--accent); border-color: var(--accent); }
 .switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .switch svg { width: 18px; height: 18px; flex: none; }
+.switch + .switch { margin-top: -2px; }
 .board {
   grid-column: 1 / -1;
   display: flex;
@@ -234,6 +235,20 @@ h1, h2, p, dl, dd, ol { margin: 0; }
   overflow-wrap: anywhere;
 }
 .channel.none { color: var(--ink-soft); font-weight: 600; font-size: 18px; }
+.inside {
+  justify-self: start;
+  margin-top: 4px;
+  font-family: var(--font-sign);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid currentColor;
+}
+.inside:hover { color: var(--ink); }
+.inside:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .stage-no {
   font-family: var(--font-stencil);
   font-size: 64px;
@@ -530,6 +545,28 @@ body.replaying .lot { filter: sepia(0.22); }
         </svg>
         Pixel lot
       </a>
+      <a class="switch" href="lab.html" id="to-lab" title="The lab: the skills, subagents, standing orders, tools and harness every job gets, and Hermes at the hologram">
+        <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="3" y="0" width="3" height="1" fill="currentColor"/>
+          <rect x="3" y="1" width="1" height="3" fill="currentColor"/><rect x="5" y="1" width="1" height="3" fill="currentColor"/>
+          <rect x="2" y="4" width="1" height="1" fill="currentColor"/><rect x="6" y="4" width="1" height="1" fill="currentColor"/>
+          <rect x="1" y="5" width="1" height="3" fill="currentColor"/><rect x="7" y="5" width="1" height="3" fill="currentColor"/>
+          <rect x="1" y="8" width="7" height="1" fill="currentColor"/>
+          <rect x="2" y="6" width="5" height="2" fill="var(--standby)"/>
+        </svg>
+        The lab
+      </a>
+      <a class="switch" href="zeppelin.html" id="to-zeppelin" title="The zeppelin: what rises on YouTube in your channels' niches, and Hermes' pitches, to answer go, shift or drop">
+        <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="1" width="5" height="1" fill="currentColor"/>
+          <rect x="1" y="2" width="8" height="3" fill="currentColor"/>
+          <rect x="2" y="5" width="5" height="1" fill="currentColor"/>
+          <rect x="0" y="1" width="1" height="2" fill="currentColor"/><rect x="0" y="4" width="1" height="2" fill="currentColor"/>
+          <rect x="4" y="6" width="1" height="1" fill="currentColor"/><rect x="3" y="7" width="3" height="1" fill="currentColor"/>
+          <rect x="2" y="4" width="6" height="1" fill="var(--rolling)"/>
+        </svg>
+        The zeppelin
+      </a>
       <p class="looked" id="looked">Looking at the lot…</p>
     </div>
     <div class="board" id="board"></div>
@@ -595,6 +632,7 @@ body.replaying .lot { filter: sepia(0.22); }
 </div>
 
 <script src="studio-data.js"></script>
+<script src="airlock.js"></script>
 <script>
 (() => {
   "use strict";
@@ -636,7 +674,9 @@ body.replaying .lot { filter: sepia(0.22); }
     const roof = el("div", { class: "roof" },
       el("div", { class: "roof-text" },
         el("p", { class: "k stage-label", text: "Stage " + no + " · " + n.name }),
-        el("p", { class: chans.length ? "channel" : "channel none", text: chanText })),
+        el("p", { class: chans.length ? "channel" : "channel none", text: chanText }),
+        el("a", { class: "inside", href: "stage.html?vps=" + encodeURIComponent(n.name), "data-no": no, "data-vps": n.name,
+          title: "Go inside stage " + no + ": its videos (watch, pull, delete), what it is making and its disk and memory", text: "Go inside" })),
       el("span", { class: "stage-no", "aria-hidden": "true", text: no }));
 
     const set = el("div", { class: "set" });
@@ -955,5 +995,28 @@ body.replaying .lot { filter: sepia(0.22); }
     day.strip.set(liveSnap, day.at);
   });
   setInterval(tick, 1000);
+  // Into the lab through its airlock (airlock.js): the lab opens over the board. A new tab or window goes straight in.
+  const toLab = document.getElementById("to-lab");
+  if (toLab && window.FleetAirlock) toLab.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.FleetAirlock.enter({ href: "lab.html", from: "board" });
+  });
+  // Up into the zeppelin: clouds and a porthole (airlock.js), over the board.
+  const toZep = document.getElementById("to-zeppelin");
+  if (toZep && window.FleetAirlock && window.FleetAirlock.zeppelinLook) toZep.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.FleetAirlock.enter({ href: "zeppelin.html", from: "board", look: window.FleetAirlock.zeppelinLook() });
+  });
+  // Into a stage through an iris and a clapperboard: its videos, what it makes, its disk and memory (stage.html).
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a.inside");
+    const AL = window.FleetAirlock;
+    if (!a || !AL || !AL.stageLook || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const no = a.dataset.no, name = a.dataset.vps, node = ((snap && snap.nodes) || []).find((n) => n.name === name);
+    AL.enter({ href: a.getAttribute("href"), from: "board", look: AL.stageLook(no, name, FS.stageHue(no), node && node.channels) });
+  });
 })();
 </script>

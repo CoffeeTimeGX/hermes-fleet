@@ -29,6 +29,10 @@ reach the PC or each other.
 | The studio (`fleet studio`): a page on the owner's PC that shows every VPS at work, from above | Optional: the Hostinger API MCP servers for Hermes |
 | The video check, the daily report, the week plan, publishing to YouTube, TikTok and Instagram, the work schedule of each VPS, and the owner's ideas list (`fleet ideas`) | The owner's own apps on Google Cloud, TikTok for Developers and Meta, and TikTok's app review ([Publishing](operations/publishing.md)) |
 | The trend looker (`fleet trends`), the zeppelin over the lot: on the PC beside Hermes, it looks at what rises on YouTube in each channel's niche; Hermes pitches a video and "go 3" queues it first on the channel's VPS; "shift 3" also turns the rest of today's planned videos to the trend, each on its own VPS and at its own time | The owner's YouTube Data API key (`fleet trends key`, [Trend looker](operations/trends.md)) |
+| The lab (`fleet lab`, the lab building on the lot, `lab.html`): skills, subagents, standing orders, MCP servers, tool and VPS-skill switches and harness settings per channel, written into each job at dispatch (`lab_stamp`); Hermes proposes, the owner approves; Hermes' own skills and routines; and the hologram, a third line to Hermes (live over ACP, with voice, or basic with `hermes chat`) | The owner's own lab parts, and ACP support in the owner's Hermes if `hermes -p director acp --check` says it is missing |
+| The relay (`fleet relay`, the lab's relay switchboard): a VPS's work moves to one or more other VPSs from its next video on, through the PC, with the channel's lab and the keys its MCP servers name, until the owner ends it; Hermes proposes, the owner approves | |
+| The insides of the stages (`stage.html`, `fleet videos`): every video a VPS made, where it is and how big, the VPS's memory, swap, disk and load, and pull, free, delete and a 30-day bin on the PC; every stage has the same room, in its own colour and number | |
+| The inside of the zeppelin (`zeppelin.html`): the trend looker's gondola, with what rises in each channel's niche, the looks and the quota, and Hermes' pitches to answer go, shift or drop, the same as saying it to Hermes | |
 | | The other ideas on the owner's list (`fleet ideas`). The starter list is `STARTER_IDEAS` in `home/bin/fleet`. |
 
 When you help with the set-up, follow [Getting started](getting-started.md) in order. The
@@ -41,7 +45,11 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 | --- | --- |
 | `home/bin/fleet` | The CLI. One Python file, standard library only, Python 3.9+, Windows, Linux and macOS. |
 | `home/studio/studio.html` | The studio board, a page fragment. `fleet studio` serves it in a full page from the PC with live data. Opened as a plain file, it shows an example lot. It has a strip of the last 24 hours that replays the board, and a screening room for the collected videos. |
-| `home/studio/pixel.html` | The pixel lot: the same fleet drawn on a canvas in isometric pixel art, every character on the lot tied to a real value, in a town that is only scenery. The light follows the viewer's clock minute by minute, the season follows the date and the weather is made up from the date and the hour (scenery too). The picture zooms in sharp steps and drags, and full screen keeps the screen on. Sound, off until turned on, plays Lumina SFX recordings from `home/studio/sounds/` through Web Audio (`sounds/CREDITS.md` says how to make them again), and the page makes simpler sounds itself where they cannot load. A screen on the lawn shows the collected videos, the pitch room before stage 1 reads out the owner's ideas list, the zeppelin over the lot is the trend looker, and Replay plays back the last 24 hours. One file with no build step, served as `/pixel.html`. |
+| `home/studio/pixel.html` | The pixel lot: the same fleet drawn on a canvas in isometric pixel art, every character on the lot tied to a real value, in a town that is only scenery. The light follows the viewer's clock minute by minute, the season follows the date and the weather is made up from the date and the hour (scenery too). The picture zooms in sharp steps and drags. Full screen is the whole page (`document.documentElement`), so it still scrolls on to the call sheet, and it keeps the screen on. Sound, off until turned on, plays Lumina SFX recordings from `home/studio/sounds/` through Web Audio (`sounds/CREDITS.md` says how to make them again), and the page makes simpler sounds itself where they cannot load. A screen on the lawn shows the collected videos, the pitch room before stage 1 reads out the owner's ideas list, the zeppelin over the lot is the trend looker, and Replay plays back the last 24 hours. One file with no build step, served as `/pixel.html`. |
+| `home/studio/lab.html` | The lab: a pixel-art room whose stations open the console's tabs (skills, subagents, orders, tools and MCP, harness, routines, proposals, log), and the hologram, where the owner talks with Hermes through `/api/hermes/*`. It reads `/api/lab` and sends changes to it as JSON with the `X-Fleet-Lab` key. In full screen the room fills the screen and the console is under it. With sound on, it plays its own Lumina SFX recordings (`sounds/lab-*.mp3`). Opened as a plain file, it shows an example lab whose changes stay on the page. |
+| `home/studio/stage.html` | The inside of a stage: the same pixel-art room for every VPS, only its colour (`FS.stageHue`) and its number differ. Its parts open the console's tabs: Videos (watch, pull, free, delete), Now, Machine (memory, swap, disk, load, what takes the disk) and Bin. It reads `/api/stage?vps=` and posts `pull`, `free`, `delete`, `restore`, `purge`, `empty-bin` and `look` to it, with the lab's key, as JSON from its own origin. A delete is two presses. Opened as a plain file, it shows example stages whose changes stay on the page. |
+| `home/studio/zeppelin.html` | The inside of the zeppelin: a pixel-art gondola whose parts open the console's tabs: Pitches (Go, "Go and shift the day", Drop, each two presses), Rising (each channel's finds) and Looker (the schedule, the quota, the last looks). It reads `/api/zeppelin` and posts `go`, `shift` and `drop` to it, with the lab's key, as JSON from its own origin; the server runs `trends_go`, `trends_shift` or `trends_drop` and returns what they printed. Opened as a plain file, it shows an example whose answers stay on the page. |
+| `home/studio/airlock.js` | The ways in and out, each with its own look (`look.style`): the lab's airlock (a dive into the door, blast doors, a scan), a stage's film iris and clapperboard in its colour with its number, VPS and channels (`stageLook`), and the zeppelin's clouds, porthole and altimeter (`zeppelinLook`). The big line under each is drawn in the lot's own pixel letters. A fade with reduced motion, skipped by any key or click. Its sounds are made in the page. The lab opens in a frame named `fleet-lab` over the page you are on, under the shut doors, so nothing reloads and the lot's full screen stays (the whole page is in full screen; another full screen element would take the doors and the frame). The two pages talk with messages: `here` and `ready` from the lab, `opening` and `opened` to it, `full` both ways (the lab's button asks, the page around goes in or out of full screen and says so), `leave` from it. Back closes it (`history.pushState`). Where no frame opens (a `frame-src` rule, or a frame that stays silent), the lab opens as `lab.html#enter`. The studio lets only its own pages frame it (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`). |
 | `home/studio/studio-data.js` | What both views share: the example lot, the polling of `/api/studio`, the meaning of each state, the replay (`at()` rebuilds a past moment from the job times, `setNow()` moves the shared clock), the 24-hour strip and the video player. `fleet studio` serves it with `FLEET_STUDIO_LIVE` set, and serves collected videos under `/media/<vps>/<job>/<file>` from each job's `output` folder in `results_dir`. |
 | `home/install.ps1`, `home/install.sh` | The PC installers: Git (Windows), Python, Tailscale, Hermes, then `fleet init`. |
 | `home/hermes/SOUL.md`, `home/hermes/skills/fleet/*/SKILL.md` | Hermes' personality and its `fleet-ops` and `fleet-provision` skills. |
@@ -56,7 +64,7 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 | `vps/templates/` | Job templates (none yet). |
 | `vps/systemd/`, `vps/logrotate/` | Units and log rotation the bootstrap installs. |
 | `jobs/examples/` | Example jobs. |
-| `tests/` | `test_fleet.py` (unit), `e2e-local.sh`, `skills-local.sh`, `vps-container.sh` and their helpers. |
+| `tests/` | `test_fleet.py` (unit), `e2e-local.sh`, `skills-local.sh`, `vps-container.sh` and their helpers. `tests/lib/hermes-stub.py` stands in for Hermes (profiles, `config get`, `cron`, `chat` and ACP over stdio) in the lab's tests. |
 | `docs/`, `mkdocs.yml` | This site (MkDocs Material, published to GitHub Pages by `.github/workflows/pages.yml`). |
 
 ## Rules that must hold
@@ -72,7 +80,10 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 - **Running jobs survive worker restarts.** Jobs run in their own sessions (`setsid`) and
   the unit has `KillMode=process`. `fleet sync`, `fleet restart` and a bootstrap re-run
   must never kill a job.
-- **Nothing unpulled is ever deleted** on a VPS. `gc` only deletes pulled workspaces.
+- **Nothing unpulled is ever deleted** on a VPS. `gc` only deletes pulled workspaces, and
+  `fleet-worker delete` refuses a job that is not finished (exit 3) or not pulled (exit 4).
+  `fleet videos delete` and the stages pull a video first when the PC has no copy, and
+  keep the PC's copy in `results_dir/.bin` for 30 days (`BIN_DAYS`).
 - **The provider contract:** exit 0 success, 75 usage limit (with `logs/limit.json`),
   78 no credentials, anything else failure. The worker knows nothing else about Claude.
 - **Hermes does not run on Claude.** The owner picks its provider and model with
@@ -85,18 +96,40 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 - **One channel per VPS, and work never moves by itself.** `fleet dispatch` sends a job
   only to the VPS whose `channels` names its channel, and the job waits there when that
   VPS is busy, paused or at its limit. Work moves to another VPS only when the owner
-  asks: `fleet handover`, `--to` or `fleet retry --to`. Hermes offers a handover, and
-  never does one on its own. A trend pitch's `shift` is the owner's answer too: each of
-  today's planned videos keeps its VPS and its time, and only its topic and channel
-  change.
+  asks: `fleet handover`, `--to`, `fleet retry --to` or a relay (`fleet relay`). Hermes
+  offers a handover and proposes a relay (`fleet relay propose`), and never does one on
+  its own. A trend pitch's `shift` is the owner's answer too: each of today's planned
+  videos keeps its VPS and its time, and only its topic and channel change.
+- **A relay goes through the PC, from the next video on.** The VPSs never talk to each
+  other: the PC moves a queued job with `hand_over(..., fresh_only=True)`, so a job that
+  has started always finishes where it started. Relayed jobs work in
+  `relay/<slug>/<id>/` on the new VPS (`work/<id>` links there), apart from its own work.
+  The keys their channel's MCP servers name go from the old VPS's `claude.env` on the PC
+  to `relay/<slug>/keys.env`, read through `FLEET_RELAY_ENV` for those jobs only. A relay
+  never moves `CLAUDE_*`, `ANTHROPIC_*` or `FLEET_*` values. Relays live in
+  `lab/relay.json`; dispatch and relays hold `relay_locked` so they never cross.
 - **One Claude account per VPS, used openly.** Never add anything that hides the link
   between the accounts or rotates accounts to get around limits. See
   [Claude accounts](providers/claude-accounts.md).
-- **The studio only reads.** `fleet studio` listens on `127.0.0.1`, or on the PC's
-  Tailscale address with `--tailnet`, answers only requests addressed to those names,
-  and has nothing that changes the fleet. Actions go through `fleet` commands and the
-  director. On the pixel lot, only the lot stands for the fleet: the town around it,
-  its traffic and its passers-by stand for nothing.
+- **The studio only reads, except the lab, the stages' insides and the zeppelin's.**
+  `fleet studio` listens on `127.0.0.1`, or on the PC's Tailscale address with
+  `--tailnet`, and answers only requests addressed to those names. The board and the lot
+  change nothing; actions go through `fleet` commands and the director. The lab, the
+  inside of a stage and the inside of the zeppelin are the exceptions: their pages post
+  changes as JSON, from their own origin, with the lab's key that only the PC gets (other
+  devices use the `#key=` address). The zeppelin's answers are the owner's own, the same
+  as "go 3", "shift 3" or "drop 3" to Hermes. On the pixel lot, only the lot stands for the fleet: the town around it, its
+  traffic and its passers-by stand for nothing.
+- **The lab changes only what the next jobs get.** Nothing in it connects to a VPS but
+  the relay switchboard, when the owner starts or ends a relay: `lab_stamp` writes its
+  parts into each job when it is sent, jobs already queued keep what
+  they had, `fleet retry` gives the lab as it is then, and `"lab": false` keeps it out. A
+  lab file that cannot be read stops `fleet dispatch`, so a switch always holds. Keys never
+  sit in the lab: MCP env values and headers must name a `${VARIABLE}` of the VPS's
+  `claude.env`.
+- **In the lab, Hermes proposes and the owner approves.** Hermes changes the lab only with
+  `fleet lab propose`, unless the owner asks for that change in so many words. At the
+  hologram, Hermes' questions offer only allow once and deny.
 - **The scheduled checks stay quiet when all is well.** `fleet health --changes-only` and
   `fleet pull --quiet` print nothing then; Hermes delivers only what they print.
 - **Hermes asks before anything irreversible**: lockdown, rebuilds, reboots with jobs,
@@ -116,7 +149,7 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 ## How to test
 
 ```bash
-ruff check home/bin/fleet tests/test_fleet.py vps/worker/fleet-check vps/worker/fleet-schedule
+ruff check home/bin/fleet tests/test_fleet.py tests/lib/hermes-stub.py vps/worker/fleet-check vps/worker/fleet-schedule
 shellcheck home/install.sh vps/*.sh vps/worker/fleet-worker vps/providers/*/*.sh vps/skills/*.sh tests/*.sh tests/container/* tests/lib/claude-stub
 python3 -m unittest discover -s tests -v       # unit tests, seconds
 bash tests/e2e-local.sh                        # three fake VPSs in folders, about a minute
@@ -168,6 +201,20 @@ before relying on them.
 | TikTok: the app must be approved for `video.upload`; at most 5 pending inbox shares in 24 hours; the user finishes the post in the app; desktop sign-in uses a hex SHA-256 code challenge and a `127.0.0.1` redirect with a port; app review takes days to two weeks and wants a demo video | [Login Kit for Desktop](https://developers.tiktok.com/docs/en/login-kit-desktop), [Create an app](https://developers.tiktok.com/docs/en/getting-started-create-an-app) |
 | Instagram: Reels through `media` (REELS) then `media_publish`; the video must be on a public server; 100 API posts per 24 hours; dashboard tokens last 60 days; the account must be professional | [Content publishing](https://developers.facebook.com/docs/instagram-platform/content-publishing/), [Instagram API with Instagram Login](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/get-started) |
 | Tailscale Funnel serves on ports 443, 8443 and 10000; the macOS App Store and standalone apps cannot share files | [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) |
+
+## Facts checked in December 2026, for the lab
+
+| Fact | Source |
+| --- | --- |
+| `.claude/settings.local.json` sits above `.claude/settings.json`; list settings such as `permissions.deny` merge across files; `deny` and `ask` rules apply without the workspace trust step | [Settings](https://code.claude.com/docs/en/settings) |
+| Deny rules hold in every permission mode, `bypassPermissions` included; a bare tool name in `deny` removes the tool | [Permissions](https://code.claude.com/docs/en/permissions) |
+| `skillOverrides` hides a skill without editing its SKILL.md; `enabledMcpjsonServers` approves servers from a project's `.mcp.json`; both may be set in any settings file | [Settings reference](https://code.claude.com/docs/en/settings-reference), [Skills](https://code.claude.com/docs/en/skills) |
+| `.mcp.json` expands `${VAR}` and `${VAR:-default}` in its commands, arguments, environment, URLs and headers | [MCP](https://code.claude.com/docs/en/mcp) |
+| Hermes ACP: `hermes acp`; install the `acp` extra; `hermes acp --check`; approvals are allow once, allow for session, allow always and deny; an unanswered request is denied after `approvals.timeout` (default 300 s); the session's `cwd` is where its file and terminal tools work | [Hermes ACP](https://hermes-agent.nousresearch.com/docs/user-guide/features/acp) |
+| Hermes' `all` extra includes `acp` (hermes-agent 0.19.0), and its Windows installer installs `all` | The package metadata, [Hermes on Windows](https://hermes-agent.nousresearch.com/docs/user-guide/windows-native) |
+| `HERMES_EXEC_ASK=1` makes a non-interactive `hermes chat` hold a dangerous command for approval instead of running it | Hermes source, `tools/approval.py` |
+| `SpeechRecognition.processLocally` = `true` requires recognition on the device; it needs a one-time language pack; otherwise the browser decides, and some send the audio to an online service | [MDN processLocally](https://developer.mozilla.org/docs/Web/API/SpeechRecognition/processLocally), [MDN Using the Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API), [Edge on-device speech](https://learn.microsoft.com/en-us/microsoft-edge/web-platform/speech-recognition-api) |
+| The Brave Search MCP server is `@brave/brave-search-mcp-server` on npm, stdio by default, with `BRAVE_API_KEY` | [brave/brave-search-mcp-server](https://github.com/brave/brave-search-mcp-server) |
 
 ## Working with the owner
 

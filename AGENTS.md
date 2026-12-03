@@ -9,7 +9,7 @@ headless Claude Code sessions to make videos, one channel per VPS. The PC side i
 ## Commands
 
 ```bash
-ruff check home/bin/fleet tests/test_fleet.py vps/worker/fleet-check vps/worker/fleet-schedule
+ruff check home/bin/fleet tests/test_fleet.py tests/lib/hermes-stub.py vps/worker/fleet-check vps/worker/fleet-schedule
 shellcheck home/install.sh vps/*.sh vps/worker/fleet-worker vps/providers/*/*.sh vps/skills/*.sh tests/*.sh tests/container/* tests/lib/claude-stub
 python3 -m unittest discover -s tests -v      # must pass on Python 3.9 and on Windows too
 bash tests/e2e-local.sh                       # local end to end, no network
@@ -31,20 +31,35 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   with it in mind.
 - Claude Code runs as the unprivileged `fleet` user, never as root.
 - Running jobs must survive `fleet sync`, `fleet restart` and bootstrap re-runs.
-- Nothing unpulled is ever deleted on a VPS.
+- Nothing unpulled is ever deleted on a VPS. A delete (`fleet videos`, a stage's inside)
+  pulls first when the PC has no copy, and keeps the PC's copy in `results_dir/.bin` for
+  30 days.
 - Provider adapters follow `vps/providers/README.md`: exit 0, 75 (usage limit, with
   `logs/limit.json`), 78 (no credentials), anything else is a failure.
 - Hermes runs on a model the owner picks with `hermes -p director model`, never on Claude:
   `fleet init` does not set Hermes' model. Every Hermes command the fleet runs targets the
   `director` profile (`hermes -p director`).
 - Each VPS makes the videos of its own channels (`channels` in `fleet.ini`). Work moves to
-  another VPS only when the owner asks: `fleet handover`, `--to` or `fleet retry --to`.
-  `fleet trends shift` is the owner's answer too: today's planned videos keep their VPS
-  and time and take the trend's topic. Nothing moves work automatically.
+  another VPS only when the owner asks: `fleet handover`, `--to`, `fleet retry --to` or
+  `fleet relay` (Hermes only proposes one; the owner approves). `fleet trends shift` is
+  the owner's answer too: today's planned videos keep their VPS and time and take the
+  trend's topic. Nothing moves work automatically.
+- A relay always goes through the PC: the VPSs never talk to each other. Only queued jobs
+  that never started move (`fresh_only`); relayed jobs work in `relay/<slug>/` on the new
+  VPS, apart from its own work, and get their channel's MCP keys there through
+  `FLEET_RELAY_ENV`. A relay never moves `CLAUDE_*`, `ANTHROPIC_*` or `FLEET_*` values.
 - The skills every VPS has are listed in `vps/skills/skills.json`, each pinned to a tag and
   its full commit; Node.js is pinned with its checksums. `fleet skills install` installs
   them for the `fleet` user only, never as root, and never replaces a skill folder the
   fleet did not install.
+- The lab (`fleet lab`, `home/studio/lab.html`) changes only what the next jobs get:
+  `lab_stamp` writes it into each job at dispatch, and nothing in it connects to a VPS
+  except its relay switchboard, when the owner starts or ends a relay.
+  Hermes proposes lab changes with `fleet lab propose`; only the owner approves. No key
+  sits in the lab: MCP env values and headers name a `${VARIABLE}` of the VPS's `claude.env`.
+  The board and the pixel lot only read; the lab, the stages' insides (`stage.html`) and
+  the zeppelin's (`zeppelin.html`: the owner's go, shift or drop) post only from their own
+  pages, with the lab's key.
 - One Claude account per VPS, used openly. Do not add anything that hides the link
   between accounts or switches accounts to get around usage limits.
 - Bump `VERSION` in `home/bin/fleet` and `WORKER_VERSION` in `vps/worker/fleet-worker`
