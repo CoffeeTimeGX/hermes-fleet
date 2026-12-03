@@ -106,7 +106,7 @@ something real: click a person to see the real value behind them. The light foll
 clock, the seasons and the weather change, and with sound on you hear a slate clap when
 a job starts and a chime when a video is done.
 
-<p align="center"><img src="docs/assets/studio-pixel.png" width="88%" alt="The pixel lot: the five sound stages around the director's office, the crews at work, the lab's dome, the zeppelin over the lot, and the box office across the boulevard with its queue."></p>
+<p align="center"><img src="docs/assets/studio-pixel.png" width="88%" alt="The pixel lot: the five sound stages around the director's office, the crews at work, the lab's dome, the zeppelin over the lot, the biplane over the hills with its banner, and the box office across the boulevard with its queue."></p>
 
 **Inside a stage** is the room where one VPS makes its videos: every video it made,
 where each one is and how big, the VPS's memory and disk, and buttons to watch, pull or
