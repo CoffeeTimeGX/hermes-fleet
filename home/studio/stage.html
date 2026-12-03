@@ -349,7 +349,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     };
     if (name === "vps1") binOld("Why stars twinkle (first cut)", "Space Facts", 3, 1);
     if (name === "vps2") { binOld("The Silk Road (too long)", "History", 9, 1); binOld("Roman roads, take one", "History", 2, 2); }
-    const d = { example: true, generated_at: iso(0), fleet_version: "1.13.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
+    const d = { example: true, generated_at: iso(0), fleet_version: "1.14.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
       enabled: true, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
       space_at: st ? iso(0.4) : null, space_error: st ? null : n.error || "out of reach", looking: false, videos, bin, bin_days: 30,
       pc: { bytes: 0, bin_bytes: 0, disk: { total: 512 * GB, used: 301 * GB, free: 211 * GB }, folder: "fleet-results/" + name } };

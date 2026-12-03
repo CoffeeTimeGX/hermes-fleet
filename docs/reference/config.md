@@ -12,6 +12,7 @@ once and never overwrites them.
 | `~/.config/fleet/plan.json` | The week plan: the topics, approved or not. |
 | `~/.config/fleet/ideas.json` | Your ideas list, once you change it (`fleet ideas`). |
 | `~/.config/fleet/trends.json` | The trend looker's notes: what each channel watches, the last looks and finds, the day's YouTube quota, and the pitches (`fleet trends`). |
+| `~/.config/fleet/boxoffice.json` | The box office's numbers: each channel's YouTube handle, its newest videos on YouTube, TikTok and Instagram with their views, the new views of the last 60 days, the last looks and the day's YouTube quota (`fleet boxoffice`). `boxoffice.lock` beside it keeps two looks from crossing. No key or token is in it. See [Box office](../operations/box-office.md). |
 | `~/.config/fleet/lab/lab.json` | The lab: the skills, subagents, standing orders, MCP servers, switches and harness settings the jobs get, Hermes' proposals and the last 300 changes (`fleet lab`). `lab.lock` beside it keeps two changes from crossing. See [The lab](../operations/lab.md). |
 | `~/.config/fleet/lab/hermes.json` | Which conversation the lab's hologram has with Hermes, so that it goes on after the studio restarts. |
 | `~/.ssh/fleet_ed25519` and `.pub` | The fleet SSH key. |
@@ -94,11 +95,11 @@ The secrets folder holds one folder per VPS, plus the files all VPSs share:
   vps2/claude.env
   ...
   tailscale.env              the Tailscale auth key for the bootstrap
-  publish/                   the sign-ins for fleet publish (they stay on your PC)
+  publish/                   the sign-ins for fleet publish and the box office (they stay on your PC)
     youtube-client.json      your Google app
-    youtube-api-key.json     the trend looker's YouTube API key (fleet trends key)
+    youtube-api-key.json     the YouTube API key of the trend looker and the box office
     tiktok-app.json          your TikTok app's key and secret
-    youtube-space-facts.json one file per platform and channel, written by --login
+    youtube-space-facts.json one file per platform and channel, written by --login or the box office's safe
 ```
 
 `fleet secrets push claude vps1` reads `secrets/vps1/claude.env`. When a VPS has no file

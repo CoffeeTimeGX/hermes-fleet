@@ -7,7 +7,8 @@ day. Nothing is made without your yes.
 ## How a week goes
 
 1. **Sunday at 10:00**, Hermes looks for next week's open slots, gives each one a new
-   topic that suits its channel, and adds them to the plan as drafts.
+   topic that suits its channel, and adds them to the plan as drafts. It leans toward
+   what works on each channel, from the [box office](box-office.md), when it has numbers.
 2. **It sends you the plan:**
 
     ```

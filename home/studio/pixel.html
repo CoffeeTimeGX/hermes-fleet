@@ -498,10 +498,11 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30],
     " ": [0, 0, 0, 0, 0, 0, 0],
   };
-  // Pixel text from (x, y). shear 1 or -1 slants it along a wall that runs down or up to the right.
+  // Pixel text from (x, y). shear 1 or -1 slants it along a wall that runs down or up to the right;
+  // with step, each letter stays upright and only steps down or up, which reads better on a sign.
   function text(g, str, x, y, col, o) {
     o = o || {};
-    const big = !!o.big, s = o.scale || 1, sh = o.shear || 0, cw = big ? 5 : 3, ch = big ? 7 : 5;
+    const big = !!o.big, s = o.scale || 1, sh = o.shear || 0, cw = big ? 5 : 3, ch = big ? 7 : 5, step = !!o.step;
     g.fillStyle = col;
     let cx = 0;
     for (const chr of String(str).toUpperCase()) {
@@ -512,7 +513,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
           for (let c = 0; c < cw; c++) {
             if (bits & (1 << (cw - 1 - c))) {
               const X = Math.round(x) + (cx + c) * s;
-              g.fillRect(X, Math.round(y) + r * s + Math.floor((X - Math.round(x)) * sh / 2), s, s);
+              g.fillRect(X, Math.round(y) + r * s + Math.floor((step ? cx * s : X - Math.round(x)) * sh / 2), s, s);
             }
           }
         }
@@ -1390,8 +1391,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const l = P(fp[0], fp[3])[0], rr = P(fp[2], fp[1])[0], t = P(fp[0], fp[1])[1] - h, b = P(fp[2], fp[3])[1];
     return rr >= -12 && l <= W + 12 && b >= -4 && t <= H + 4;
   }
+  // The box office takes the end of the block across the front-left boulevard that holds BOX_U, and
+  // the row beyond it stays open ground, so its front shows.
+  const BOX_U = 20;
   function townPlan() {
-    const out = [], specials = { fr: [[9.5, "diner"], [20, "motel"], [30, "shop"]], fl: [[14, "gas"], [26, "cinema"]] };
+    const out = [], specials = { fr: [[9.5, "diner"], [20, "motel"], [30, "shop"]], fl: [[14, "gas"]] };
+    let boxU = null;
     for (const z of ["br", "bl", "fr", "fl"]) {
       const back = z[0] === "b", blocks = blocksOf(z);
       for (let k = 0; k < 30; k++) {
@@ -1399,7 +1404,13 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         let more = false;
         for (const bl of blocks) {
           const r = rng(hash(z + ":" + k + ":" + bl[0].toFixed(2)));
-          for (const [u0, u1] of split(bl, r)) {
+          let parts = null;
+          if (z === "fl" && k === 0 && bl[0] < BOX_U && BOX_U < bl[1]) {
+            const cut = Math.max(bl[0] + 2.6, bl[1] - 7.4);
+            boxU = [cut, bl[1]];
+            parts = split([bl[0], cut], r).concat([[cut, bl[1], "boxoffice"]]);
+          }
+          for (const [u0, u1, only] of parts || split(bl, r)) {
             const fp = foot(z, u0, u1, v0, v1);
             // the two back zones meet at an avenue behind the lot's corner, the two front ones beyond it
             if ((z === "br" && fp[0] - fp[3] < 1.4) || (z === "bl" && fp[1] - fp[2] < 1.4) ||
@@ -1411,7 +1422,9 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
             if (!onScreen(fp, Math.max(cap, 14))) continue;
             const p = { z, k, fp, u0, u1, back, cap, seed: hash(z + "/" + k + "/" + u0.toFixed(2)), face: z === "br" || z === "fl" ? "L" : "R" };
             p.in = [fp[0] + 0.25, fp[1] + 0.25, fp[2] - 0.25, fp[3] - 0.25];
-            choose(p, k === 0 ? specials[z] : null);
+            if (only) { p.kind = only; p.h = 0; }
+            else if (z === "fl" && k === 1 && boxU && u0 < boxU[1] + 0.5 && u1 > boxU[0] - 0.5) { p.kind = p.seed % 3 ? "parking" : "park"; p.h = 0; }
+            else choose(p, k === 0 ? specials[z] : null);
             out.push(p);
           }
         }
@@ -1527,7 +1540,13 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       for (let i = 0; i < 14; i++) { const q = P(f[0] + r() * (f[2] - f[0]), f[1] + r() * (f[3] - f[1])); px(g, q[0], q[1], 1, 1, TC.lawn); }
     } else if (k === "western" || k === "castle") fill(TC.dirt);
     else if (k === "warehouse" || k === "garage" || k === "gas") fill(TC.pave2);
-    else if (k === "shop" || k === "diner" || k === "cinema" || k === "motel") fill(TC.walk2);
+    else if (k === "shop" || k === "diner" || k === "motel") fill(TC.walk2);
+    else if (k === "boxoffice") {
+      fill(TC.walk2);
+      const mid = (b[0] + b[2]) / 2, hb3 = b[3] - 1.95;
+      flat(g, mid - 0.7, hb3, mid + 0.7, f[3], "#7a1520"); flat(g, mid - 0.6, hb3, mid + 0.6, f[3], "#b3262e");
+      for (let y = hb3 + 0.3; y < f[3]; y += 0.5) { const q = P(mid, y); px(g, q[0] - 1, q[1], 3, 1, "#d9a441"); }
+    }
     else fill(TC.pave);
     if (k === "gas") flat(g, b[0] + 0.4, b[1] + 0.4, b[2] - 0.4, b[3] - 0.4, "#b9b7ae");
   }
@@ -1761,24 +1780,90 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     text(g, "GAS", q[0] - 5, q[1] - 25, "#2b2622");
     em.push({ thr: 0.25, f: (g2, k) => { g2.globalAlpha = 0.35 * k; px(g2, q[0] - 7, q[1] - 30, 15, 10, "#fff5d6"); g2.globalAlpha = 1; } });
   }
-  function cinema(g, p, list, em) {
-    const b = p.in, f = p.face, h = 18, wall = "#c9a27e";
-    bx(g, b, 0, h, wall);
-    roofTop(g, b, h, wall, rng(p.seed));
-    const [a0, a1] = along(b, f), mid = (a0 + a1) / 2;
-    poly(g, faceQ(b, f, mid - 0.8, mid + 0.8, 0, 6), "#3e3430");
-    list.push({ q: faceQ(b, f, mid - 0.7, mid + 0.7, 0, 5), hr: { thr: 0.1, off: 1470, allNight: false, early: -1 }, c: "#ffd58a", a: 0.9 });
-    // the marquee over the doors, with its bulbs
-    const m0 = mid - 1.3, m1 = mid + 1.3;
-    poly(g, [onFace(b, f, m0, 11), onFace(b, f, m1, 11), onFace(b, f, m1, 9, 0.8), onFace(b, f, m0, 9, 0.8)], "#2a1f1c");
-    poly(g, faceQ(b, f, m0, m1, 11, 16, 0.8), "#f3efe4");
-    faceText(g, b, f, mid, 11.8, "CINEMA", "#b3262e", 0.8);
-    em.push({ thr: 0.15, f: (g2, k) => {
-      g2.globalAlpha = 0.35 * k; poly(g2, faceQ(b, f, m0, m1, 11, 16, 0.8), "#fff3c8");
-      g2.globalAlpha = k; for (let a = m0; a <= m1; a += 0.25) { const q = onFace(b, f, a, 16.5, 0.8); px(g2, q[0], q[1], 1, 1, "#ffe39a"); }
+  // The box office: the studio's own picture palace, its front your way, a stepped tower over its
+  // doors, the marquee under the tower, the ticket booth by the red carpet. What changes (the news
+  // on the marquee, its bulbs and the queue) is drawn in each frame by boxOfficeLive; this is the rest.
+  function boxoffice(g, p, list, em) {
+    const fp = p.fp, b = p.in, hb3 = b[3] - 1.95, hall = [b[0], b[1], b[2], hb3], h = 36, mid = (b[0] + b[2]) / 2;
+    const wall = "#e9d5b0", wall2 = "#f3e4c4", red = "#a3222f", redD = "#6b1420", gold = "#d9a441", goldD = "#9c7426";
+    bx(g, hall, 0, h, wall);
+    for (const ff of ["L", "R"]) {  // a red plinth, a gold band under the cornice
+      const [a0, a1] = along(hall, ff);
+      poly(g, faceQ(hall, ff, a0, a1, 0, 3), redD);
+      poly(g, faceQ(hall, ff, a0, a1, h - 5, h - 4), gold);
+    }
+    flat(g, hall[0] + 0.2, hall[1] + 0.2, hall[2] - 0.2, hall[3] - 0.2, shade(wall, -0.22), h);
+    { const [a0, a1] = along(hall, "R"); for (let a = a0 + 0.35; a < a1 - 0.1; a += 0.45) seg(g, onFace(hall, "R", a, 4), onFace(hall, "R", a, h - 7), shade(wall, -0.34)); }
+    for (const a of [hall[0] + 0.25, hall[2] - 0.25]) seg(g, onFace(hall, "L", a, 4), onFace(hall, "L", a, h - 7), shade(wall, -0.14));
+    for (let a = hall[0] + 0.1, i = 0; a < hall[2] - 0.1; a += 0.25, i++) { const q = onFace(hall, "L", a, 29 + (i % 2) * 2); px(g, q[0], q[1], 2, 1, goldD); }  // a zigzag frieze
+    // the tower: its front stands a little proud of the wall, its steps go up over the roof
+    // (shallow, so its top stays clear of the people on the far side of the boulevard)
+    const T1 = [mid - 1.5, hb3 - 0.9, mid + 1.5, hb3 + 0.12], T2 = [mid - 1.0, hb3 - 0.6, mid + 1.0, hb3 + 0.12], T3 = [mid - 0.5, hb3 - 0.35, mid + 0.5, hb3 + 0.12];
+    bx(g, T1, h, 48, wall2);
+    bx(g, [T1[0], hb3, T1[2], T1[3]], 0, 48, wall2);
+    bx(g, T2, 48, 52, wall2); bx(g, T3, 52, 56, wall2);
+    poly(g, faceQ(T1, "L", T1[0], T1[2], 45, 46), gold); poly(g, faceQ(T2, "L", T2[0], T2[2], 49.5, 50.5), gold);
+    const fins = [mid - 1.05, mid - 0.53, mid, mid + 0.53, mid + 1.05];
+    for (const a of fins) { seg(g, onFace(T1, "L", a, 33), onFace(T1, "L", a, 44), goldD); seg(g, onFace(T1, "L", a + 0.12, 33), onFace(T1, "L", a + 0.12, 44), shade(wall2, 0.12)); }
+    const star = P(mid, (T3[1] + T3[3]) / 2, 59);
+    px(g, star[0], star[1] - 2, 1, 5, gold); px(g, star[0] - 2, star[1], 5, 1, gold); px(g, star[0] - 1, star[1] - 1, 3, 3, gold);
+    px(g, star[0], star[1] + 3, 1, 2, goldD);
+    em.push({ thr: 0.2, f: (g2, k) => {  // after dark its fins and its star are neon
+      g2.globalAlpha = k;
+      for (const a of fins) seg(g2, onFace(T1, "L", a, 33), onFace(T1, "L", a, 44), "#ffd36a");
+      px(g2, star[0], star[1] - 2, 1, 5, "#fff3c4"); px(g2, star[0] - 2, star[1], 5, 1, "#fff3c4"); px(g2, star[0] - 1, star[1] - 1, 3, 3, "#ffe39a");
+      g2.globalAlpha = 0.25 * k; disc(g2, star[0], star[1], 4, "#ffd36a");
       g2.globalAlpha = 1;
     } });
-    lampPool(f === "L" ? mid : b[2] + 1, f === "L" ? b[3] + 1 : mid, 22, 0.15);
+    halo(false, star[0], star[1], 6, 0.2);
+    // the doors, glass in gold frames, lit from the lobby in the evening
+    poly(g, faceQ(T1, "L", mid - 1.3, mid + 1.3, 0, 16), "#3e3430");
+    list.push({ q: faceQ(T1, "L", mid - 1.2, mid + 1.2, 0, 15), hr: { thr: 0.1, off: 1470, allNight: false, early: -1 }, c: "#ffd58a", a: 0.9 });
+    for (let a = mid - 1.3; a <= mid + 1.31; a += 0.43) seg(g, onFace(T1, "L", a, 0), onFace(T1, "L", a, 16), goldD);
+    seg(g, onFace(T1, "L", mid - 1.3, 16), onFace(T1, "L", mid + 1.3, 16), gold); seg(g, onFace(T1, "L", mid - 1.3, 11), onFace(T1, "L", mid + 1.3, 11), goldD);
+    // a poster case either side, a film in each
+    for (const [a, i] of [[mid - 2.45, 0], [mid + 2.45, 1]]) {
+      poly(g, faceQ(hall, "L", a - 0.45, a + 0.45, 4, 18), goldD);
+      poly(g, faceQ(hall, "L", a - 0.37, a + 0.37, 5, 17), pick(["#2f6f9f", "#7a3b8f", "#2f8f6a", "#c0642f"], p.seed + i * 7));
+      poly(g, faceQ(hall, "L", a - 0.37, a + 0.37, 5, 8), shade(pick(["#2f6f9f", "#7a3b8f", "#2f8f6a", "#c0642f"], p.seed + i * 7), -0.35));
+      const c = onFace(hall, "L", a, 12); px(g, c[0] - 1, c[1] - 2, 3, 3, "#fff3d6");
+      em.push({ thr: 0.2, f: (g2, k) => { g2.globalAlpha = 0.3 * k; poly(g2, faceQ(hall, "L", a - 0.37, a + 0.37, 5, 17), "#fff3c8"); g2.globalAlpha = 1; } });
+    }
+    // the marquee: BOX OFFICE on red, a letter board under it for the news
+    const C = [mid - 2.7, hb3 + 0.12, mid + 2.7, hb3 + 0.55];
+    box(g, C[0], C[1], C[2], C[3], 19, 34, shade(redD, -0.1), "#f6ecd2", redD);
+    poly(g, faceQ(C, "L", C[0], C[2], 26, 34), red);
+    seg(g, onFace(C, "L", C[0], 34), onFace(C, "L", C[2], 34), gold); seg(g, onFace(C, "L", C[0], 26), onFace(C, "L", C[2], 26), gold);
+    seg(g, onFace(C, "L", C[0], 19), onFace(C, "L", C[2], 19), goldD);
+    const name = "BOX OFFICE", nw = textW(name), n0 = onFace(C, "L", mid - nw / 16, 32.4);
+    text(g, name, n0[0], n0[1], "#fff3d6", { shear: 1, step: true });
+    em.push({ thr: 0.15, f: (g2, k) => {
+      g2.globalAlpha = 0.5 * k; poly(g2, faceQ(C, "L", C[0], C[2], 26, 34), "#ff4b3e");
+      g2.globalAlpha = 0.3 * k; text(g2, name, n0[0] - 1, n0[1], "#ffe39a", { shear: 1, step: true }); text(g2, name, n0[0] + 1, n0[1], "#ffe39a", { shear: 1, step: true });
+      g2.globalAlpha = k; text(g2, name, n0[0], n0[1], "#fff6dc", { shear: 1, step: true }); g2.globalAlpha = 1;
+    } });
+    // the ticket booth by the carpet: a gold dome, glass all round, the cashier inside
+    const K = [mid + 1.05, hb3 + 0.65, mid + 1.85, hb3 + 1.2];
+    box(g, K[0], K[1], K[2], K[3], 0, 7, shade(red, 0.1), red, redD);
+    box(g, K[0], K[1], K[2], K[3], 7, 17, "#c7b07a", "#58707c", "#465a64");
+    const cq = onFace(K, "L", (K[0] + K[2]) / 2, 7, -0.25);
+    px(g, cq[0] - 2, cq[1] - 5, 5, 5, red); px(g, cq[0] - 1, cq[1] - 9, 3, 4, "#e0ac84"); px(g, cq[0] - 1, cq[1] - 10, 3, 1, "#3a2a1c");
+    list.push({ q: faceQ(K, "L", K[0] + 0.05, K[2] - 0.05, 7.5, 16.5), hr: { thr: 0.1, off: 1470, allNight: false, early: -1 }, c: "#ffe2a8", a: 0.5 });
+    for (const a of [K[0] + 0.02, (K[0] + K[2]) / 2, K[2] - 0.02]) seg(g, onFace(K, "L", a, 7), onFace(K, "L", a, 17), gold);
+    box(g, K[0] - 0.08, K[1] - 0.08, K[2] + 0.08, K[3] + 0.08, 17, 19, gold, goldD, shade(goldD, -0.2));
+    const dm = P((K[0] + K[2]) / 2, (K[1] + K[3]) / 2, 19);
+    px(g, dm[0] - 3, dm[1] - 2, 7, 2, gold); px(g, dm[0] - 2, dm[1] - 4, 5, 2, gold); px(g, dm[0] - 1, dm[1] - 5, 3, 1, shade(gold, 0.2)); px(g, dm[0], dm[1] - 7, 1, 2, "#fff3c4");
+    lampPool(mid, fp[3] - 0.4, 30, 0.15);
+    city.box = {
+      board: C, mid, hb3, b, fp,
+      door: onFace(T1, "L", mid, 8),
+      // where the queue stands: at the booth's window, then along the front and round the corner
+      spots: [[mid + 1.45, hb3 + 1.62], [mid + 2.2, hb3 + 1.72], [mid + 2.95, hb3 + 1.72],
+        [b[2] + 0.32, hb3 + 1.15], [b[2] + 0.32, hb3 + 0.4], [b[2] + 0.32, hb3 - 0.35], [b[2] + 0.32, hb3 - 1.1], [b[2] + 0.32, hb3 - 1.85], [b[2] + 0.32, hb3 - 2.6]],
+      posts: [[mid - 0.8, hb3 + 0.7], [mid - 0.8, fp[3] - 0.15], [mid + 0.8, hb3 + 1.35], [mid + 0.8, fp[3] - 0.15]],
+      hits: [bbox([P(b[0], hb3, 0), P(b[2], hb3, 0), P(b[2], b[1], 0), P(b[0], b[1], h), P(b[2], b[1], h), P(b[0], fp[3], 0), P(b[2] + 0.5, fp[3], 0), P(b[2] + 0.5, b[1], 0)]),
+        bbox([P(T1[0], T1[3], 48), P(T1[2], T1[3], 48), P(T1[2], T1[1], 48), [star[0] - 3, star[1] - 3]])],
+    };
   }
   // The studio's own backlot sets behind the left wall: a western street and a castle.
   function western(g, p, list, em) {
@@ -1822,7 +1907,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       em.push({ thr: 0.3, f: (g2, k) => { g2.globalAlpha = k; px(g2, q[0], q[1] - 1, 1, 2, "#ffb347"); g2.globalAlpha = 0.25 * k; disc(g2, q[0], q[1] - 1, 3, "#ff9a3c"); g2.globalAlpha = 1; } });
     }
   }
-  const KINDS = { office, apartment, hotel, warehouse, garage, park, parking, house, shop, diner, motel, gas, cinema, western, castle };
+  const KINDS = { office, apartment, hotel, warehouse, garage, park, parking, house, shop, diner, motel, gas, boxoffice, western, castle };
 
   // ---------------------------------------------------------------- along the boulevard
   function drawStreets(g, plan) {
@@ -1902,7 +1987,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   // and the blocks beyond the boulevard. Both are drawn once for each size of the screen.
   function buildTown(gb, gf) {
     city.winB = []; city.winF = []; city.emB = []; city.emF = []; city.haloB = []; city.haloF = []; city.pools = []; city.blink = [];
-    city.bulbsB = []; city.bulbsF = [];
+    city.bulbsB = []; city.bulbsF = []; city.box = null;
     farLand();
     drawHills(gb);
     const plan = townPlan();
@@ -2211,6 +2296,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     lotWide(T, now);
     ideasCast();
     trendsCast();
+    boxofficeCast();
     labCast();
     for (const st of stagesNow) stageCast(st, now, cut);
     scenery();
@@ -2457,6 +2543,38 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       object: "zeppelin", stands: "what is rising on YouTube in your channels' niches, and the videos Hermes pitches on it",
       zeppelin: true, live: trendFacts }, trendFacts()));
   }
+  // ---------------------------------------------------------------- the box office
+  // Across the boulevard: the studio's own cinema, where the views of the channels' own videos are
+  // counted on YouTube, TikTok and Instagram. Its marquee shows today's views and the week's most
+  // watched video, its queue grows with today's views. "Enter the box office" goes in through the
+  // curtains (boxoffice.html): the numbers, what works, and the safe for its keys and sign-ins.
+  const BOXOFFICE = "boxoffice";
+  const boxNow = () => (snap && snap.boxoffice && typeof snap.boxoffice === "object" ? snap.boxoffice : null);
+  const PLAT_NAME = { youtube: "YouTube", tiktok: "TikTok", instagram: "Instagram" };
+  function boxFacts() {
+    const bo = boxNow() || {}, last = when(bo.last_look), best = bo.best && bo.best.title ? bo.best : null, every = Number(bo.every_hours) || 3;
+    const ready = Number(bo.ready) || 0, of = Number(bo.of) || 0, today = Number(bo.today) || 0;
+    const top = best ? "“" + short(best.title, 60) + "” on " + (PLAT_NAME[best.platform] || best.platform) + ", " + count(best.views) + " views" : "";
+    let quote;
+    if (bo.error) quote = "I can't read my books on your PC, boxoffice.json: " + sentence(short(bo.error, 120));
+    else if (!ready) quote = "We open once a channel is set up. Come in and put a key or a sign-in in the safe.";
+    else if (!last) quote = "All set. Hermes sends me to count every " + every + " hours, or come in and count now.";
+    else if (bo.note) quote = "A snag: " + sentence(short(bo.note, 150)) + " Come in to the safe to fix it.";
+    else if (best) quote = "Top of the week: " + top + ". " + (today ? count(today) + " new views today." : "No new views today yet.");
+    else quote = "No new video this week yet. " + (today ? count(today) + " new views today." : "");
+    const params = [["Runs on", "your PC, beside Hermes (never on a VPS)"]];
+    if (bo.error) return { quote, params: params.concat([["Problem", short(bo.error, 300)]]), cmd: "fleet boxoffice" };
+    params.push(["Last count", last ? agoAt(last) : "not yet"], ["Counts", "every " + every + " hours, when Hermes sends it (its fleet-boxoffice job)"],
+      ["Set up", ready + " of " + of + ": each channel on YouTube, TikTok and Instagram"], ["Videos counted", count(bo.videos)],
+      ["New views today", count(today)], ["Top of the week", best ? top + " (" + best.channel + ")" : "none yet"]);
+    if (Number(bo.problems)) params.push(["Problems", plural(Number(bo.problems), "problem", "problems") + (bo.note ? ". First: " + short(bo.note, 240) : "")]);
+    return { quote, params, cmd: ready && !last ? "fleet boxoffice look" : "fleet boxoffice" };
+  }
+  function boxofficeCast() {
+    add(Object.assign({ key: BOXOFFICE, name: "The box office", role: "Cinema", where: "Across the boulevard · on your PC, beside Hermes", group: LOT, order: 7,
+      object: "boxoffice", stands: "how your channels' own videos do on YouTube, TikTok and Instagram, counted with each platform's official API",
+      boxoffice: true, live: boxFacts }, boxFacts()));
+  }
   // ---------------------------------------------------------------- the lab chief
   // Mira keeps the lab: what it holds, and the proposals from Hermes that wait for your answer.
   // The lamp over the lab's door blinks amber while one waits. "Enter the lab" goes through the airlock.
@@ -2573,6 +2691,78 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     if (k === 0) { px(g, x - 2, y, 4, 3, paper); px(g, x - 1, y + 1, 2, 1, ink); }
     else if (k === 1) { px(g, x - 2, y, 2, 2, paper); px(g, x, y + 1, 2, 2, paper); px(g, x - 1, y + 1, 1, 1, ink); }
     else { px(g, x, y - 1, 1, 4, paper); px(g, x, y, 1, 1, ink); }
+  }
+  // The box office as it is now, drawn over the town in front: the news on its letter board (the
+  // views gained today and the week's most watched video), the bulbs chasing round the marquee and
+  // a queue that grows with today's views. Lit like everyone on the lot; its board and bulbs glow
+  // after dark. Returns where to click it.
+  const grouped = (n) => String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const brief = (n) => { n = Math.max(0, Number(n) || 0); const f = (v, u) => (v < 10 ? v.toFixed(1).replace(/\.0$/, "") : Math.round(v)) + u; return n >= 1e6 ? f(n / 1e6, "M") : n >= 1e3 ? f(n / 1e3, "K") : String(Math.round(n)); };
+  function boxNews(bo) {
+    if (!bo) return "";
+    if (bo.error) return "CLOSED: SEE THE BOX OFFICE";
+    if (!Number(bo.ready)) return "OPENING SOON";
+    if (!bo.last_look) return "FIRST COUNT SOON";
+    const best = bo.best && bo.best.title ? "  -  TOP: " + bo.best.title + "  " + brief(bo.best.views) + " ON " + (PLAT_WORD[bo.best.platform] || "") : "";
+    return (Number(bo.today) ? "+" + grouped(bo.today) + " VIEWS TODAY" : "NO NEW VIEWS TODAY") + best;
+  }
+  const PLAT_WORD = { youtube: "YOUTUBE", tiktok: "TIKTOK", instagram: "INSTAGRAM" };
+  function queueOf(bo) {  // how many queue: one for a view, then one more for about each fourfold
+    const n = Number(bo && !bo.error && bo.today) || 0;
+    return n <= 0 ? 0 : Math.min(9, Math.ceil(Math.log10(n + 1) * 1.7));
+  }
+  function boxOfficeLive(g, t, Lt) {
+    const B = city.box;
+    if (!B || !castBy.has(BOXOFFICE)) return [];
+    const bo = boxNow(), tt = reduced ? 0 : t, k = clamp01((Lt.dark - 0.15) / 0.25), C = B.board, o = boxG;
+    o.clearRect(0, 0, W, H);
+    // the queue and the posts of its ropes, the farthest first
+    const n = queueOf(bo), stuffs = [];
+    for (let i = 0; i < n; i++) stuffs.push({ d: B.spots[i][0] + B.spots[i][1], i });
+    for (const q of B.posts) stuffs.push({ d: q[0] + q[1], post: q });
+    stuffs.sort((a, b) => a.d - b.d);
+    for (const it of stuffs) {
+      if (it.post) { const q = P(it.post[0], it.post[1]); px(o, q[0], q[1] - 8, 1, 8, "#9c7426"); px(o, q[0] - 1, q[1] - 9, 3, 2, "#e8c25f"); px(o, q[0] - 1, q[1], 3, 1, "#6b4a18"); continue; }
+      const [gx, gy] = B.spots[it.i], q = P(gx, gy), sd = "box:" + it.i, h = hash(sd);
+      const shuffle = !reduced && Math.floor((tt + (h % 5000)) / 1300) % 6 === 0;  // now and then someone shifts their weight
+      const who = look(sd, { shirt: pick(["#3b82d6", "#2fae66", "#e89a2c", "#9b59d0", "#e0533d", "#1fb5a8", "#d94f8a", "#4a4f57"], h >>> 3),
+        pants: pick(["#2f3a4a", "#3b3328", "#1f2a33", "#4a3f5c"], h >>> 6), pose: shuffle ? "walkB" : h % 5 === 0 ? "look" : "stand" });
+      o.globalAlpha = 0.3; ellipse(o, q[0], q[1], 4, 2, "#0b0c0e"); o.globalAlpha = 1;
+      o.drawImage(personSprite(who, true), q[0] - 4, q[1] - 16);
+    }
+    for (let i = 0; i + 1 < B.posts.length; i += 2) {  // the velvet ropes, either side of the carpet
+      const a = P(B.posts[i][0], B.posts[i][1], 6), c = P(B.posts[i + 1][0], B.posts[i + 1][1], 6);
+      seg(o, a, c, "#8e1b2a"); seg(o, [a[0], a[1] + 1], [c[0], c[1] + 1], "#5a0f18");
+    }
+    // the news on the letter board, moving right to left when it is longer than the board
+    const news = boxNews(bo), tw = textW(news), a0 = C[0] + 0.25, a1 = C[2] - 0.25, bw = 2 * Math.round(((a1 - a0) * 8) / 2), ztop = 25;
+    const start = onFace(C, "L", a0, ztop);
+    let off = Math.floor((bw - tw) / 2);
+    if (tw > bw) off = reduced ? 0 : bw - (Math.floor(tt / 70) * 2) % (tw + bw + 12);
+    off -= off % 2;
+    const clipBoard = (gg) => { gg.beginPath(); const qq = faceQ(C, "L", a0, a1, 19.5, 25.6); gg.moveTo(qq[0][0], qq[0][1]); for (const v of qq.slice(1)) gg.lineTo(v[0], v[1]); gg.closePath(); gg.clip(); };
+    if (news) { o.save(); clipBoard(o); text(o, news, start[0] + off, start[1] + off / 2, "#2b1d0e", { shear: 1, step: true }); o.restore(); }
+    // the bulbs along the top of the marquee, chasing
+    const chase = reduced ? 0 : Math.floor(tt / 160), bulbsAt = [];
+    for (let a = C[0] + 0.06, i = 0; a <= C[2] - 0.05; a += 0.25, i++) bulbsAt.push([onFace(C, "L", a, 35.2), i]);
+    const lit = (i) => !bo || bo.error ? false : (i + chase) % 3 !== 0;
+    for (const [q, i] of bulbsAt) px(o, q[0], q[1], 1, 1, lit(i) ? "#ffe39a" : "#6e5a3a");
+    // lit like everyone on the lot
+    if (Lt.mul !== "#ffffff" || Lt.hazeA > 0.004) { maskG.clearRect(0, 0, W, H); maskG.drawImage(boxC, 0, 0); tint(boxG, maskC, Lt, mix(Lt.mul, "#ffffff", 0.2), 0.7); }
+    g.drawImage(boxC, 0, 0);
+    if (k > 0) {  // after dark: the letter board lit from behind, the bulbs aglow
+      g.save(); clipBoard(g);
+      g.globalAlpha = 0.85 * k; poly(g, faceQ(C, "L", a0 - 0.2, a1 + 0.2, 19.4, 25.8), "#fff3c8");
+      g.globalAlpha = k; if (news) text(g, news, start[0] + off, start[1] + off / 2, "#2b1d0e", { shear: 1, step: true });
+      g.restore();
+      g.save(); g.globalCompositeOperation = "lighter";
+      for (const [q, i] of bulbsAt) if (lit(i)) { g.globalAlpha = 0.2 * k; px(g, q[0] - 1, q[1] - 1, 3, 3, "#ffc46b"); }
+      g.restore();
+      g.globalAlpha = k; for (const [q, i] of bulbsAt) if (lit(i)) px(g, q[0], q[1], 1, 1, "#fff6d0");
+      g.globalAlpha = 1;
+    }
+    const r = B.spots[Math.max(0, n - 1)], qr = n ? P(r[0], r[1]) : null;
+    return qr ? B.hits.concat([{ x: Math.min(qr[0], P(B.spots[0][0], B.spots[0][1])[0]) - 5, y: qr[1] - 17, w: Math.abs(P(B.spots[0][0], B.spots[0][1])[0] - qr[0]) + 10, h: 20 }]) : B.hits;
   }
   function flyers(g, t, Lt) {
     const z = trendsState();
@@ -3034,7 +3224,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   // fleet changes) and lit again each minute of the day: multiplied by the colour of the hour,
   // veiled by its haze, with every window, lamp and sign that is on at that minute. Each frame then
   // lays down the sky, the town behind the lot, the lot, everyone on it and the town in front.
-  let skyC, skyG, backC, backG, frontC, frontG, lotC, lotG, litBackC, litBackG, litLotC, litLotG, litFrontC, litFrontG, itemsC, itemsG, maskC, maskG, haloC, haloG;
+  let skyC, skyG, backC, backG, frontC, frontG, lotC, lotG, litBackC, litBackG, litLotC, litLotG, litFrontC, litFrontG, itemsC, itemsG, maskC, maskG, haloC, haloG, boxC, boxG;
   let viewKey = "", lightKey = "", lotLit = false, dirty = true, hits = [], selected = null, hover = null, LIGHT = null, haloOn = false;
   let stars = [], clouds = [], deck = [], banks = [], puddles = [], overlayQ = [];
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -3042,7 +3232,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     if (skyC && skyC.width === W && skyC.height === H) return;
     [skyC, skyG] = mk(W, H); [backC, backG] = mk(W, H); [frontC, frontG] = mk(W, H); [lotC, lotG] = mk(W, H);
     [litBackC, litBackG] = mk(W, H); [litLotC, litLotG] = mk(W, H); [litFrontC, litFrontG] = mk(W, H);
-    [itemsC, itemsG] = mk(W, H); [maskC, maskG] = mk(W, H); [haloC, haloG] = mk(W, H);
+    [itemsC, itemsG] = mk(W, H); [maskC, maskG] = mk(W, H); [haloC, haloG] = mk(W, H); [boxC, boxG] = mk(W, H);
     cv.width = W; cv.height = H; ctx.imageSmoothingEnabled = false;
   }
   function buildView() {  // the town for this size of screen and this season, its stars, clouds and fog
@@ -3449,6 +3639,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     ctx.drawImage(litFrontC, 0, 0);
     if (haloOn) { ctx.globalCompositeOperation = "lighter"; ctx.drawImage(haloC, 0, 0); ctx.globalCompositeOperation = "source-over"; }
     bulbs(ctx, city.bulbsF, t, Lt);
+    for (const r of boxOfficeLive(ctx, t, Lt)) hits.push(Object.assign({ key: BOXOFFICE }, r));  // over the town in front, as it stands there
     flyers(ctx, t, Lt);
     const zr = zeppelin(ctx, t, Lt);  // the highest thing over the lot: drawn over it, picked first
     if (zr) hits.push(Object.assign({ key: TRENDS }, zr));
@@ -3739,8 +3930,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     }
     D.cmd.hidden = !m.cmd;
     D.watch.hidden = !m.film;
-    D.enter.hidden = !m.lab && !m.stage && !m.zeppelin;
-    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : m.zeppelin ? "Board the zeppelin" : "Enter the lab";
+    D.enter.hidden = !m.lab && !m.stage && !m.zeppelin && !m.boxoffice;
+    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : m.zeppelin ? "Board the zeppelin" : m.boxoffice ? "Enter the box office" : "Enter the lab";
     if (D.code.textContent !== (m.cmd || "")) { D.code.textContent = m.cmd || ""; D.copy.textContent = "Copy"; }
     if (fresh || m.quote !== shownQuote) type(m.quote, fresh || !!m.reads);
     drawPortrait($("portrait"), m);
@@ -3869,9 +4060,27 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       opened: () => { inLab = true; zepFrom = performance.now(); hush(); },
       closed: () => { inLab = false; zepHeld += performance.now() - zepFrom; start(false); } }, zepDoorOnScreen() || {}));
   }
+  // Into the box office: the lot dives toward its doors, the curtains close, a ticket is torn, then
+  // the curtains part on its lobby (boxoffice.html).
+  function boxDoorOnScreen() {
+    if (!city.box || !W) return null;
+    const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = city.box.door;
+    const clip = { left: Math.max(0, v.left), top: Math.max(0, v.top), right: Math.min(window.innerWidth, v.right), bottom: Math.min(window.innerHeight, v.bottom) };
+    if (clip.right - clip.left < 20 || clip.bottom - clip.top < 20) return null;
+    return { canvas: cv, clip: { left: clip.left, top: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+      x: Math.max(clip.left, Math.min(clip.right, r.left + (x / W) * r.width)), y: Math.max(clip.top, Math.min(clip.bottom, r.top + (y / H) * r.height)) };
+  }
+  function enterBoxOffice() {
+    const AL = window.FleetAirlock;
+    if (!AL || !AL.boxofficeLook) { location.href = "boxoffice.html"; return; }
+    if (AL.busy || AL.inLab) return;
+    closeDialog();
+    AL.enter(Object.assign({ href: "boxoffice.html", from: "lot", look: AL.boxofficeLook(), door: boxDoorOnScreen, isFull, toggleFull,
+      opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, boxDoorOnScreen() || {}));
+  }
   D.enter.addEventListener("click", () => {
     const m = selected && castBy.get(selected);
-    if (m && m.stage) enterStage(m.stage); else if (m && m.zeppelin) enterZeppelin(); else enterLab();
+    if (m && m.stage) enterStage(m.stage); else if (m && m.zeppelin) enterZeppelin(); else if (m && m.boxoffice) enterBoxOffice(); else enterLab();
   });
   $("to-lab").addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;  // a new tab or window: no airlock
@@ -3882,6 +4091,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     if (key === LAB) enterLab();
     else if (m && m.stage) enterStage(m.stage);  // a double click on a stage goes in
     else if (key === TRENDS) enterZeppelin();  // and on the zeppelin, aboard
+    else if (key === BOXOFFICE) enterBoxOffice();  // and on the box office, through its curtains
   });
   $("d-prev").addEventListener("click", () => step(-1));
   $("d-next").addEventListener("click", () => step(1));
@@ -3921,6 +4131,11 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     else if (kind === "clock") { px(g, x - 4, y - 8, 9, 6, "#1c1b1a"); px(g, x - 3, y - 6, 2, 2, "#f3a51f"); px(g, x + 1, y - 6, 2, 2, "#f3a51f"); px(g, x - 3, y - 2, 1, 2, "#3b3a37"); px(g, x + 3, y - 2, 1, 2, "#3b3a37"); }
     else if (kind === "screen") { px(g, x - 4, y - 14, 9, 12, "#1d1714"); px(g, x - 3, y - 13, 7, 10, "#4bb0ff"); px(g, x - 3, y - 6, 7, 3, "#2e86c1"); px(g, x - 2, y - 2, 1, 2, "#3a3530"); px(g, x + 2, y - 2, 1, 2, "#3a3530"); }
     else if (kind === "zeppelin") ZEP_ICON.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (ZEP_INK[row[c]]) px(g, x - 4 + c, y - 13 + r, 1, 1, ZEP_INK[row[c]]); });
+    else if (kind === "boxoffice") {
+      px(g, x - 4, y - 9, 9, 9, "#e9d5b0"); px(g, x - 1, y - 13, 3, 4, "#f3e4c4"); px(g, x, y - 14, 1, 1, "#d9a441");
+      px(g, x - 4, y - 8, 9, 3, "#a3222f"); px(g, x - 3, y - 7, 7, 1, "#fff3d6"); px(g, x - 1, y - 4, 3, 4, "#3e3430"); px(g, x, y - 3, 1, 3, "#ffd58a");
+      px(g, x - 4, y - 9, 1, 1, "#ffe39a"); px(g, x + 4, y - 9, 1, 1, "#ffe39a");
+    }
     else if (kind === "marquee") { px(g, x - 4, y - 12, 9, 2, "#b3262e"); px(g, x - 4, y - 10, 9, 5, "#2a1f1c"); px(g, x - 3, y - 8, 7, 1, "#fff3d6"); px(g, x - 3, y - 5, 1, 5, "#3a3530"); px(g, x + 3, y - 5, 1, 5, "#3a3530"); px(g, x - 4, y - 13, 1, 1, "#ffe39a"); px(g, x + 4, y - 13, 1, 1, "#ffe39a"); }
   }
 
@@ -4508,11 +4723,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   window.addEventListener("resize", fit);
   syncTime(true);
   requestAnimationFrame(loop);
-  // Back from the lab, a stage or the zeppelin: the way out opens and the lot zooms out of that door.
+  // Back from the lab, a stage, the zeppelin or the box office: the way out opens and the lot zooms out of that door.
   if (window.FleetAirlock) {
     const AL = window.FleetAirlock, came = AL.arrival() || "", stage = /^from-stage-(.+)$/.exec(came);
     if (stage) AL.arrive("lot", { door: () => stageDoorOnScreen(stage[1]), look: stageLookOf(stage[1]), hold: 360 });
     else if (came === "from-zeppelin" && AL.zeppelinLook) AL.arrive("lot", { door: zepDoorOnScreen, look: AL.zeppelinLook(), hold: 360 });
+    else if (came === "from-boxoffice" && AL.boxofficeLook) AL.arrive("lot", { door: boxDoorOnScreen, look: AL.boxofficeLook(), hold: 360 });
     else AL.arrive("lot", { door: labDoorOnScreen, hold: 360 });
   }
 })();

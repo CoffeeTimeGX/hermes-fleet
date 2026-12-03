@@ -1062,8 +1062,8 @@ class DirectorProfileTest(TempDirTest):
             rc, out, _ = quietly(fleet.cmd_hermes_cron, cfg, a)
             self.assertEqual(rc, 0)
             self.assertIn("- fleet-daily-report (replaced by fleet-report)", out)
-            self.assertEqual(fake.cron, ["fleet-health", "fleet-pull", "fleet-report", "fleet-plan", "fleet-week-plan",
-                                         "fleet-trends"])
+            self.assertEqual(fake.cron, ["fleet-health", "fleet-pull", "fleet-report", "fleet-plan", "fleet-boxoffice",
+                                         "fleet-week-plan", "fleet-trends"])
             self.assertIn("= fleet-health already exists", quietly(fleet.cmd_hermes_cron, cfg, a)[1])
         self.assertEqual({p for p, args in fake.calls if args[0] == "cron"}, {"director"})
         creates = {args[args.index("--name") + 1]: args for _, args in fake.calls if args[:2] == ("cron", "create")}
@@ -1422,6 +1422,8 @@ class StudioTest(TempDirTest):
         airlock = (fleet.STUDIO_DIR / "airlock.js").read_text(encoding="utf-8")
         stage = (fleet.STUDIO_DIR / "stage.html").read_text(encoding="utf-8")
         zeppelin = (fleet.STUDIO_DIR / "zeppelin.html").read_text(encoding="utf-8")
+        boxoffice = (fleet.STUDIO_DIR / "boxoffice.html").read_text(encoding="utf-8")
+        self.assertTrue(boxoffice.lower().startswith("<!doctype html>"))
         self.assertTrue(lab.lower().startswith("<!doctype html>"))
         self.assertTrue(stage.lower().startswith("<!doctype html>"))
         self.assertTrue(zeppelin.lower().startswith("<!doctype html>"))
@@ -1429,7 +1431,7 @@ class StudioTest(TempDirTest):
             self.assertLess(page.index('<script src="studio-data.js"></script>'), page.index("FleetStudio"))
         self.assertIn('href="pixel.html"', board)
         self.assertIn('href="index.html"', pixel)
-        for page in (board, pixel, lab, stage, zeppelin):  # every view reaches the lab, a stage or the zeppelin, through the airlock
+        for page in (board, pixel, lab, stage, zeppelin, boxoffice):  # every view reaches the lab, a stage, the zeppelin or the box office, through the airlock
             self.assertIn('<script src="airlock.js"></script>', page)
             self.assertIn("FleetAirlock", page)
         for page in (board, pixel):
@@ -1495,9 +1497,32 @@ class StudioTest(TempDirTest):
             self.assertIn(part, zeppelin)
         for op in ("go", "shift", "drop"):
             self.assertIn(f'act("{op}"', zeppelin)  # every answer the zeppelin API takes has a button
-        for text in (board, pixel, shared, lab, airlock, stage, zeppelin):
+        # Its ticker brings the box office's numbers: a tab of what works, and a line on each pitch.
+        for part in ('["works", "What works"]', 'works: "ticker"', "function paneWorks()", "d.analysis", 'href="boxoffice.html"',
+                     "/^(Doing better|Videos from trend pitches)/", "FS.boxZeppelin(FS.exampleBox(lot))"):
+            self.assertIn(part, zeppelin)
+        # The box office: a building next to the lot and a switch on the board, its curtains on the
+        # way in and out, and its safe, which takes keys and sign-ins and never shows them back.
+        self.assertIn("function boxofficeLook()", airlock)
+        self.assertIn("from-boxoffice", airlock)
+        for page in (board, pixel):
+            self.assertIn('href: "boxoffice.html"', page)
+            self.assertIn("boxofficeLook()", page)
+        self.assertIn('href="boxoffice.html"', board)
+        self.assertIn('came === "from-boxoffice"', pixel)
+        for part in ("function exampleBox(lot)", "function boxSummary(d)", "function boxZeppelin(d)", "snap.boxoffice = boxSummary("):
+            self.assertIn(part, shared)
+        for part in ('fetch("api/boxoffice"', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")', "AL.ready(doors)",
+                     'AL.arrive("boxoffice"', 'id="full"', "AL.askFull()", 'href="pixel.html"', 'href="index.html"',
+                     'autocomplete="off"', '"password"', "FS.exampleBox()"):
+            self.assertIn(part, boxoffice)
+        for op in ("look", "youtube-key", "youtube-channel", "tiktok-app", "tiktok-sign-in", "instagram-token", "forget"):
+            self.assertIn(f'"{op}"', boxoffice)  # every change the box office API takes has a button or a form
+        for text in (board, pixel, shared, lab, airlock, stage, zeppelin, boxoffice):
+            # Nothing from the internet but the fonts. TikTok's sign-in comes back to this computer,
+            # at the address the box office shows for the owner's TikTok app.
             self.assertLessEqual(set(re.findall(r"https?://([^/\"'\s?)]+)", text)),
-                                 {"fonts.googleapis.com", "fonts.gstatic.com"})
+                                 {"fonts.googleapis.com", "fonts.gstatic.com", "127.0.0.1:8741"})
         files = fleet.studio_files()
         sounds = {f"/sounds/lot-{n}.mp3" for n in re.findall(r'"([a-z0-9-]+)"', re.search(
             r"const SOUND_FILES = \[([^\]]*)\]", pixel).group(1))}
@@ -1513,10 +1538,14 @@ class StudioTest(TempDirTest):
             r"const FILES = \{([^}]*)\}", zeppelin).group(1))}
         self.assertEqual(len(zep_sounds), 8)
         self.assertLessEqual(zep_sounds, set(files))  # and every sound the zeppelin asks for
+        box_sounds = {f"/sounds/{n}.mp3" for n in re.findall(r':\s*"([a-z0-9-]+)"', re.search(
+            r"const FILES = \{([^}]*)\}", boxoffice).group(1))}
+        self.assertEqual(len(box_sounds), 7)
+        self.assertLessEqual(box_sounds, set(files))  # and every sound the box office asks for
         sounds |= lab_sounds | {p for p in files if p.startswith("/sounds/stage-")}
         self.assertEqual(len([p for p in sounds if p.startswith("/sounds/stage-")]), 6)
         self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/stage.html",
-                                      "/zeppelin.html", "/airlock.js"} | sounds)
+                                      "/zeppelin.html", "/boxoffice.html", "/airlock.js"} | sounds)
         for path in sounds:
             body, ctype = files[path]
             self.assertEqual(ctype, "audio/mpeg")
@@ -1570,10 +1599,11 @@ class StudioTest(TempDirTest):
         self.assertEqual((rc, srv.server_address, allowed), (0, ("127.0.0.1", 8740), fleet.LOOPBACK_NAMES))
         self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
                       "the lab: http://127.0.0.1:8740/lab.html)", out)
-        self.assertIn("Only three places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
+        self.assertIn("Only four places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
                       "inside of a stage, where you\ncan delete a video (its VPS lets it go once this computer has it",
                       out)
-        self.assertIn("and the zeppelin, where you answer Hermes' pitches.\n", out)
+        self.assertIn("the zeppelin, where you answer Hermes' pitches, and\nthe box office, whose safe keeps the keys and "
+                      "sign-ins it reads your videos' numbers with.\n", out)
         self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
@@ -3392,6 +3422,9 @@ class FakePlatforms:
         from urllib.parse import parse_qs, urlparse
         self.calls, self.ig_status, self.got = [], ["IN_PROGRESS", "FINISHED"], {"yt": 0, "tt": 0}
         self.yt_search, self.yt_videos, self.yt_fail = {}, {}, None  # the YouTube Data API, for the trend looker
+        self.yt_channels, self.yt_playlists = {}, {}  # and for the box office: channels, their uploads
+        self.tt_scope, self.tt_pages, self.tt_fail = "user.info.basic,video.upload", [], None  # TikTok's Display API
+        self.ig_media, self.ig_insights = [], {}  # Instagram: the account's posts, and each one's insights
         fake = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -3445,7 +3478,7 @@ class FakePlatforms:
                 if p == "/tiktok_api/oauth/token/":
                     return self.answer(200, {"access_token": "tt-" + form.get("grant_type", "?"), "expires_in": 86400,
                                              "refresh_token": "tiktok-refresh-2", "refresh_expires_in": 31536000,
-                                             "open_id": "open-1", "scope": "user.info.basic,video.upload"})
+                                             "open_id": "open-1", "scope": fake.tt_scope})
                 if p == "/tiktok_api/post/publish/inbox/video/init/":
                     return self.answer(200, {"data": {"publish_id": "pub-1", "upload_url": fake.base + "/tt-upload"},
                                              "error": {"code": "ok", "message": ""}})
@@ -3455,8 +3488,26 @@ class FakePlatforms:
                     return self.answer(201 if last + 1 == total else 206)
                 if p == "/tiktok_api/post/publish/status/fetch/":
                     return self.answer(200, {"data": {"status": "SEND_TO_USER_INBOX"}, "error": {"code": "ok"}})
+                if p == "/tiktok_api/video/list/":
+                    if fake.tt_fail:
+                        return self.answer(*fake.tt_fail)
+                    page = int(json.loads(data or b"{}").get("cursor") or 0)
+                    return self.answer(200, {"data": {"videos": fake.tt_pages[page] if page < len(fake.tt_pages) else [],
+                                                      "cursor": page + 1, "has_more": page + 1 < len(fake.tt_pages)},
+                                             "error": {"code": "ok", "message": ""}})
                 if p == "/instagram_api/me":
-                    return self.answer(200, {"user_id": "1789", "username": "spacefacts"})
+                    if parse_qs(u.query).get("access_token") == ["bad-token"]:
+                        return self.answer(400, {"error": {"message": "Invalid OAuth access token - Cannot parse access token"}})
+                    return self.answer(200, {"user_id": "1789", "username": "spacefacts", "followers_count": 321})
+                if p == "/instagram_api/1789/media" and method == "GET":
+                    return self.answer(200, {"data": fake.ig_media})
+                ins = re.match(r"^/instagram_api/([\w-]+)/insights$", p)
+                if ins:
+                    x = fake.ig_insights.get(ins.group(1))
+                    if isinstance(x, tuple):
+                        return self.answer(*x)
+                    return self.answer(200, {"data": [{"name": k, "period": "lifetime", "values": [{"value": v}]}
+                                                      for k, v in (x or {}).items()]})
                 if p == "/instagram_api/1789/media":
                     return self.answer(200, {"id": "container-1"})
                 if p == "/instagram_api/container-1":
@@ -3474,6 +3525,14 @@ class FakePlatforms:
                 if p == "/youtube_data/videos":
                     return self.answer(200, {"items": [fake.yt_videos[i] for i in q["id"].split(",")
                                                        if i in fake.yt_videos]})
+                if p == "/youtube_data/channels":
+                    c = fake.yt_channels.get(q.get("forHandle") or q.get("id"))
+                    return self.answer(200, {"items": [c] if c else []})
+                if p == "/youtube_data/playlistItems":
+                    if q.get("playlistId") not in fake.yt_playlists:
+                        return self.answer(404, {"error": {"message": "The playlist cannot be found."}})
+                    return self.answer(200, {"items": [{"contentDetails": {"videoId": i}}
+                                                       for i in fake.yt_playlists[q["playlistId"]]]})
                 if p == "/youtube_data/videoCategories":
                     if q.get("key") == "good-key":
                         return self.answer(200, {"items": [{"id": "1"}]})
@@ -4325,6 +4384,397 @@ scheduler = load_scheduler()
 def utc(s: str) -> float:
     """A UTC time like "2026-11-24 09:00" (a Tuesday) as an epoch."""
     return fleet.datetime.strptime(s, "%Y-%m-%d %H:%M").replace(tzinfo=fleet.timezone.utc).timestamp()
+
+
+class BoxOfficeTest(TempDirTest):
+    """The box office: each channel's own numbers on YouTube, TikTok and Instagram, what works, and its safe."""
+
+    UC = "UC" + "s" * 22
+
+    def setUp(self):
+        super().setUp()
+        self.fake = FakePlatforms()
+        self.addCleanup(self.fake.close)
+        env = mock.patch.dict(os.environ, {"FLEET_PUBLISH_FAKE_API": self.fake.base,
+                                           "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"})
+        env.start()
+        self.addCleanup(env.stop)
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.nodes["vps2"].channels = "History"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.cfg.results_dir.mkdir(parents=True, exist_ok=True)
+
+    def ago(self, hours):
+        return (fleet.datetime.now(fleet.timezone.utc) - fleet.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def box(self, action="show", *args, **kw):
+        base = dict(action=action, args=list(args), channel=None, port=0, ig_user_id=None, quiet=False, json=False)
+        base.update(kw)
+        return quietly(fleet.cmd_boxoffice, self.cfg, argparse.Namespace(**base))
+
+    def data(self):
+        return fleet.load_boxoffice(self.cfg)
+
+    def youtube(self, views=(900, 1500, 300, 50)):
+        """Space Facts on YouTube: four public videos, the newest first, with a key for the API."""
+        fleet.save_private(self.cfg, fleet.trends_key_file(self.cfg), {"key": "good-key"})
+        self.fake.yt_channels["@spacefacts"] = self.fake.yt_channels[self.UC] = {
+            "id": self.UC, "snippet": {"title": "Space Facts &amp; More"},
+            "contentDetails": {"relatedPlaylists": {"uploads": "UU" + "s" * 22}}, "statistics": {"subscriberCount": "1200"}}
+        ids = ["v1", "v2", "v3", "v4"]
+        self.fake.yt_playlists["UU" + "s" * 22] = ids
+        for vid, n, hours, title, length in zip(ids, views, (10, 60, 100, 200), ("Black holes eat light", "Mars in a minute",
+                                                                               "Why the Moon is grey", "Rockets explained"),
+                                                ("PT45S", "PT58S", "PT2M10S", "PT12M")):
+            self.fake.yt_videos[vid] = {"id": vid, "snippet": {"title": title, "publishedAt": self.ago(hours)},
+                                        "statistics": {"viewCount": str(n), "likeCount": str(n // 10), "commentCount": "3"},
+                                        "contentDetails": {"duration": length}}
+
+    def tiktok(self, scope="user.info.basic,video.list,video.upload"):
+        fleet.save_private(self.cfg, fleet.account_file(self.cfg, "tiktok", "Space Facts"), {
+            "platform": "tiktok", "channel": "Space Facts", "access_token": "tt-live", "expires_at": fleet.time.time() + 3600,
+            "refresh_token": "tt-refresh", "scope": scope})
+
+    def instagram(self):
+        fleet.save_private(self.cfg, fleet.account_file(self.cfg, "instagram", "Space Facts"), {
+            "platform": "instagram", "channel": "Space Facts", "access_token": "ig-live", "user_id": "1789",
+            "username": "spacefacts", "refreshed_at": fleet.time.time()})
+
+    def test_youtube_needs_only_the_key_and_the_handle(self):
+        for raw, ref in (("@spacefacts", "@spacefacts"), ("spacefacts", "@spacefacts"),
+                         ("https://www.youtube.com/@spacefacts/videos", "@spacefacts"),
+                         (f"https://youtube.com/channel/{self.UC}", self.UC), (self.UC, self.UC)):
+            self.assertEqual(fleet.youtube_ref(raw), ref, raw)
+        with self.assertRaisesRegex(fleet.FleetError, "YouTube handle"):
+            fleet.youtube_ref("not a handle!")
+        with self.assertRaisesRegex(fleet.FleetError, "trend looker's API key, and there is none yet"):
+            self.box("youtube", "Space Facts", "@spacefacts")
+        self.youtube()
+        rc, out, _ = self.box("youtube", "space facts", "https://www.youtube.com/@spacefacts")
+        self.assertEqual(out, 'Space Facts is "Space Facts & More" (@spacefacts) on YouTube. The box office reads its '
+                              "numbers at its next look (fleet boxoffice look reads them now)\n")
+        c = self.data()["channels"]["space-facts"]
+        self.assertEqual(c["youtube"], {"ref": "@spacefacts", "id": self.UC, "title": "Space Facts & More",
+                                        "uploads": "UU" + "s" * 22, "set_at": c["youtube"]["set_at"]})
+        self.assertEqual(c["followers"], {"youtube": 1200})
+        with self.assertRaisesRegex(fleet.FleetError, "YouTube knows no channel @nobody"):
+            self.box("youtube", "Space Facts", "@nobody")
+        rc, out, err = self.box("look")
+        self.assertEqual((rc, err), (0, ""))
+        c = self.data()["channels"]["space-facts"]
+        self.assertEqual([(v["id"], v["views"], v["likes"], v["comments"], v["seconds"]) for v in c["videos"]["youtube"]],
+                         [("yt:v1", 900, 90, 3, 45), ("yt:v2", 1500, 150, 3, 58), ("yt:v3", 300, 30, 3, 130),
+                          ("yt:v4", 50, 5, 3, 720)])
+        self.assertEqual(c["videos"]["youtube"][0]["url"], "https://www.youtube.com/watch?v=v1")
+        q = [c_["query"] for c_ in self.fake.calls if c_["path"] == "/youtube_data/playlistItems"][0]
+        self.assertEqual((q["playlistId"], q["maxResults"], q["part"]), (["UU" + "s" * 22], ["50"], ["contentDetails"]))
+        d = self.data()
+        self.assertEqual(d["quota"], {"day": fleet.quota_day(), "units": 2 + fleet.BOX_YT_UNITS})  # two handles checked, one look
+        self.assertEqual((d["looks"][-1]["videos"], d["looks"][-1]["gained"]), ({"youtube": 4}, {"youtube": 0}))
+        self.assertIn("Space Facts (made on vps1)", out)
+        self.assertIn("  YouTube @spacefacts: 4 videos, a typical one 300 views, 3 this week with 2,700 views, "
+                      "1,200 subscribers", out)
+        self.assertIn('  TikTok: not read yet: it needs its TikTok sign-in (fleet boxoffice login tiktok --channel '
+                      '"Space Facts", or the box office\'s safe)', out)
+        self.fake.yt_videos["v1"]["statistics"]["viewCount"] = "1400"  # 500 more by the next look
+        self.fake.yt_videos["v0"] = {"id": "v0", "snippet": {"title": "Comets, fast", "publishedAt": self.ago(1)},
+                                     "statistics": {"viewCount": "70"}, "contentDetails": {"duration": "PT30S"}}
+        self.fake.yt_playlists["UU" + "s" * 22].insert(0, "v0")
+        self.box("look")
+        d = self.data()
+        self.assertEqual(d["looks"][-1]["gained"], {"youtube": 570})  # what v1 gained, and all of the new v0's
+        self.assertEqual(sum(x.get("youtube", 0) for x in d["channels"]["space-facts"]["days"].values()), 570)
+        self.assertEqual(self.box("youtube", "Space Facts", "")[1],
+                         "the box office no longer reads the YouTube numbers of Space Facts (@spacefacts)\n")
+        self.assertNotIn("youtube", self.data()["channels"]["space-facts"]["videos"])
+
+    def test_tiktok_reads_with_a_sign_in_that_may_list_the_videos(self):
+        self.tiktok(scope="user.info.basic,video.upload")  # signed in to publish only
+        d = self.data()
+        self.assertEqual(fleet.box_setup(self.cfg, d, "Space Facts")["tiktok"]["needs"],
+                         "a TikTok sign-in that may read its videos (video.list)")
+        self.box("look")
+        self.assertNotIn("/tiktok_api/video/list/", self.fake.paths())
+        self.tiktok()
+        self.fake.tt_pages = [[{"id": 7101, "title": "", "video_description": "Mars in a minute. Why it is red #space",
+                                "create_time": int(fleet.time.time()) - 3600, "share_url": "https://www.tiktok.com/@s/video/7101",
+                                "view_count": 5400, "like_count": 300, "comment_count": 12, "share_count": 40, "duration": 59}],
+                              [{"id": 7100, "title": "Black holes", "video_description": "", "create_time": 1764000000,
+                                "share_url": "javascript:alert(1)", "view_count": 800, "duration": 45}]]
+        with (self.cfg.results_dir / "publish.jsonl").open("w", encoding="utf-8") as f:
+            f.write(json.dumps({"platform": "tiktok", "node": "vps1", "id": "job-mars", "channel": "Space Facts",
+                                "caption": "Mars in a minute\n\nWhy it is red", "title": "Mars in a minute"}) + "\n")
+        rc, out, err = self.box("look")
+        self.assertEqual((rc, err), (0, ""))
+        calls = [c for c in self.fake.calls if c["path"] == "/tiktok_api/video/list/"]
+        self.assertEqual([json.loads(c["data"]) for c in calls], [{"max_count": 20}, {"max_count": 20, "cursor": 1}])
+        self.assertEqual(calls[0]["headers"]["Authorization"], "Bearer tt-live")
+        self.assertEqual(calls[0]["query"]["fields"], [fleet.TIKTOK_VIDEO_FIELDS])
+        vids = self.data()["channels"]["space-facts"]["videos"]["tiktok"]
+        self.assertEqual([(v["id"], v["title"], v["views"], v.get("shares"), v.get("url", ""), v.get("job")) for v in vids],
+                         [("tt:7101", "Mars in a minute. Why it is red #space", 5400, 40, "https://www.tiktok.com/@s/video/7101",
+                           {"node": "vps1", "id": "job-mars"}), ("tt:7100", "Black holes", 800, None, "", None)])
+        self.fake.tt_fail = (401, {"error": {"code": "access_token_invalid", "message": "The access token is invalid"}})
+        rc, out, err = self.box("look", quiet=True)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, f"Box office: the TikTok numbers of Space Facts stopped coming: POST {self.fake.base}/tiktok_api/"
+                              "video/list/: HTTP 401: The access token is invalid. Fix it in the box office's safe (fleet "
+                              'studio), or: fleet boxoffice login tiktok --channel "Space Facts"\n')
+        self.assertEqual(self.box("look", quiet=True)[1], "")  # said once
+        self.assertEqual(len(self.data()["channels"]["space-facts"]["videos"]["tiktok"]), 2)  # the numbers read stay
+        self.fake.tt_fail = None
+        self.box("look", quiet=True)
+        self.assertEqual(self.data()["channels"]["space-facts"]["notes"], {})
+
+    def test_instagram_views_come_from_the_insights(self):
+        self.instagram()
+        self.fake.ig_media = [
+            {"id": "m3", "caption": "Saturn's rings are young! #space #facts", "media_type": "VIDEO", "media_product_type": "REELS",
+             "permalink": "https://www.instagram.com/reel/m3/", "timestamp": self.ago(5).replace("Z", "+0000"),
+             "like_count": 40, "comments_count": 2},
+            {"id": "m2", "caption": "A photo", "media_type": "IMAGE", "media_product_type": "FEED", "timestamp": self.ago(30)},
+            {"id": "m1", "caption": "", "media_type": "VIDEO", "media_product_type": "FEED", "timestamp": self.ago(80),
+             "like_count": 3, "comments_count": 0}]
+        self.fake.ig_insights = {"m3": {"views": 2500, "reach": 2000, "saved": 30, "shares": 12}, "m1": {"views": 90}}
+        rc, out, err = self.box("look")
+        self.assertEqual((rc, err), (0, ""))
+        c = self.data()["channels"]["space-facts"]
+        self.assertEqual([(v["id"], v["title"], v.get("views"), v.get("reach"), v.get("saved"), v.get("likes"))
+                          for v in c["videos"]["instagram"]],
+                         [("ig:m3", "Saturn's rings are young!", 2500, 2000, 30, 40), ("ig:m1", "(no caption)", 90, None, None, 3)])
+        self.assertEqual(c["followers"], {"instagram": 321})
+        q = [x["query"] for x in self.fake.calls if x["path"] == "/instagram_api/m3/insights"][0]
+        self.assertEqual((q["metric"], q["access_token"]), (["views,reach,saved,shares"], ["ig-live"]))
+        self.fake.ig_insights = {"m3": (400, {"error": {"message": "(#10) Application does not have permission for this action",
+                                                        "code": 10}})}
+        self.fake.calls.clear()
+        rc, out, err = self.box("look")
+        self.assertEqual(rc, 0)
+        self.assertEqual(len([x for x in self.fake.calls if x["path"].endswith("/insights")]), 1)  # it stops asking
+        c = self.data()["channels"]["space-facts"]
+        self.assertIn("instagram_business_manage_insights", c["notes"]["instagram"]["text"])
+        self.assertEqual(c["videos"]["instagram"][0]["views"], 2500)  # the last views it had stay
+        self.assertIn("Instagram: PROBLEM: Instagram gives the likes and comments but not the views", out)
+
+    def test_nothing_set_up_reads_nothing(self):
+        rc, out, err = self.box("look")
+        self.assertEqual((rc, err, self.fake.calls), (0, "", []))
+        self.assertTrue(out.startswith("Nothing to read yet: set up a channel in the box office's safe"), out)
+        self.assertEqual(self.box("look", quiet=True)[1:], ("", ""))
+        self.assertEqual(fleet.boxoffice_summary(self.cfg)["boxoffice"]["ready"], 0)
+        self.assertEqual(fleet.boxoffice_report(self.cfg, 0)["ready"], 0)
+        self.assertNotIn("Box office", fleet.report_text(dict(hours=24, nodes=[], problems=[], failed=[], needs=[],
+                                                              boxoffice=fleet.boxoffice_report(self.cfg, 0))))
+
+    def test_what_works(self):
+        now = fleet.time.time()
+
+        def v(i, views, days, title, seconds=50, job=None):
+            out = {"id": f"yt:{i}", "title": title, "views": views, "seconds": seconds,
+                   "published": fleet.datetime.fromtimestamp(now - days * 86400, fleet.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            if job:
+                out["job"] = {"node": "vps1", "id": job}
+            return out
+        c = {"channel": "Space Facts", "followers": {}, "looked": {}, "videos": {"youtube": [
+            v(1, 400, 1, "Black hole secrets"),  # too new to judge
+            v(2, 3000, 3, "Black hole secrets nobody tells", job="pitched-1"), v(3, 200, 4, "Moon facts", seconds=300),
+            v(4, 1000, 6, "Mars secrets"), v(5, 900, 8, "Comet facts", seconds=400), v(6, 1100, 10, "Saturn rings"),
+            v(7, 150, 12, "Venus facts", seconds=500), v(8, 1000, 18, "Jupiter storms"), v(9, 800, 20, "Pluto, again"),
+            v(10, 700, 25, "Sun spots")]}}
+        a = fleet.box_analysis(c, {"pitched-1"}, now)
+        self.assertEqual(a["platforms"]["youtube"]["typical"], 900)  # the middle of the nine judged
+        self.assertEqual(a["best"]["id"], "yt:2")
+        self.assertEqual(a["best"]["x"], 3.33)
+        self.assertEqual([h["id"] for h in a["hits"]], ["yt:2"])
+        self.assertEqual([m["id"] for m in a["misses"]], ["yt:7", "yt:3"])
+        self.assertEqual([(r["word"], r["x"], r["videos"]) for r in a["better"]], [("secrets", 2.22, 2)])
+        self.assertEqual([(r["word"], r["x"], r["videos"]) for r in a["worse"]], [("facts", 0.22, 3)])
+        self.assertEqual(a["length"], {"best": "under a minute", "x": 5.0})
+        self.assertEqual(a["pitched"], {"videos": 1, "x": 3.33})
+        self.assertEqual(fleet.box_lines(a), [
+            "A typical video: YouTube 900 views.",
+            'Best this week: "Black hole secrets nobody tells" on YouTube, 3,000 views, 3.33x a typical one.',
+            'Doing better: titles with "secrets" (2.22x, 2 videos).',
+            'Doing worse: titles with "facts" (0.22x, 3 videos).',
+            "Videos under a minute do 5x better than the others.",
+            "Videos from trend pitches: 3.33x a typical one (1 video).",
+            "Up 19%: the videos of the last two weeks against the two weeks before."])
+        self.assertEqual((a["trend"]["recent"], a["trend"]["before"]), (6, 3))
+        for rome, said in ((400, '"Carthage" on YouTube, 900 views (too few videos yet to judge).'),
+                           (1400, '"Rome" on YouTube, 1,400 views (too new to judge).')):
+            few = {"channel": "History", "followers": {}, "looked": {},
+                   "videos": {"youtube": [v(11, rome, 1, "Rome"), v(12, 900, 3, "Carthage")]}}
+            self.assertEqual(fleet.box_lines(fleet.box_analysis(few, set(), now)), ["Best this week: " + said])
+
+    def test_pitches_see_how_the_channel_does(self):
+        self.youtube()
+        self.box("youtube", "Space Facts", "@spacefacts")
+        self.box("look")
+        lines = fleet.box_wake(self.cfg)["space-facts"]
+        self.assertEqual(lines[0], "A typical video: YouTube 300 views.")
+        fleet.save_private(self.cfg, fleet.trends_key_file(self.cfg), {"key": "good-key"})
+        self.fake.yt_search = {"Space Facts": ["r1"]}
+        self.fake.yt_videos["r1"] = {"id": "r1", "snippet": {"title": "A comet!", "channelTitle": "Sky", "publishedAt": self.ago(2)},
+                                     "statistics": {"viewCount": "50000"}}
+        out = quietly(fleet.cmd_trends, self.cfg, argparse.Namespace(
+            action="look", args=[], brief=None, source=None, words=None, region=None, language=None, min=None, off=False,
+            on=False, wake=True, json=False, swap=None))[1]
+        self.assertIn("  How the channel's own videos do (the box office):\n    A typical video: YouTube 300 views.\n", out)
+        self.assertIn("the box office says how its own videos do", fleet.TRENDS_PROMPT)
+
+    def test_the_report_counts_the_views(self):
+        self.youtube()
+        self.box("youtube", "Space Facts", "@spacefacts")
+        self.box("look")
+        self.fake.yt_videos["v2"]["statistics"]["viewCount"] = "2500"
+        self.box("look")
+        b = fleet.boxoffice_report(self.cfg, fleet.time.time() - 3600)
+        self.assertEqual((b["ready"], b["looks"], b["gained"]), (1, 2, {"youtube": 1000}))
+        self.assertEqual(b["best"]["title"], "Mars in a minute")
+        text = fleet.report_text({"hours": 24, "nodes": [], "problems": [], "failed": [], "needs": [],
+                                  "boxoffice": {k: len(v) if k == "problems" else v for k, v in b.items()}})
+        self.assertIn('Box office: 1,000 new views. Most watched this week: "Mars in a minute" (Space Facts, YouTube), '
+                      "2,500 views", text)
+
+    def studio(self, local=True):
+        """fleet studio as the box office's page reaches it: its port, the lab's desk, the TikTok sign-ins, and a
+        post as the page sends it, with some headers changed (None: left out)."""
+        with mock.patch.object(fleet, "find_hermes", return_value=None):
+            desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"} if local else {"::1"})
+        signins = fleet.BoxSignIns(self.cfg)
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, self.cfg,
+                                       None, signins)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+
+        def post(body, **over):
+            h = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+                 "X-Fleet-Lab": desk.key}
+            h.update(over)
+            return lab_call(port, "/api/boxoffice", body, {k: v for k, v in h.items() if v is not None})
+        return port, desk, post
+
+    def secrets_in(self, raw) -> list:
+        return [s for s in ("good-key", "tt-live", "tt-refresh", "ig-live", "ig-new", "app-secret-1", "app-key-1")
+                if s in json.dumps(raw)]
+
+    def test_the_safe_takes_keys_and_sign_ins_and_never_gives_them_back(self):
+        import stat
+        port, desk, post = self.studio()
+        code, d = lab_call(port, "/api/boxoffice")
+        self.assertEqual((code, d["key"], d["writable"], d["local"], d["keys"]), (200, desk.key, True, True,
+                                                                                {"youtube": False, "tiktok_app": False}))
+        self.assertEqual([c["channel"] for c in d["channels"]], ["History", "Space Facts"])
+        self.assertEqual(d["channels"][1]["setup"]["youtube"], {"ready": False, "account": "", "title": "",
+                                                                "needs": "the YouTube API key and its handle"})
+        for over, code in (({"Origin": None}, 403), ({"Origin": "http://evil.example"}, 403), ({"Content-Type": "text/plain"}, 415),
+                           ({"X-Fleet-Lab": None}, 403), ({"X-Fleet-Lab": "not-the-key"}, 403)):
+            self.assertEqual(post({"op": "youtube-key", "key": "good-key"}, **over)[0], code, over)
+        self.assertFalse(fleet.trends_key_file(self.cfg).exists())  # none of those got in
+        for body, msg in (({"op": "youtube-key", "key": "bad key"}, "that does not look like a YouTube API key; nothing was saved"),
+                          ({"op": "youtube-key", "key": 7}, "that does not look like a YouTube API key"),
+                          ({"op": "tiktok-app", "client_key": "app-key-1"}, "give your TikTok app's client key and its client "
+                                                                            "secret; nothing was saved"),
+                          ({"op": "instagram-token", "token": "ig-new"}, "which channel?"),
+                          ({"op": "instagram-token", "channel": "Cooking", "token": "ig-new"}, "no VPS makes videos for channel"),
+                          ({"op": "forget", "platform": "x", "channel": "History"}, "forget which?"),
+                          ({"op": "open"}, "which change?")):
+            code, doc = post(body)
+            self.assertEqual(code, 409, body)
+            self.assertIn(msg, doc["error"])
+        code, doc = post({"op": "youtube-key", "key": "wrong-key"})
+        self.assertEqual(code, 409)
+        self.assertIn("Google did not take the key, so nothing was saved", doc["error"])
+        self.assertEqual(post({"op": "youtube-key", "key": "good-key"}), (200, {"ok": True, "said": (
+            "saved the YouTube API key on this computer: the box office and the trend looker use it")}))
+        self.assertEqual(fleet.trends_key(self.cfg), "good-key")
+        self.youtube()
+        code, doc = post({"op": "youtube-channel", "channel": "space facts", "handle": "@spacefacts"})
+        self.assertEqual((code, doc["said"].split(" on YouTube")[0]), (200, 'Space Facts is "Space Facts & More" (@spacefacts)'))
+        self.assertEqual(post({"op": "tiktok-app", "client_key": "app-key-1", "client_secret": "app-secret-1"}),
+                         (200, {"ok": True, "said": "saved your TikTok app's client key and secret on this computer"}))
+        self.assertEqual(post({"op": "tiktok-app", "client_key": "", "client_secret": "app-secret-2"})[0], 200)  # keeps the key
+        self.assertEqual(fleet.app_keys(self.cfg, "tiktok"), {"client_key": "app-key-1", "client_secret": "app-secret-2"})
+        code, doc = post({"op": "instagram-token", "channel": "Space Facts", "token": "bad-token"})
+        self.assertEqual(code, 409)
+        self.assertIn("Instagram did not take the token, so nothing was saved", doc["error"])
+        self.assertNotIn("bad-token", doc["error"])  # the address in the error leaves the token out
+        self.assertEqual(post({"op": "instagram-token", "channel": "Space Facts", "token": "ig-new"})[1]["said"],
+                         "saved the Instagram token of Space Facts (@spacefacts) on this computer: the box office reads its "
+                         "numbers at its next look, and publishing to Instagram uses it too")
+        acct = json.loads(fleet.account_file(self.cfg, "instagram", "Space Facts").read_text(encoding="utf-8"))
+        self.assertEqual((acct["access_token"], acct["user_id"], acct["username"]), ("ig-new", "1789", "spacefacts"))
+        if not fleet.IS_WINDOWS:
+            for f in (fleet.trends_key_file(self.cfg), fleet.publish_dir(self.cfg) / "tiktok-app.json",
+                      fleet.account_file(self.cfg, "instagram", "Space Facts")):
+                self.assertEqual(stat.S_IMODE(f.stat().st_mode), 0o600, f)
+            self.assertEqual(stat.S_IMODE(fleet.publish_dir(self.cfg).stat().st_mode), 0o700)
+        self.tiktok()
+        self.fake.ig_media = [{"id": "m9", "caption": "Moon dust", "media_type": "VIDEO", "timestamp": self.ago(70)}]
+        code, doc = post({"op": "look"})
+        self.assertEqual((code, doc["said"]), (200, "looked at 5 videos"))
+        code, d = lab_call(port, "/api/boxoffice")
+        self.assertEqual(self.secrets_in(d), [])  # what goes into the safe never comes out
+        self.assertEqual(d["keys"], {"youtube": True, "tiktok_app": True})
+        space = d["channels"][1]
+        self.assertEqual({p: s["ready"] for p, s in space["setup"].items()}, {"youtube": True, "tiktok": True, "instagram": True})
+        self.assertEqual(space["setup"]["instagram"]["account"], "@spacefacts")
+        self.assertEqual([v["id"] for v in space["videos"]["youtube"]], ["yt:v1", "yt:v2", "yt:v3", "yt:v4"])
+        self.assertEqual(space["analysis"]["platforms"]["youtube"]["typical"], 300)
+        self.assertEqual(space["lines"][0], "A typical video: YouTube 300 views.")
+        self.assertEqual(len(space["days"]), 14)
+        snap = fleet.boxoffice_summary(self.cfg)["boxoffice"]
+        self.assertEqual((snap["ready"], snap["videos"], snap["best"]["title"]), (3, 5, "Mars in a minute"))
+        self.assertEqual((snap["of"], snap["every_hours"], snap["problems"], snap["note"]), (6, 3, 0, ""))
+        self.assertEqual(self.secrets_in(fleet.zeppelin_snapshot(self.cfg, True)), [])
+        zep = fleet.zeppelin_snapshot(self.cfg, True)["analysis"]  # what the zeppelin's analysis reads
+        self.assertEqual((zep["every_hours"], zep["channels"][1]["on"], zep["channels"][1]["ready"], zep["channels"][1]["lines"][0]),
+                         (3, "vps1", ["youtube", "tiktok", "instagram"], "A typical video: YouTube 300 views."))
+        self.assertEqual((zep["channels"][0]["channel"], zep["channels"][0]["on"], zep["channels"][0]["ready"]), ("History", "vps2", []))
+        self.assertIn("forgot the TikTok sign-in of Space Facts on this computer",
+                      post({"op": "forget", "platform": "tiktok", "channel": "Space Facts"})[1]["said"])
+        self.assertFalse(fleet.account_file(self.cfg, "tiktok", "Space Facts").exists())
+        desk.local = {"::1"}  # as if the page were on another device: it reads, gets no key, and starts no TikTok sign-in
+        code, d = lab_call(port, "/api/boxoffice")
+        self.assertEqual((code, "key" in d, d["writable"], d["local"]), (200, False, False, False))
+        code, doc = post({"op": "tiktok-sign-in", "channel": "Space Facts"})
+        self.assertEqual(code, 409)
+        self.assertIn("start it from the box office there", doc["error"])
+
+    def test_a_tiktok_sign_in_from_the_safe(self):
+        import urllib.request
+        from urllib.parse import parse_qs, urlparse
+        fleet.save_private(self.cfg, fleet.publish_dir(self.cfg) / "tiktok-app.json",
+                           {"client_key": "app-key-1", "client_secret": "app-secret-1"})
+        self.tiktok(scope="user.info.basic,video.upload")  # signed in to publish: the new sign-in keeps that
+        self.fake.tt_scope = "user.info.basic,video.list,video.upload"
+        port, desk, post = self.studio()
+        with mock.patch.object(fleet, "TIKTOK_PORT", free_port()):
+            code, doc = post({"op": "tiktok-sign-in", "channel": "Space Facts"})
+            self.assertEqual(code, 200, doc)
+            q = {k: v[0] for k, v in parse_qs(urlparse(doc["url"]).query).items()}
+            self.assertEqual((q["scope"], q["client_key"]), ("user.info.basic,video.list,video.upload", "app-key-1"))
+            code2, doc2 = post({"op": "tiktok-sign-in", "channel": "History"})
+            self.assertEqual(code2, 409)
+            self.assertIn("a TikTok sign-in for Space Facts is open", doc2["error"])
+            back = urlparse(q["redirect_uri"])
+            with urllib.request.urlopen(f"{q['redirect_uri']}?code=c0de&state={q['state']}", timeout=10) as r:
+                self.assertIn(b"Signed in", r.read())
+            self.assertEqual(back.path, "/callback/")
+            for _ in range(100):
+                st = lab_call(port, "/api/boxoffice")[1].get("signing_in") or {}
+                if st.get("ended"):
+                    break
+                fleet.time.sleep(0.05)
+        self.assertEqual((st["channel"], st["error"]), ("Space Facts", ""))
+        self.assertIn("signed in to TikTok for Space Facts", st["said"])
+        acct = json.loads(fleet.account_file(self.cfg, "tiktok", "Space Facts").read_text(encoding="utf-8"))
+        self.assertEqual((acct["access_token"], acct["scope"]), ("tt-authorization_code", "user.info.basic,video.list,video.upload"))
+        self.assertTrue(fleet.box_setup(self.cfg, self.data(), "Space Facts")["tiktok"]["ready"])
 
 
 class ScheduleRulesTest(TempDirTest):

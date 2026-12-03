@@ -1,5 +1,5 @@
 /* Hermes Fleet Studio: the way between the pixel lot (or the board) and a room: the lab, the
-   inside of a stage, or the zeppelin's gondola. Each room has its own way in and out.
+   inside of a stage, the zeppelin's gondola or the box office. Each room has its own way in and out.
    - The lab: the lot dives into its door, two blast doors slam shut, a scan checks you and lets
      you in, then the doors open on a dark room that powers up. Going out, the doors seal and the
      lot opens again around the lab's door.
@@ -11,15 +11,18 @@
      with the looker's nameplate and an altimeter, the bell rings all aboard, and the porthole opens
      wide on the gondola. Going out, the porthole closes, the altimeter winds down, and the clouds
      lift off the lot around the zeppelin.
+   - The box office: the lot dives into its doors as red velvet curtains close, a ticket comes down
+     and its stub is torn, the till rings, and the curtains part on the lobby. Going out, they close
+     on THE END and part on the lot around the box office.
    Any key or click skips it. With reduced motion it is a short fade. Its sounds play only when the
    lot's sound is on (the "Sound on" button on the pixel lot), and they are made here, nothing is
    loaded. The room opens in the same page, in a frame over the lot or the board, so nothing
    reloads: full screen stays, and the way in shows in it. Full screen belongs to the page around:
    the room asks it, and hears when it changes. Back closes the room. Where no frame can open, the
-   room opens as a page of its own (lab.html#enter, stage.html?vps=vps2#enter, zeppelin.html#enter),
-   as from a link opened in a new tab.
-   Used by pixel.html, the board, lab.html, stage.html and zeppelin.html; it needs nothing else and
-   works from a plain file too. */
+   room opens as a page of its own (lab.html#enter, stage.html?vps=vps2#enter, zeppelin.html#enter,
+   boxoffice.html#enter), as from a link opened in a new tab.
+   Used by pixel.html, the board, lab.html, stage.html, zeppelin.html and boxoffice.html; it needs
+   nothing else and works from a plain file too. */
 (function () {
   "use strict";
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -124,10 +127,25 @@
 .al-sky .al-say, .al-sky .al-say.ok { color: #ffffff; text-shadow: none; }
 .al-sky .al-sub { color: #dbe8f5; }
 .al-sky .al-skip { color: #10233a; background: rgba(243,234,210,.85); padding: 4px 6px; }
+/* The box office: red velvet curtains, a ticket at the door, THE END on the way out. */
+.al-show .al-cap { background: #2a0a10; border: 3px solid #e3b54b; box-shadow: 0 0 0 3px #2a0a10, 0 8px 24px rgba(0,0,0,.45); }
+.al-show .al-say, .al-show .al-say.ok { color: #ffe9b0; text-shadow: none; }
+.al-show .al-say.ok canvas { filter: none; }
+.al-show .al-sub { color: #f1d9c0; }
+.al-show .al-skip { color: rgba(255,233,176,.85); }
+.tk { position: absolute; left: 50%; top: 42%; z-index: 2; transform: translate(-50%, calc(-50% - 110vh)); transition: transform .4s cubic-bezier(.25,1.25,.45,1); will-change: transform; filter: drop-shadow(0 6px 0 rgba(0,0,0,.45)); }
+.al-show.ticketed .tk { transform: translate(-50%, -50%) rotate(-3deg); }
+.al-show.unticket .tk { transform: translate(-50%, calc(-50% - 110vh)) rotate(-8deg); transition: transform .32s cubic-bezier(.6,0,1,.6); }
+.tk canvas { position: absolute; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
+.tk-stub { transition: transform .6s cubic-bezier(.5,0,.9,.6), opacity .6s; transform-origin: 0 0; }
+.al-show.torn .tk-stub { transform: translate(28px, 46vh) rotate(38deg); opacity: 0; }
+.al-show.torn .tk-main { animation: al-tug .18s steps(3) 1; }
+@keyframes al-tug { 0% { transform: translateX(0); } 50% { transform: translateX(-6px); } 100% { transform: translateX(0); } }
 .al-layer { position: fixed; inset: 0; z-index: 9999; display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: #0b1114; }
 html.al-in-lab, html.al-in-lab body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
-  .al-door, .airlock.opening .al-l, .airlock.opening .al-r, .al-bolt, .al-shade, .fl-slate, .fl-stick { transition: none; }
+  .al-door, .airlock.opening .al-l, .airlock.opening .al-r, .al-bolt, .al-shade, .fl-slate, .fl-stick, .tk, .tk-stub { transition: none; }
+  .al-show.torn .tk-main { animation: none; }
   .airlock.locked .al-beacon, .airlock.scanning .al-scan, .airlock.venting .al-steam i, .airlock.shake, .airlock.jolt { animation: none; }
 }`;
   function addStyle() {
@@ -141,7 +159,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
 
   // ---------------------------------------------------------------- the rooms
   // What each way in says, by room. The lab's is the default; a stage's comes from stageLook(number,
-  // VPS name, colour, channels), the zeppelin's from zeppelinLook(), the same on the lot and inside.
+  // VPS name, colour, channels), the zeppelin's from zeppelinLook(), the box office's from
+  // boxofficeLook(), the same on the lot and inside.
   const LAB_LOOK = { style: "lab", word: "LAB", title: "The lab", scan: "Decontaminating",
     scanSub: "Hold still: the lab keeps the fleet's tools clean", granted: "Access granted", welcome: "Welcome to the lab",
     opening: "Opening the lab", sealing: "Sealing the lab", sealingSub: "Your changes are saved: the next jobs get them",
@@ -159,6 +178,13 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     return { style: "sky", title: "The zeppelin", scan: "Boarding the zeppelin", scanSub: "The trend looker's gondola, over the lot",
       granted: "All aboard!", welcome: "What rises on YouTube, and Hermes' pitches for your channels", opening: "Up we go",
       sealing: "Coming down", sealingSub: "Back to the lot below", cleared: "Landed", from: "from-zeppelin" };
+  }
+  function boxofficeLook() {
+    return { style: "show", title: "The box office", scan: "Tickets, please",
+      scanSub: "The box office: how your channels' own videos do on YouTube, TikTok and Instagram", granted: "Enjoy the show!",
+      welcome: "Each channel's numbers, what works, and the safe for your keys", opening: "Curtain up",
+      sealing: "The end", sealingSub: "The numbers keep coming: Hermes sends the box office to count them every 3 hours",
+      cleared: "Thanks for coming", from: "from-boxoffice" };
   }
 
   // ---------------------------------------------------------------- pixel letters
@@ -308,6 +334,18 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     bell() { for (const d of [0, 0.34]) { tone("sine", 1320, 1316, 1.1, 0.16, d); tone("sine", 2640, 2632, 0.6, 0.05, d); tone("sine", 3960, 3950, 0.3, 0.02, d); } },
     whoosh() { hiss(0.8, 0.5, "bandpass", 400, 3200, 0, 0.3); },
     thud() { tone("sine", 92, 38, 0.4, 0.7); hiss(0.2, 0.4, "lowpass", 600, 150); },
+    // the box office: the curtains, a ticket torn at the door, the till, a fanfare and the end
+    rustle() { hiss(1.1, 0.34, "lowpass", 900, 420, 0, 0.35); hiss(1.0, 0.16, "bandpass", 300, 760, 0.1, 0.45); },
+    tear() {
+      for (let i = 0; i < 9; i++) hiss(0.026, 0.45, "highpass", 2400 + (i % 3) * 600, 2400 + (i % 3) * 600, i * 0.017, 0.002);
+      hiss(0.14, 0.38, "bandpass", 3200, 1700, 0.16, 0.004);
+    },
+    kaching() {
+      tone("sine", 150, 60, 0.16, 0.45); hiss(0.06, 0.3, "highpass", 1800, 1800, 0, 0.002);
+      tone("sine", 2093, 2090, 0.9, 0.16, 0.08); tone("sine", 2637, 2630, 0.8, 0.11, 0.08); tone("triangle", 4186, 4180, 0.4, 0.04, 0.08);
+    },
+    fanfare() { [[523, 0], [659, 0.12], [784, 0.24], [1046, 0.36]].forEach(([f, d], i) => tone("square", f, f, i === 3 ? 0.55 : 0.14, 0.045, d)); },
+    fin() { tone("triangle", 784, 784, 0.32, 0.09); tone("triangle", 659, 659, 0.32, 0.09, 0.26); tone("triangle", 523, 523, 1.0, 0.1, 0.52); },
   };
 
   // ---------------------------------------------------------------- the way in, shared
@@ -804,7 +842,178 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       }, over);
     },
   };
-  const styleOf = (look) => (look && look.style === "film" ? FILM : look && look.style === "sky" ? SKY : LAB);
+  // ---------------------------------------------------------------- the box office: curtains and a ticket
+  // Red velvet curtains, drawn with every frame in big pixels: their folds bunch up as they gather
+  // at the sides, a valance with gold swags and tassels hangs over them, a fringe runs along the
+  // floor. Closed, a spotlight falls on them, for the ticket going in or THE END going out. The
+  // ticket is pixel art too, in the lot's letters, and its stub tears off at the door.
+  const VELVET = ["#43060f", "#640b17", "#86101f", "#a6172a", "#c32637", "#dc4048", "#ee6a62"];
+  const GILT = { dark: "#7a5512", mid: "#c9962e", lit: "#e8c25f", hi: "#fbe3a0" };
+  function curtainCol(g, H, x, u, fromEdge, sway) {  // one column of a curtain: u is where on the cloth it is
+    const f = Math.cos(((u + sway) / 9) * Math.PI * 2), k = 1 + Math.max(0, Math.min(4, Math.floor(((f + 1) / 2) * 4.99)));
+    const c = fromEdge <= 1 ? VELVET[0] : fromEdge === 2 ? VELVET[Math.max(0, k - 2)] : VELVET[k];
+    const top = Math.round(H * 0.22), low = Math.round(H * 0.86);
+    g.fillStyle = VELVET[Math.max(0, VELVET.indexOf(c) - 1)]; g.fillRect(x, 0, 1, top);  // darker up under the valance
+    g.fillStyle = c; g.fillRect(x, top, 1, low - top);
+    g.fillStyle = VELVET[Math.max(0, VELVET.indexOf(c) - 1)]; g.fillRect(x, low, 1, H - 3 - low);
+    g.fillStyle = x % 2 ? GILT.mid : GILT.dark; g.fillRect(x, H - 3, 1, 1);  // the fringe along the floor
+    g.fillStyle = x % 2 ? GILT.lit : GILT.mid; g.fillRect(x, H - 2, 1, 1);
+    if (x % 3 === 0) { g.fillStyle = GILT.dark; g.fillRect(x, H - 1, 1, 1); }
+  }
+  function valance(g, W, y0, vh) {  // the top: a gilt rod, then swags of velvet with a gold hem and tassels
+    const sw = Math.max(14, Math.round(W / 9));
+    for (let x = 0; x < W; x++) {
+      const k = (x % sw) / sw, drop = Math.round(4 * Math.sin(Math.PI * k)), bot = y0 + vh - 4 + drop;
+      const fold = Math.cos((x / 5) * Math.PI * 2) > 0.3 ? VELVET[3] : VELVET[2];
+      g.fillStyle = fold; g.fillRect(x, y0, 1, Math.max(0, bot - y0));
+      g.fillStyle = GILT.lit; g.fillRect(x, bot, 1, 1);
+      g.fillStyle = GILT.dark; g.fillRect(x, bot + 1, 1, 1);
+      if (x % sw === 0) { g.fillStyle = GILT.mid; g.fillRect(x, bot, 1, 4); g.fillStyle = GILT.lit; g.fillRect(x - 1, bot + 4, 3, 2); }
+    }
+    g.fillStyle = GILT.dark; g.fillRect(0, y0, W, 3);
+    g.fillStyle = GILT.lit; g.fillRect(0, y0, W, 1);
+  }
+  function theEnd(g, s, a) {  // THE END in gold, in the spotlight
+    const str = "THE END", k = Math.max(1, Math.min(3, Math.floor((s.W * 0.6) / lettersW(str, true, 1)))), w = lettersW(str, true, k);
+    const x = Math.round((s.W - w) / 2), y = Math.round(s.H * 0.4 - (7 * k) / 2);
+    g.globalAlpha = a;
+    letters(g, str, x + 1, y + 1, "#2a0408", true, k);
+    letters(g, str, x, y, GILT.hi, true, k);
+    g.fillStyle = GILT.mid;
+    g.fillRect(x, y - 4, w, 1); g.fillRect(x, y + 7 * k + 3, w, 1);
+    g.fillRect(Math.round(s.W / 2) - 1, y - 6, 3, 1); g.fillRect(Math.round(s.W / 2) - 1, y + 7 * k + 5, 3, 1);
+    g.globalAlpha = 1;
+  }
+  function curtainDraw(el, now) {
+    const s = el.cu, g = s.g, W = s.W, H = s.H;
+    g.clearRect(0, 0, W, H);
+    const half = W / 2 + 1, lw = Math.round(half * s.close), sway = reduced ? 0 : Math.sin(now / 650) * 0.7;
+    for (let i = 0; i < lw; i++) {
+      curtainCol(g, H, i, (i / Math.max(1, lw)) * half, lw - i, sway);
+      curtainCol(g, H, W - 1 - i, (i / Math.max(1, lw)) * half, lw - i, -sway);
+    }
+    if (s.spot > 0.01 && lw > W * 0.4) {
+      g.globalAlpha = 0.22 * s.spot; disc(g, W / 2, H * 0.44, Math.min(W, H) * 0.36, "#ffd9a0");
+      g.globalAlpha = 0.14 * s.spot; disc(g, W / 2, H * 0.44, Math.min(W, H) * 0.24, "#fff0cf");
+      g.globalAlpha = 1;
+    }
+    if (s.end > 0.01) theEnd(g, s, s.end);
+    const vh = Math.max(10, Math.round(H * 0.13));
+    if (s.val > 0.01) valance(g, W, Math.round(-vh * (1 - s.val)), vh);
+  }
+  function ticketArt() {  // the ticket and its stub: ADMIT ONE, the studio's name and a number
+    const w = 96, sw = 28, h = 44, paper = "#f3e3b5", band = "#b3262e", ink = "#5a1a14", soft = "#b89a62";
+    const [mc, g] = mk(w, h), [sc, t] = mk(sw, h), no = String(1000 + (Math.floor(Date.now() / 1000) % 9000));
+    for (const [cx, w0] of [[g, w], [t, sw]]) {
+      cx.fillStyle = paper; cx.fillRect(0, 0, w0, h);
+      cx.fillStyle = "#dcc78f"; cx.fillRect(0, h - 2, w0, 2);
+      cx.fillStyle = band; cx.fillRect(0, 6, w0, 15);
+      cx.fillStyle = soft; for (let x = 2; x < w0 - 1; x += 4) { cx.fillRect(x, 2, 2, 1); cx.fillRect(x, h - 5, 2, 1); }
+    }
+    letters(g, "ADMIT ONE", Math.round((w - lettersW("ADMIT ONE", true)) / 2), 10, "#fff1d0", true);
+    letters(g, "HERMES FLEET STUDIO", Math.round((w - lettersW("HERMES FLEET STUDIO")) / 2), 25, ink);
+    letters(g, "THE BOX OFFICE", Math.round((w - lettersW("THE BOX OFFICE")) / 2), 32, band);
+    disc(g, 0, h / 2, 4, null);  // the notch the usher's punch makes
+    letters(t, "ADMIT", Math.round((sw - lettersW("ADMIT")) / 2), 8, "#fff1d0");
+    letters(t, "ONE", Math.round((sw - lettersW("ONE")) / 2), 14, "#fff1d0");
+    letters(t, "NO.", Math.round((sw - lettersW("NO.")) / 2), 25, soft);
+    letters(t, no, Math.round((sw - lettersW(no)) / 2), 32, ink);
+    for (let y = 0; y < h; y += 3) t.clearRect(0, y, 1, 2);  // the perforation it tears along
+    return { main: mc, stub: sc, w, sw, h };
+  }
+  const SHOW = {
+    build(el, look, dir) {
+      el.classList.add("al-show");
+      el.cu = Object.assign(screenCanvas(el), { close: 0, val: 0, spot: 0, end: 0 });
+      if (dir !== "out") {
+        const art = ticketArt(), k = Math.max(2, Math.min(7, Math.floor(Math.min((window.innerWidth * 0.72) / (art.w + art.sw), (window.innerHeight * 0.42) / art.h))));
+        const tk = document.createElement("div");
+        tk.className = "tk";
+        tk.setAttribute("aria-hidden", "true");
+        Object.assign(tk.style, { width: (art.w + art.sw) * k + "px", height: art.h * k + "px" });
+        art.main.className = "tk-main"; art.stub.className = "tk-stub";
+        Object.assign(art.main.style, { left: "0px", width: art.w * k + "px", height: art.h * k + "px" });
+        Object.assign(art.stub.style, { left: art.w * k + "px", width: art.sw * k + "px", height: art.h * k + "px" });
+        tk.append(art.main, art.stub);
+        el.appendChild(tk);
+      }
+      el.insertAdjacentHTML("beforeend", CAP);
+    },
+    loop: curtainDraw,
+    shutNow(el, say, sub) {
+      el.querySelectorAll(".al-dive").forEach((d) => d.remove());
+      Object.assign(el.cu, { close: 1, val: 1, spot: 1, end: el.al.dir === "out" ? 1 : 0 });
+      if (el.al.dir !== "out") el.classList.add("ticketed", "torn");
+      text(el, say, sub, true);
+      caption(el, true);
+      curtainDraw(el, performance.now());
+    },
+    // Going in: the lot dives into the box office's doors as the curtains close; a ticket comes down,
+    // its stub is torn off, and the till rings.
+    async closeIn(el, o, g, look) {
+      const s = el.cu, z = diveIn(el, o);
+      SFX.rustle();
+      await tween(z ? 820 : 600, (k) => {
+        if (z) diveAt(z, ease.io(k), 1 + 5 * ease.in(k));
+        s.val = Math.min(1, k * 2.2); s.close = ease.io(k);
+      }, () => g.skipped);
+      if (g.skipped) return;
+      if (z) z.dive.remove();
+      Object.assign(s, { close: 1, val: 1 });
+      text(el, look.scan, look.scanSub);
+      caption(el, true);
+      await tween(240, (k) => { s.spot = k; }, () => g.skipped);
+      if (g.skipped) return;
+      el.classList.add("ticketed");
+      SFX.swish();
+      await wait(900);
+      if (g.skipped) return;
+      el.classList.add("torn", "jolt");
+      SFX.tear();
+      text(el, look.granted, look.welcome, true);
+      await wait(280);
+      if (g.skipped) return;
+      SFX.kaching();
+      await wait(420);
+    },
+    // Going out: the curtains close on THE END.
+    async sealIn(el, g, look, back) {
+      const s = el.cu;
+      text(el, look.sealing, look.sealingSub);
+      caption(el, true);
+      SFX.rustle();
+      await tween(760, (k) => { s.val = Math.min(1, k * 2.2); s.close = ease.io(k); }, () => g.skipped);
+      if (g.skipped) return;
+      Object.assign(s, { close: 1, val: 1 });
+      await tween(420, (k) => { s.spot = k; s.end = k; }, () => g.skipped);
+      if (g.skipped) return;
+      SFX.fin();
+      text(el, look.cleared, back || "Back to the lot", true);
+      await wait(700);
+    },
+    // The ticket goes and the curtains part: on the lobby to a fanfare, or on the lot, which zooms out
+    // of the box office's doors.
+    async open(el, kind, opts, over) {
+      const s = el.cu;
+      await wait(opts.hold || 280);
+      if (over()) return;
+      caption(el, false);
+      el.classList.add("unticket");
+      await tween(220, (k) => { s.spot = 1 - k; s.end = Math.min(s.end, 1 - k); }, over);
+      if (over()) return;
+      if (opts.opening) opts.opening();
+      const d = kind === "lot" && opts.door ? opts.door() : null, z = d ? diveIn(el, d) : null;
+      if (z) diveAt(z, 1, 6);
+      SFX.rustle();
+      if (kind !== "lot") SFX.fanfare();
+      await tween(z ? 1050 : 950, (k) => {
+        if (z) diveAt(z, 1 - ease.io(k), 6 - 5 * ease.out(k));
+        s.close = 1 - ease.io(k);
+        s.val = k < 0.55 ? 1 : 1 - ease.in((k - 0.55) / 0.45);
+      }, over);
+    },
+  };
+  const styleOf = (look) => (look && look.style === "film" ? FILM : look && look.style === "sky" ? SKY : look && look.style === "show" ? SHOW : LAB);
 
   // ---------------------------------------------------------------- the sequences
   // build: the way in over the page, in its room's style, for going in ("in") or out ("out").
@@ -1048,13 +1257,13 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   }
 
   // The second half, on a page of its own: the way in stands closed, then opens.
-  // kind "lab", "stage" or "zeppelin": opened by lab.html#enter, stage.html?vps=vps2#enter or
-  // zeppelin.html#enter. kind "lot": opened by pixel.html#from-lab, #from-stage-vps2 or
-  // #from-zeppelin, where door() says where that room's door is on the screen, for the lot to zoom
-  // out from it. opts.look: the room's look.
+  // kind "lab", "stage", "zeppelin" or "boxoffice": opened by lab.html#enter, stage.html?vps=vps2#enter,
+  // zeppelin.html#enter or boxoffice.html#enter. kind "lot": opened by pixel.html#from-lab,
+  // #from-stage-vps2, #from-zeppelin or #from-boxoffice, where door() says where that room's door is
+  // on the screen, for the lot to zoom out from it. opts.look: the room's look.
   function arrival() {
     const h = String(window.location.hash || "");
-    const m = /(?:^#|&)(enter|from-lab|from-zeppelin|from-stage-[a-z0-9][a-z0-9-]{0,62})(?=&|$)/.exec(h);
+    const m = /(?:^#|&)(enter|from-lab|from-zeppelin|from-boxoffice|from-stage-[a-z0-9][a-z0-9-]{0,62})(?=&|$)/.exec(h);
     return m ? m[1] : null;
   }
   function clearHash(word) {
@@ -1091,6 +1300,6 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   // In the room's frame, the Full screen button asks the page around (its answer comes as full(on)).
   function askFull() { if (!embedded()) return false; toParent({ fleetLab: "full" }); return true; }
 
-  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, sfx: SFX,
+  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, boxofficeLook, sfx: SFX,
     get busy() { return !!running; }, get inLab() { return !!layer; }, get embedded() { return embedded(); } };
 })();

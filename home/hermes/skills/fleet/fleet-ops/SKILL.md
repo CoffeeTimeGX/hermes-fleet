@@ -1,7 +1,7 @@
 ---
 name: fleet-ops
-description: Run the 5-VPS video fleet from the home machine with the `fleet` CLI. Check health, queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
-version: 1.13.0
+description: Run the 5-VPS video fleet from the home machine with the `fleet` CLI. Check health, queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
+version: 1.14.0
 metadata:
   hermes:
     tags: [fleet, vps, ssh, video, claude]
@@ -18,7 +18,8 @@ videos", "is vps3 alive", "pause vps2", "move vps2's queue to vps4", "I want to 
 the fleet", "is that video all right", "what happened yesterday", "plan next week",
 "approve 3-5", "put it on YouTube", "vps1 should only work 8 to 11 pm", "idea: a weekly
 summary", "what ideas do we have", "what's trending", "go 3", "shift 3", "drop 3", "watch air
-fryers for Cooking", "what does Cooking get", "turn off web search for Cooking", "lab approve 3".
+fryers for Cooking", "how are my videos doing", "what works on Space Facts", "what does Cooking
+get", "turn off web search for Cooking", "lab approve 3".
 
 ## The fleet
 - 5 Hostinger VPSs, `vps1` to `vps5`, one Hostinger account each. The inventory is
@@ -101,7 +102,9 @@ The Sunday job asks for this. The owner approves every topic; you never do.
    one, nor the title of a recent job (`fleet jobs --json`).
 3. Give each slot a new topic that suits its channel: a `title` (at most 100
    characters, YouTube's limit) and a `brief` of two or three sentences that says what
-   the video shows.
+   the video shows. `fleet boxoffice` says what works on each channel: the words in
+   titles that do better or worse, the length that does best, and how the videos from
+   trend pitches did. Lean toward what works, and vary the rest.
 4. Write them as a JSON list, `[{"channel": "...", "day": "YYYY-MM-DD", "time": "HH:MM",
    "title": "...", "brief": "..."}]`, to `~/fleet-plan-next.json`, then run
    `fleet plan import ~/fleet-plan-next.json`. Everything imported is a draft.
@@ -125,7 +128,10 @@ planned videos that no VPS has yet.
 1. For each channel with finds, decide whether one would make a good video for that
    channel: a fresh angle on the same subject, never a copy of the other video, and nothing
    close to a topic already planned or made (`fleet plan show --week all --json`,
-   `fleet jobs --json`).
+   `fleet jobs --json`). Under a channel's finds, the message may say how the channel's
+   own videos do (the box office): lean the pitch toward what works there, such as the
+   title words that do better. It is a hint, not a rule: a strong trend can still be
+   worth a video the numbers do not favour yet.
 2. At most one pitch per channel: `fleet trends pitch "<channel>" "<title>" --brief "<two or
    three sentences on what the video shows>" --from <find id, like yt:abc123>`. The title
    is at most 100 characters. A channel whose last pitch still waits takes no other.
@@ -158,6 +164,28 @@ planned videos that no VPS has yet.
   for the key in chat.
 - `quotaExceeded` or `HTTP 403`: the day's YouTube quota is spent, or the API is not on
   for that key's project. Nothing is broken; it looks again after midnight, Pacific time.
+
+## The box office: how the channels' own videos do
+The box office runs on this computer, beside you, never on a VPS. Every 3 hours the
+`fleet-boxoffice` job reads each channel's own videos on YouTube (public numbers), TikTok
+and Instagram (the channel's sign-ins) through the official APIs, and works out what works:
+each video against a typical one of its channel on the same platform, once it is two days
+old. It never posts.
+- "How are my videos doing", "what works on Space Facts", "which video did best this
+  week": `fleet boxoffice` (one channel: `--channel "<channel>"`), and send what it prints.
+  `fleet boxoffice look` reads the numbers now.
+- The owner says which YouTube channel is theirs: `fleet boxoffice youtube "<channel>"
+  @handle` (a link or a channel id works too). Show the line it prints.
+- Keys and sign-ins go into the box office's safe, in `fleet studio`, or the owner runs
+  `fleet boxoffice key` (the YouTube API key, the trend looker's) or
+  `fleet boxoffice login tiktok|instagram --channel "<channel>"` on this computer
+  themselves. They are the same sign-ins as publishing. Never ask for a key, token or
+  password in chat. Steps: `docs/operations/box-office.md`.
+- `fleet boxoffice forget youtube|tiktok|instagram --channel "<channel>"` only when the
+  owner asks for that channel and platform.
+- The job messages a problem once: "Box office: the TikTok numbers of <channel> stopped
+  coming: ...". Pass it on with the fix it names. "spent its 600 quota units of today"
+  is not a fault: it reads YouTube again after midnight, Pacific time.
 
 ## Publish, when the owner asks
 - `fleet pull` first: `fleet publish` sends the copy on this computer.

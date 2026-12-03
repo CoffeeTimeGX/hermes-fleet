@@ -39,6 +39,9 @@ Everyday
   fleet publish NODE JOB_ID --to youtube[,tiktok,instagram]
                                            a YouTube private draft, the TikTok inbox, or (with
                                            --now) an Instagram Reel; --login PLATFORM first
+  fleet boxoffice [look|youtube|login|forget|key]
+                                           the box office: how each channel's own videos do on
+                                           YouTube, TikTok and Instagram, and what works there
   fleet pause|resume TARGETS               stop or restart taking new jobs
   fleet schedule [show|set|open|close] [TARGETS] [24/7] [--hours 08:00-23:00] [--days mon-fri]
            [--off DAYS] [--cycle 3h/1h] [--gap 45m] [--random 4/day] [--cap 3] [--for 2h]
@@ -96,7 +99,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -1651,6 +1654,10 @@ def report_data(cfg: Config, hours: float) -> dict:
                f"it) or \"drop {x['n']}\"" if can_shift(x) else f"Say \"go {x['n']}\" or \"drop {x['n']}\"")
         needs.append(f"Trend looker: pitch {x['n']} for {x['channel']} waits for your answer: \"{x['title']}\". {say}")
     needs += [f"Trend looker: {e}" for e in trends.get("problems", [])]
+    box = boxoffice_report(cfg, since)
+    if box.get("error"):
+        needs.append(f"Box office: {box['error']}")
+    needs += [f"Box office: {x}. Fix it in the box office's safe (fleet studio)" for x in box.get("problems", [])[:3]]
     lab = lab_summary(cfg)
     if lab.get("error"):
         needs.append(f"Lab: {lab['error']}")
@@ -1662,6 +1669,7 @@ def report_data(cfg: Config, hours: float) -> dict:
             "plan": {k: len(v) for k, v in plan.items() if isinstance(v, list)},
             "published": publish_summary(cfg, since),
             "trends": {k: len(v) if isinstance(v, list) else v for k, v in trends.items() if k != "problems"},
+            "boxoffice": {k: len(v) if k == "problems" else v for k, v in box.items()},
             "relays": relay_summary(cfg)}
 
 
@@ -1716,6 +1724,19 @@ def report_text(d: dict) -> str:
                          + (f", {t['shifted']} shifted the day" if t.get("shifted") else ""))
         elif d["hours"] >= 24:
             lines.append("Trend looker: no look in that time. Is its Hermes job there? (fleet hermes-cron)")
+    b = d.get("boxoffice") or {}
+    if b.get("ready") and not b.get("error"):
+        if b.get("looks"):
+            got = sorted((b.get("gained") or {}).items(), key=lambda x: -x[1])
+            line = f"Box office: {sum(n for _, n in got):,} new views" + (
+                " (" + ", ".join(f"{BOX_WORDS.get(p, p)} {n:,}" for p, n in got) + ")" if len(got) > 1 else "")
+            best = b.get("best")
+            if best:
+                line += (f". Most watched this week: \"{best['title']}\" ({best['channel']}, "
+                         f"{BOX_WORDS.get(best['platform'], best['platform'])}), {best['views']:,} views")
+            lines.append(line)
+        elif d["hours"] >= 24:
+            lines.append("Box office: no look in that time. Is its Hermes job there? (fleet hermes-cron)")
     if d["needs"]:
         lines.append("Needs you:")
         lines += [f"- {x}" for x in d["needs"][:12]]
@@ -3996,7 +4017,6 @@ PUBLISH_API = {  # FLEET_PUBLISH_FAKE_API points them all at one local server, f
     "instagram_root": "https://graph.instagram.com",
 }
 YOUTUBE_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
-TIKTOK_SCOPES = "user.info.basic,video.upload"
 TIKTOK_PORT = 8741          # the TikTok app's redirect URI: http://127.0.0.1:8741/callback/
 YOUTUBE_CHUNK = 8 * 2**20   # resumable upload pieces: a multiple of 256 KiB
 TIKTOK_CHUNK = 10_000_000   # TikTok wants pieces of 5 to 64 MB; a smaller video goes whole
@@ -4117,9 +4137,11 @@ def pkce() -> tuple:
     return verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
-def browser_sign_in(make_url, state: str, port: int = 0, path: str = "/", timeout: int = 600) -> tuple:
+def browser_sign_in(make_url, state: str, port: int = 0, path: str = "/", timeout: int = 600, show=None) -> tuple:
     """Open the platform's sign-in page and wait until it sends the browser back to this
-    computer (http://127.0.0.1:PORT/PATH). Returns (code, the redirect address)."""
+    computer (http://127.0.0.1:PORT/PATH). Returns (code, the redirect address). show, when
+    given, gets the sign-in page's address instead of the terminal and the browser (the box
+    office's safe opens it in the studio's own browser)."""
     import webbrowser
     from http.server import BaseHTTPRequestHandler, HTTPServer
     got = {}
@@ -4152,8 +4174,11 @@ def browser_sign_in(make_url, state: str, port: int = 0, path: str = "/", timeou
         raise FleetError(f"cannot wait for the sign-in on port {port} ({e}); close what uses it or pass --port") from None
     redirect = f"http://127.0.0.1:{srv.server_address[1]}{path}"
     url = make_url(redirect)
-    print(f"Opening the sign-in page in your browser. If it does not open, copy this link into it:\n  {url}")
-    webbrowser.open(url)
+    if show is not None:
+        show(url)
+    else:
+        print(f"Opening the sign-in page in your browser. If it does not open, copy this link into it:\n  {url}")
+        webbrowser.open(url)
     srv.timeout = 1
     deadline = time.time() + timeout
     try:
@@ -4204,22 +4229,27 @@ def login_youtube(cfg: Config, a, channel: str) -> dict:
             "synthetic_media": not a.no_ai_label}
 
 
-def login_tiktok(cfg: Config, a, channel: str) -> dict:
+def login_tiktok(cfg: Config, a, channel: str, want: str = "video.upload", show=None) -> dict:
+    """Sign a channel in to TikTok. It asks for what it is for (video.upload to publish, video.list
+    for the box office to read the videos) and keeps what the channel's last sign-in had, so that
+    publishing and the box office share one sign-in."""
     app = app_keys(cfg, "tiktok")
+    had = tiktok_scopes(read_json(account_file(cfg, "tiktok", channel), {}))
+    scopes = ",".join(["user.info.basic"] + sorted(({want} | had) & {"video.upload", TIKTOK_LIST_SCOPE}))
     verifier = random_token(48)
     challenge = hashlib.sha256(verifier.encode("ascii")).hexdigest()  # TikTok's desktop kit wants hex
     state = random_token(16)
     code, redirect = browser_sign_in(lambda r: api("tiktok_auth") + "?" + urlencode({
-        "client_key": app["client_key"], "scope": TIKTOK_SCOPES, "response_type": "code", "redirect_uri": r,
+        "client_key": app["client_key"], "scope": scopes, "response_type": "code", "redirect_uri": r,
         "state": state, "code_challenge": challenge, "code_challenge_method": "S256"}),
-        state, a.port or TIKTOK_PORT, "/callback/")
+        state, getattr(a, "port", 0) or TIKTOK_PORT, "/callback/", show=show)
     _, _, body = http_call("POST", api("tiktok_api") + "/oauth/token/", form={
         "client_key": app["client_key"], "client_secret": app["client_secret"], "code": code,
         "grant_type": "authorization_code", "redirect_uri": redirect, "code_verifier": verifier})
     tok = json.loads(body)
     if not tok.get("access_token"):
         raise FleetError(f"TikTok did not sign you in: {api_message(body)}")
-    if "video.upload" not in str(tok.get("scope", "")):
+    if want == "video.upload" and want not in tiktok_scopes(tok):
         print("note: TikTok did not grant video.upload; uploads work once TikTok approves your app for it",
               file=sys.stderr)
     return tiktok_tokens(tok, {"open_id": tok.get("open_id")})
@@ -4228,7 +4258,7 @@ def login_tiktok(cfg: Config, a, channel: str) -> dict:
 def tiktok_tokens(tok: dict, acct: dict) -> dict:
     now = time.time()
     acct.update(access_token=tok["access_token"], expires_at=now + number(tok.get("expires_in"), 0),
-                refresh_token=tok.get("refresh_token") or acct.get("refresh_token"), scope=tok.get("scope"))
+                refresh_token=tok.get("refresh_token") or acct.get("refresh_token"), scope=tok.get("scope") or acct.get("scope"))
     if tok.get("refresh_expires_in"):
         acct["refresh_expires_at"] = now + number(tok["refresh_expires_in"], 0)
     return acct
@@ -4719,7 +4749,9 @@ TRENDS_PROMPT = (
     "The trend looker found videos rising fast on YouTube in the niches of the owner's channels; they are listed "
     "above. Follow \"Spot a trend\" in the fleet-ops skill. For each channel, decide whether one of its finds would "
     "make a good video for that channel: a fresh angle on the same subject, never a copy, and nothing close to a "
-    "topic already planned or made (`fleet plan show --week all --json`, `fleet jobs --json`). For at most one find "
+    "topic already planned or made (`fleet plan show --week all --json`, `fleet jobs --json`). Under a channel, the box "
+    "office says how its own videos do: lean toward what does better there, away from what does worse, and say so in "
+    "the brief. For at most one find "
     "per channel, run `fleet trends pitch \"<channel>\" \"<title>\" --brief \"<two or three sentences>\" --from "
     "<find id>`, with one --swap for each of today's videos the list says no VPS has yet, so the owner can shift the "
     "day. Then send the owner the new pitches as `fleet trends` prints them under Pitches, and say how to answer: "
@@ -5030,9 +5062,13 @@ def look_once(cfg: Config, a) -> int:
             return 0
         lines = [f"New videos rising fast on YouTube in your channels' niches (published in the last "
                  f"{TRENDS_HOURS} hours):"]
+        box = box_wake(cfg)
         for w, fs in news:
             lines.append(watch_line(cfg, w))
             lines += [f"  {find_line(f)}. {f['url']}" for f in fs]
+            if box.get(channel_key(w["channel"])):
+                lines.append("  How the channel's own videos do (the box office):")
+                lines += [f"    {x}" for x in box[channel_key(w["channel"])]]
         left = day_left(cfg, d)[:TRENDS_SWAP_MAX]  # the soonest: a pitch takes no more
         if left:
             lines += ["", "Today's videos that no VPS has yet. A pitch can give them new topics on its subject, so "
@@ -5425,6 +5461,1053 @@ def trends_summary(cfg: Config, since: float) -> dict:
             "problems": [str(e) for e in looks[-1].get("errors") or []][:2] if looks else []}
 
 
+# --------------------------------------------------------------------------- the box office
+
+# The box office is the cinema next to the studio's lot. It runs on this computer, beside Hermes,
+# never on a VPS. Every three hours Hermes' fleet-boxoffice job runs `fleet boxoffice look
+# --quiet`: it reads how each channel's own videos do on YouTube, TikTok and Instagram, through
+# each platform's official API, and keeps the numbers in boxoffice.json next to fleet.ini. From
+# them it works out what works on each channel, which the zeppelin shows and Hermes' pitches use.
+# What it signs in with stays in secrets_dir/publish, with the publishing sign-ins it shares:
+# YouTube's numbers are public, so it needs only the trend looker's API key and the channel's
+# handle; TikTok and Instagram need the channel's sign-in, with the right to read its videos.
+BOX_KEEP = 50               # the newest videos kept for each channel and platform
+BOX_YOUNG_HOURS = 48        # a video younger than this is too new to judge against the others
+BOX_TYPICAL_OF = 30         # a typical video: the middle one of the newest judged ones, at most this many
+BOX_JUDGE_DAYS = 60         # what works: the videos of the last 60 days
+BOX_DAYS_KEEP = 60          # days of views gained kept for each channel
+BOX_LOOKS_KEEP = 60         # the last looks kept: a week of them
+BOX_EVERY_HOURS = 3         # Hermes' fleet-boxoffice job looks this often
+BOX_YT_UNITS = 3            # one look at one YouTube channel: the channel, its uploads, their numbers
+BOX_YT_DAY_MAX = 600        # YouTube quota units the box office spends in a day at most (of 10,000)
+BOX_TT_PAGES = 2            # TikTok: pages of 20 videos read at each look
+BOX_IG_MEDIA = 30           # Instagram: the newest posts read at each look
+BOX_IG_INSIGHTS = 6         # Instagram: the Reels whose views it asks for at each look, the newest first
+BOX_IG_FRESH_DAYS = 14      # an older Reel keeps the views of the look that last asked
+BOX_WORDS = {"youtube": "YouTube", "tiktok": "TikTok", "instagram": "Instagram"}
+TIKTOK_LIST_SCOPE = "video.list"  # TikTok's Display API: read the signed-in account's own videos
+TIKTOK_VIDEO_FIELDS = ("id,title,video_description,create_time,share_url,view_count,like_count,comment_count,"
+                       "share_count,duration")
+YT_HANDLE_RE = re.compile(r"^@[\w.-]{3,30}$")
+YT_CHANNEL_RE = re.compile(r"^UC[A-Za-z0-9_-]{22}$")
+BOX_STOP = frozenset("""
+    a an and are as at be been but by can could did do does for from had has have he her his i if in into is it
+    its just me my not of on or our she so than that the their them then there these they this those to too us
+    was we were will with you your
+    """.split())
+
+
+def boxoffice_file(cfg: Config) -> Path:
+    return cfg.path.parent / "boxoffice.json"
+
+
+def boxoffice_locked(cfg: Config):
+    return file_lock(boxoffice_file(cfg).with_name("boxoffice.lock"), "the box office")
+
+
+def box_count(v):
+    """A count from a platform, or None when it gave none."""
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        n = int(float(v))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return n if n >= 0 else None
+
+
+def stamp_of(v) -> str:
+    """A platform's time (ISO 8601 with any offset, or Unix seconds) in UTC, like 2026-12-01T10:00:00Z."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        try:
+            return datetime.fromtimestamp(v, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (OverflowError, OSError, ValueError):
+            return ""
+    m = re.match(r"^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$", str(v or "").strip())
+    if not m:
+        return ""
+    off = (m.group(2) or "Z").replace(":", "")
+    try:
+        t = datetime.strptime(m.group(1) + ("+0000" if off == "Z" else off), "%Y-%m-%dT%H:%M:%S%z")
+    except ValueError:
+        return ""
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def iso_seconds(v):
+    """YouTube's length of a video (PT1M5S) in seconds, or None."""
+    m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", str(v or ""))
+    if not m or not any(m.groups()):
+        return None
+    d, h, mi, s = (int(x or 0) for x in m.groups())
+    return ((d * 24 + h) * 60 + mi) * 60 + s
+
+
+def box_video(v):
+    """One video as boxoffice.json keeps it, or None."""
+    if not (isinstance(v, dict) and isinstance(v.get("id"), str) and isinstance(v.get("title"), str)):
+        return None
+    out = {k: v[k] for k in ("id", "title", "published", "url", "first_seen") if isinstance(v.get(k), str)}
+    for k in ("views", "likes", "comments", "shares", "saved", "reach", "seconds"):
+        n = box_count(v.get(k))
+        if n is not None:
+            out[k] = n
+    j = v.get("job")
+    if isinstance(j, dict) and isinstance(j.get("node"), str) and isinstance(j.get("id"), str):
+        out["job"] = {"node": j["node"], "id": j["id"]}
+    return out
+
+
+def load_boxoffice(cfg: Config) -> dict:
+    """What the box office keeps in boxoffice.json next to fleet.ini: each channel's YouTube
+    handle, its videos on each platform with their numbers, the views it gained each day, and the
+    last looks. Never a key or a sign-in: those stay in secrets_dir/publish."""
+    p, d = boxoffice_file(cfg), {}
+    if p.exists():
+        try:
+            d = json.loads(p.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError) as e:
+            raise FleetError(f"{p}: {e}. Fix it, or move it away to start the box office afresh") from None
+        if not isinstance(d, dict):
+            raise FleetError(f"{p} should hold one JSON object; move it away to start the box office afresh")
+    part = lambda src, k, kind: src.get(k) if isinstance(src.get(k), kind) else kind()  # noqa: E731
+    chans = {}
+    for c in part(d, "channels", dict).values():
+        if not (isinstance(c, dict) and isinstance(c.get("channel"), str) and c["channel"].strip()):
+            continue
+        yt, vids = part(c, "youtube", dict), part(c, "videos", dict)
+        days = {}
+        for day, x in part(c, "days", dict).items():
+            if DAY_RE.match(str(day)) and isinstance(x, dict):
+                days[day] = {pl: box_count(n) for pl, n in x.items() if pl in PUBLISH_PLATFORMS and box_count(n) is not None}
+        chans[channel_key(c["channel"])] = {
+            "channel": c["channel"].strip(),
+            "youtube": {k: yt[k] for k in ("ref", "id", "title", "uploads", "set_at") if isinstance(yt.get(k), str)},
+            "videos": {pl: [v for v in map(box_video, vids[pl]) if v][:BOX_KEEP]
+                       for pl in PUBLISH_PLATFORMS if isinstance(vids.get(pl), list)},
+            "looked": {pl: s for pl, s in part(c, "looked", dict).items() if pl in PUBLISH_PLATFORMS and isinstance(s, str)},
+            "notes": {pl: {"text": n["text"][:400], "since": str(n.get("since") or "")}
+                      for pl, n in part(c, "notes", dict).items()
+                      if pl in PUBLISH_PLATFORMS and isinstance(n, dict) and isinstance(n.get("text"), str)},
+            "followers": {pl: box_count(n) for pl, n in part(c, "followers", dict).items()
+                          if pl in PUBLISH_PLATFORMS and box_count(n) is not None},
+            "days": days,
+        }
+    q = part(d, "quota", dict)
+    return {"version": 1, "channels": chans,
+            "looks": [x for x in part(d, "looks", list) if isinstance(x, dict) and isinstance(x.get("at"), str)][-BOX_LOOKS_KEEP:],
+            "quota": {"day": str(q.get("day") or ""), "units": int(number(q.get("units"), 0))}}
+
+
+def save_boxoffice(cfg: Config, d: dict) -> None:
+    first = (datetime.now() - timedelta(days=BOX_DAYS_KEEP)).date().isoformat()
+    for c in d["channels"].values():
+        c["days"] = {k: v for k, v in sorted(c["days"].items()) if k >= first and v}
+    d["looks"] = d["looks"][-BOX_LOOKS_KEEP:]
+    p = boxoffice_file(cfg)
+    tmp = p.with_name(p.name + ".tmp")
+    write_file(tmp, json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+    os.replace(tmp, p)
+
+
+def box_entry(d: dict, channel: str) -> dict:
+    c = d["channels"].setdefault(channel_key(channel), {"channel": channel, "youtube": {}, "videos": {}, "looked": {},
+                                                        "notes": {}, "followers": {}, "days": {}})
+    c["channel"] = channel
+    return c
+
+
+def tiktok_scopes(acct) -> set:
+    raw = acct.get("scope") if isinstance(acct, dict) else ""
+    return {s for s in re.split(r"[\s,]+", str(raw or "")) if s}
+
+
+def box_setup(cfg: Config, d: dict, channel: str) -> dict:
+    """How each platform is set up for one channel, from its files: whether the box office can read
+    its numbers there, or what it still needs. Never a key or a token."""
+    yt = (d["channels"].get(channel_key(channel)) or {}).get("youtube") or {}
+    key = bool(trends_key(cfg))
+    out = {"youtube": {"ready": bool(yt.get("ref")) and key, "account": yt.get("ref") or "", "title": yt.get("title") or "",
+                       "needs": "" if yt.get("ref") and key else
+                       "its YouTube handle" if key else "the YouTube API key" + ("" if yt.get("ref") else " and its handle")}}
+    tt = read_json(account_file(cfg, "tiktok", channel))
+    if isinstance(tt, dict) and (tt.get("access_token") or tt.get("refresh_token")):
+        scopes, until = tiktok_scopes(tt), number(tt.get("refresh_expires_at"), 0)
+        out["tiktok"] = {"ready": TIKTOK_LIST_SCOPE in scopes, "since": str(tt.get("connected_at") or ""),
+                         "until": stamp_of(until) if until else "", "publishes": "video.upload" in scopes,
+                         "needs": "" if TIKTOK_LIST_SCOPE in scopes else
+                         "a TikTok sign-in that may read its videos (video.list)"}
+    else:
+        out["tiktok"] = {"ready": False, "needs": "its TikTok sign-in"}
+    ig = read_json(account_file(cfg, "instagram", channel))
+    if isinstance(ig, dict) and ig.get("access_token") and ig.get("user_id"):
+        out["instagram"] = {"ready": True, "account": f"@{ig['username']}" if ig.get("username") else "",
+                            "since": str(ig.get("connected_at") or ""), "renewed": stamp_of(number(ig.get("refreshed_at"), 0)),
+                            "needs": ""}
+    else:
+        out["instagram"] = {"ready": False, "needs": "its Instagram token"}
+    return out
+
+
+def youtube_ref(raw) -> str:
+    """A channel's handle (@name) or id (UC...) from what the owner typed: either one, or a link to
+    the channel."""
+    s = " ".join(str(raw or "").split())
+    m = re.match(r"^(?:https?://)?(?:www\.|m\.)?youtube\.com/(?:(@[^/?#\s]+)|channel/(UC[A-Za-z0-9_-]{22}))(?:[/?#].*)?$",
+                 s, re.I)
+    if m:
+        s = m.group(2) or unquote(m.group(1))
+    if YT_CHANNEL_RE.match(s):
+        return s
+    s = s if s.startswith("@") else "@" + s
+    if not YT_HANDLE_RE.match(s):
+        raise FleetError("give the channel's YouTube handle (like @spacefacts), its link, or its channel id (UC...)")
+    return s
+
+
+def youtube_channel(key: str, ref: str) -> dict:
+    """The YouTube channel of a handle or an id: its id, name, uploads list and subscribers (1 quota unit)."""
+    from html import unescape
+    q = {"part": "snippet,contentDetails,statistics", ("id" if YT_CHANNEL_RE.match(ref) else "forHandle"): ref}
+    items = youtube_data(key, "channels", **q).get("items") or []
+    c = items[0] if items and isinstance(items[0], dict) else {}
+    if not isinstance(c.get("id"), str):
+        raise FleetError(f"YouTube knows no channel {ref}")
+    sn, cd, st = (c.get(k) if isinstance(c.get(k), dict) else {} for k in ("snippet", "contentDetails", "statistics"))
+    rel = cd.get("relatedPlaylists") if isinstance(cd.get("relatedPlaylists"), dict) else {}
+    out = {"id": c["id"], "title": unescape(str(sn.get("title") or c["id"])).strip()[:100],
+           "uploads": str(rel.get("uploads") or "UU" + c["id"][2:])}
+    if not st.get("hiddenSubscriberCount") and box_count(st.get("subscriberCount")) is not None:
+        out["followers"] = box_count(st.get("subscriberCount"))
+    return out
+
+
+def box_youtube(cfg: Config, key: str, yt: dict) -> dict:
+    """A YouTube channel's newest public videos and their numbers: public data, with the API key."""
+    from html import unescape
+    info = youtube_channel(key, yt["ref"])
+    try:
+        items = youtube_data(key, "playlistItems", part="contentDetails", playlistId=info["uploads"],
+                             maxResults=BOX_KEEP).get("items") or []
+    except FleetError as e:
+        if "HTTP 404" not in str(e):
+            raise
+        items = []  # a channel with no public video yet
+    ids = []
+    for i in items:
+        cd = i.get("contentDetails") if isinstance(i, dict) else None
+        vid = cd.get("videoId") if isinstance(cd, dict) else None
+        if isinstance(vid, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", vid) and vid not in ids:
+            ids.append(vid)
+    videos = []
+    for v in (youtube_data(key, "videos", part="snippet,statistics,contentDetails", id=",".join(ids)).get("items") or []
+              if ids else []):
+        if not (isinstance(v, dict) and isinstance(v.get("id"), str)):
+            continue
+        sn, st, cd = (v.get(k) if isinstance(v.get(k), dict) else {} for k in ("snippet", "statistics", "contentDetails"))
+        videos.append({"id": "yt:" + v["id"], "title": unescape(" ".join(str(sn.get("title") or v["id"]).split()))[:200],
+                       "published": stamp_of(sn.get("publishedAt")), "url": f"https://www.youtube.com/watch?v={v['id']}",
+                       "views": box_count(st.get("viewCount")), "likes": box_count(st.get("likeCount")),
+                       "comments": box_count(st.get("commentCount")), "seconds": iso_seconds(cd.get("duration"))})
+    return {"videos": videos, "followers": info.get("followers"), "youtube": info}
+
+
+def box_tiktok(cfg: Config, channel: str) -> dict:
+    """The channel's own TikTok videos and their numbers, with its sign-in (TikTok's Display API)."""
+    path = account_file(cfg, "tiktok", channel)
+    acct = read_json(path)
+    if not isinstance(acct, dict):
+        raise FleetError("no TikTok sign-in")
+    if TIKTOK_LIST_SCOPE not in tiktok_scopes(acct):
+        raise FleetError(f"the TikTok sign-in may not read the videos: sign in again from the box office's safe "
+                         f"(or fleet boxoffice login tiktok --channel \"{channel}\"), with the Display API added to "
+                         "your TikTok app")
+    token = tiktok_access(cfg, path, acct)
+    videos, cursor = [], None
+    for _ in range(BOX_TT_PAGES):
+        ask = {"max_count": 20}
+        if cursor:
+            ask["cursor"] = cursor
+        _, _, body = http_call("POST", api("tiktok_api") + "/video/list/?" + urlencode({"fields": TIKTOK_VIDEO_FIELDS}),
+                               headers={"Authorization": f"Bearer {token}"}, js=ask, timeout=30)
+        try:
+            data = tiktok_data(body)
+        except ValueError:
+            raise FleetError("TikTok's answer was not JSON") from None
+        for v in data.get("videos") or []:
+            if not (isinstance(v, dict) and v.get("id")):
+                continue
+            about = " ".join(str(v.get("video_description") or "").split())
+            url = str(v.get("share_url") or "")
+            videos.append({"id": f"tt:{v['id']}", "title": (" ".join(str(v.get("title") or "").split()) or about)[:200]
+                           or "(no caption)", "caption": about[:300],
+                           "published": stamp_of(box_count(v.get("create_time"))) if box_count(v.get("create_time")) else "",
+                           "url": url if url.startswith("https://") else "", "views": box_count(v.get("view_count")),
+                           "likes": box_count(v.get("like_count")), "comments": box_count(v.get("comment_count")),
+                           "shares": box_count(v.get("share_count")), "seconds": box_count(v.get("duration"))})
+        if not data.get("has_more") or not data.get("cursor"):
+            break
+        cursor = data["cursor"]
+    return {"videos": videos}
+
+
+def insight_value(row):
+    """A metric of Instagram's insights: {"values": [{"value": N}]}, or {"total_value": {"value": N}}."""
+    tv = row.get("total_value") if isinstance(row, dict) else None
+    if isinstance(tv, dict) and box_count(tv.get("value")) is not None:
+        return box_count(tv["value"])
+    vals = row.get("values") if isinstance(row, dict) else None
+    if isinstance(vals, list) and vals and isinstance(vals[0], dict):
+        return box_count(vals[0].get("value"))
+    return None
+
+
+def box_instagram(cfg: Config, channel: str, before: list) -> dict:
+    """The channel's own Instagram videos with their likes and comments, and the views of the newest
+    Reels (their insights; an older Reel keeps the views of the look that last asked)."""
+    path = account_file(cfg, "instagram", channel)
+    acct = read_json(path)
+    if not (isinstance(acct, dict) and acct.get("access_token") and acct.get("user_id")):
+        raise FleetError("no Instagram token")
+    token = instagram_access(cfg, path, acct)
+    base, out = api("instagram_api"), {"videos": []}
+    try:
+        _, _, body = http_call("GET", f"{base}/me?" + urlencode({"fields": "user_id,username,followers_count",
+                                                                 "access_token": token}), timeout=30)
+        me = json.loads(body)
+        out["followers"] = box_count(me.get("followers_count")) if isinstance(me, dict) else None
+    except (FleetError, ValueError):
+        pass  # the list of posts says what is wrong
+    _, _, body = http_call("GET", f"{base}/{quote(str(acct['user_id']))}/media?" + urlencode({
+        "fields": "id,caption,media_type,media_product_type,permalink,timestamp,like_count,comments_count",
+        "limit": BOX_IG_MEDIA, "access_token": token}), timeout=30)
+    try:
+        items = json.loads(body).get("data") or []
+    except (ValueError, AttributeError):
+        raise FleetError("Instagram's answer was not JSON") from None
+    old = {v["id"]: v for v in before if isinstance(v, dict) and isinstance(v.get("id"), str)}
+    asked = failed = 0
+    now = time.time()
+    for m in items if isinstance(items, list) else []:
+        if not (isinstance(m, dict) and m.get("id")) or not (m.get("media_type") == "VIDEO" or
+                                                            m.get("media_product_type") == "REELS"):
+            continue
+        vid = f"ig:{m['id']}"
+        about = " ".join(str(m.get("caption") or "").split())
+        url = str(m.get("permalink") or "")
+        v = {"id": vid, "title": re.split(r"(?<=[.!?])\s|#", about, maxsplit=1)[0].strip()[:200] or "(no caption)",
+             "caption": about[:300], "published": stamp_of(m.get("timestamp")), "url": url if url.startswith("https://") else "",
+             "likes": box_count(m.get("like_count")), "comments": box_count(m.get("comments_count"))}
+        for k in ("views", "reach", "saved", "shares"):
+            if old.get(vid, {}).get(k) is not None:
+                v[k] = old[vid][k]
+        fresh = now - (parse_stamp(v["published"]) or now) < BOX_IG_FRESH_DAYS * 86400
+        if (fresh or "views" not in v) and asked < BOX_IG_INSIGHTS and failed < 2 and not out.get("note"):
+            asked += 1
+            try:
+                _, _, body = http_call("GET", f"{base}/{quote(str(m['id']))}/insights?" + urlencode(
+                    {"metric": "views,reach,saved,shares", "access_token": token}), timeout=30)
+                for row in json.loads(body).get("data") or []:
+                    if isinstance(row, dict) and row.get("name") in ("views", "reach", "saved", "shares"):
+                        n = insight_value(row)
+                        if n is not None:
+                            v[row["name"]] = n
+            except FleetError as e:
+                if re.search(r"permission|\(#10\)|\(#200\)|scope", str(e), re.I):
+                    out["note"] = ("Instagram gives the likes and comments but not the views: the token needs the "
+                                   "instagram_business_manage_insights permission. Make a new token with it and put it "
+                                   "in the box office's safe")
+                else:
+                    failed += 1
+            except (ValueError, AttributeError):
+                failed += 1
+        out["videos"].append(v)
+    return out
+
+
+def box_words(title) -> list:
+    """The words of a title that can say what a video is about."""
+    return sorted({w for w in re.findall(r"[^\W_]+", str(title or "").casefold())
+                   if len(w) >= 3 and w not in BOX_STOP and not w.isdigit()})
+
+
+def box_norm(s) -> str:
+    return " ".join(re.findall(r"[^\W_]+", str(s or "").casefold()))
+
+
+def box_jobs(cfg: Config) -> dict:
+    """The fleet's own videos on each platform, from results_dir/publish.jsonl: YouTube and Instagram
+    by their ids, TikTok by the caption the owner posted (TikTok's inbox gives no id)."""
+    out = {"youtube": {}, "instagram": {}, "tiktok": []}
+    log = cfg.results_dir / "publish.jsonl"
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()[-5000:] if log.exists() else []
+    except OSError:
+        lines = []
+    for line in lines:
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not (isinstance(e, dict) and not e.get("error") and isinstance(e.get("node"), str) and isinstance(e.get("id"), str)):
+            continue
+        job = {"node": e["node"], "id": e["id"]}
+        if e.get("platform") == "youtube" and isinstance(e.get("video_id"), str):
+            out["youtube"]["yt:" + e["video_id"]] = job
+        elif e.get("platform") == "instagram" and e.get("media_id"):
+            out["instagram"][f"ig:{e['media_id']}"] = job
+        elif e.get("platform") == "tiktok":
+            words = box_norm(e.get("caption") or e.get("title"))[:60]
+            if len(words) >= 12:
+                out["tiktok"].append((channel_key(e.get("channel") or ""), words, job))
+    return out
+
+
+def box_job_of(jobs: dict, platform: str, channel: str, v: dict):
+    if platform != "tiktok":
+        return jobs[platform].get(v["id"])
+    said = box_norm(v.get("caption") or v.get("title"))
+    for ck, words, job in reversed(jobs["tiktok"]):
+        if ck == channel_key(channel) and said.startswith(words):
+            return job
+    return None
+
+
+def box_merge(c: dict, platform: str, got: dict, jobs: dict, at: str) -> int:
+    """One platform's fresh numbers into the channel's entry. Returns the views gained since the last
+    look: on the first look there is nothing to count from, so 0."""
+    old = {v["id"]: v for v in c["videos"].get(platform, [])}
+    first, since = platform not in c["looked"], parse_stamp(c["looked"].get(platform)) or 0
+    gained, out, seen = 0, [], set()
+    for v in got["videos"]:
+        if v["id"] in seen:
+            continue
+        seen.add(v["id"])
+        was = old.get(v["id"]) or {}
+        job = box_job_of(jobs, platform, c["channel"], v) or was.get("job")
+        v = box_video({k: x for k, x in v.items() if x is not None and x != "" and k != "caption"})
+        if not v:
+            continue
+        if job:
+            v["job"] = job
+        v["first_seen"] = was.get("first_seen") or at
+        if not first and isinstance(v.get("views"), int):
+            if isinstance(was.get("views"), int):
+                gained += max(0, v["views"] - was["views"])
+            elif not was and (parse_stamp(v.get("published")) or 0) >= since - 86400:
+                gained += v["views"]  # new since the last look: all its views are
+        out.append(v)
+    out.sort(key=lambda v: v.get("published") or "", reverse=True)
+    c["videos"][platform] = out[:BOX_KEEP]
+    c["looked"][platform] = at
+    if got.get("followers") is not None:
+        c["followers"][platform] = got["followers"]
+    if gained:
+        day = c["days"].setdefault(datetime.now().date().isoformat(), {})
+        day[platform] = day.get(platform, 0) + gained
+    return gained
+
+
+def boxoffice_look(cfg: Config) -> tuple:
+    """Look once at every channel's videos on each platform it is set up for. A platform's problem
+    stays with it, and never stops the others. Returns (the look, the problems that are new since the
+    last look, as (channel, platform, why))."""
+    key = trends_key(cfg)
+    look = {"at": now_iso(), "units": 0, "errors": [], "videos": {}, "gained": {}}
+    with boxoffice_locked(cfg):  # the units are counted before the calls, as the trend looker does
+        d = load_boxoffice(cfg)
+        if d["quota"]["day"] != quota_day():
+            d["quota"] = {"day": quota_day(), "units": 0}
+        todo = []
+        for ch in plan_channels(cfg):
+            c, setup = box_entry(d, ch), box_setup(cfg, d, ch)
+            for p in PUBLISH_PLATFORMS:
+                if not setup[p]["ready"]:
+                    c["notes"].pop(p, None)  # nothing to read there: what it needs shows in the safe
+                    continue
+                if p == "youtube":
+                    if d["quota"]["units"] + BOX_YT_UNITS > BOX_YT_DAY_MAX:
+                        look["errors"].append(f"{ch}: YouTube: not looked at: the box office spent its "
+                                              f"{BOX_YT_DAY_MAX} quota units of today")
+                        continue
+                    d["quota"]["units"] += BOX_YT_UNITS
+                todo.append((ch, p, dict(c["youtube"]), list(c["videos"].get(p, []))))
+        save_boxoffice(cfg, d)
+    got = [None] * len(todo)
+
+    def one(i: int) -> None:  # no lock while the platforms answer
+        ch, p, yt, before = todo[i]
+        try:
+            got[i] = (box_youtube(cfg, key, yt) if p == "youtube" else box_tiktok(cfg, ch) if p == "tiktok"
+                      else box_instagram(cfg, ch, before))
+        except FleetError as e:
+            got[i] = e
+        except Exception as e:  # a platform's odd answer stays that platform's problem
+            got[i] = FleetError(f"{type(e).__name__}: {e}")
+
+    with cf.ThreadPoolExecutor(max_workers=6) as ex:
+        list(ex.map(one, range(len(todo))))
+    jobs, new = box_jobs(cfg), []
+    with boxoffice_locked(cfg):
+        d = load_boxoffice(cfg)
+        for (ch, p, _, _), r in zip(todo, got):
+            c = box_entry(d, ch)
+            look["units"] += BOX_YT_UNITS if p == "youtube" else 0
+            if isinstance(r, FleetError):
+                why = str(r)[:400]
+                if p not in c["notes"]:
+                    new.append((ch, p, why))
+                c["notes"][p] = {"text": why, "since": c["notes"].get(p, {}).get("since") or look["at"]}
+                look["errors"].append(f"{ch}: {BOX_WORDS[p]}: {why}")
+                continue
+            gained = box_merge(c, p, r, jobs, look["at"])
+            if p == "youtube":
+                c["youtube"].update({k: r["youtube"][k] for k in ("id", "title", "uploads")})
+            if r.get("note"):
+                if p not in c["notes"]:
+                    new.append((ch, p, r["note"]))
+                c["notes"][p] = {"text": r["note"], "since": c["notes"].get(p, {}).get("since") or look["at"]}
+            else:
+                c["notes"].pop(p, None)
+            look["videos"][p] = look["videos"].get(p, 0) + len(c["videos"].get(p, []))
+            look["gained"][p] = look["gained"].get(p, 0) + gained
+        d["looks"].append(look)
+        save_boxoffice(cfg, d)
+    return look, new
+
+
+def median(xs: list) -> float:
+    s = sorted(xs)
+    n = len(s)
+    return 0.0 if not n else float(s[n // 2]) if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+def box_hours(v: dict, now: float) -> float:
+    t = parse_stamp(v.get("published"))
+    return (now - t) / 3600 if t else -1.0
+
+
+def pitched_jobs(cfg: Config) -> set:
+    """The jobs that trend pitches made ("go"), to see how they did."""
+    try:
+        return {x["job_id"] for x in load_trends(cfg)["pitches"] if x.get("status") == "go" and isinstance(x.get("job_id"), str)}
+    except FleetError:
+        return set()
+
+
+def box_analysis(c: dict, pitched=frozenset(), now=None) -> dict:
+    """What works on one channel, from its numbers. Each video counts as its views over its platform's
+    typical video (the middle one of its newest videos two days old or more), so a big platform and
+    a small one weigh the same."""
+    now = time.time() if now is None else now
+    plats, videos = {}, []
+    for p in PUBLISH_PLATFORMS:
+        vids = c["videos"].get(p) or []
+        if not vids:
+            continue
+        judged = [v for v in vids if isinstance(v.get("views"), int) and box_hours(v, now) >= BOX_YOUNG_HOURS][:BOX_TYPICAL_OF]
+        typical = median([v["views"] for v in judged]) if len(judged) >= 3 else 0.0
+        week = [v for v in vids if 0 <= box_hours(v, now) <= 7 * 24]
+        plats[p] = {"videos": len(vids), "judged": len(judged), "typical": int(round(typical)),
+                    "followers": c["followers"].get(p), "looked": c["looked"].get(p),
+                    "week": {"videos": len(week), "views": sum(v.get("views") or 0 for v in week)}}
+        for v in vids:
+            h = box_hours(v, now)
+            x = round(v["views"] / typical, 2) if typical and isinstance(v.get("views"), int) and h >= BOX_YOUNG_HOURS else None
+            videos.append(dict(v, platform=p, hours=round(h, 1), x=x))
+    judged = [v for v in videos if v["x"] is not None and v["hours"] <= BOX_JUDGE_DAYS * 24]
+    week = [v for v in videos if 0 <= v["hours"] <= 7 * 24 and isinstance(v.get("views"), int)]
+    scored = [v for v in week if v["x"] is not None]
+    best = max(scored, key=lambda v: (v["x"], v["views"])) if scored else max(week, key=lambda v: v["views"]) if week else None
+    ranked = sorted(judged, key=lambda v: -v["x"])
+    hits = [v for v in ranked if v["x"] >= 1.5][:3]
+    misses = [v for v in reversed(ranked) if v["x"] <= 0.5][:3]
+    by_word = {}
+    for v in judged:
+        for w in box_words(v["title"]):
+            by_word.setdefault(w, []).append(v["x"])
+    need = 2 if len(judged) < 20 else 3
+    rows = [{"word": w, "x": round(median(xs), 2), "videos": len(xs)} for w, xs in by_word.items() if len(xs) >= need]
+    better = sorted((r for r in rows if r["x"] >= 1.3), key=lambda r: (-r["x"], -r["videos"], r["word"]))[:5]
+    worse = sorted((r for r in rows if r["x"] <= 0.75), key=lambda r: (r["x"], -r["videos"], r["word"]))[:5]
+    length = None
+    groups = {}
+    for v in judged:
+        s = v.get("seconds")
+        if isinstance(s, int) and s > 0:
+            groups.setdefault("under a minute" if s <= 60 else "of one to three minutes" if s <= 180
+                              else "over three minutes", []).append(v["x"])
+    meds = {k: median(xs) for k, xs in groups.items() if len(xs) >= 3}
+    if len(meds) >= 2:
+        top = max(meds, key=meds.get)
+        rest = median([x for k, xs in groups.items() if k != top for x in xs])
+        if rest > 0 and meds[top] >= 1.25 * rest:
+            length = {"best": top, "x": round(meds[top] / rest, 1)}
+    mine = [v["x"] for v in judged if (v.get("job") or {}).get("id") in pitched]
+    pitch = {"videos": len(mine), "x": round(median(mine), 2)} if mine else None
+    recent = [v["x"] for v in judged if v["hours"] <= 16 * 24]
+    before = [v["x"] for v in judged if 16 * 24 < v["hours"] <= 30 * 24]
+    trend = None
+    if len(recent) >= 3 and len(before) >= 3 and median(before) > 0:
+        trend = {"pct": int(round((median(recent) / median(before) - 1) * 100)), "recent": len(recent), "before": len(before)}
+    keep = ("id", "title", "url", "platform", "views", "x", "hours", "job")
+    pick = lambda v: {k: v[k] for k in keep if k in v}  # noqa: E731
+    return {"platforms": plats, "best": pick(best) if best else None, "hits": [pick(v) for v in hits],
+            "misses": [pick(v) for v in misses], "better": better, "worse": worse, "length": length, "pitched": pitch,
+            "trend": trend, "judged": len(judged), "videos": videos}
+
+
+def box_lines(a: dict) -> list:
+    """What box_analysis found, in words, for Hermes and the terminal."""
+    lines = []
+    typ = [f"{BOX_WORDS[p]} {s['typical']:,} views" for p, s in a["platforms"].items() if s["typical"]]
+    if typ:
+        lines.append("A typical video: " + ", ".join(typ) + ".")
+    b = a.get("best")
+    if b:
+        lines.append(f"Best this week: \"{b['title']}\" on {BOX_WORDS[b['platform']]}, {b.get('views', 0):,} views"
+                     + (f", {b['x']:g}x a typical one." if b.get("x") is not None else " (too new to judge)."
+                        if b.get("hours", 0) < BOX_YOUNG_HOURS else " (too few videos yet to judge)."))
+    for k, words in (("better", "Doing better"), ("worse", "Doing worse")):
+        if a[k]:
+            lines.append(f"{words}: titles with " + ", ".join(f"\"{r['word']}\" ({r['x']:g}x, {r['videos']} videos)"
+                                                             for r in a[k][:4]) + ".")
+    if a.get("length"):
+        lines.append(f"Videos {a['length']['best']} do {a['length']['x']:g}x better than the others.")
+    if a.get("pitched"):
+        n = a["pitched"]["videos"]
+        lines.append(f"Videos from trend pitches: {a['pitched']['x']:g}x a typical one ({n} video{'' if n == 1 else 's'}).")
+    if a.get("trend"):
+        pct = a["trend"]["pct"]
+        lines.append(f"{'Up' if pct >= 0 else 'Down'} {abs(pct)}%: the videos of the last two weeks against the two "
+                     "weeks before.")
+    return lines
+
+
+def box_wake(cfg: Config) -> dict:
+    """For Hermes' pitches: how each channel's own videos do, in words, from boxoffice.json (no look)."""
+    try:
+        d = load_boxoffice(cfg)
+    except FleetError:
+        return {}
+    pitched, now = pitched_jobs(cfg), time.time()
+    return {k: box_lines(box_analysis(c, pitched, now)) for k, c in d["channels"].items() if c["videos"]}
+
+
+def box_days(c: dict, n: int = 14) -> list:
+    """The views gained on each of the last n days, oldest first: [day, {platform: views}]."""
+    today = datetime.now().date()
+    return [[d, c["days"].get(d, {})] for d in ((today - timedelta(days=k)).isoformat() for k in range(n - 1, -1, -1))]
+
+
+def boxoffice_text(cfg: Config, only: str = "") -> str:
+    d = load_boxoffice(cfg)
+    last = d["looks"][-1] if d["looks"] else None
+    lines = [(f"Last look: {short_time(parse_stamp(last['at']))}" if last else "No look yet (fleet boxoffice look)")
+             + f". Hermes looks every {BOX_EVERY_HOURS} hours with its fleet-boxoffice job."]
+    if not trends_key(cfg):
+        lines.append("No YouTube API key yet, for YouTube's numbers: fleet trends key (it is the trend looker's)")
+    pitched, now, chans = pitched_jobs(cfg), time.time(), plan_channels(cfg)
+    if only:
+        chans = [pitch_channel(cfg, only)]
+    for ch in chans:
+        c = d["channels"].get(channel_key(ch)) or box_entry({"channels": {}}, ch)
+        setup, a = box_setup(cfg, d, ch), box_analysis(c, pitched, now)
+        lines.append(f"{ch} (made on {made_on(cfg, ch)})")
+        for p in PUBLISH_PLATFORMS:
+            s, st, note = setup[p], a["platforms"].get(p), c["notes"].get(p)
+            who = f" {s['account']}" if s.get("account") else ""
+            if not s["ready"]:
+                how = {"youtube": f"fleet boxoffice youtube \"{ch}\" @handle", "tiktok": f"fleet boxoffice login tiktok --channel \"{ch}\"",
+                       "instagram": f"fleet boxoffice login instagram --channel \"{ch}\""}[p]
+                lines.append(f"  {BOX_WORDS[p]}{who}: not read yet: it needs {s['needs']} ({how}, or the box office's safe)")
+                continue
+            if st:
+                fol = c["followers"].get(p)
+                lines.append(f"  {BOX_WORDS[p]}{who}: {st['videos']} videos, a typical one {st['typical']:,} views, "
+                             f"{st['week']['videos']} this week with {st['week']['views']:,} views"
+                             + (f", {fol:,} {'subscribers' if p == 'youtube' else 'followers'}" if fol is not None else ""))
+            elif not note:
+                lines.append(f"  {BOX_WORDS[p]}{who}: " + ("no video yet" if p in c["looked"] else "not looked at yet"))
+            if note:
+                lines.append(f"  {BOX_WORDS[p]}: PROBLEM: {note['text']}")
+        lines += [f"  {x}" for x in box_lines(a)[1:]]
+    return "\n".join(lines)
+
+
+def boxoffice_show(cfg: Config, a) -> int:
+    if a.json:
+        print(json.dumps(boxoffice_snapshot(cfg, False, False), indent=2, ensure_ascii=False, default=str))
+    else:
+        print(boxoffice_text(cfg, a.channel or ""))
+    return 0
+
+
+def box_problem_line(ch: str, p: str, why: str) -> str:
+    how = (f"fleet boxoffice login {p} --channel \"{ch}\"" if p != "youtube" else f"fleet boxoffice youtube \"{ch}\" @handle")
+    return (f"Box office: the {BOX_WORDS[p]} numbers of {ch} stopped coming: {why}. Fix it in the box office's safe "
+            f"(fleet studio), or: {how}")
+
+
+def boxoffice_cmd_look(cfg: Config, a) -> int:
+    if a.quiet:  # Hermes' fleet-boxoffice job: it says only what newly went wrong, once
+        try:
+            _, new = boxoffice_look(cfg)
+        except FleetError as e:
+            print(f"fleet: box office: {e}", file=sys.stderr)
+            return 0
+        for ch, p, why in new:
+            print(box_problem_line(ch, p, why))
+        return 0
+    look, _ = boxoffice_look(cfg)
+    if a.json:
+        print(json.dumps(look, indent=2, ensure_ascii=False))
+    else:
+        if not look["videos"] and not look["errors"]:
+            print("Nothing to read yet: set up a channel in the box office's safe (fleet studio), or with fleet boxoffice "
+                  "youtube|login (docs/operations/box-office.md)")
+        print(boxoffice_text(cfg))
+    for e in look["errors"]:
+        print(f"fleet: box office: {e}", file=sys.stderr)
+    return 1 if look["errors"] else 0
+
+
+def box_set_youtube(cfg: Config, ch: str, raw) -> str:
+    """Which YouTube channel is the channel's (checked with YouTube: 1 quota unit), or none ("")."""
+    if not str(raw or "").strip():
+        with boxoffice_locked(cfg):
+            d = load_boxoffice(cfg)
+            c = box_entry(d, ch)
+            had = c["youtube"].get("ref")
+            c["youtube"] = {}
+            for part in ("videos", "looked", "notes", "followers"):
+                c[part].pop("youtube", None)
+            save_boxoffice(cfg, d)
+        return f"the box office no longer reads the YouTube numbers of {ch}" + (f" ({had})" if had else "")
+    ref = youtube_ref(raw)
+    key = trends_key(cfg)
+    if not key:
+        raise FleetError("the box office reads YouTube with the trend looker's API key, and there is none yet: save it "
+                         "in the box office's safe, or run fleet trends key (docs/operations/trends.md)")
+    with boxoffice_locked(cfg):  # counted before the call, as YouTube counts a call that fails too
+        d = load_boxoffice(cfg)
+        if d["quota"]["day"] != quota_day():
+            d["quota"] = {"day": quota_day(), "units": 0}
+        d["quota"]["units"] += 1
+        save_boxoffice(cfg, d)
+    info = youtube_channel(key, ref)
+    with boxoffice_locked(cfg):
+        d = load_boxoffice(cfg)
+        c = box_entry(d, ch)
+        if c["youtube"].get("id") != info["id"]:  # another YouTube channel: its numbers start afresh
+            for part in ("videos", "looked", "notes", "followers"):
+                c[part].pop("youtube", None)
+        c["youtube"] = {"ref": ref, "id": info["id"], "title": info["title"], "uploads": info["uploads"], "set_at": now_iso()}
+        if info.get("followers") is not None:
+            c["followers"]["youtube"] = info["followers"]
+        save_boxoffice(cfg, d)
+    return (f"{ch} is \"{info['title']}\" ({ref}) on YouTube. The box office reads its numbers at its next look "
+            "(fleet boxoffice look reads them now)")
+
+
+def boxoffice_youtube(cfg: Config, a) -> int:
+    if len(a.args) != 2:
+        raise FleetError("fleet boxoffice youtube \"<channel>\" \"<@handle, or a link to the channel>\" (\"\" to forget it)")
+    print(box_set_youtube(cfg, pitch_channel(cfg, a.args[0]), a.args[1]))
+    return 0
+
+
+def box_platform(args: list, what: str) -> str:
+    p = (args[0] if len(args) == 1 else "").strip().lower()
+    if p not in PUBLISH_PLATFORMS:
+        raise FleetError(f"fleet boxoffice {what} youtube|tiktok|instagram --channel \"<channel>\"")
+    return p
+
+
+def boxoffice_login(cfg: Config, a) -> int:
+    p = box_platform(a.args, "login")
+    if p == "youtube":
+        raise FleetError("YouTube's numbers are public: no sign-in, only the channel's handle. "
+                         "fleet boxoffice youtube \"<channel>\" @handle")
+    if not a.channel:
+        raise FleetError("add --channel \"<channel>\": each channel has its own accounts")
+    ch = pitch_channel(cfg, a.channel)
+    acct = login_tiktok(cfg, a, ch, want=TIKTOK_LIST_SCOPE) if p == "tiktok" else login_instagram(cfg, a, ch)
+    acct.update(platform=p, channel=ch, connected_at=now_iso())
+    path = account_file(cfg, p, ch)
+    save_private(cfg, path, acct)
+    if p == "tiktok" and TIKTOK_LIST_SCOPE not in tiktok_scopes(acct):
+        raise FleetError(f"signed in, but TikTok did not let the box office read the videos ({TIKTOK_LIST_SCOPE}): add "
+                         "the Display API to your TikTok app, then sign in again")
+    print(f"Signed in: {BOX_WORDS[p]} for {ch} (kept in {path}). The box office reads its numbers at its next look; "
+          "publishing uses the same sign-in.")
+    return 0
+
+
+def box_forget(cfg: Config, p: str, ch: str) -> str:
+    """Forget a channel's sign-in on one platform (YouTube: its handle). The numbers already read stay."""
+    if p == "youtube":
+        return box_set_youtube(cfg, ch, "")
+    path = account_file(cfg, p, ch)
+    if not path.exists():
+        return f"there is no {BOX_WORDS[p]} sign-in for {ch} on this computer"
+    path.unlink()
+    with boxoffice_locked(cfg):
+        d = load_boxoffice(cfg)
+        box_entry(d, ch)["notes"].pop(p, None)
+        save_boxoffice(cfg, d)
+    return (f"forgot the {BOX_WORDS[p]} sign-in of {ch} on this computer: the box office stops reading its numbers there, and "
+            f"publishing to {BOX_WORDS[p]} for {ch} needs a new sign-in. To cut the app off at {BOX_WORDS[p]} too, remove "
+            "it in the account's settings there")
+
+
+def boxoffice_forget(cfg: Config, a) -> int:
+    p = box_platform(a.args, "forget")
+    if not a.channel:
+        raise FleetError("add --channel \"<channel>\"")
+    print(box_forget(cfg, p, pitch_channel(cfg, a.channel)))
+    return 0
+
+
+def cmd_boxoffice(cfg: Config, a) -> int:
+    return {"show": boxoffice_show, "look": boxoffice_cmd_look, "youtube": boxoffice_youtube, "login": boxoffice_login,
+            "forget": boxoffice_forget, "key": trends_set_key}[a.action](cfg, a)
+
+
+def box_ready_count(cfg: Config, d: dict) -> int:
+    return sum(1 for ch in plan_channels(cfg) for s in box_setup(cfg, d, ch).values() if s["ready"])
+
+
+def box_best(d: dict, now: float):
+    """The most watched video of the last seven days, of all channels and platforms."""
+    best = None
+    for c in d["channels"].values():
+        for p, vids in c["videos"].items():
+            for v in vids:
+                h = box_hours(v, now)
+                if 0 <= h <= 7 * 24 and isinstance(v.get("views"), int) and (best is None or v["views"] > best["views"]):
+                    best = {"channel": c["channel"], "platform": p, "title": v["title"], "views": v["views"],
+                            "url": v.get("url", ""), "hours": round(h, 1)}
+    return best
+
+
+def boxoffice_summary(cfg: Config) -> dict:
+    """The box office as the studio's lot shows it: its marquee (the week's most watched video), and
+    how many people queue (the views gained today)."""
+    try:
+        d = load_boxoffice(cfg)
+    except FleetError as e:
+        return {"boxoffice": {"error": str(e)[:300]}}
+    today = datetime.now().date().isoformat()
+    notes = [f"{BOX_WORDS[p]} for {c['channel']}: {n['text']}" for c in d["channels"].values() for p, n in sorted(c["notes"].items())]
+    return {"boxoffice": {
+        "last_look": d["looks"][-1]["at"] if d["looks"] else None, "ready": box_ready_count(cfg, d),
+        "of": len(PUBLISH_PLATFORMS) * len(plan_channels(cfg)), "every_hours": BOX_EVERY_HOURS,
+        "videos": sum(len(v) for c in d["channels"].values() for v in c["videos"].values()),
+        "today": sum(sum(c["days"].get(today, {}).values()) for c in d["channels"].values()),
+        "best": box_best(d, time.time()), "problems": len(notes), "note": notes[0][:300] if notes else ""}}
+
+
+def boxoffice_report(cfg: Config, since: float) -> dict:
+    """The box office's part of the daily report."""
+    try:
+        d = load_boxoffice(cfg)
+    except FleetError as e:
+        return {"error": str(e)}
+    looks = [x for x in d["looks"] if (parse_stamp(x.get("at")) or 0) >= since]
+    gained = {}
+    for x in looks:
+        for p, n in (x.get("gained") or {}).items():
+            if p in PUBLISH_PLATFORMS and box_count(n):
+                gained[p] = gained.get(p, 0) + box_count(n)
+    return {"ready": box_ready_count(cfg, d), "looks": len(looks), "gained": gained, "best": box_best(d, time.time()),
+            "problems": [f"{BOX_WORDS[p]} for {c['channel']}: {n['text']}" for c in d["channels"].values()
+                         for p, n in sorted(c["notes"].items())]}
+
+
+def boxoffice_snapshot(cfg: Config, writable: bool, local: bool, signing=None) -> dict:
+    """Everything the inside of the box office shows. The safe's part says only what is set up, never
+    a key or a token: they go in, and never come out."""
+    app = read_json(publish_dir(cfg) / "tiktok-app.json", {})
+    out = {"generated_at": now_iso(), "fleet_version": VERSION, "writable": writable, "local": local,
+           "every_hours": BOX_EVERY_HOURS, "young_hours": BOX_YOUNG_HOURS, "kept_in": str(publish_dir(cfg)),
+           "keys": {"youtube": bool(trends_key(cfg)),
+                    "tiktok_app": isinstance(app, dict) and bool(app.get("client_key")) and bool(app.get("client_secret"))},
+           "tiktok_redirect": f"http://127.0.0.1:{TIKTOK_PORT}/callback/"}
+    if signing:
+        out["signing_in"] = signing
+    try:
+        d = load_boxoffice(cfg)
+    except FleetError as e:
+        return dict(out, error=str(e)[:400])
+    pitched, now, chans = pitched_jobs(cfg), time.time(), []
+    for ch in plan_channels(cfg):
+        c = d["channels"].get(channel_key(ch)) or box_entry({"channels": {}}, ch)
+        a = box_analysis(c, pitched, now)
+        vids = a.pop("videos")
+        chans.append({"channel": ch, "on": made_on(cfg, ch), "setup": box_setup(cfg, d, ch), "notes": c["notes"],
+                      "followers": c["followers"], "looked": c["looked"], "days": box_days(c), "analysis": a,
+                      "lines": box_lines(a),
+                      "videos": {p: [v for v in vids if v["platform"] == p] for p in PUBLISH_PLATFORMS}})
+    out.update(channels=chans, last_look=d["looks"][-1]["at"] if d["looks"] else None,
+               looks=[{"at": x.get("at"), "units": int(number(x.get("units"), 0)),
+                       "videos": x.get("videos") if isinstance(x.get("videos"), dict) else {},
+                       "gained": x.get("gained") if isinstance(x.get("gained"), dict) else {},
+                       "errors": [str(e)[:300] for e in x.get("errors") or []][:4]} for x in reversed(d["looks"][-12:])],
+               quota={"used": d["quota"]["units"] if d["quota"]["day"] == quota_day() else 0, "most": BOX_YT_DAY_MAX},
+               best=box_best(d, now))
+    return out
+
+
+def boxoffice_zeppelin(cfg: Config) -> dict:
+    """What the zeppelin's analysis shows: for each channel, how its own videos do, from the box office."""
+    try:
+        d = load_boxoffice(cfg)
+    except FleetError as e:
+        return {"error": str(e)[:300]}
+    pitched, now, out = pitched_jobs(cfg), time.time(), []
+    for ch in plan_channels(cfg):
+        c = d["channels"].get(channel_key(ch))
+        ready = [p for p, s in box_setup(cfg, d, ch).items() if s["ready"]]
+        row = {"channel": ch, "on": made_on(cfg, ch), "ready": ready, "lines": [], "analysis": None, "notes": {}}
+        if c:
+            a = box_analysis(c, pitched, now)
+            a.pop("videos")
+            row.update(lines=box_lines(a), analysis=a, notes=c["notes"])
+        out.append(row)
+    return {"last_look": d["looks"][-1]["at"] if d["looks"] else None, "every_hours": BOX_EVERY_HOURS, "channels": out}
+
+
+class BoxSignIns:
+    """The TikTok sign-ins started from the box office's safe, one at a time. TikTok sends the browser
+    back to this computer (http://127.0.0.1:8741/callback/), where a sign-in waits up to 10 minutes."""
+
+    def __init__(self, cfg: Config):
+        self.cfg, self.lock, self.now = cfg, threading.Lock(), None
+
+    def start(self, channel: str) -> str:
+        with self.lock:
+            if self.now and not self.now["ended"]:
+                raise FleetError(f"a TikTok sign-in for {self.now['channel']} is open: finish it in its browser tab, "
+                                 "or wait 10 minutes")
+            st = self.now = {"channel": channel, "started": now_iso(), "ended": "", "url": "", "error": "", "said": ""}
+        shown = threading.Event()
+
+        def show(url: str) -> None:
+            st["url"] = url
+            shown.set()
+
+        def run() -> None:
+            try:
+                acct = login_tiktok(self.cfg, argparse.Namespace(port=0), channel, want=TIKTOK_LIST_SCOPE, show=show)
+                acct.update(platform="tiktok", channel=channel, connected_at=now_iso())
+                save_private(self.cfg, account_file(self.cfg, "tiktok", channel), acct)
+                if TIKTOK_LIST_SCOPE in tiktok_scopes(acct):
+                    st["said"] = f"signed in to TikTok for {channel}: the box office reads its numbers at its next look"
+                else:
+                    st["error"] = ("signed in, but TikTok did not let the box office read the videos (video.list): add "
+                                   "the Display API to your TikTok app, then sign in again")
+            except FleetError as e:
+                st["error"] = str(e)[:400]
+            except Exception as e:  # the studio goes on; the safe says what happened
+                st["error"] = f"{type(e).__name__}: {e}"[:400]
+            finally:
+                st["ended"] = now_iso()
+                shown.set()
+
+        threading.Thread(target=run, daemon=True).start()
+        shown.wait(15)
+        if st["error"] or not st["url"]:
+            raise FleetError(st["error"] or "the TikTok sign-in did not start; try again")
+        return st["url"]
+
+    def state(self):
+        with self.lock:
+            st = self.now
+        return {k: st[k] for k in ("channel", "started", "ended", "error", "said")} if st else None
+
+
+def box_secret(body: dict, name: str, what: str, most: int = 400) -> str:
+    v = body.get(name)
+    v = v.strip() if isinstance(v, str) else ""
+    if not v or re.search(r"\s", v) or len(v) > most:
+        raise FleetError(f"that does not look like {what}; nothing was saved")
+    return v
+
+
+def boxoffice_post(cfg: Config, body: dict, local: bool, signins=None) -> dict:
+    """One change from the box office's own page: a look now, or a key or a sign-in into its safe.
+    What goes into the safe is checked with its platform first when it can be, saved in
+    secrets_dir/publish (only you may read it), and never sent back."""
+    op = body.get("op")
+
+    def chan() -> str:
+        ch = body.get("channel")
+        if not isinstance(ch, str) or not ch.strip():
+            raise FleetError("which channel?")
+        return pitch_channel(cfg, ch)
+
+    if op == "look":
+        look, _ = boxoffice_look(cfg)
+        n = sum(look["videos"].values())
+        said = f"looked at {n} video{'' if n == 1 else 's'}" if look["videos"] else "nothing to read yet: set up a channel in the safe"
+        return {"ok": True, "said": said + ("; " + "; ".join(look["errors"][:3]) if look["errors"] else "")}
+    if op == "youtube-key":
+        k = box_secret(body, "key", "a YouTube API key", 200)
+        try:
+            youtube_data(k, "videoCategories", part="id", regionCode="US")  # 1 quota unit: does Google take it?
+        except FleetError as e:
+            raise FleetError(f"Google did not take the key, so nothing was saved: {e}") from None
+        save_private(cfg, trends_key_file(cfg), {"key": k})
+        return {"ok": True, "said": "saved the YouTube API key on this computer: the box office and the trend looker use it"}
+    if op == "youtube-channel":
+        return {"ok": True, "said": box_set_youtube(cfg, chan(), body.get("handle") if isinstance(body.get("handle"), str) else "")}
+    if op == "tiktok-app":
+        p = publish_dir(cfg) / "tiktok-app.json"
+        app = read_json(p, {})
+        app = app if isinstance(app, dict) else {}
+        for name, what in (("client_key", "a client key"), ("client_secret", "a client secret")):
+            if isinstance(body.get(name), str) and body[name].strip():  # an empty box keeps what is saved
+                app[name] = box_secret(body, name, what, 200)
+        if not (app.get("client_key") and app.get("client_secret")):
+            raise FleetError("give your TikTok app's client key and its client secret; nothing was saved")
+        save_private(cfg, p, app)
+        return {"ok": True, "said": "saved your TikTok app's client key and secret on this computer"}
+    if op == "tiktok-sign-in":
+        if not local or signins is None:
+            raise FleetError("TikTok sends the sign-in back to the computer that runs fleet studio: start it from the "
+                             "box office there")
+        ch = chan()
+        return {"ok": True, "url": signins.start(ch),
+                "said": f"the TikTok sign-in for {ch} is open in your browser: say yes there, then come back"}
+    if op == "instagram-token":
+        ch, token = chan(), box_secret(body, "token", "an Instagram access token", 1000)
+        try:
+            _, _, b = http_call("GET", api("instagram_api") + "/me?" + urlencode(
+                {"fields": "user_id,username", "access_token": token}), timeout=30)
+            me = json.loads(b)
+        except (FleetError, ValueError) as e:
+            raise FleetError(f"Instagram did not take the token, so nothing was saved: {e}") from None
+        user = (me.get("user_id") or me.get("id")) if isinstance(me, dict) else None
+        if not user:
+            raise FleetError("Instagram did not say which account the token is for, so nothing was saved")
+        path = account_file(cfg, "instagram", ch)
+        acct = read_json(path, {})
+        acct = acct if isinstance(acct, dict) else {}
+        acct.update(access_token=token, user_id=str(user), username=me.get("username"), refreshed_at=time.time(),
+                    platform="instagram", channel=ch, connected_at=now_iso())
+        save_private(cfg, path, acct)
+        who = f" (@{me['username']})" if me.get("username") else ""
+        return {"ok": True, "said": f"saved the Instagram token of {ch}{who} on this computer: the box office reads its "
+                                    "numbers at its next look, and publishing to Instagram uses it too"}
+    if op == "forget":
+        p = body.get("platform")
+        if p not in PUBLISH_PLATFORMS:
+            raise FleetError("forget which? youtube, tiktok or instagram")
+        return {"ok": True, "said": box_forget(cfg, p, chan())}
+    raise FleetError("which change? look, youtube-key, youtube-channel, tiktok-app, tiktok-sign-in, instagram-token or forget")
+
+
 # --------------------------------------------------------------------------- maintenance
 
 def cmd_list(cfg: Config, a) -> int:
@@ -5813,12 +6896,13 @@ CRON_SCRIPTS = {  # the no-agent scripts in the director profile's scripts/ fold
     "fleet_report.py": ["report"],
     "fleet_plan.py": ["plan", "run", "--quiet"],
     "fleet_trends.py": ["trends", "look", "--wake"],  # before the fleet-trends agent job: what to pitch
+    "fleet_boxoffice.py": ["boxoffice", "look", "--quiet"],
 }
 WEEK_PLAN_PROMPT = (
     "Plan next week's videos for the owner to approve. Follow \"Plan a week ahead\" in the fleet-ops skill: run "
     "`fleet plan slots --week next --json`, give each open slot a new topic that suits its channel (a title and a "
     "brief of two or three sentences; `fleet plan show --week all --json` lists the topics already planned, so none "
-    "repeats), write them as a JSON list to ~/fleet-plan-next.json and run `fleet plan import ~/fleet-plan-next.json`. "
+    "repeats; `fleet boxoffice` says what works on each channel, so lean toward it), write them as a JSON list to ~/fleet-plan-next.json and run `fleet plan import ~/fleet-plan-next.json`. "
     "Then send the owner the plan as `fleet plan show --week next` prints it, and say how to answer: \"approve all\", "
     "\"approve 3-5\", \"reject 4\", or a change such as \"4: make it about Jupiter\". Do not approve anything "
     "yourself. If there is no open slot, say so in one line.")
@@ -6056,6 +7140,7 @@ def cmd_hermes_cron(cfg: Config, a) -> int:
         ("fleet-pull", ["every 30m", "--no-agent", "--script", "fleet_pull.py"]),
         ("fleet-report", ["0 9 * * *", "--no-agent", "--script", "fleet_report.py"]),
         ("fleet-plan", ["every 1h", "--no-agent", "--script", "fleet_plan.py"]),
+        ("fleet-boxoffice", [f"every {BOX_EVERY_HOURS}h", "--no-agent", "--script", "fleet_boxoffice.py"]),
         ("fleet-week-plan", ["0 10 * * 0", WEEK_PLAN_PROMPT, "--skill", "fleet-ops", "--workdir", REPO_ROOT.as_posix()]),
         # The trend looker: Hermes only wakes when its script finds something new and rising.
         ("fleet-trends", [f"0 {','.join(map(str, TRENDS_AT))} * * *", TRENDS_PROMPT, "--script", "fleet_trends.py", "--skill", "fleet-ops",
@@ -6234,7 +7319,7 @@ def studio_snapshot(cfg: Config, every: int) -> dict:
         screenings = []
     return dict({"generated_at": now_iso(), "every": every, "fleet_version": VERSION, "nodes": out,
                  "screenings": screenings, "lab": lab_summary(cfg), "relays": relay_summary(cfg)},
-                **studio_ideas(cfg), **studio_trends(cfg))
+                **studio_ideas(cfg), **studio_trends(cfg), **boxoffice_summary(cfg))
 
 
 # The screening room: the finished videos `fleet pull` collected, which the studio plays from
@@ -6780,10 +7865,11 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
 
 
 def zeppelin_snapshot(cfg: Config, writable: bool) -> dict:
-    """Everything the inside of the zeppelin shows: the trend looker, and when Hermes sends it."""
+    """Everything the inside of the zeppelin shows: the trend looker, when Hermes sends it, and its
+    analysis: how each channel's own videos do, from the box office."""
     return dict(studio_trends(cfg, more=True), generated_at=now_iso(), fleet_version=VERSION, writable=writable,
                 at_hours=list(TRENDS_AT), units=TRENDS_UNITS, search_hours=TRENDS_HOURS, pitch_hours=TRENDS_PITCH_HOURS,
-                quiet_hours=TRENDS_QUIET_HOURS)
+                quiet_hours=TRENDS_QUIET_HOURS, analysis=boxoffice_zeppelin(cfg))
 
 
 QUIET_LOCK = threading.Lock()  # contextlib.redirect_stdout swaps sys.stdout for the whole process: one at a time
@@ -6830,9 +7916,9 @@ def studio_page_html() -> bytes:
 
 def studio_files() -> dict:
     """What the studio serves, by path: the board, the pixel lot, the lab, the stages' insides, the
-    zeppelin's, the scripts they share, marked live so that they ask this computer for the fleet instead of showing
-    their example lot, and the sounds of the pixel lot, the lab and the stages (Lumina SFX,
-    sounds/CREDITS.md)."""
+    zeppelin's and the box office's, the scripts they share, marked live so that they ask this
+    computer for the fleet instead of showing their example lot, and the sounds of the pixel lot,
+    the lab and the stages (Lumina SFX, sounds/CREDITS.md)."""
     html, js = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
     board = studio_page_html()
     data = b"window.FLEET_STUDIO_LIVE = true;\n" + (STUDIO_DIR / "studio-data.js").read_bytes()
@@ -6841,6 +7927,7 @@ def studio_files() -> dict:
              "/lab.html": ((STUDIO_DIR / "lab.html").read_bytes(), html),
              "/stage.html": ((STUDIO_DIR / "stage.html").read_bytes(), html),
              "/zeppelin.html": ((STUDIO_DIR / "zeppelin.html").read_bytes(), html),
+             "/boxoffice.html": ((STUDIO_DIR / "boxoffice.html").read_bytes(), html),
              "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js)}
     for place in ("lot", "lab", "stage"):
         for f in sorted((STUDIO_DIR / "sounds").glob(f"{place}-*.mp3")):
@@ -6862,11 +7949,13 @@ def studio_host_ok(host: str, allowed: set) -> bool:
 LAB_POST_MAX = 1_000_000  # bytes: a skill's text and more
 
 
-def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None, desk=None, cfg=None, looks=None):
+def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None, desk=None, cfg=None, looks=None,
+                   signins=None):
     """The studio's answers. It reads for the board and the lot. Only the lab and the insides of
-    the stages and of the zeppelin write: the lab's changes, the line to Hermes, a stage's video
-    deletes and the answers to pitches come as JSON posts from their own pages, with the key they
-    got from this computer (studio_post_ok)."""
+    the stages, the zeppelin and the box office write: the lab's changes, the line to Hermes, a
+    stage's video deletes, the answers to pitches, and the box office's look and the keys and
+    sign-ins of its safe come as JSON posts from their own pages, with the key they got from this
+    computer (studio_post_ok). What goes into the safe never comes out of it."""
     from http.server import BaseHTTPRequestHandler
 
     class Handler(BaseHTTPRequestHandler):
@@ -6926,6 +8015,12 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                 if self.local() and desk is not None:
                     out["key"] = desk.key
                 return self.json(200, out)
+            if path == "/api/boxoffice" and cfg is not None:
+                out = boxoffice_snapshot(cfg, desk is not None and (self.local() or self.keyed()), self.local(),
+                                         signins.state() if signins is not None else None)
+                if self.local() and desk is not None:
+                    out["key"] = desk.key
+                return self.json(200, out)
             if path == "/api/hermes/events" and desk is not None and desk.link is not None:
                 q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
                 after = int(number((q.get("after") or ["0"])[0], 0))
@@ -6976,6 +8071,8 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                     return self.json(200, stage_post(cfg, looks, body))
                 if path == "/api/zeppelin":
                     return self.json(200, zeppelin_post(cfg, body))
+                if path == "/api/boxoffice":
+                    return self.json(200, boxoffice_post(cfg, body, self.local(), signins))
                 link = desk.link
                 if path.startswith("/api/hermes/") and link is None:
                     return self.json(409, {"error": "Hermes is not installed on this computer"})
@@ -7790,7 +8887,7 @@ def cmd_studio(cfg: Config, a) -> int:
     else:
         host, allowed, shown = "127.0.0.1", LOOPBACK_NAMES, "127.0.0.1"
     desk = LabDesk(cfg, {"127.0.0.1", "::1", host})
-    looks = StageLooks(cfg)
+    looks, signins = StageLooks(cfg), BoxSignIns(cfg)
     lock, stop = threading.Lock(), threading.Event()
     state = {"snapshot": {"generated_at": None, "every": a.every, "fleet_version": VERSION,
                           "nodes": [dict(studio_base(n), pending=True) for n in cfg.nodes.values() if n.enabled]}}
@@ -7809,21 +8906,24 @@ def cmd_studio(cfg: Config, a) -> int:
 
     try:
         srv = studio_server(host, a.port, studio_handler(studio_files(), state, lock, allowed, cfg.results_dir,
-                                                         desk, cfg, looks))
+                                                         desk, cfg, looks, signins))
     except OSError as e:
         raise FleetError(f"cannot open the studio on {host}:{a.port} ({e.strerror or e}). "
                          f"Another program may use that port: pick another with --port") from None
     threading.Thread(target=look, daemon=True).start()
     url = f"http://{shown}:{srv.server_address[1]}/"
     print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
-          f"It looks at the VPSs every {a.every} seconds. Only three places change anything, and only\n"
+          f"It looks at the VPSs every {a.every} seconds. Only four places change anything, and only\n"
           "from this computer: the lab (what the next jobs get), the inside of a stage, where you\n"
           "can delete a video (its VPS lets it go once this computer has it, and this computer keeps\n"
-          f"its copy in a bin for {BIN_DAYS} days), and the zeppelin, where you answer Hermes' pitches.", flush=True)
+          f"its copy in a bin for {BIN_DAYS} days), the zeppelin, where you answer Hermes' pitches, and\n"
+          "the box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with.", flush=True)
     if a.tailnet:
-        print(f"To use the lab, the stages' insides and the zeppelin on another of your devices, open {url}lab.html#key={desk.key}\n"
+        print("To use the lab, the stages' insides, the zeppelin and the box office on another of your\n"
+              f"devices, open {url}lab.html#key={desk.key}\n"
               "and go on from there. Keep that address to yourself: it lets the device change the lab,\n"
-              "delete videos, answer pitches and talk to Hermes (it works until the studio stops).", flush=True)
+              "delete videos, answer pitches, fill the box office's safe and talk to Hermes (it works\n"
+              "until the studio stops).", flush=True)
     print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser
@@ -8029,6 +9129,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--ig-user-id", help="with --login instagram, if Instagram does not say which account it is")
     s.add_argument("--port", type=int, default=0, help="with --login: the port the sign-in comes back to")
     s.add_argument("--accounts", action="store_true", help="list the signed-in accounts")
+    s = sp.add_parser("boxoffice", help="the box office: how each channel's own videos do on YouTube, TikTok and "
+                                        "Instagram, and what works there")
+    s.add_argument("action", nargs="?", default="show", choices=["show", "look", "youtube", "login", "forget", "key"],
+                   help="show (the default); look: read the numbers now; youtube CHANNEL HANDLE: the channel's YouTube "
+                        "handle or link (\"\" to forget it); login tiktok|instagram: sign a channel in to read its "
+                        "videos; forget youtube|tiktok|instagram: forget a channel's sign-in; key: the YouTube API key")
+    s.add_argument("args", nargs="*", metavar="CHANNEL|PLATFORM|HANDLE")
+    s.add_argument("--channel", help="show, login, forget: the channel")
+    s.add_argument("--port", type=int, default=0, help="login tiktok: the port the sign-in comes back to")
+    s.add_argument("--ig-user-id", help="login instagram, if Instagram does not say which account it is")
+    s.add_argument("--quiet", action="store_true", help="look: print only what newly went wrong (Hermes' job)")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("report", help="the daily report: what was made, what went wrong, what needs you")
     s.add_argument("--hours", type=float, default=24.0, help="how far back to look (default: %(default)s)")
     s.add_argument("--json", action="store_true")
@@ -8089,7 +9201,7 @@ COMMANDS = {
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
-    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "studio": cmd_studio,
+    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "studio": cmd_studio,
     "exec": cmd_exec,
     "sync": cmd_sync, "restart": cmd_restart, "reboot": cmd_reboot, "bootstrap": cmd_bootstrap,
     "lockdown": cmd_lockdown, "provider": cmd_provider, "skills": cmd_skills, "secrets": cmd_secrets, "ssh-config": cmd_ssh_config,
@@ -8148,6 +9260,8 @@ def parse_cli(argv: list) -> argparse.Namespace:
         argv = argv[:i + 1] + words_first(argv[i + 1:], {"--dry-run", "--anyway", "--json", "-h", "--help"})
     if i is not None and argv[i] == "videos":
         argv = argv[:i + 1] + words_first(argv[i + 1:], {"--yes", "--empty", "--json", "-h", "--help"})
+    if i is not None and argv[i] == "boxoffice":
+        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--quiet", "--json", "-h", "--help"})
     a = build_parser().parse_args(argv)
     if a.cmd == "exec":
         a.command = command

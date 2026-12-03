@@ -12,7 +12,7 @@ happened. Hermes runs on a model you choose from another provider, not on Claude
 
 ## How it fits together
 
-![You tell Hermes "go 3" on Telegram or in the terminal. Hermes, on your home PC, directs the fleet with the fleet command, the studio and the lab, and keeps all the videos. A private Tailscale road, SSH only, takes the jobs out to five Hostinger VPSs and brings the videos back; the VPSs never meet. On each VPS, Claude Code makes one channel's videos on its own account, with your PC on or off. Above it all, the trend looker's zeppelin watches what rises on YouTube in each niche: Hermes pitches, you say go.](docs/assets/readme/structure.png)
+![You tell Hermes "go 3" on Telegram or in the terminal. Hermes, on your home PC, directs the fleet with the fleet command, the studio and the lab, and keeps all the videos. A private Tailscale road, SSH only, takes the jobs out to five Hostinger VPSs and brings the videos back; the VPSs never meet. On each VPS, Claude Code makes one channel's videos on its own account, with your PC on or off. Above it all, the trend looker's zeppelin watches what rises on YouTube in each niche: Hermes pitches, you say go. Beside it, the box office's ticket reads your own videos' views on YouTube, TikTok and Instagram, and works out what works on each channel.](docs/assets/readme/structure.png)
 
 1. **You** ask Hermes for videos, in plain words: *"Make three shorts for Space Facts:
    Saturn's rings, Europa's ocean and the Kuiper belt."*
@@ -31,6 +31,10 @@ happened. Hermes runs on a model you choose from another provider, not on Claude
 6. **The trend looker**, the zeppelin, looks three times a day at what rises on YouTube
    in each channel's niche. When a video takes off, Hermes pitches you one of your own on
    the subject. Nothing is made until you say *go*.
+7. **The box office**, the cinema next to the lot, counts every 3 hours how each
+   channel's own videos do on YouTube, TikTok and Instagram, through each platform's
+   official API. It works out what works on each channel, and Hermes leans on it when it
+   pitches and when it plans the week.
 
 ## The interface
 
@@ -49,6 +53,7 @@ Hermes runs the commands for you and reports back:
 | *"Collect the finished videos."* | `fleet pull` |
 | *"Plan next week."* then *"Approve all."* | `fleet plan`, then `fleet plan approve all` |
 | *"Go 3."* or *"Shift 3."* | `fleet trends go 3` or `fleet trends shift 3` |
+| *"What works on Space Facts?"* | `fleet boxoffice --channel "Space Facts"` |
 | *"Put that video on YouTube and TikTok."* | `fleet publish vps1 <job-id> --to youtube,tiktok` |
 
 For anything that changes a server or moves work to another VPS, Hermes says what it
@@ -96,7 +101,7 @@ something real: click a person to see the real value behind them. The light foll
 clock, the seasons and the weather change, and with sound on you hear a slate clap when
 a job starts and a chime when a video is done.
 
-<p align="center"><img src="docs/assets/studio-pixel.png" width="88%" alt="The pixel lot: the five sound stages around the director's office, the crews at work, the lab's dome and the zeppelin over the lot."></p>
+<p align="center"><img src="docs/assets/studio-pixel.png" width="88%" alt="The pixel lot: the five sound stages around the director's office, the crews at work, the lab's dome, the zeppelin over the lot, and the box office across the boulevard with its queue."></p>
 
 **Inside a stage** is the room where one VPS makes its videos: every video it made,
 where each one is and how big, the VPS's memory and disk, and buttons to watch, pull or
@@ -116,21 +121,33 @@ channel's niche, and answer Hermes' pitches with one button: **Go** makes the vi
 on its VPS, **Go and shift the day** also turns today's other videos to the trend, and
 **Drop** lets it go.
 
-<p align="center"><img src="docs/assets/zeppelin.png" width="88%" alt="Inside the zeppelin: the gondola with the trend board, the pitch table and the windows on the sky, and a pitch that waits for an answer."></p>
+<p align="center"><img src="docs/assets/zeppelin.png" width="88%" alt="Inside the zeppelin: the gondola with the trend board, the ticker, the pitch table and the windows on the sky, and a pitch that waits for an answer, with what the box office says works on its channel."></p>
+
+**The box office** is the cinema across the boulevard, next to the lot. Its marquee shows
+the week's most watched video, and its queue grows with the day's new views. Inside, you
+see how each channel's own videos do on YouTube, TikTok and Instagram, and what works:
+each video against a typical one of its channel, the words in titles that do better or
+worse, and how the videos from trend pitches did. Its safe takes the keys and sign-ins it
+reads with. They go in, and never come back out: not to the page, not to Hermes, not to
+a VPS.
+
+<p align="center"><img src="docs/assets/boxoffice.png" width="88%" alt="Inside the box office: a pixel-art cinema lobby with the now showing board, the chart of the views, the ticket booth, the queue and the safe in the wall, and each channel's numbers on YouTube, TikTok and Instagram beside it."></p>
 
 Each room has its own way in. A stage closes on its clapperboard, with the stage's
 number, its VPS and its channels, and claps before the doors open. The zeppelin takes you
-up through the clouds to a brass porthole. The lab seals you in behind blast doors.
+up through the clouds to a brass porthole. The box office closes its red curtains and
+tears your ticket. The lab seals you in behind blast doors.
 
 <table>
   <tr>
     <td><img src="docs/assets/way-in-stage.png" alt="The way into stage 2: its clapperboard in the stage's blue, with STAGE 2, VPS2 and the channel History, and the words Quiet on the set."></td>
     <td><img src="docs/assets/way-in-zeppelin.png" alt="Boarding the zeppelin: clouds, a brass porthole, the name plate THE TREND LOOKER and an altimeter at 1200 feet."></td>
+    <td><img src="docs/assets/way-in-boxoffice.png" alt="The way into the box office: red curtains and a ticket that says ADMIT ONE, HERMES FLEET STUDIO, THE BOX OFFICE, and the words Tickets, please."></td>
   </tr>
 </table>
 
-The board and the lot only watch. The lab, a stage's inside and the zeppelin change
-things, and only from your PC, or from a device you gave the lab's key. See
+The board and the lot only watch. The lab, a stage's inside, the zeppelin and the box
+office change things, and only from your PC, or from a device you gave the lab's key. See
 [The studio](https://coffeetimegx.github.io/hermes-fleet/operations/studio/). To look
 around without a fleet, open `home/studio/pixel.html` from this repository in your
 browser: it shows an example lot.
@@ -150,6 +167,9 @@ browser: it shows an example lot.
   you approve them.
 - **Nothing unpulled is ever deleted.** A VPS lets go of a video only once your PC has
   it, and your PC keeps a deleted video in a bin for 30 days.
+- **Your own numbers, read the official way.** The box office reads your channels' views
+  only through the YouTube, TikTok and Instagram APIs, with your own key and sign-ins, and
+  never posts.
 
 ## Quick start
 
@@ -174,7 +194,7 @@ Hermes' model and Telegram, Tailscale, the five VPSs, and a first test job on ea
 | Folder | What it holds |
 | --- | --- |
 | `home/` | What runs on your PC: the `fleet` command, the installers, Hermes' `SOUL.md` and its two fleet skills, and templates for your settings and secrets. |
-| `home/studio/` | The studio's pages: the board, the pixel lot, the lab, the stages' insides and the zeppelin, with their sounds. Each is one file with no build step, and each opens as an example from the repository. |
+| `home/studio/` | The studio's pages: the board, the pixel lot, the lab, the stages' insides, the zeppelin and the box office, with their sounds. Each is one file with no build step, and each opens as an example from the repository. |
 | `vps/` | What runs on a VPS: the setup and lockdown scripts, the job worker and the Claude Code provider. `fleet` copies this folder to each VPS. |
 | `jobs/examples/` | Example jobs. |
 | `docs/` | The documentation site. |
