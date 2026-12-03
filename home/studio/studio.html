@@ -556,6 +556,17 @@ body.replaying .lot { filter: sepia(0.22); }
         </svg>
         The lab
       </a>
+      <a class="switch" href="zeppelin.html" id="to-zeppelin" title="The zeppelin: what rises on YouTube in your channels' niches, and Hermes' pitches, to answer go, shift or drop">
+        <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="2" y="1" width="5" height="1" fill="currentColor"/>
+          <rect x="1" y="2" width="8" height="3" fill="currentColor"/>
+          <rect x="2" y="5" width="5" height="1" fill="currentColor"/>
+          <rect x="0" y="1" width="1" height="2" fill="currentColor"/><rect x="0" y="4" width="1" height="2" fill="currentColor"/>
+          <rect x="4" y="6" width="1" height="1" fill="currentColor"/><rect x="3" y="7" width="3" height="1" fill="currentColor"/>
+          <rect x="2" y="4" width="6" height="1" fill="var(--rolling)"/>
+        </svg>
+        The zeppelin
+      </a>
       <p class="looked" id="looked">Looking at the lot…</p>
     </div>
     <div class="board" id="board"></div>
@@ -991,14 +1002,21 @@ body.replaying .lot { filter: sepia(0.22); }
     e.preventDefault();
     window.FleetAirlock.enter({ href: "lab.html", from: "board" });
   });
-  // Into a stage the same way, in its colour: its videos, what it makes, its disk and memory (stage.html).
+  // Up into the zeppelin: clouds and a porthole (airlock.js), over the board.
+  const toZep = document.getElementById("to-zeppelin");
+  if (toZep && window.FleetAirlock && window.FleetAirlock.zeppelinLook) toZep.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.FleetAirlock.enter({ href: "zeppelin.html", from: "board", look: window.FleetAirlock.zeppelinLook() });
+  });
+  // Into a stage through an iris and a clapperboard: its videos, what it makes, its disk and memory (stage.html).
   document.addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a.inside");
     const AL = window.FleetAirlock;
     if (!a || !AL || !AL.stageLook || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    const no = a.dataset.no, name = a.dataset.vps;
-    AL.enter({ href: a.getAttribute("href"), from: "board", look: AL.stageLook(no, name, FS.stageHue(no)) });
+    const no = a.dataset.no, name = a.dataset.vps, node = ((snap && snap.nodes) || []).find((n) => n.name === name);
+    AL.enter({ href: a.getAttribute("href"), from: "board", look: AL.stageLook(no, name, FS.stageHue(no), node && node.channels) });
   });
 })();
 </script>

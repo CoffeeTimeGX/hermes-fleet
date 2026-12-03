@@ -337,7 +337,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     const t = Date.now(), iso = (min) => new Date(t - min * 60000).toISOString();
     const part = (o) => Object.assign({ on: true, only: [], except: [], updated: iso(600) }, o);
     return {
-      example: true, generated_at: iso(0), fleet_version: "1.12.0", file: "lab/lab.json", writable: true, profile: "director",
+      example: true, generated_at: iso(0), fleet_version: "1.13.0", file: "lab/lab.json", writable: true, profile: "director",
       tools: CLAUDE_TOOLS.map(([name, about]) => ({ name, about })),
       vps_skills: [{ name: "lumina-sfx", about: "Sound effects made offline: ambience, foley, clicks, impacts, animals, weather, as WAV files", tag: "v1.5.0" }],
       parts: [
@@ -2305,7 +2305,9 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     else if (AL) AL.arrive("lab", doors);
     if (!LIVE) sys("This is the example lab. Say something to hear the recording.");
     openTab("hermes");
-    voiceNote();
+    // The browser is asked where it turns speech into words only when you first press Talk: some
+    // browsers show SpeechRecognition.available but cannot answer it, and close the whole page.
+    if (!SR) { voice.where = "none"; $("h-mic").hidden = true; }
     if (LIVE) { setInterval(refresh, 10000); pollEvents(); }
   })();
 })();

@@ -1,21 +1,45 @@
-/* Hermes Fleet Studio: the airlock between the pixel lot (or the board) and a room: the lab, or
-   the inside of a stage. Going in, the lot dives into the room's door, two blast doors slam shut,
-   a scan checks you and lets you in, then the doors open on a dark room that powers up. Going
-   out, the doors seal and the lot opens again around the room's door. Any key or click skips
-   it. With reduced motion it is a short fade. Its sounds play only when the lot's sound is on
-   (the "Sound on" button on the pixel lot), and they are made here, nothing is loaded.
-   The doors wear the room's look: LAB in green on hazard stripes for the lab, a stage's number
-   in its own colour for a stage (stageLook). The room opens in the same page, in a frame over
-   the lot or the board, so nothing reloads: full screen stays, and the doors show in it. Full
-   screen belongs to the page around: the room asks it, and hears when it changes. Back closes
-   the room. Where no frame can open, the room opens as a page of its own (lab.html#enter,
-   stage.html?vps=vps2#enter), as from a link opened in a new tab.
-   Used by pixel.html, the board, lab.html and stage.html; it needs nothing else and works from a
-   plain file too. */
+/* Hermes Fleet Studio: the way between the pixel lot (or the board) and a room: the lab, the
+   inside of a stage, or the zeppelin's gondola. Each room has its own way in and out.
+   - The lab: the lot dives into its door, two blast doors slam shut, a scan checks you and lets
+     you in, then the doors open on a dark room that powers up. Going out, the doors seal and the
+     lot opens again around the lab's door.
+   - A stage: the lot dives into the stage's door while an iris closes on it, as at the end of an
+     old film. A clapperboard comes down with the stage's number and its VPS in big letters, claps,
+     and the iris opens on the stage as its lights come on. Going out: cut, the iris closes, the
+     clapperboard claps the wrap, and the iris opens on the lot around the stage's door.
+   - The zeppelin: the lot dives toward the gondola as clouds roll up, a brass porthole comes in
+     with the looker's nameplate and an altimeter, the bell rings all aboard, and the porthole opens
+     wide on the gondola. Going out, the porthole closes, the altimeter winds down, and the clouds
+     lift off the lot around the zeppelin.
+   Any key or click skips it. With reduced motion it is a short fade. Its sounds play only when the
+   lot's sound is on (the "Sound on" button on the pixel lot), and they are made here, nothing is
+   loaded. The room opens in the same page, in a frame over the lot or the board, so nothing
+   reloads: full screen stays, and the way in shows in it. Full screen belongs to the page around:
+   the room asks it, and hears when it changes. Back closes the room. Where no frame can open, the
+   room opens as a page of its own (lab.html#enter, stage.html?vps=vps2#enter, zeppelin.html#enter),
+   as from a link opened in a new tab.
+   Used by pixel.html, the board, lab.html, stage.html and zeppelin.html; it needs nothing else and
+   works from a plain file too. */
 (function () {
   "use strict";
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const ease = { in: (k) => k * k * k, out: (k) => 1 - Math.pow(1 - k, 3), io: (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+    back: (k) => 1 + 2.4 * Math.pow(k - 1, 3) + 1.4 * Math.pow(k - 1, 2) };
+  // step(k) for k from 0 to 1, frame by frame, over ms. It stops early, false, once stop() says so.
+  function tween(ms, step, stop) {
+    return new Promise((done) => {
+      const t0 = performance.now();
+      const f = (now) => {
+        if (stop && stop()) { done(false); return; }
+        const k = Math.min(1, Math.max(0, (now - t0) / ms));
+        step(k);
+        if (k >= 1) done(true); else requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+    });
+  }
+  function hashN(n) { n = Math.imul((n | 0) ^ ((n | 0) >>> 16), 0x45d9f3b); n = Math.imul(n ^ (n >>> 16), 0x45d9f3b); return (n ^ (n >>> 16)) >>> 0; }
 
   // ---------------------------------------------------------------- the look
   const CSS = `
@@ -37,16 +61,16 @@
 .al-r { right: 0; transform: translateX(101%); box-shadow: inset 10px 0 0 #2a3136; }
 .airlock.shut .al-l, .airlock.shut .al-r { transform: none; }
 .airlock.opening .al-l, .airlock.opening .al-r { transition: transform .8s cubic-bezier(.45,0,.2,1); }
-.al-stripe { position: absolute; top: 0; bottom: 0; width: 34px; background: repeating-linear-gradient(-45deg, var(--al-stripe, #f2c230) 0 16px, #26241f 16px 32px); }
+.al-stripe { position: absolute; top: 0; bottom: 0; width: 34px; background: repeating-linear-gradient(-45deg, #f2c230 0 16px, #26241f 16px 32px); }
 .al-l .al-stripe { right: 10px; } .al-r .al-stripe { left: 10px; }
 .al-band { position: absolute; left: 0; right: 0; height: 22px; background: repeating-linear-gradient(90deg, #2a3136 0 6px, #3a444a 6px 12px); }
 .al-band.t { top: 14%; } .al-band.b { bottom: 14%; }
 .al-emblem { position: absolute; top: 50%; width: 260px; height: 260px; margin-top: -130px; border-radius: 50%;
-  background: conic-gradient(var(--al-stripe, #f2c230) 0 12.5%, #26241f 0 25%, var(--al-stripe, #f2c230) 0 37.5%, #26241f 0 50%, var(--al-stripe, #f2c230) 0 62.5%, #26241f 0 75%, var(--al-stripe, #f2c230) 0 87.5%, #26241f 0);
+  background: conic-gradient(#f2c230 0 12.5%, #26241f 0 25%, #f2c230 0 37.5%, #26241f 0 50%, #f2c230 0 62.5%, #26241f 0 75%, #f2c230 0 87.5%, #26241f 0);
   box-shadow: 0 0 0 8px #2a3136; }
 .al-l .al-emblem { right: -130px; } .al-r .al-emblem { left: -130px; }
 .al-emblem::after { content: ""; position: absolute; inset: 26px; border-radius: 50%; background: #1b2226; box-shadow: inset 0 0 0 4px #3a444a; }
-.al-word { position: absolute; top: 50%; z-index: 1; font: 700 64px/1 "Pixelify Sans", "Courier New", monospace; color: var(--al-ink, #7dffb0); letter-spacing: .06em; text-shadow: 0 0 14px var(--al-ink, rgba(125,255,176,.55)); white-space: nowrap; }
+.al-word { position: absolute; top: 50%; z-index: 1; font: 700 64px/1 "Pixelify Sans", "Courier New", monospace; color: #7dffb0; letter-spacing: .06em; text-shadow: 0 0 14px rgba(125,255,176,.55); white-space: nowrap; }
 .al-l .al-word { right: 0; transform: translate(50%, -50%); } .al-r .al-word { left: 0; transform: translate(-50%, -50%); }
 .al-bolt { position: absolute; left: 50%; width: 96px; height: 20px; margin-left: -48px; z-index: 2; background: linear-gradient(180deg, #c7d0d5 0 30%, #8e999f 30% 70%, #5b666c 70%); border: 2px solid #20272b; transform: translateX(64px); opacity: 0; transition: transform .12s steps(3), opacity .1s; }
 .airlock.locked .al-bolt { transform: none; opacity: 1; }
@@ -54,9 +78,13 @@
 .al-bolt.b2, .al-bolt.b4 { transition-delay: .07s; }
 .al-plate { position: absolute; left: 50%; bottom: 7%; z-index: 3; transform: translateX(-50%); min-width: min(440px, 86vw); padding: 12px 18px 14px; background: #0c1114; border: 3px solid #3a444a; box-shadow: 0 0 0 3px #0c1114, 0 0 32px rgba(0,0,0,.6); text-align: center; opacity: 0; transition: opacity .15s; }
 .airlock.locked .al-plate { opacity: 1; }
-.al-say { font: 700 22px/1.1 "Pixelify Sans", "Courier New", monospace; letter-spacing: .12em; color: #ffcf4a; text-transform: uppercase; }
+.al-say { margin: 0; font: 700 22px/1.1 "Pixelify Sans", "Courier New", monospace; letter-spacing: .12em; color: #ffcf4a; text-transform: uppercase; }
 .al-say.ok { color: #7dffb0; text-shadow: 0 0 12px rgba(125,255,176,.6); }
-.al-sub { margin-top: 6px; font: 500 12px/1.2 "IBM Plex Mono", ui-monospace, Consolas, monospace; color: #93a3ab; }
+.al-say canvas { display: block; margin: 2px auto; image-rendering: pixelated; }
+.al-say.ok canvas { filter: drop-shadow(0 0 6px rgba(125,255,176,.6)); }
+.al-film .al-say.ok canvas, .al-sky .al-say.ok canvas { filter: none; }
+.al-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.al-sub { margin: 6px 0 0; font: 500 12px/1.3 "IBM Plex Mono", ui-monospace, Consolas, monospace; color: #93a3ab; }
 .al-bar { display: flex; gap: 3px; margin-top: 10px; height: 10px; }
 .al-bar i { flex: 1; background: #1f2a2f; }
 .al-bar i.on { background: #7dffb0; box-shadow: 0 0 6px rgba(125,255,176,.7); }
@@ -67,21 +95,40 @@
 .al-beacon.l { left: 18px; } .al-beacon.r { right: 18px; }
 .airlock.locked .al-beacon { opacity: 1; animation: al-spin .6s linear infinite; box-shadow: 0 0 26px 6px rgba(255,179,0,.45); }
 @keyframes al-spin { to { transform: rotate(1turn); } }
-.airlock.shake { animation: al-shake .3s steps(6) 1; }
+.airlock.shake, .airlock.jolt { animation: al-shake .3s steps(6) 1; }
 @keyframes al-shake { 0% { transform: translate(0,0); } 20% { transform: translate(-7px,3px); } 40% { transform: translate(6px,-4px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } 100% { transform: translate(0,0); } }
 .al-steam { position: absolute; left: 50%; bottom: -40px; z-index: 2; width: 0; height: 0; }
 .al-steam i { position: absolute; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(circle, rgba(235,242,245,.9) 0 30%, rgba(235,242,245,.35) 55%, rgba(235,242,245,0) 70%); opacity: 0; }
 .airlock.venting .al-steam i { animation: al-puff 1.1s ease-out forwards; }
 .al-steam i:nth-child(2) { animation-delay: .08s !important; } .al-steam i:nth-child(3) { animation-delay: .16s !important; } .al-steam i:nth-child(4) { animation-delay: .05s !important; }
 @keyframes al-puff { 0% { opacity: .95; transform: translate(0,0) scale(.4); } 100% { opacity: 0; transform: translate(var(--dx), -260px) scale(2.4); } }
-.al-skip { position: absolute; right: 16px; bottom: 12px; z-index: 4; font: 500 11px/1 "IBM Plex Mono", ui-monospace, Consolas, monospace; color: rgba(220,230,235,.7); }
+.al-skip { position: absolute; right: 16px; bottom: 12px; z-index: 4; margin: 0; font: 500 11px/1 "IBM Plex Mono", ui-monospace, Consolas, monospace; color: rgba(220,230,235,.7); }
 .airlock.fade { transition: opacity .25s; }
 .airlock.gone { opacity: 0; }
+/* A stage: an iris, and a clapperboard with its number and its VPS in big letters. */
+.al-px { position: absolute; left: 0; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
+.fl-slate { position: absolute; left: 50%; top: 45%; z-index: 2; transform: translate(-50%, calc(-50% - 110vh)); transition: transform .34s cubic-bezier(.25,1.3,.45,1); will-change: transform; filter: drop-shadow(0 8px 0 rgba(0,0,0,.5)); }
+.al-film.slated .fl-slate { transform: translate(-50%, -50%); }
+.al-film.unslate .fl-slate { transform: translate(-50%, calc(-50% + 110vh)); transition: transform .3s cubic-bezier(.6,0,1,.6); }
+.fl-slate canvas { position: absolute; left: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
+.fl-stick { top: 0; transform: rotate(-24deg); transition: transform .1s cubic-bezier(.7,0,1,.5); }
+.al-film.clap .fl-stick { transform: none; }
+.al-cap { position: absolute; left: 50%; bottom: 6%; z-index: 3; transform: translateX(-50%); width: max-content; max-width: min(640px, 92vw); padding: 10px 18px 12px; text-align: center; opacity: 0; transition: opacity .15s; }
+.al-cap.on { opacity: 1; }
+.al-film .al-cap { background: #000; border: 3px solid #f4ecd8; box-shadow: 0 0 0 3px #000; }
+.al-film .al-say, .al-film .al-say.ok { color: #fff6e0; text-shadow: none; }
+.al-film .al-sub { color: #e6dfcf; }
+.al-film .al-skip { color: rgba(244,236,216,.75); }
+/* The zeppelin: the sky, its clouds, a brass porthole and the looker's nameplate. */
+.al-sky .al-cap { background: #10233a; border: 3px solid #f3ead2; box-shadow: 0 0 0 3px #10233a, 0 8px 24px rgba(0,0,0,.35); }
+.al-sky .al-say, .al-sky .al-say.ok { color: #ffffff; text-shadow: none; }
+.al-sky .al-sub { color: #dbe8f5; }
+.al-sky .al-skip { color: #10233a; background: rgba(243,234,210,.85); padding: 4px 6px; }
 .al-layer { position: fixed; inset: 0; z-index: 9999; display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: #0b1114; }
 html.al-in-lab, html.al-in-lab body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
-  .al-door, .airlock.opening .al-l, .airlock.opening .al-r, .al-bolt, .al-shade { transition: none; }
-  .airlock.locked .al-beacon, .airlock.scanning .al-scan, .airlock.venting .al-steam i, .airlock.shake { animation: none; }
+  .al-door, .airlock.opening .al-l, .airlock.opening .al-r, .al-bolt, .al-shade, .fl-slate, .fl-stick { transition: none; }
+  .airlock.locked .al-beacon, .airlock.scanning .al-scan, .airlock.venting .al-steam i, .airlock.shake, .airlock.jolt { animation: none; }
 }`;
   function addStyle() {
     if (document.getElementById("airlock-style")) return;
@@ -89,55 +136,105 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     s.id = "airlock-style"; s.textContent = CSS;
     document.head.appendChild(s);
   }
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const reflow = (el) => void el.offsetWidth;
+
   // ---------------------------------------------------------------- the rooms
-  // What the doors and their plate say, by room. The lab's is the default; a stage's comes from
-  // stageLook(number, VPS name, colour), the same on the lot and inside the stage.
-  const LAB_LOOK = { word: "LAB", ink: "", stripe: "", title: "The lab", scan: "Decontaminating",
+  // What each way in says, by room. The lab's is the default; a stage's comes from stageLook(number,
+  // VPS name, colour, channels), the zeppelin's from zeppelinLook(), the same on the lot and inside.
+  const LAB_LOOK = { style: "lab", word: "LAB", title: "The lab", scan: "Decontaminating",
     scanSub: "Hold still: the lab keeps the fleet's tools clean", granted: "Access granted", welcome: "Welcome to the lab",
     opening: "Opening the lab", sealing: "Sealing the lab", sealingSub: "Your changes are saved: the next jobs get them",
     cleared: "Exit cleared", from: "from-lab" };
   const lookOf = (o) => Object.assign({}, LAB_LOOK, (o && o.look) || {});
-  function stageLook(no, name, color) {
-    const n = String(no || "").slice(0, 4), v = String(name || "").replace(/[^a-z0-9-]/g, "").slice(0, 63);
-    return { word: "STAGE " + n, ink: color || "", stripe: color || "", title: "Stage " + n, scan: "Checking your pass",
-      scanSub: "Quiet on the set: stage " + n + " (" + v + ") is through these doors", granted: "Welcome to stage " + n,
-      welcome: v + ": its videos, its disk and its memory", opening: "Opening stage " + n, sealing: "Closing stage " + n,
-      sealingSub: "Its videos stay as you left them", cleared: "Exit cleared", from: "from-stage-" + v };
+  function stageLook(no, name, color, channels) {
+    const n = String(no || "?").slice(0, 4), v = String(name || "").replace(/[^a-z0-9-]/g, "").slice(0, 63);
+    const ch = (Array.isArray(channels) ? channels : []).map((c) => String(c).slice(0, 40)).filter(Boolean).slice(0, 4);
+    return { style: "film", no: n, name: v, color: /^#[0-9a-f]{6}$/i.test(color || "") ? color : "#e0533d", channels: ch, title: "Stage " + n,
+      scan: "Quiet on the set", scanSub: "Stage " + n + ": " + v + (ch.length ? ", making " + ch.join(", ") : ""),
+      granted: "Action!", welcome: "Stage " + n + ": " + v + "'s videos, its disk and its memory", opening: "Rolling on stage " + n,
+      sealing: "Cut!", sealingSub: "Stage " + n + ": " + v + "'s videos stay as you left them", cleared: "That's a wrap", from: "from-stage-" + v };
   }
-  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  function door(side, look) {
-    return '<div class="al-door al-' + side + '"><div class="al-band t"></div><div class="al-band b"></div><div class="al-stripe"></div>' +
-      '<div class="al-emblem"></div><div class="al-word">' + esc(look.word) + "</div></div>";
+  function zeppelinLook() {
+    return { style: "sky", title: "The zeppelin", scan: "Boarding the zeppelin", scanSub: "The trend looker's gondola, over the lot",
+      granted: "All aboard!", welcome: "What rises on YouTube, and Hermes' pitches for your channels", opening: "Up we go",
+      sealing: "Coming down", sealingSub: "Back to the lot below", cleared: "Landed", from: "from-zeppelin" };
   }
-  function build(say, sub, host, look) {
-    addStyle();
-    look = look || LAB_LOOK;
-    const el = document.createElement("div");
-    el.className = "airlock";
-    if (look.ink) el.style.setProperty("--al-ink", look.ink);
-    if (look.stripe) el.style.setProperty("--al-stripe", look.stripe);
-    el.setAttribute("role", "status");
-    el.setAttribute("aria-live", "polite");
-    el.innerHTML = '<div class="al-shade"></div>' + door("l", look) + door("r", look) +
-      '<div class="al-bolt b1"></div><div class="al-bolt b2"></div><div class="al-bolt b3"></div><div class="al-bolt b4"></div>' +
-      '<div class="al-beacon l"></div><div class="al-beacon r"></div><div class="al-scan"></div>' +
-      '<div class="al-steam"><i style="--dx:-160px"></i><i style="--dx:150px"></i><i style="--dx:-60px"></i><i style="--dx:70px"></i></div>' +
-      '<div class="al-plate"><p class="al-say"></p><p class="al-sub"></p><div class="al-bar">' + "<i></i>".repeat(14) + "</div></div>" +
-      '<p class="al-skip">Press any key to skip</p>';
-    text(el, say, sub);  // the emblem and the room's word sit across the seam: each door shows its half
-    (host || fsHost()).appendChild(el);
-    return el;
+
+  // ---------------------------------------------------------------- pixel letters
+  // The lot's own letters: 3 x 5 (one octal digit a row) and 5 x 7 (one number a row).
+  const F3 = {
+    "0": "75557", "1": "26227", "2": "71747", "3": "71317", "4": "55711", "5": "74717", "6": "74757", "7": "71222",
+    "8": "75757", "9": "75717", A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553",
+    H: "55755", I: "72227", J: "11152", K: "55655", L: "44447", M: "57755", N: "65555", O: "25552", P: "65644",
+    Q: "25563", R: "65655", S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222",
+    Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
+    "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", " ": "00000",
+  };
+  const F5 = {
+    A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], C: [14, 17, 16, 16, 16, 17, 14], D: [28, 18, 17, 17, 17, 18, 28],
+    E: [31, 16, 16, 30, 16, 16, 31], F: [31, 16, 16, 30, 16, 16, 16], G: [14, 17, 16, 23, 17, 17, 15], H: [17, 17, 17, 31, 17, 17, 17],
+    I: [14, 4, 4, 4, 4, 4, 14], J: [7, 2, 2, 2, 2, 18, 12], K: [17, 18, 20, 24, 20, 18, 17], L: [16, 16, 16, 16, 16, 16, 31],
+    M: [17, 27, 21, 21, 17, 17, 17], N: [17, 17, 25, 21, 19, 17, 17], O: [14, 17, 17, 17, 17, 17, 14], P: [30, 17, 17, 30, 16, 16, 16],
+    Q: [14, 17, 17, 17, 21, 18, 13], R: [30, 17, 17, 30, 20, 18, 17], S: [15, 16, 16, 14, 1, 1, 30], T: [31, 4, 4, 4, 4, 4, 4],
+    U: [17, 17, 17, 17, 17, 17, 14], V: [17, 17, 17, 17, 17, 10, 4], W: [17, 17, 17, 21, 21, 21, 10], X: [17, 17, 10, 4, 10, 17, 17],
+    Y: [17, 17, 10, 4, 4, 4, 4], Z: [31, 1, 2, 4, 8, 16, 31], "0": [14, 17, 19, 21, 25, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14],
+    "2": [14, 17, 1, 2, 4, 8, 31], "3": [31, 2, 4, 2, 1, 17, 14], "4": [2, 6, 10, 18, 31, 2, 2], "5": [31, 16, 30, 1, 1, 17, 14],
+    "6": [6, 8, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 8, 8, 8], "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 2, 12],
+    "!": [4, 4, 4, 4, 4, 0, 4], ".": [0, 0, 0, 0, 0, 12, 12], "-": [0, 0, 0, 31, 0, 0, 0], "'": [4, 4, 8, 0, 0, 0, 0],
+    ":": [0, 12, 12, 0, 12, 12, 0], "?": [14, 17, 1, 2, 4, 0, 4], "/": [1, 1, 2, 4, 8, 16, 16], ",": [0, 0, 0, 0, 12, 4, 8],
+    "&": [12, 18, 20, 8, 21, 18, 13], "#": [10, 10, 31, 10, 31, 10, 10], "(": [2, 4, 8, 8, 8, 4, 2], ")": [8, 4, 2, 2, 2, 4, 8],
+    " ": [0, 0, 0, 0, 0, 0, 0],
+  };
+  // Text at (x, y) in pixels of s x s; big: the 5 x 7 letters. It returns the width.
+  function letters(g, str, x, y, col, big, s) {
+    s = s || 1;
+    const cw = big ? 5 : 3, ch = big ? 7 : 5;
+    g.fillStyle = col;
+    let cx = 0;
+    for (const c of String(str).toUpperCase()) {
+      const gl = big ? F5[c] : F3[c];
+      if (gl) for (let r = 0; r < ch; r++) {
+        const bits = big ? gl[r] : parseInt(gl[r], 8);
+        for (let k = 0; k < cw; k++) if (bits & (1 << (cw - 1 - k))) g.fillRect(Math.round(x) + (cx + k) * s, Math.round(y) + r * s, s, s);
+      }
+      cx += cw + 1;
+    }
+    return lettersW(str, big, s);
   }
-  function text(el, say, sub, ok) {
-    const s = el.querySelector(".al-say"), b = el.querySelector(".al-sub");
-    s.textContent = say || ""; s.classList.toggle("ok", !!ok);
-    b.textContent = sub || "";
+  const lettersW = (str, big, s) => Math.max(0, String(str).length * ((big ? 6 : 4) * (s || 1)) - (s || 1));
+  function fitLetters(str, room, big) {  // as much of it as fits in room pixels, ".." where it is cut
+    str = String(str).toUpperCase();
+    if (lettersW(str, big) <= room) return str;
+    while (str.length > 1 && lettersW(str + "..", big) > room) str = str.slice(0, -1);
+    return str + "..";
   }
-  function bar(el, k) {
-    const cells = el.querySelectorAll(".al-bar i");
-    cells.forEach((c, i) => c.classList.toggle("on", i < Math.round(k * cells.length)));
+  function mk(w, h) { const c = document.createElement("canvas"); c.width = Math.max(1, w); c.height = Math.max(1, h); const g = c.getContext("2d"); g.imageSmoothingEnabled = false; return [c, g]; }
+  // A disc of pixels, row by row: a colour fills it, null clears it.
+  function disc(g, X, Y, R, col) {
+    if (!(R > 0)) return;
+    const y0 = Math.max(0, Math.floor(Y - R)), y1 = Math.min(g.canvas.height, Math.ceil(Y + R));
+    if (col) g.fillStyle = col;
+    for (let y = y0; y < y1; y++) {
+      const dy = y + 0.5 - Y, h = R * R - dy * dy;
+      if (h <= 0) continue;
+      const w = Math.sqrt(h), a = Math.max(0, Math.round(X - w)), b = Math.min(g.canvas.width, Math.round(X + w));
+      if (b > a) { if (col) g.fillRect(a, y, b - a, 1); else g.clearRect(a, y, b - a, 1); }
+    }
   }
-  const reflow = (el) => void el.offsetWidth;
+  // The size of one pixel of the way in, in CSS pixels: about 150 of them across the short side.
+  const pixelSize = () => Math.max(3, Math.round(Math.min(window.innerWidth, window.innerHeight) / 150));
+  function screenCanvas(el) {
+    const px = pixelSize(), W = Math.ceil(window.innerWidth / px), H = Math.ceil(window.innerHeight / px);
+    const [c, g] = mk(W, H);
+    c.className = "al-px";
+    c.style.width = W * px + "px"; c.style.height = H * px + "px";
+    el.appendChild(c);
+    return { c, g, px, W, H };
+  }
+  const reach = (x, y) => Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y)) + 12;
+  function caption(el, on) { const c = el.querySelector(".al-cap"); if (c) c.classList.toggle("on", on); }
+  const CAP = '<div class="al-cap"><p class="al-say"></p><p class="al-sub"></p></div><p class="al-skip">Press any key to skip</p>';
 
   // ---------------------------------------------------------------- the sound
   // Made on the spot with the Web Audio API, and only when the lot's sound is on.
@@ -187,6 +284,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     s.connect(f); f.connect(g); g.connect(out); s.start(at); s.stop(at + dur + 0.05);
   }
   const SFX = {
+    // the lab
     dive() { hiss(0.75, 0.5, "bandpass", 320, 2600, 0, 0.5); tone("sine", 140, 60, 0.7, 0.18, 0.05); },
     roll() { tone("sawtooth", 62, 96, 0.42, 0.09); hiss(0.42, 0.12, "lowpass", 300, 500); },
     slam() {
@@ -200,9 +298,535 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     open() { tone("sawtooth", 90, 55, 0.8, 0.08); hiss(0.8, 0.12, "lowpass", 400, 250); },
     power() { tone("sine", 40, 120, 0.9, 0.3); tone("triangle", 220, 440, 0.6, 0.05, 0.5); tone("triangle", 330, 660, 0.6, 0.04, 0.62); },
     sealed() { tone("square", 784, 784, 0.08, 0.07); tone("square", 523, 523, 0.14, 0.07, 0.1); },
+    // a stage: the projector, the clapperboard
+    whir() { for (let i = 0; i < 14; i++) tone("square", 1900, 1500, 0.012, 0.035, i * 0.052); hiss(0.8, 0.14, "bandpass", 900, 1600, 0, 0.2); tone("sawtooth", 55, 70, 0.8, 0.05); },
+    swish() { hiss(0.28, 0.35, "bandpass", 700, 2600, 0, 0.05); },
+    clap() { hiss(0.07, 1, "highpass", 1400, 900, 0, 0.002); tone("triangle", 380, 120, 0.09, 0.55); hiss(0.12, 0.4, "bandpass", 700, 400, 0.005, 0.003); },
+    // the zeppelin: the wind, the engines, the bell
+    wind() { hiss(1.5, 0.42, "bandpass", 260, 1300, 0, 0.6); hiss(1.5, 0.22, "lowpass", 500, 260, 0.2, 0.5); },
+    engine() { tone("sawtooth", 44, 52, 1.8, 0.05); tone("sine", 88, 104, 1.8, 0.12); tone("square", 22, 26, 1.8, 0.03); },
+    bell() { for (const d of [0, 0.34]) { tone("sine", 1320, 1316, 1.1, 0.16, d); tone("sine", 2640, 2632, 0.6, 0.05, d); tone("sine", 3960, 3950, 0.3, 0.02, d); } },
+    whoosh() { hiss(0.8, 0.5, "bandpass", 400, 3200, 0, 0.3); },
+    thud() { tone("sine", 92, 38, 0.4, 0.7); hiss(0.2, 0.4, "lowpass", 600, 150); },
   };
 
+  // ---------------------------------------------------------------- the way in, shared
+  // A copy of the lot, pixels and all, to blow up around a door. d: { canvas, clip, x, y }.
+  // tx, ty: how far the door moves to come to the middle of the view.
+  function diveOf(d) {
+    const r = d.canvas.getBoundingClientRect(), c = d.clip;
+    const dive = document.createElement("div");
+    dive.className = "al-dive";
+    Object.assign(dive.style, { left: c.left + "px", top: c.top + "px", width: c.width + "px", height: c.height + "px",
+      transformOrigin: (d.x - c.left) + "px " + (d.y - c.top) + "px" });
+    const copy = document.createElement("canvas");
+    copy.width = d.canvas.width; copy.height = d.canvas.height;
+    copy.getContext("2d").drawImage(d.canvas, 0, 0);
+    Object.assign(copy.style, { left: (r.left - c.left) + "px", top: (r.top - c.top) + "px", width: r.width + "px", height: r.height + "px" });
+    dive.appendChild(copy);
+    const tx = Math.round(c.left + c.width / 2 - d.x), ty = Math.round(c.top + c.height / 2 - d.y);
+    return { dive, tx, ty, toMiddle: "translate(" + tx + "px," + ty + "px) " };
+  }
+  const diveAt = (z, m, s) => { z.dive.style.transform = "translate(" + (z.tx * m).toFixed(1) + "px," + (z.ty * m).toFixed(1) + "px) scale(" + s.toFixed(3) + ")"; };
+  function diveIn(el, o) {  // the copy of the lot under the way in, or null
+    if (!(o && o.canvas && o.clip && o.x != null)) return null;
+    try { const z = diveOf(o); el.insertBefore(z.dive, el.firstChild); return z; } catch (e) { return null; }
+  }
+  function text(el, say, sub, ok) {
+    const s = el.querySelector(".al-say"), b = el.querySelector(".al-sub");
+    s.classList.toggle("ok", !!ok);
+    sayInPixels(s, say || "");
+    b.textContent = sub || "";
+  }
+  // The big line, in the way in's own pixel letters: a web font's C and O look alike at this size, and
+  // "Cut!" must not read "Out!". The words stay in the page, out of sight, for a screen reader.
+  function sayInPixels(s, str) {
+    const up = String(str).replace(/[\u2018\u2019]/g, "'").replace(/\u2026/g, "...").toUpperCase(), col = getComputedStyle(s).color;
+    const room = Math.min(640, window.innerWidth * 0.92) - 40, sig = up + "|" + col + "|" + Math.round(room);
+    if (s.dataset.sig === sig) return;
+    s.dataset.sig = sig;
+    const w = lettersW(up, true, 1), [c, g] = mk(w, 7), k = Math.max(1, Math.min(3, Math.floor(room / Math.max(1, w))));
+    letters(g, up, 0, 0, col, true, 1);
+    c.style.width = w * k + "px"; c.style.height = 7 * k + "px";
+    c.setAttribute("aria-hidden", "true");
+    const r = document.createElement("span");
+    r.className = "al-sr"; r.textContent = str;
+    s.replaceChildren(r, c);
+  }
+  function bar(el, k) {
+    const cells = el.querySelectorAll(".al-bar i");
+    cells.forEach((c, i) => c.classList.toggle("on", i < Math.round(k * cells.length)));
+  }
+
+  // ---------------------------------------------------------------- the lab: blast doors
+  const LAB = {
+    build(el, look) {
+      el.innerHTML = '<div class="al-shade"></div>' + this.door("l", look) + this.door("r", look) +
+        '<div class="al-bolt b1"></div><div class="al-bolt b2"></div><div class="al-bolt b3"></div><div class="al-bolt b4"></div>' +
+        '<div class="al-beacon l"></div><div class="al-beacon r"></div><div class="al-scan"></div>' +
+        '<div class="al-steam"><i style="--dx:-160px"></i><i style="--dx:150px"></i><i style="--dx:-60px"></i><i style="--dx:70px"></i></div>' +
+        '<div class="al-plate"><p class="al-say"></p><p class="al-sub"></p><div class="al-bar">' + "<i></i>".repeat(14) + "</div></div>" +
+        '<p class="al-skip">Press any key to skip</p>';
+    },
+    door(side, look) {  // the emblem and the room's word sit across the seam: each door shows its half
+      return '<div class="al-door al-' + side + '"><div class="al-band t"></div><div class="al-band b"></div><div class="al-stripe"></div>' +
+        '<div class="al-emblem"></div><div class="al-word">' + esc(look.word || "LAB") + "</div></div>";
+    },
+    shutNow(el, say, sub) {  // shut at once: where a skip or reduced motion leaves the doors
+      el.querySelectorAll(".al-dive").forEach((d) => d.remove());
+      el.classList.remove("scanning", "shake");
+      el.classList.add("shut", "locked", "dim");
+      bar(el, 1);
+      text(el, say, sub, true);
+    },
+    // Going in: the dive into the door, the doors, the scan. A skip cuts it short.
+    async closeIn(el, o, g, look) {
+      if (o.x != null) { el.style.setProperty("--fx", o.x + "px"); el.style.setProperty("--fy", o.y + "px"); }
+      const z = diveIn(el, o);  // 1. Dive into the door, while the door comes to the middle of the view.
+      if (z) z.dive.style.transition = "transform .8s cubic-bezier(.6,0,.95,.5), filter .8s";
+      reflow(el);
+      el.classList.add("dim");
+      SFX.dive();
+      if (z) { z.dive.style.transform = z.toMiddle + "scale(9)"; z.dive.style.filter = "brightness(1.35) saturate(1.2)"; }
+      await wait(z ? 520 : 120);
+      if (g.skipped) return;
+      SFX.roll();  // 2. The blast doors roll in and slam.
+      el.classList.add("shut");
+      await wait(420);
+      if (g.skipped) return;
+      SFX.slam();
+      el.classList.add("shake");
+      if (z) z.dive.remove();
+      await wait(160);
+      el.classList.add("locked");
+      SFX.bolts();
+      await wait(260);
+      if (g.skipped) return;
+      el.classList.add("scanning");  // 3. The scan.
+      SFX.scan();
+      const t0 = performance.now();
+      while (performance.now() - t0 < 1700) {
+        bar(el, (performance.now() - t0) / 1700);
+        text(el, look.scan + ".".repeat(1 + (Math.floor((performance.now() - t0) / 300) % 3)), look.scanSub);
+        await wait(60);
+        if (g.skipped) return;
+      }
+      bar(el, 1);
+      text(el, look.granted, look.welcome, true);
+      SFX.granted();
+      await wait(520);
+    },
+    // Going out: the doors seal. A skip cuts it short.
+    async sealIn(el, g, look, back) {
+      reflow(el);
+      el.classList.add("dim");
+      SFX.roll();
+      el.classList.add("shut");
+      await wait(420);
+      if (g.skipped) return;
+      SFX.slam();
+      el.classList.add("shake", "locked");
+      SFX.bolts();
+      const t0 = performance.now();
+      while (performance.now() - t0 < 900) {
+        bar(el, (performance.now() - t0) / 900);
+        await wait(50);
+        if (g.skipped) return;
+      }
+      bar(el, 1);
+      text(el, look.cleared, back || "Back to the lot", true);
+      SFX.sealed();
+      await wait(450);
+    },
+    // The doors open on what is under them: a room (it powers up) or the lot (it zooms out of the
+    // room's door, which opts.door() finds on the screen).
+    async open(el, kind, opts, over) {
+      await wait(opts.hold || 280);
+      if (over()) return;
+      el.classList.remove("locked");
+      SFX.bolts();
+      await wait(260);
+      if (over()) return;
+      el.classList.add("venting", "opening");
+      SFX.vent(); SFX.open();
+      reflow(el);
+      el.classList.remove("shut", "dim");
+      if (opts.opening) opts.opening();
+      const z = kind === "lot" && opts.door ? diveIn(el, opts.door()) : null;
+      if (z) {
+        z.dive.style.transform = z.toMiddle + "scale(7)";
+        reflow(z.dive);
+        z.dive.style.transition = "transform 1s cubic-bezier(.2,.6,.25,1)";
+        z.dive.style.transform = "translate(0px,0px) scale(1)";
+      }
+      await wait(z ? 1020 : 820);
+      if (over()) return;
+      if (kind !== "lot") SFX.power();
+    },
+  };
+
+  // ---------------------------------------------------------------- a stage: the iris and the slate
+  // The iris is a canvas of big pixels over the view: black, with a round hole that closes on the
+  // stage's door and opens on the stage. The clapperboard is pixel art too, in the lot's letters:
+  // the stage's number and its VPS in cream on the dark board, its colour only on the stripes.
+  const SLATE = { board: "#22211f", edge: "#0b0a09", rim: "#6d665a", chalk: "#d8d0bd", ink: "#fff4dc", soft: "#b7af9c", dark: "#161513" };
+  function stripes(g, x0, y0, w, h, col, dir) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      g.fillStyle = Math.floor((x + (dir > 0 ? y : h - y) + 64) / 7) % 2 ? SLATE.dark : col;
+      g.fillRect(x0 + x, y0 + y, 1, 1);
+    }
+  }
+  function slateArt(look, dir) {
+    const no = String(look.no || "?"), big = "STAGE " + no, bigW = lettersW(big, true, 2);
+    const w = Math.max(124, bigW + 20), sh = 11, jaw = 8, h = 84;
+    const [sc, sg] = mk(w, sh);  // the stick, that claps down on the jaw
+    stripes(sg, 1, 1, w - 2, sh - 2, look.color, 1);
+    sg.fillStyle = SLATE.edge; sg.fillRect(0, 0, w, 1); sg.fillRect(0, sh - 1, w, 1); sg.fillRect(0, 0, 1, sh); sg.fillRect(w - 1, 0, 1, sh);
+    sg.fillStyle = "#a7adb2"; sg.fillRect(2, 3, 5, 5); sg.fillStyle = SLATE.edge; sg.fillRect(4, 5, 1, 1);
+    const [bc, g] = mk(w, h);  // the board, with its jaw
+    g.fillStyle = SLATE.edge; g.fillRect(0, 0, w, h);
+    stripes(g, 1, 1, w - 2, jaw - 1, look.color, -1);
+    g.fillStyle = SLATE.rim; g.fillRect(1, jaw, w - 2, h - jaw - 1);
+    g.fillStyle = SLATE.board; g.fillRect(2, jaw + 1, w - 4, h - jaw - 3);
+    g.fillStyle = SLATE.chalk;
+    g.fillRect(4, 12, w - 8, 1); g.fillRect(4, h - 5, w - 8, 1); g.fillRect(4, 12, 1, h - 16); g.fillRect(w - 5, 12, 1, h - 16);
+    letters(g, "HERMES FLEET STUDIO", 7, 15, SLATE.soft);
+    letters(g, big, Math.round((w - bigW) / 2), 23, SLATE.ink, true, 2);
+    g.fillStyle = SLATE.chalk; g.fillRect(4, 40, w - 8, 1);
+    const room = w - 31, name = look.name || "?", nameBig = lettersW(name, true) <= room;
+    letters(g, "VPS", 7, 45, SLATE.soft);
+    letters(g, fitLetters(name, room, nameBig), 23, nameBig ? 44 : 45, SLATE.ink, nameBig);
+    letters(g, "CH.", 7, 54, SLATE.soft);
+    letters(g, fitLetters((look.channels || []).join(", ") || "-", room, false), 23, 54, SLATE.ink);
+    g.fillStyle = SLATE.chalk; g.fillRect(4, 61, w - 8, 1);
+    const cells = [["ROLL", "A" + no], ["SCENE", dir === "out" ? "OUT" : "IN"], ["TAKE", "1"]], cw = (w - 8) / 3;
+    cells.forEach(([k, v], i) => {
+      const x = Math.round(4 + i * cw);
+      if (i) { g.fillStyle = SLATE.chalk; g.fillRect(x, 61, 1, h - 66); }
+      letters(g, k, x + 4, 64, SLATE.soft);
+      letters(g, fitLetters(v, Math.round(cw) - 7, true), x + 4, 71, SLATE.ink, true);
+    });
+    return { stick: sc, board: bc, w, sh, h };
+  }
+  function irisDraw(el, now) {
+    const s = el.fl, g = s.g;
+    g.clearRect(0, 0, s.W, s.H);
+    if (s.r >= reach(s.x, s.y)) return;  // wide open
+    g.fillStyle = SLATE.edge; g.fillRect(0, 0, s.W, s.H);
+    const X = s.x / s.px, Y = s.y / s.px, R = s.r / s.px;
+    if (R > 0.6) { disc(g, X, Y, R + 1.6, "#34302b"); disc(g, X, Y, R, null); return; }
+    if (reduced) return;
+    const k = Math.floor(now / 70);  // shut: the specks and the odd scratch of an old film
+    g.fillStyle = "rgba(244,236,216,.3)";
+    for (let i = 0; i < 7; i++) { const h = hashN(k * 31 + i); g.fillRect(h % s.W, (h >>> 9) % s.H, 1 + ((h >>> 20) % 2), 1); }
+    if (k % 9 < 2) { const h = hashN(Math.floor(k / 9) + 7); g.fillStyle = "rgba(244,236,216,.12)"; g.fillRect(h % s.W, 0, 1, s.H); }
+  }
+  const FILM = {
+    build(el, look, dir) {
+      el.classList.add("al-film");
+      const s = Object.assign(screenCanvas(el), { x: window.innerWidth / 2, y: window.innerHeight / 2, r: 1e6 });
+      s.r = reach(s.x, s.y);
+      el.fl = s;
+      const art = slateArt(look, dir), k = Math.max(2, Math.min(7, Math.floor(Math.min(window.innerWidth * 0.86 / art.w, window.innerHeight * 0.56 / (art.h + art.sh)))));
+      const sl = document.createElement("div");
+      sl.className = "fl-slate";
+      Object.assign(sl.style, { width: art.w * k + "px", height: (art.h + art.sh) * k + "px" });
+      Object.assign(art.stick.style, { width: art.w * k + "px", height: art.sh * k + "px", transformOrigin: 3 * k + "px " + art.sh * k + "px" });
+      Object.assign(art.board.style, { top: art.sh * k + "px", width: art.w * k + "px", height: art.h * k + "px" });
+      art.stick.className = "fl-stick";
+      art.board.setAttribute("aria-hidden", "true");
+      sl.append(art.board, art.stick);
+      el.appendChild(sl);
+      el.insertAdjacentHTML("beforeend", CAP);
+    },
+    loop: irisDraw,
+    shutNow(el, say, sub) {
+      el.querySelectorAll(".al-dive").forEach((d) => d.remove());
+      el.classList.remove("unslate", "jolt");
+      el.classList.add("slated", "clap");
+      el.fl.r = 0;
+      text(el, say, sub, true);
+      caption(el, true);
+      irisDraw(el, performance.now());
+    },
+    // Going in: the iris closes on the door as the lot dives into it, then the slate comes down and claps.
+    async closeIn(el, o, g, look) {
+      const s = el.fl, z = diveIn(el, o);
+      if (o.x != null) { s.x = o.x; s.y = o.y; }
+      const x0 = s.x, y0 = s.y, r0 = reach(s.x, s.y);
+      SFX.whir();
+      await tween(z ? 780 : 560, (k) => {
+        const m = ease.io(k);
+        if (z) { diveAt(z, m, 1 + 5 * ease.in(k)); s.x = x0 + z.tx * m; s.y = y0 + z.ty * m; }
+        s.r = r0 * (1 - ease.in(k));
+      }, () => g.skipped);
+      if (g.skipped) return;
+      s.r = 0;
+      if (z) z.dive.remove();
+      text(el, look.scan, look.scanSub);
+      caption(el, true);
+      el.classList.add("slated");
+      SFX.swish();
+      await wait(980);
+      if (g.skipped) return;
+      el.classList.add("clap", "jolt");
+      SFX.clap();
+      text(el, look.granted, look.welcome, true);
+      await wait(640);
+    },
+    // Going out: cut. The iris closes on the stage, and the slate claps the wrap.
+    async sealIn(el, g, look, back) {
+      const s = el.fl;
+      text(el, look.sealing, look.sealingSub);
+      caption(el, true);
+      SFX.whir();
+      await tween(560, (k) => { s.r = reach(s.x, s.y) * (1 - ease.in(k)); }, () => g.skipped);
+      if (g.skipped) return;
+      s.r = 0;
+      el.classList.add("slated");
+      SFX.swish();
+      await wait(700);
+      if (g.skipped) return;
+      el.classList.add("clap", "jolt");
+      SFX.clap();
+      text(el, look.cleared, back || "Back to the lot", true);
+      await wait(560);
+    },
+    // The slate drops away and the iris opens: on the stage as its lights come on, or on the lot,
+    // which zooms out of the stage's door.
+    async open(el, kind, opts, over) {
+      const s = el.fl;
+      await wait(opts.hold || 280);
+      if (over()) return;
+      el.classList.add("unslate");
+      SFX.swish();
+      await wait(240);
+      if (over()) return;
+      caption(el, false);
+      const d = kind === "lot" && opts.door ? opts.door() : null, z = d ? diveIn(el, d) : null;
+      const mx = window.innerWidth / 2, my = window.innerHeight / 2;
+      if (z) { diveAt(z, 1, 6); s.x = d.x + z.tx; s.y = d.y + z.ty; } else { s.x = mx; s.y = my; }
+      if (opts.opening) opts.opening();
+      SFX.whir();
+      await tween(z ? 980 : 760, (k) => {
+        const m = ease.io(k);
+        if (z) { diveAt(z, 1 - m, 6 - 5 * ease.out(k)); s.x = d.x + z.tx * (1 - m); s.y = d.y + z.ty * (1 - m); }
+        s.r = reach(s.x, s.y) * ease.in(k) * 1.05;
+      }, over);
+    },
+  };
+
+  // ---------------------------------------------------------------- the zeppelin: clouds and a porthole
+  // The sky follows this device's clock, as on the lot: day, dusk or dawn, or night. The clouds are
+  // drawn once each, then drift past; the porthole, its nameplate and the altimeter are drawn with
+  // every frame, at the size the way in has come to.
+  const SKY_PAL = {
+    day: { top: "#4c97e3", mid: "#86c3f1", low: "#cfe8f8", cloud: "#f2f7fb", hi: "#ffffff", under: "#c9d9e8" },
+    dusk: { top: "#3a3f86", mid: "#b2739a", low: "#f2a873", cloud: "#f1d8cf", hi: "#fff1e8", under: "#c398a6" },
+    night: { top: "#060a1d", mid: "#0f1a40", low: "#25336a", cloud: "#4b5884", hi: "#66739f", under: "#343e68" },
+  };
+  const BRASS = { dark: "#4a3110", mid: "#c9962e", lit: "#e8c25f", rivet: "#f6dd8a", plate: "#f3ead2", plateLow: "#ddcfa9", ink: "#2b1d0e", night: "#10233a" };
+  function skyPal() { const d = new Date(), h = d.getHours() + d.getMinutes() / 60; return h < 5.5 || h >= 20.5 ? SKY_PAL.night : h < 7.5 || h >= 18 ? SKY_PAL.dusk : SKY_PAL.day; }
+  function mixHex(a, b, k) {
+    const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), A = p(a), B = p(b);
+    return "#" + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, "0")).join("");
+  }
+  function skySprites(s) {
+    const P = s.pal, [bg, bgg] = mk(s.W, s.H);
+    for (let y = 0; y < s.H; y++) {  // the sky in bands, as on the lot
+      const f = Math.floor((y / s.H) * 12) / 12;
+      bgg.fillStyle = f < 0.55 ? mixHex(P.top, P.mid, f / 0.55) : mixHex(P.mid, P.low, (f - 0.55) / 0.45);
+      bgg.fillRect(0, y, s.W, 1);
+    }
+    s.bg = bg;
+    const n = Math.round((s.W * s.H) / 650) + 8;
+    s.clouds = [];
+    for (let i = 0; i < n; i++) {
+      const r = 6 + (hashN(i * 7 + 1) % 10), k = 3 + (hashN(i * 7 + 2) % 3), puffs = [];
+      for (let j = 0; j < k; j++) puffs.push([(j - (k - 1) / 2) * r * 0.95 + (hashN(i * 13 + j) % 5) - 2, -(hashN(i * 17 + j) % Math.max(1, Math.round(r * 0.55))), r * (0.7 + (hashN(i * 19 + j) % 4) / 10)]);
+      const w = Math.ceil(k * r * 0.95 + 3 * r), h = Math.ceil(3 * r), [c, g] = mk(w, h), ox = w / 2, oy = h * 0.62;
+      for (const [dx, dy, pr] of puffs) disc(g, ox + dx, oy + dy + 2, pr, P.under);
+      for (const [dx, dy, pr] of puffs) disc(g, ox + dx, oy + dy, pr, P.cloud);
+      for (const [dx, dy, pr] of puffs) disc(g, ox + dx - pr * 0.25, oy + dy - pr * 0.3, pr * 0.55, P.hi);
+      s.clouds.push({ c, ox, oy, x: hashN(i * 7 + 3) % (s.W + 80), y: (hashN(i * 7 + 4) % (s.H + 30)) - 15, v: 0.5 + (hashN(i * 7 + 5) % 9) / 10 });
+    }
+    s.clouds.sort((a, b) => a.y - b.y);
+  }
+  function porthole(g, s, X, Y, R, T) {
+    if (!(R + T > 0.5)) return;
+    disc(g, X, Y, R + T + 1, BRASS.dark);
+    disc(g, X, Y, R + T, BRASS.mid);
+    disc(g, X - T * 0.2, Y - T * 0.2, R + T * 0.55, BRASS.lit);  // the light catches its top left
+    disc(g, X, Y, R + 1, BRASS.dark);
+    if (s.glass < 1) disc(g, X, Y, R, null);
+    if (s.glass > 0) {
+      g.globalAlpha = s.glass;
+      disc(g, X, Y, R, "#183650");
+      g.fillStyle = "rgba(160,210,238,.55)";
+      for (let i = 0; i < Math.round(R * 0.75); i++) g.fillRect(Math.round(X - R * 0.6 + i), Math.round(Y - i), 2, 1);
+      for (let i = 0; i < Math.round(R * 0.35); i++) g.fillRect(Math.round(X - R * 0.2 + i), Math.round(Y + R * 0.22 - i), 1, 1);
+      g.globalAlpha = 1;
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * Math.PI / 4, q = Math.max(1, Math.round(T / 4));
+      const x = Math.round(X + Math.cos(a) * (R + T / 2)), y = Math.round(Y + Math.sin(a) * (R + T / 2));
+      g.fillStyle = BRASS.dark; g.fillRect(x - q + 1, y - q + 1, 2 * q, 2 * q);
+      g.fillStyle = BRASS.rivet; g.fillRect(x - q, y - q, 2 * q, 2 * q);
+    }
+  }
+  function nameplate(g, s, X, y, a) {
+    const t = "THE TREND LOOKER", big = lettersW(t, true) + 12 <= s.W - 4, tw = lettersW(t, big), w = tw + 10, h = big ? 13 : 11, x = Math.round(X - w / 2);
+    g.globalAlpha = a;
+    g.fillStyle = BRASS.dark; g.fillRect(x - 1, y - 1, w + 2, h + 2);
+    g.fillStyle = BRASS.plate; g.fillRect(x, y, w, h);
+    g.fillStyle = BRASS.plateLow; g.fillRect(x, y + h - 2, w, 2);
+    letters(g, t, x + 5, y + 3, BRASS.ink, big);
+    g.fillStyle = "#a07a2c";
+    for (const [sx, sy] of [[x + 2, y + 2], [x + w - 3, y + 2], [x + 2, y + h - 3], [x + w - 3, y + h - 3]]) g.fillRect(sx, sy, 1, 1);
+    g.globalAlpha = 1;
+    return y + h + 1;
+  }
+  function altimeter(g, s, x, y, a) {
+    const r = 9;
+    g.globalAlpha = a;
+    disc(g, x, y, r + 2, BRASS.dark); disc(g, x, y, r + 1, BRASS.mid); disc(g, x, y, r, BRASS.plate);
+    g.fillStyle = BRASS.ink;
+    for (let i = 0; i <= 8; i++) { const an = Math.PI * (0.75 + 1.5 * i / 8); g.fillRect(Math.round(x + Math.cos(an) * (r - 1.6) - 0.5), Math.round(y + Math.sin(an) * (r - 1.6) - 0.5), 1, 1); }
+    const an = Math.PI * (0.75 + 1.5 * Math.max(0, Math.min(1, s.alt)));
+    g.fillStyle = "#c0392b";
+    for (let i = 0; i < r - 2; i++) g.fillRect(Math.round(x + Math.cos(an) * i - 0.5), Math.round(y + Math.sin(an) * i - 0.5), 1, 1);
+    g.fillStyle = BRASS.ink; g.fillRect(Math.round(x - 0.5), Math.round(y - 0.5), 1, 1);
+    const ft = Math.round((s.alt * 1200) / 50) * 50 + " FT", w = lettersW(ft) + 4;
+    g.fillStyle = BRASS.night; g.fillRect(Math.round(x - w / 2), y + r + 4, w, 7);
+    letters(g, ft, Math.round(x - w / 2) + 2, y + r + 5, "#ffffff");
+    g.globalAlpha = 1;
+  }
+  function skyDraw(el, now) {
+    const s = el.sk, g = s.g, W = s.W, H = s.H;
+    g.clearRect(0, 0, W, H);
+    if (s.sky > 0.004) { g.globalAlpha = Math.min(1, s.sky); g.drawImage(s.bg, 0, 0); g.globalAlpha = 1; }
+    const off = s.rise * (H + 70) - s.lift * (H + 90), drift = reduced ? 0 : (now - s.t0) * 0.006;
+    if (off < H + 60 && off > -(H + 85)) for (const c of s.clouds) {
+      const span = W + 80, x = ((((c.x - drift * c.v) % span) + span) % span) - 40;
+      g.drawImage(c.c, Math.round(x - c.ox), Math.round(c.y + off - c.oy));
+    }
+    const X = Math.round(W / 2), Y = Math.round(H * 0.42);
+    if (s.hole + s.ring > 0.5) porthole(g, s, X, Y, s.hole, s.ring);
+    if (s.plate > 0.01) {
+      nameplate(g, s, X, Math.round(Y + s.R0 + s.T + 5), s.plate);
+      const ax = X + s.R0 + s.T + 16, bx = X - s.R0 - s.T - 16, ay = Math.round(Y + s.R0 * 0.3);
+      if (ax + 12 < W) altimeter(g, s, ax, ay, s.plate); else if (bx - 12 > 0) altimeter(g, s, bx, ay, s.plate);
+    }
+    if (s.flash > 0.01) { g.globalAlpha = s.flash; disc(g, X, Y, s.hole, "#ffffff"); g.globalAlpha = 1; }
+  }
+  const SKY = {
+    build(el, look, dir) {
+      el.classList.add("al-sky");
+      const s = Object.assign(screenCanvas(el), { pal: skyPal(), t0: performance.now(), flash: 0 });
+      s.R0 = Math.round(Math.min(s.W, s.H) * 0.22); s.T = Math.max(3, Math.round(s.R0 * 0.16));
+      s.far = Math.hypot(s.W, s.H);  // a hole this wide shows the whole room
+      skySprites(s);
+      if (dir === "out") Object.assign(s, { sky: 1, rise: 0, lift: 0, hole: s.far, ring: s.T * s.far / s.R0, glass: 0, plate: 0, alt: 1 });
+      else Object.assign(s, { sky: 0, rise: 1, lift: 0, hole: 0, ring: 0, glass: 1, plate: 0, alt: 0 });
+      el.sk = s;
+      el.insertAdjacentHTML("beforeend", CAP);
+    },
+    loop: skyDraw,
+    shutNow(el, say, sub) {
+      el.querySelectorAll(".al-dive").forEach((d) => d.remove());
+      const s = el.sk;
+      Object.assign(s, { sky: 1, rise: 0, lift: 0, hole: s.R0, ring: s.T, glass: 1, plate: 1, alt: el.al.dir === "out" ? 0 : 1, flash: 0 });
+      text(el, say, sub, true);
+      caption(el, true);
+      skyDraw(el, performance.now());
+    },
+    // Boarding: the lot dives toward the gondola as the clouds roll up; the porthole comes in, the
+    // altimeter climbs, the bell rings.
+    async closeIn(el, o, g, look) {
+      const s = el.sk, z = diveIn(el, o);
+      SFX.wind();
+      await tween(z ? 900 : 640, (k) => {
+        if (z) diveAt(z, ease.io(k), 1 + 5 * ease.in(k));
+        s.rise = 1 - ease.out(k);
+        s.sky = Math.max(0, Math.min(1, (k - 0.25) / 0.6));
+      }, () => g.skipped);
+      if (g.skipped) return;
+      if (z) z.dive.remove();
+      Object.assign(s, { rise: 0, sky: 1 });
+      text(el, look.scan, look.scanSub);
+      caption(el, true);
+      SFX.engine();
+      await tween(380, (k) => { const e = ease.back(k); s.hole = s.R0 * e; s.ring = s.T * e; s.plate = Math.min(1, k * 1.6); }, () => g.skipped);
+      if (g.skipped) return;
+      await tween(900, (k) => { s.alt = ease.io(k); }, () => g.skipped);
+      if (g.skipped) return;
+      SFX.bell();
+      text(el, look.granted, look.welcome, true);
+      await wait(620);
+    },
+    // Coming down: the porthole closes over the gondola, and the altimeter winds down to the lot.
+    async sealIn(el, g, look, back) {
+      const s = el.sk;
+      text(el, look.sealing, look.sealingSub);
+      caption(el, true);
+      SFX.engine(); SFX.wind();
+      await tween(700, (k) => { const e = ease.out(k), R = s.far + (s.R0 - s.far) * e; s.hole = R; s.ring = s.T * R / s.R0; }, () => g.skipped);
+      if (g.skipped) return;
+      await tween(900, (k) => { s.glass = Math.min(1, k * 4); s.plate = Math.min(1, k * 3); s.alt = 1 - ease.io(k); }, () => g.skipped);
+      if (g.skipped) return;
+      SFX.thud(); SFX.bell();
+      text(el, look.cleared, back || "Back to the lot", true);
+      await wait(520);
+    },
+    // The porthole opens wide on the gondola; or it goes, and the clouds lift off the lot, which
+    // zooms out of the zeppelin.
+    async open(el, kind, opts, over) {
+      const s = el.sk;
+      await wait(opts.hold || 280);
+      if (over()) return;
+      caption(el, false);
+      if (opts.opening) opts.opening();
+      if (kind !== "lot") {
+        SFX.whoosh();
+        await tween(220, (k) => { s.glass = 1 - k; s.flash = 0.7 * (1 - k); s.plate = 1 - k; }, over);
+        if (over()) return;
+        await tween(900, (k) => { const e = ease.in(k), R = s.R0 + (s.far - s.R0) * e; s.hole = R; s.ring = s.T * R / s.R0; }, over);
+        return;
+      }
+      await tween(240, (k) => { const e = 1 - ease.in(k); s.hole = s.R0 * e; s.ring = s.T * e; s.plate = e; }, over);
+      if (over()) return;
+      const d = opts.door ? opts.door() : null, z = d ? diveIn(el, d) : null;
+      if (z) diveAt(z, 1, 6);
+      SFX.wind();
+      await tween(z ? 1050 : 800, (k) => {
+        if (z) diveAt(z, 1 - ease.io(k), 6 - 5 * ease.out(k));
+        s.lift = ease.in(k); s.sky = 1 - ease.out(k);
+      }, over);
+    },
+  };
+  const styleOf = (look) => (look && look.style === "film" ? FILM : look && look.style === "sky" ? SKY : LAB);
+
   // ---------------------------------------------------------------- the sequences
+  // build: the way in over the page, in its room's style, for going in ("in") or out ("out").
+  function build(say, sub, host, look, dir) {
+    addStyle();
+    look = look || LAB_LOOK;
+    const S = styleOf(look), el = document.createElement("div");
+    el.className = "airlock";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.al = { S, look, dir: dir || "in" };
+    S.build(el, look, el.al.dir);
+    text(el, say, sub);
+    (host || fsHost()).appendChild(el);
+    if (S.loop) {
+      const f = (now) => { if (!el.isConnected) return; S.loop(el, now); requestAnimationFrame(f); };
+      S.loop(el, performance.now());
+      requestAnimationFrame(f);
+    }
+    return el;
+  }
+  const shutNow = (el, say, sub) => el.al.S.shutNow(el, say, sub);
   let running = null;
   function guard(el, onSkip) {  // any key, click or tap skips to the end
     let skipped = false;
@@ -221,107 +845,16 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     return { stop, get skipped() { return skipped; } };
   }
   function go(href) { window.location.assign(href); }
-  // In full screen only the full screen element shows, so the doors go into it. A whole page in
-  // full screen (the lot's, the board's) takes them in its body, as out of it.
+  // In full screen only the full screen element shows, so the way in goes into it. A whole page in
+  // full screen (the lot's, the board's) takes it in its body, as out of it.
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
   function fsHost() {
     const f = fsEl();
     return f && f !== document.documentElement && !/^(CANVAS|VIDEO|IMG|IFRAME)$/.test(f.tagName) ? f : document.body;
   }
-  // Shut at once: where a skip or reduced motion leaves the doors.
-  function shutNow(el, say, sub) {
-    el.querySelectorAll(".al-dive").forEach((d) => d.remove());
-    el.classList.remove("scanning", "shake");
-    el.classList.add("shut", "locked", "dim");
-    bar(el, 1);
-    text(el, say, sub, true);
-  }
-  // A copy of the lot, pixels and all, blown up around the lab's door. d: { canvas, clip, x, y }
-  function diveOf(d) {
-    const r = d.canvas.getBoundingClientRect(), c = d.clip;
-    const dive = document.createElement("div");
-    dive.className = "al-dive";
-    Object.assign(dive.style, { left: c.left + "px", top: c.top + "px", width: c.width + "px", height: c.height + "px",
-      transformOrigin: (d.x - c.left) + "px " + (d.y - c.top) + "px" });
-    const copy = document.createElement("canvas");
-    copy.width = d.canvas.width; copy.height = d.canvas.height;
-    copy.getContext("2d").drawImage(d.canvas, 0, 0);
-    Object.assign(copy.style, { left: (r.left - c.left) + "px", top: (r.top - c.top) + "px", width: r.width + "px", height: r.height + "px" });
-    dive.appendChild(copy);
-    return { dive, toMiddle: "translate(" + Math.round(c.left + c.width / 2 - d.x) + "px," + Math.round(c.top + c.height / 2 - d.y) + "px) " };
-  }
-
-  // Going in: the dive into the door, the doors, the scan. A skip cuts it short.
-  async function closeIn(el, o, g, look) {
-    if (o.x != null) { el.style.setProperty("--fx", o.x + "px"); el.style.setProperty("--fy", o.y + "px"); }
-    // 1. Dive into the door, while the door comes to the middle of the view.
-    let dive = null, toMiddle = "";
-    if (o.canvas && o.clip && o.x != null) {
-      try {
-        ({ dive, toMiddle } = diveOf(o));
-        dive.style.transition = "transform .8s cubic-bezier(.6,0,.95,.5), filter .8s";
-        el.insertBefore(dive, el.firstChild);
-      } catch (e) { dive = null; }
-    }
-    reflow(el);
-    el.classList.add("dim");
-    SFX.dive();
-    if (dive) { dive.style.transform = toMiddle + "scale(9)"; dive.style.filter = "brightness(1.35) saturate(1.2)"; }
-    await wait(dive ? 520 : 120);
-    if (g.skipped) return;
-    // 2. The blast doors roll in and slam.
-    SFX.roll();
-    el.classList.add("shut");
-    await wait(420);
-    if (g.skipped) return;
-    SFX.slam();
-    el.classList.add("shake");
-    if (dive) dive.remove();
-    await wait(160);
-    el.classList.add("locked");
-    SFX.bolts();
-    await wait(260);
-    if (g.skipped) return;
-    // 3. The scan.
-    el.classList.add("scanning");
-    SFX.scan();
-    const t0 = performance.now();
-    while (performance.now() - t0 < 1700) {
-      bar(el, (performance.now() - t0) / 1700);
-      text(el, look.scan + ".".repeat(1 + (Math.floor((performance.now() - t0) / 300) % 3)), look.scanSub);
-      await wait(60);
-      if (g.skipped) return;
-    }
-    bar(el, 1);
-    text(el, look.granted, look.welcome, true);
-    SFX.granted();
-    await wait(520);
-  }
-  // Going out: the doors seal. A skip cuts it short.
-  async function sealIn(el, g, look, back) {
-    reflow(el);
-    el.classList.add("dim");
-    SFX.roll();
-    el.classList.add("shut");
-    await wait(420);
-    if (g.skipped) return;
-    SFX.slam();
-    el.classList.add("shake", "locked");
-    SFX.bolts();
-    const t0 = performance.now();
-    while (performance.now() - t0 < 900) {
-      bar(el, (performance.now() - t0) / 900);
-      await wait(50);
-      if (g.skipped) return;
-    }
-    bar(el, 1);
-    text(el, look.cleared, back || "Back to the lot", true);
-    SFX.sealed();
-    await wait(450);
-  }
-  // The doors open on what is under them: kind "lab" (the lab powers up) or "lot" (the lot
-  // zooms out of the lab's door, which opts.door() finds on the screen). A skip ends it at
-  // once. It resolves true when it was skipped or cut to a fade.
+  // The way in opens on what is under it: kind "lot" (the lot zooms out of the room's door, which
+  // opts.door() finds on the screen) or a room. A skip ends it at once. It resolves true when it
+  // was skipped or cut to a fade.
   function openDoors(el, g, onSkip, kind, opts) {
     return new Promise((done) => {
       let over = false;
@@ -340,50 +873,21 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
         setTimeout(() => finish(true), 380);
         return;
       }
-      (async () => {
-        await wait(opts.hold || 280);
-        if (over) return;
-        el.classList.remove("locked");
-        SFX.bolts();
-        await wait(260);
-        if (over) return;
-        el.classList.add("venting", "opening");
-        SFX.vent(); SFX.open();
-        reflow(el);
-        el.classList.remove("shut", "dim");
-        if (opts.opening) opts.opening();
-        let dive = null;
-        const d = kind === "lot" && opts.door ? opts.door() : null;
-        if (d && d.canvas && d.clip) {
-          try {
-            const z = diveOf(d);
-            dive = z.dive;
-            dive.style.transform = z.toMiddle + "scale(7)";
-            el.insertBefore(dive, el.firstChild);
-            reflow(dive);
-            dive.style.transition = "transform 1s cubic-bezier(.2,.6,.25,1)";
-            dive.style.transform = "translate(0px,0px) scale(1)";
-          } catch (e) { dive = null; }
-        }
-        await wait(dive ? 1020 : 820);
-        if (over) return;
-        if (kind !== "lot") SFX.power();
-        finish(false);
-      })();
+      el.al.S.open(el, kind, opts, () => over).then(() => finish(false), () => finish(true));
     });
   }
 
-  // ---------------------------------------------------------------- the lab in the same page
-  // The page you are on keeps the lab in a frame named LAYER: lab.html knows it is in it by that
+  // ---------------------------------------------------------------- the room in the same page
+  // The page you are on keeps the room in a frame named LAYER: the room knows it is in it by that
   // name, and the two talk with messages (ready, opening, opened, full, leave). A message moves no
   // page anywhere but the studio's own views.
   const LAYER = "fleet-lab";
-  let layer = null;  // { frame, host, from, o, title, token, pushed }
+  let layer = null;  // { frame, host, from, o, look, title, token, pushed }
   function embedded() { try { return window.parent !== window && window.name === LAYER; } catch (e) { return false; } }
   function toParent(msg) { try { window.parent.postMessage(msg, "*"); } catch (e) { /* no page around */ } }
-  function tell(frame, what, more) { try { frame.contentWindow.postMessage(Object.assign({ fleetLab: what }, more || {}), "*"); } catch (e) { /* the lab is gone */ } }
-  // The lab's frame, under the shut doors: it resolves once the lab has drawn itself, or with null
-  // where no frame opens here (a page that may not be framed, or a frame that stays silent).
+  function tell(frame, what, more) { try { frame.contentWindow.postMessage(Object.assign({ fleetLab: what }, more || {}), "*"); } catch (e) { /* the room is gone */ } }
+  // The room's frame, under the closed way in: it resolves once the room has drawn itself, or with
+  // null where no frame opens here (a page that may not be framed, or a frame that stays silent).
   function openLayer(page, host, el, title) {
     return new Promise((done) => {
       const frame = document.createElement("iframe");
@@ -415,7 +919,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       host.insertBefore(frame, el);
     });
   }
-  // Back closes the lab, as it did when the lab was a page of its own.
+  // Back closes the room, as it did when the room was a page of its own.
   function pushLab() {
     try { history.pushState({ fleetLab: layer.token }, ""); layer.pushed = true; } catch (e) { /* Back leaves the page */ }
   }
@@ -423,8 +927,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     try { if (L.pushed && history.state && history.state.fleetLab === L.token) history.back(); } catch (e) { /* it stays */ }
   }
 
-  // Full screen, for the lab in its frame: the page around goes full screen, all of it, and the
-  // lab fills it. o.isFull() and o.toggleFull() are the page's own (the lot's); without them, the
+  // Full screen, for the room in its frame: the page around goes full screen, all of it, and the
+  // room fills it. o.isFull() and o.toggleFull() are the page's own (the lot's); without them, the
   // page itself goes in and out.
   function fullOn(o) { return o && o.isFull ? !!o.isFull() : !!fsEl(); }
   function toggleFull(o) {
@@ -438,48 +942,48 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   document.addEventListener("fullscreenchange", fullChanged);
   document.addEventListener("webkitfullscreenchange", fullChanged);
 
-  // Into the lab. o: { href, from ("lot" or "board": the lab opens over this page; without it, the
-  // lab opens as a page of its own), host (where the doors and the lab go; by default the full
-  // screen element or the body), canvas, clip, x, y (the lab's door on the screen), door() (the
-  // same, for the way out), opened(), closed() (the page under the lab rests and wakes),
-  // isFull(), toggleFull() (the page's full screen, see above) }
+  // Into a room. o: { href, look (the room's: the lab's by default), from ("lot" or "board": the
+  // room opens over this page; without it, the room opens as a page of its own), host (where the
+  // way in and the room go; by default the full screen element or the body), canvas, clip, x, y
+  // (the room's door on the screen), door() (the same, for the way out), opened(), closed() (the
+  // page under the room rests and wakes), isFull(), toggleFull() (the page's full screen, see above) }
   async function enter(o) {
     o = o || {};
     const page = o.href || "lab.html";
     if (running || layer) return;
     running = "enter";
     const host = o.host || fsHost(), look = lookOf(o);
-    const el = build(look.scan, look.scanSub, host, look);
+    const el = build(look.scan, look.scanSub, host, look, "in");
     let skipNow = () => {};
     const g = guard(el, () => skipNow());
     if (reduced) { shutNow(el, look.granted, look.opening); await wait(250); }
-    else { await closeIn(el, o, g, look); shutNow(el, look.granted, look.opening); }
+    else { await el.al.S.closeIn(el, o, g, look); shutNow(el, look.granted, look.opening); }
     const got = o.from ? await openLayer(page, host, el, look.title) : null;
     if (!got) { g.stop(); go(page + "#enter"); return; }  // no frame here: the room opens as a page of its own
     layer = { frame: got.frame, host, from: o.from, o, look, title: document.title, token: Date.now() + ":" + Math.random(), pushed: false };
     document.documentElement.classList.add("al-in-lab");
-    fullChanged();  // the lab lays itself out for full screen, or not, behind the shut doors
+    fullChanged();  // the room lays itself out for full screen, or not, behind the closed way in
     if (got.title) document.title = got.title;
     if (o.opened) o.opened();
-    const skipped = await openDoors(el, g, (fn) => { skipNow = fn; }, "lab", { hold: 200, opening: () => tell(got.frame, "opening") });
+    const skipped = await openDoors(el, g, (fn) => { skipNow = fn; }, "room", { hold: 200, opening: () => tell(got.frame, "opening") });
     tell(got.frame, "opened", { skipped });
     running = null;
     pushLab();
-    try { got.frame.focus(); } catch (e) { /* the lab takes the next click */ }
+    try { got.frame.focus(); } catch (e) { /* the room takes the next click */ }
   }
 
-  // Out of the lab's frame: the doors seal over the lab, the frame goes, and the doors open on the
-  // page under it. To the other view, its page loads behind the shut doors.
+  // Out of the room's frame: the way out closes over the room, the frame goes, and it opens on the
+  // page under it. To the other view, its page loads behind the closed way out.
   async function closeLayer(to, boardHref, fromHistory) {
     if (!layer || running) return;
     running = "leave";
     const L = layer, look = L.look || LAB_LOOK;
-    const el = build(look.sealing, look.sealingSub, L.host, look);
+    const el = build(look.sealing, look.sealingSub, L.host, look, "out");
     let skipNow = () => {};
     const g = guard(el, () => skipNow());
     const back = to === "board" ? "Back to the board" : "Back to the lot";
     if (reduced) { shutNow(el, look.cleared, back); await wait(250); }
-    else { await sealIn(el, g, look, back); shutNow(el, look.cleared, back); }
+    else { await el.al.S.sealIn(el, g, look, back); shutNow(el, look.cleared, back); }
     L.frame.remove();
     layer = null;
     document.documentElement.classList.remove("al-in-lab");
@@ -495,21 +999,21 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     const what = e.data.fleetLab;
     if (what === "leave") closeLayer(e.data.to === "back" ? layer.from : e.data.to === "board" ? "board" : "lot",
       e.data.href === "studio.html" ? "studio.html" : "index.html", false);
-    else if (what === "full" && !running) toggleFull(layer.o);  // the lab's Full screen button or F key
-    else if (what === "ready" && !running) { fullChanged(); tell(layer.frame, "opened", { skipped: true }); }  // the lab loaded again in its frame
+    else if (what === "full" && !running) toggleFull(layer.o);  // the room's Full screen button or F key
+    else if (what === "ready" && !running) { fullChanged(); tell(layer.frame, "opened", { skipped: true }); }  // the room loaded again in its frame
   });
   window.addEventListener("popstate", (e) => {
     if (layer && !running && !(e.state && e.state.fleetLab === layer.token)) closeLayer(layer.from, "", true);
   });
 
-  // Out of the lab, back to the lot. In the lab's frame, the page around does it (closeLayer).
+  // Out of a room, back to the lot. In the room's frame, the page around does it (closeLayer).
   async function leave(o) {
     o = o || {};
     if (embedded()) { toParent({ fleetLab: "leave", to: o.to === "board" || o.to === "back" ? o.to : "lot", href: String(o.href || "") }); return; }
     const look = lookOf(o), href = (o.href || "pixel.html") + "#" + look.from;
     if (running) return;
     running = "leave";
-    const el = build(look.sealing, look.sealingSub, null, look);
+    const el = build(look.sealing, look.sealingSub, null, look, "out");
     if (reduced) {
       shutNow(el, look.cleared, "Back to the lot");
       await wait(250);
@@ -517,14 +1021,14 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       return;
     }
     const g = guard(el, () => go(href));
-    await sealIn(el, g, look);
+    await el.al.S.sealIn(el, g, look);
     if (g.skipped) return;
     g.stop();
     go(href);
   }
 
-  // In the lab's frame: the page around waits for this before it opens its doors, and says when
-  // they open and when it goes in or out of full screen. opts: { opening(), opened(skipped),
+  // In the room's frame: the page around waits for this before it opens the way in, and says when
+  // it opens and when it goes in or out of full screen. opts: { opening(), opened(skipped),
   // full(on) }. Outside a frame it does nothing.
   if (embedded()) toParent({ fleetLab: "here" });
   function ready(opts) {
@@ -543,13 +1047,14 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     return true;
   }
 
-  // The second half, on a page of its own: the doors stand shut, then open.
-  // kind "lab" or "stage": opened by lab.html#enter or stage.html?vps=vps2#enter. kind "lot":
-  // opened by pixel.html#from-lab or #from-stage-vps2, where door() says where that room's door
-  // is on the screen, for the lot to zoom out from it. opts.look: the room's look.
+  // The second half, on a page of its own: the way in stands closed, then opens.
+  // kind "lab", "stage" or "zeppelin": opened by lab.html#enter, stage.html?vps=vps2#enter or
+  // zeppelin.html#enter. kind "lot": opened by pixel.html#from-lab, #from-stage-vps2 or
+  // #from-zeppelin, where door() says where that room's door is on the screen, for the lot to zoom
+  // out from it. opts.look: the room's look.
   function arrival() {
     const h = String(window.location.hash || "");
-    const m = /(?:^#|&)(enter|from-lab|from-stage-[a-z0-9][a-z0-9-]{0,62})(?=&|$)/.exec(h);
+    const m = /(?:^#|&)(enter|from-lab|from-zeppelin|from-stage-[a-z0-9][a-z0-9-]{0,62})(?=&|$)/.exec(h);
     return m ? m[1] : null;
   }
   function clearHash(word) {
@@ -562,19 +1067,17 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     if (!word || (kind === "lot") !== word.startsWith("from-")) return false;
     clearHash(word);
     running = "arrive";
-    const el = build("", "", null, look);
-    text(el, kind === "lot" ? look.cleared : look.granted, kind === "lot" ? "Opening the lot" : look.opening, true);
-    bar(el, 1);
-    el.classList.add("shut", "locked", "dim");
+    const el = build("", "", null, look, kind === "lot" ? "out" : "in");
+    shutNow(el, kind === "lot" ? look.cleared : look.granted, kind === "lot" ? "Opening the lot" : look.opening);
     let skipNow = () => {};
     const g = guard(el, () => skipNow());
-    const skipped = await openDoors(el, g, (fn) => { skipNow = fn; }, kind, opts);
+    const skipped = await openDoors(el, g, (fn) => { skipNow = fn; }, kind === "lot" ? "lot" : "room", opts);
     running = null;
     if (opts.opened) opts.opened(skipped);
     return true;
   }
 
-  // Back and forward keep pages in memory: a page that comes back must not stand behind shut doors.
+  // Back and forward keep pages in memory: a page that comes back must not stand behind a closed way in.
   window.addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     document.querySelectorAll(".airlock").forEach((x) => x.remove());
@@ -585,9 +1088,9 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     running = null;
   });
 
-  // In the lab's frame, the Full screen button asks the page around (its answer comes as full(on)).
+  // In the room's frame, the Full screen button asks the page around (its answer comes as full(on)).
   function askFull() { if (!embedded()) return false; toParent({ fleetLab: "full" }); return true; }
 
-  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, sfx: SFX,
+  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, sfx: SFX,
     get busy() { return !!running; }, get inLab() { return !!layer; }, get embedded() { return embedded(); } };
 })();

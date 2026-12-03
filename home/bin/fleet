@@ -96,7 +96,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -4711,6 +4711,7 @@ TRENDS_PITCH_HOURS = 48     # a pitch nobody answered expires after this long: t
 TRENDS_KEEP_DAYS = 30       # answered pitches leave trends.json after this long
 TREND_WORDS_MAX = 8
 TRENDS_SWAP_MAX = 8         # today's videos one pitch can turn to its trend
+TRENDS_AT = (8, 13, 18)     # when Hermes' fleet-trends job sends the looker, on this computer's clock
 PITCH_TITLE_MAX = 100       # YouTube's limit for a title
 PITCH_STATUSES = ("waiting", "go", "dropped", "expired")
 WAKE_NOT = '{"wakeAgent": false}'  # the last line of a Hermes cron script that lets the agent sleep
@@ -5376,29 +5377,36 @@ def cmd_trends(cfg: Config, a) -> int:
             "drop": trends_drop, "watch": trends_watch, "key": trends_set_key}[a.action](cfg, a)
 
 
-def studio_trends(cfg: Config) -> dict:
-    """The trend looker as the studio's zeppelin shows it, or what is wrong with trends.json."""
+def studio_trends(cfg: Config, more: bool = False) -> dict:
+    """The trend looker as the studio's zeppelin shows it, or what is wrong with trends.json. With
+    more, what the inside of the zeppelin adds: more of the answered pitches, the last looks, and
+    all of each channel's watch."""
     try:
         d = load_trends(cfg)
     except FleetError as e:
         return {"trends": {"error": str(e)[:300]}}
     last, today = d["looks"][-1] if d["looks"] else {}, datetime.now().date().isoformat()
-    chans =[{"channel": w["channel"], "words": w["words"], "off": w["off"], "min_vph": w["min_vph"],
-              "on": made_on(cfg, w["channel"]),
-              "finds": [{k: f.get(k) for k in ("id", "title", "by", "views", "hours", "vph", "url")}
-                        for f in d["finds"].get(channel_key(w["channel"]), [])[:3]]} for w in trend_channels(cfg, d)]
+    keep = ("channel", "words", "off", "min_vph") + (("own_words", "region", "language") if more else ())
+    chans = [dict({k: w[k] for k in keep}, on=made_on(cfg, w["channel"]),
+                  finds=[{k: f.get(k) for k in ("id", "title", "by", "views", "hours", "vph", "url")}
+                         for f in d["finds"].get(channel_key(w["channel"]), [])[:5 if more else 3]])
+             for w in trend_channels(cfg, d)]
     shown = [x for x in d["pitches"] if x["status"] == "waiting"] + \
-        [x for x in reversed(d["pitches"]) if x["status"] != "waiting"][:4]
-    return {"trends": {
+        [x for x in reversed(d["pitches"]) if x["status"] != "waiting"][:12 if more else 4]
+    out = {
         "key": bool(trends_key(cfg)), "last_look": last.get("at"), "errors": (last.get("errors") or [])[:3],
         "quota": {"used": d["quota"]["units"] if d["quota"]["day"] == quota_day() else 0, "budget": cfg.trends_budget},
         "channels": chans,
         "pitches": [dict({k: x.get(k) for k in ("n", "channel", "title", "brief", "status", "at", "node", "job_id",
-                                                "shifted_at", "shifted")},
+                                                "shifted_at", "shifted") + (("answered_at", "source") if more else ())},
                          can_shift=can_shift(x),
                          swaps=[{"id": w.get("id"), "title": w.get("title"), "was": w.get("was") or {}}
                                 for w in x.get("swaps") or []] if x.get("swap_day") == today else [])
-                    for x in shown]}}
+                    for x in shown]}
+    if more:
+        out["looks"] = [{"at": x.get("at"), "units": int(number(x.get("units"), 0)), "rising": int(number(x.get("rising"), 0)),
+                         "errors": [str(e)[:300] for e in x.get("errors") or []][:3]} for x in reversed(d["looks"][-12:])]
+    return {"trends": out}
 
 
 def trends_summary(cfg: Config, since: float) -> dict:
@@ -6050,7 +6058,7 @@ def cmd_hermes_cron(cfg: Config, a) -> int:
         ("fleet-plan", ["every 1h", "--no-agent", "--script", "fleet_plan.py"]),
         ("fleet-week-plan", ["0 10 * * 0", WEEK_PLAN_PROMPT, "--skill", "fleet-ops", "--workdir", REPO_ROOT.as_posix()]),
         # The trend looker: Hermes only wakes when its script finds something new and rising.
-        ("fleet-trends", ["0 8,13,18 * * *", TRENDS_PROMPT, "--script", "fleet_trends.py", "--skill", "fleet-ops",
+        ("fleet-trends", [f"0 {','.join(map(str, TRENDS_AT))} * * *", TRENDS_PROMPT, "--script", "fleet_trends.py", "--skill", "fleet-ops",
                           "--workdir", REPO_ROOT.as_posix()]),
     ]
     rc = 0
@@ -6771,6 +6779,44 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
     return {"ok": True, "said": said}
 
 
+def zeppelin_snapshot(cfg: Config, writable: bool) -> dict:
+    """Everything the inside of the zeppelin shows: the trend looker, and when Hermes sends it."""
+    return dict(studio_trends(cfg, more=True), generated_at=now_iso(), fleet_version=VERSION, writable=writable,
+                at_hours=list(TRENDS_AT), units=TRENDS_UNITS, search_hours=TRENDS_HOURS, pitch_hours=TRENDS_PITCH_HOURS,
+                quiet_hours=TRENDS_QUIET_HOURS)
+
+
+QUIET_LOCK = threading.Lock()  # contextlib.redirect_stdout swaps sys.stdout for the whole process: one at a time
+
+
+def said_by(fn, cfg: Config, a) -> str:
+    """What a command prints, line by line, without it reaching the terminal. When it fails after it
+    did something ("shift" turns the day even when its own video could not be queued), the error
+    comes after what it said."""
+    out, err = io.StringIO(), io.StringIO()
+    said = lambda: [s.strip() for s in out.getvalue().splitlines() if s.strip()]  # noqa: E731
+    with QUIET_LOCK, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            fn(cfg, a)
+        except FleetError as e:
+            if not said():
+                raise
+            raise FleetError("\n".join(said() + [str(e)])) from e
+    return "\n".join(said())
+
+
+def zeppelin_post(cfg: Config, body: dict) -> dict:
+    """An answer to a pitch from inside the zeppelin: the owner's, from its own page, with the lab's
+    key. The same as saying "go 3", "shift 3" or "drop 3" to Hermes."""
+    op, n = body.get("op"), body.get("n")
+    fn = {"go": trends_go, "shift": trends_shift, "drop": trends_drop}.get(op if isinstance(op, str) else "")
+    if fn is None:
+        raise FleetError("which answer? go, shift or drop")
+    if not isinstance(n, int) or isinstance(n, bool) or not 0 < n < 1_000_000:
+        raise FleetError("which pitch?")
+    return {"ok": True, "said": said_by(fn, cfg, argparse.Namespace(args=[str(n)], json=False))}
+
+
 def studio_page_html() -> bytes:
     """The board (a page fragment) in a full HTML document."""
     page = STUDIO_PAGE.read_text(encoding="utf-8")
@@ -6784,7 +6830,7 @@ def studio_page_html() -> bytes:
 
 def studio_files() -> dict:
     """What the studio serves, by path: the board, the pixel lot, the lab, the stages' insides, the
-    scripts they share, marked live so that they ask this computer for the fleet instead of showing
+    zeppelin's, the scripts they share, marked live so that they ask this computer for the fleet instead of showing
     their example lot, and the sounds of the pixel lot, the lab and the stages (Lumina SFX,
     sounds/CREDITS.md)."""
     html, js = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
@@ -6794,6 +6840,7 @@ def studio_files() -> dict:
              "/pixel.html": ((STUDIO_DIR / "pixel.html").read_bytes(), html), "/studio-data.js": (data, js),
              "/lab.html": ((STUDIO_DIR / "lab.html").read_bytes(), html),
              "/stage.html": ((STUDIO_DIR / "stage.html").read_bytes(), html),
+             "/zeppelin.html": ((STUDIO_DIR / "zeppelin.html").read_bytes(), html),
              "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js)}
     for place in ("lot", "lab", "stage"):
         for f in sorted((STUDIO_DIR / "sounds").glob(f"{place}-*.mp3")):
@@ -6817,8 +6864,9 @@ LAB_POST_MAX = 1_000_000  # bytes: a skill's text and more
 
 def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None, desk=None, cfg=None, looks=None):
     """The studio's answers. It reads for the board and the lot. Only the lab and the insides of
-    the stages write: the lab's changes, the line to Hermes, and a stage's video deletes come as
-    JSON posts from their own pages, with the key they got from this computer (studio_post_ok)."""
+    the stages and of the zeppelin write: the lab's changes, the line to Hermes, a stage's video
+    deletes and the answers to pitches come as JSON posts from their own pages, with the key they
+    got from this computer (studio_post_ok)."""
     from http.server import BaseHTTPRequestHandler
 
     class Handler(BaseHTTPRequestHandler):
@@ -6873,6 +6921,11 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                 if self.local() and desk is not None:
                     out["key"] = desk.key
                 return self.json(200, out)
+            if path == "/api/zeppelin" and cfg is not None:
+                out = zeppelin_snapshot(cfg, desk is not None and (self.local() or self.keyed()))
+                if self.local() and desk is not None:
+                    out["key"] = desk.key
+                return self.json(200, out)
             if path == "/api/hermes/events" and desk is not None and desk.link is not None:
                 q = parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
                 after = int(number((q.get("after") or ["0"])[0], 0))
@@ -6921,6 +6974,8 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                     return self.json(200, lab_post(cfg, desk, body))
                 if path == "/api/stage":
                     return self.json(200, stage_post(cfg, looks, body))
+                if path == "/api/zeppelin":
+                    return self.json(200, zeppelin_post(cfg, body))
                 link = desk.link
                 if path.startswith("/api/hermes/") and link is None:
                     return self.json(409, {"error": "Hermes is not installed on this computer"})
@@ -7761,14 +7816,14 @@ def cmd_studio(cfg: Config, a) -> int:
     threading.Thread(target=look, daemon=True).start()
     url = f"http://{shown}:{srv.server_address[1]}/"
     print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
-          f"It looks at the VPSs every {a.every} seconds. Only two places change anything, and only\n"
-          "from this computer: the lab (what the next jobs get) and the inside of a stage, where\n"
-          "you can delete a video (its VPS lets it go once this computer has it, and this computer\n"
-          f"keeps its copy in a bin for {BIN_DAYS} days).", flush=True)
+          f"It looks at the VPSs every {a.every} seconds. Only three places change anything, and only\n"
+          "from this computer: the lab (what the next jobs get), the inside of a stage, where you\n"
+          "can delete a video (its VPS lets it go once this computer has it, and this computer keeps\n"
+          f"its copy in a bin for {BIN_DAYS} days), and the zeppelin, where you answer Hermes' pitches.", flush=True)
     if a.tailnet:
-        print(f"To use the lab and the stages' insides on another of your devices, open {url}lab.html#key={desk.key}\n"
-              "and go to the stages from there. Keep that address to yourself: it lets the device change\n"
-              "the lab, delete videos and talk to Hermes (it works until the studio stops).", flush=True)
+        print(f"To use the lab, the stages' insides and the zeppelin on another of your devices, open {url}lab.html#key={desk.key}\n"
+              "and go on from there. Keep that address to yourself: it lets the device change the lab,\n"
+              "delete videos, answer pitches and talk to Hermes (it works until the studio stops).", flush=True)
     print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser

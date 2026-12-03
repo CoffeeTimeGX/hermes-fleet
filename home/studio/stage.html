@@ -270,7 +270,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     $("eyebrow").textContent = "Hermes Fleet Studio · " + (NAME ? NAME + "'s stage" : "the stages");
     $("here").textContent = NAME ? "Stage " + n : "Stages";
   }
-  const lookNow = () => (AL && AL.stageLook ? AL.stageLook(NO || "?", NAME, SC) : null);
+  const lookNow = () => (AL && AL.stageLook ? AL.stageLook(NO || "?", NAME, SC, (snap && snap.channels) || []) : null);
 
   // ---------------------------------------------------------------- the key
   // As in the lab: fleet studio gives this computer the lab's key; another device brings it in the
@@ -349,7 +349,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     };
     if (name === "vps1") binOld("Why stars twinkle (first cut)", "Space Facts", 3, 1);
     if (name === "vps2") { binOld("The Silk Road (too long)", "History", 9, 1); binOld("Roman roads, take one", "History", 2, 2); }
-    const d = { example: true, generated_at: iso(0), fleet_version: "1.12.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
+    const d = { example: true, generated_at: iso(0), fleet_version: "1.13.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
       enabled: true, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
       space_at: st ? iso(0.4) : null, space_error: st ? null : n.error || "out of reach", looking: false, videos, bin, bin_days: 30,
       pc: { bytes: 0, bin_bytes: 0, disk: { total: 512 * GB, used: 301 * GB, free: 211 * GB }, folder: "fleet-results/" + name } };
@@ -627,9 +627,9 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     poly(g, [P(-0.8, RD, -7), P(0, RD, -7), P(0, RD, WALL), P(-0.8, RD, WALL)], shade(C.capD, 0.12));
     // the sign along the top: STAGE N, and its VPS
     const word = "STAGE " + (NO || "?"), s0 = P(2.2, 0.02, 75);
-    text(g, word, s0[0], s0[1], shade(SC, 0.35), 1);
+    text(g, word, s0[0], s0[1], shade(SC, 0.45), 1);
     const s1 = P(2.2 + (textW(word) + 8) / 8, 0.02, 75);
-    text(g, NAME.slice(0, 16), s1[0], s1[1], "#9aa3ad", 1);
+    text(g, NAME.slice(0, 16), s1[0], s1[1], "#e9edf2", 1);
     // lamps along the top of the walls (their light is drawn with the glows)
     for (let x = 3; x < RW; x += 5) { const q = P(x, 0.02, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); lamps.push(q); }
     for (let y = 3; y < RD; y += 5) { const q = P(0.02, y, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); lamps.push(q); }
@@ -756,8 +756,9 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     obj("set", 7.6, (g) => {
       box(g, x0 + 0.1, y0, x1 - 0.1, y0 + 0.2, 3, 27, shade(SC, -0.2), shade(SC, -0.42), shade(SC, -0.6));
       for (let k = 0; k < 4; k++) { const a = x0 + 0.5 + k * 1.25; poly(g, [P(a + 0.5, y0 + 0.21, 26), P(a + 0.8, y0 + 0.21, 26), P(a + 0.3, y0 + 0.21, 4), P(a, y0 + 0.21, 4)], shade(SC, -0.32)); }
-      const q = P(x0 + 1.4, y0 + 0.21, 22);
-      text(g, "STAGE " + (NO || "?"), q[0], q[1], shade(SC, 0.55), 1);
+      const q = P(x0 + 1.4, y0 + 0.21, 22);  // its name, in cream with a shadow, to read on any colour
+      text(g, "STAGE " + (NO || "?"), q[0] + 1, q[1] + 1, "#0b0a09", 1);
+      text(g, "STAGE " + (NO || "?"), q[0], q[1], "#fff4dc", 1);
     });
     obj("set", 11.4, (g) => {
       box(g, 5.0, 5.0, 7.2, 5.8, 3, 11, "#e4ddcc", shade(SC, -0.12), shade(SC, -0.4));

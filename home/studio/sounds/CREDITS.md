@@ -1,10 +1,13 @@
-# The pixel lot's, the lab's and the stages' sounds
+# The pixel lot's, the lab's, the stages' and the zeppelin's sounds
 
 These files are rendered with [Lumina SFX](https://github.com/LuminaBench/lumina-sfx)
 v1.5.0 (commit `dbf1a1487fbbaa26e7335f5d3e2943219a0612c3`), the sound library the VPSs also
 use, then saved as small mono MP3 files. `home/studio/pixel.html` plays the `lot-` files,
 `home/studio/lab.html` the `lab-` files, and `home/studio/stage.html` the `stage-` files with
-some of the others; `fleet studio` serves them as `/sounds/<file>`.
+some of the others. `home/studio/zeppelin.html` has no files of its own: inside the zeppelin,
+`lot-wind` is the wind outside, `lab-fans` the engines, `lab-air` the cabin, `lot-pitch` a
+pitch coming in or a go, `lab-print` a shift, `stage-bin` a pitch dropped, and `lab-on` and
+`lab-off` the sound switch and a refusal. `fleet studio` serves them as `/sounds/<file>`.
 
 They are **not** under this repository's licence. The Lumina sound designs are under the
 *Lumina Open Game Audio License 1.0* (see Lumina's

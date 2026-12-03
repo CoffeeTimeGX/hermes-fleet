@@ -1421,13 +1421,15 @@ class StudioTest(TempDirTest):
         lab = (fleet.STUDIO_DIR / "lab.html").read_text(encoding="utf-8")
         airlock = (fleet.STUDIO_DIR / "airlock.js").read_text(encoding="utf-8")
         stage = (fleet.STUDIO_DIR / "stage.html").read_text(encoding="utf-8")
+        zeppelin = (fleet.STUDIO_DIR / "zeppelin.html").read_text(encoding="utf-8")
         self.assertTrue(lab.lower().startswith("<!doctype html>"))
         self.assertTrue(stage.lower().startswith("<!doctype html>"))
+        self.assertTrue(zeppelin.lower().startswith("<!doctype html>"))
         for page in (board, pixel):  # the shared script comes first, and the views link to each other
             self.assertLess(page.index('<script src="studio-data.js"></script>'), page.index("FleetStudio"))
         self.assertIn('href="pixel.html"', board)
         self.assertIn('href="index.html"', pixel)
-        for page in (board, pixel, lab, stage):  # every view reaches the lab or a stage, through the airlock
+        for page in (board, pixel, lab, stage, zeppelin):  # every view reaches the lab, a stage or the zeppelin, through the airlock
             self.assertIn('<script src="airlock.js"></script>', page)
             self.assertIn("FleetAirlock", page)
         for page in (board, pixel):
@@ -1476,7 +1478,24 @@ class StudioTest(TempDirTest):
             self.assertIn(part, stage)
         for op in ("look", "pull", "delete", "free", "restore", "purge", "empty-bin"):
             self.assertIn(f'"{op}"', stage)  # every change the stage API takes has a button
-        for text in (board, pixel, shared, lab, airlock, stage):
+        # Each way in has its own look: the lab's blast doors, a stage's iris and clapperboard in its
+        # colour, with its number, its VPS and its channels, and the zeppelin's clouds and porthole.
+        for part in ('style: "lab"', 'style: "film"', 'style: "sky"', "function stageLook(no, name, color, channels)",
+                     "function zeppelinLook()", "from-zeppelin", "function sayInPixels(", "stageLook, zeppelinLook"):
+            self.assertIn(part, airlock)
+        for page in (board, pixel):  # the zeppelin, from the board's switch and from the lot
+            self.assertIn('href: "zeppelin.html"', page)
+            self.assertIn("zeppelinLook()", page)
+        self.assertIn('href="zeppelin.html"', board)
+        self.assertIn('came === "from-zeppelin"', pixel)
+        # Inside the zeppelin: the trend looker, and Hermes' pitches to answer with the lab's key.
+        for part in ('fetch("api/zeppelin"', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")', "AL.ready(doors)",
+                     'AL.arrive("zeppelin"', 'id="full"', "AL.askFull()", "html.stage-full .bay", "full: setFull",
+                     'href="pixel.html"', 'href="index.html"', "/^https:\\/\\/(www\\.)?youtube\\.com\\/watch\\?v="):
+            self.assertIn(part, zeppelin)
+        for op in ("go", "shift", "drop"):
+            self.assertIn(f'act("{op}"', zeppelin)  # every answer the zeppelin API takes has a button
+        for text in (board, pixel, shared, lab, airlock, stage, zeppelin):
             self.assertLessEqual(set(re.findall(r"https?://([^/\"'\s?)]+)", text)),
                                  {"fonts.googleapis.com", "fonts.gstatic.com"})
         files = fleet.studio_files()
@@ -1490,10 +1509,14 @@ class StudioTest(TempDirTest):
             r"const FILES = \{([^}]*)\}", stage).group(1))}
         self.assertTrue({"/sounds/stage-reel.mp3", "/sounds/stage-bin.mp3"} <= stage_sounds)
         self.assertLessEqual(stage_sounds, set(files))  # and every sound a stage asks for
+        zep_sounds = {f"/sounds/{n}.mp3" for n in re.findall(r':\s*"([a-z0-9-]+)"', re.search(
+            r"const FILES = \{([^}]*)\}", zeppelin).group(1))}
+        self.assertEqual(len(zep_sounds), 8)
+        self.assertLessEqual(zep_sounds, set(files))  # and every sound the zeppelin asks for
         sounds |= lab_sounds | {p for p in files if p.startswith("/sounds/stage-")}
         self.assertEqual(len([p for p in sounds if p.startswith("/sounds/stage-")]), 6)
         self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/stage.html",
-                                      "/airlock.js"} | sounds)
+                                      "/zeppelin.html", "/airlock.js"} | sounds)
         for path in sounds:
             body, ctype = files[path]
             self.assertEqual(ctype, "audio/mpeg")
@@ -1547,9 +1570,10 @@ class StudioTest(TempDirTest):
         self.assertEqual((rc, srv.server_address, allowed), (0, ("127.0.0.1", 8740), fleet.LOOPBACK_NAMES))
         self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
                       "the lab: http://127.0.0.1:8740/lab.html)", out)
-        self.assertIn("Only two places change anything, and only\nfrom this computer: the lab (what the next jobs get) and the "
-                      "inside of a stage, where\nyou can delete a video (its VPS lets it go once this computer has it",
+        self.assertIn("Only three places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
+                      "inside of a stage, where you\ncan delete a video (its VPS lets it go once this computer has it",
                       out)
+        self.assertIn("and the zeppelin, where you answer Hermes' pitches.\n", out)
         self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
@@ -3877,6 +3901,109 @@ class TrendsTest(TempDirTest):
         self.trends("pitch", "History", "The first coins", brief="Why people made coins, and what came before them.")
         self.assertEqual(self.trends("drop", "2")[1], 'dropped pitch 2 (History: "The first coins")\n')
         self.assertEqual(self.data()["pitches"][1]["status"], "dropped")
+
+    def zeppelin(self):
+        """fleet studio as the zeppelin's page reaches it: its port, the lab's desk, and a post as the
+        page sends it, with some headers changed (None: left out)."""
+        with mock.patch.object(fleet, "find_hermes", return_value=None):
+            desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"})
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, self.cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+
+        def post(body, **over):
+            h = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json",
+                 "X-Fleet-Lab": desk.key}
+            h.update(over)
+            return lab_call(port, "/api/zeppelin", body, {k: v for k, v in h.items() if v is not None})
+        return port, desk, post
+
+    def test_the_zeppelin_shows_the_looker_and_only_this_computer_gets_the_key(self):
+        self.rising()
+        self.trends("look", wake=True)
+        self.trends("watch", "History", region="gb")
+        brief = "What a black hole does to a star that comes too close, in simple words."
+        self.trends("pitch", "Space Facts", "Why black holes make spaghetti", brief=brief, source="yt:a")
+        port, desk, _ = self.zeppelin()
+        code, d = lab_call(port, "/api/zeppelin")
+        self.assertEqual((code, d["key"], d["writable"], d["fleet_version"]), (200, desk.key, True, fleet.VERSION))
+        self.assertEqual((d["at_hours"], d["units"], d["search_hours"], d["pitch_hours"]),
+                         (list(fleet.TRENDS_AT), fleet.TRENDS_UNITS, fleet.TRENDS_HOURS, fleet.TRENDS_PITCH_HOURS))
+        t = d["trends"]
+        self.assertEqual((t["key"], t["quota"]), (True, {"used": 2 * fleet.TRENDS_UNITS, "budget": self.cfg.trends_budget}))
+        self.assertEqual([(x["n"], x["status"], x["source"]["id"], x["source"]["by"], x["answered_at"]) for x in t["pitches"]],
+                         [(1, "waiting", "yt:a", "Sky Lab", None)])
+        space, history = sorted(t["channels"], key=lambda c: c["channel"], reverse=True)
+        self.assertEqual((space["channel"], space["on"], space["own_words"], [f["id"] for f in space["finds"]]),
+                         ("Space Facts", "vps1", False, ["yt:a", "yt:c", "yt:b"]))
+        self.assertEqual((history["own_words"], history["region"], history["language"]), (False, "GB", ""))
+        self.assertEqual([(x["units"], x["rising"], x["errors"]) for x in t["looks"]], [(2 * fleet.TRENDS_UNITS, 2, [])])
+        self.assertNotIn("looks", fleet.studio_trends(self.cfg)["trends"])  # the board and the lot get less
+        desk.local = {"::1"}  # as if the page were on another device: it reads, but gets no key
+        code, d = lab_call(port, "/api/zeppelin")
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, False))
+        code, d = lab_call(port, "/api/zeppelin", headers={"X-Fleet-Lab": desk.key})
+        self.assertEqual((code, "key" in d, d["writable"]), (200, False, True))
+        self.assertEqual(lab_call(port, "/api/zeppelin", headers={"Host": "evil.example"})[0], 403)
+
+    def test_the_zeppelin_answers_pitches_only_from_its_page_with_the_key(self):
+        self.rising()
+        self.trends("look", wake=True)
+        brief = "What a black hole does to a star that comes too close, in simple words."
+        self.trends("pitch", "Space Facts", "Why black holes make spaghetti", brief=brief, source="yt:a")
+        self.trends("pitch", "History", "The first coins", brief="Why people made coins, and what came before them.")
+        port, desk, post = self.zeppelin()
+        for over, code in (({"Origin": None}, 403), ({"Origin": "http://evil.example"}, 403), ({"Content-Type": "text/plain"}, 415),
+                           ({"X-Fleet-Lab": None}, 403), ({"X-Fleet-Lab": "not-the-key"}, 403),
+                           ({"Host": "evil.example", "Origin": "http://evil.example"}, 403)):
+            self.assertEqual(post({"op": "drop", "n": 2}, **over)[0], code, over)
+        self.assertEqual(self.data()["pitches"][1]["status"], "waiting")  # none of those dropped it
+        for body, msg in (({"op": "wait", "n": 2}, "which answer? go, shift or drop"), ({"n": 2}, "which answer? go, shift or drop"),
+                          ({"op": "drop", "n": "2"}, "which pitch?"), ({"op": "drop", "n": True}, "which pitch?"),
+                          ({"op": "drop", "n": 0}, "which pitch?"), ({"op": "drop"}, "which pitch?")):
+            self.assertEqual(post(body), (409, {"error": msg}), body)
+        code, doc = post({"op": "drop", "n": 9})
+        self.assertEqual(code, 409)
+        self.assertIn("there is no pitch 9", doc["error"])
+        self.assertEqual(post({"op": "drop", "n": 2}), (200, {"ok": True, "said": 'dropped pitch 2 (History: "The first coins")'}))
+        self.assertEqual(self.data()["pitches"][1]["status"], "dropped")
+        sent = []
+        with mock.patch.object(fleet, "dispatch_jobs", self.dispatch(sent)):
+            code, doc = post({"op": "go", "n": 1})
+            self.assertEqual(code, 200)
+            job = sent[0][1][0]
+            self.assertEqual(doc["said"], f'queued pitch 1 "Why black holes make spaghetti" on vps1 as {job["id"]}, '
+                                          "first in its queue")
+            self.assertEqual(post({"op": "shift", "n": 1}),  # it came with no new topics: only its own video changes
+                             (200, {"ok": True, "said": "pitch 1 came with no new topics for other videos, so only its own "
+                                                       "video changes the day"}))
+        self.assertEqual((len(sent), sent[0][0], sent[0][2]), (1, "auto", True))  # once, and first in its queue
+        code, doc = post({"op": "drop", "n": 1})
+        self.assertEqual(code, 409)
+        self.assertIn("already queued on vps1", doc["error"])
+        code, d = lab_call(port, "/api/zeppelin")
+        self.assertEqual([(x["n"], x["status"]) for x in d["trends"]["pitches"]], [(2, "dropped"), (1, "go")])  # the latest first
+        self.assertTrue(all(x["answered_at"] for x in d["trends"]["pitches"]))
+
+    def test_what_a_command_said_comes_before_its_error(self):
+        def says_then_fails(cfg, a):
+            print("turned today's 2 other video(s) to Space Facts, each one on its VPS and at its time:")
+            print("  #4 15:00 on vps2")
+            raise fleet.FleetError("pitch 1 was not queued: no VPS can take a claude job")
+
+        def only_fails(cfg, a):
+            raise fleet.FleetError("there is no pitch 4")
+        terminal = sys.stdout
+        with self.assertRaises(fleet.FleetError) as e:
+            fleet.said_by(says_then_fails, self.cfg, None)
+        self.assertEqual(str(e.exception), "turned today's 2 other video(s) to Space Facts, each one on its VPS and at its "
+                                           "time:\n#4 15:00 on vps2\npitch 1 was not queued: no VPS can take a claude job")
+        with self.assertRaisesRegex(fleet.FleetError, "^there is no pitch 4$"):
+            fleet.said_by(only_fails, self.cfg, None)
+        self.assertIs(sys.stdout, terminal)  # the terminal is back
 
     def test_a_go_that_fails_can_be_said_again(self):
         self.key()

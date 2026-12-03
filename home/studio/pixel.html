@@ -2455,7 +2455,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   function trendsCast() {
     add(Object.assign({ key: TRENDS, name: "The trend looker", role: "Zeppelin", where: "Over the lot · on your PC, beside Hermes", group: LOT, order: 6,
       object: "zeppelin", stands: "what is rising on YouTube in your channels' niches, and the videos Hermes pitches on it",
-      live: trendFacts }, trendFacts()));
+      zeppelin: true, live: trendFacts }, trendFacts()));
   }
   // ---------------------------------------------------------------- the lab chief
   // Mira keeps the lab: what it holds, and the proposals from Hermes that wait for your answer.
@@ -2484,8 +2484,9 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       bubble: () => (waiting.length ? String(waiting.length) : null),
       pos: () => ({ gx: labX + 4.3, gy: LAB_Y1 + 0.9, flip: true }) });
   }
+  let zepDoor = null, zepHeld = 0, zepFrom = 0;  // its gondola on the lot; how long it waited while you were aboard
   function zepAt(t) {  // drifting to and fro over the lot, clear of the controls in the corners, turning at each end
-    const tt = reduced ? 0 : t, ph = ((tt % 260000) / 260000) * Math.PI * 2, amp = Math.max(0, Math.min(70, W / 2 - 150));
+    const tt = reduced ? 0 : t - zepHeld, ph = ((tt % 260000) / 260000) * Math.PI * 2, amp = Math.max(0, Math.min(70, W / 2 - 150));
     return { x: Math.round(OX + Math.sin(ph) * amp), y: Math.round(Math.max(24, MTN() * 0.4) + (reduced ? 0 : Math.sin(tt / 1700))),
       d: reduced || Math.cos(ph) < 0 ? -1 : 1 };
   }
@@ -2530,6 +2531,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     }
     // the gondola, its windows lit after dark, on two struts
     const gx = x - 5 + d * 3, gy = y + ry + 2;
+    zepDoor = [gx + 5, gy + 1];
     px(g, gx + 2, gy - 1, 1, 1, edge); px(g, gx + 7, gy - 1, 1, 1, edge);
     px(g, gx, gy, 10, 3, L("#4a515c")); px(g, gx, gy + 2, 10, 1, L("#383e47"));
     for (let i = 0; i < 3; i++) px(g, gx + 2 + i * 3, gy + 1, 1, 1, night > 0.2 ? "#ffd27a" : L("#9fd3ff"));
@@ -3737,8 +3739,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     }
     D.cmd.hidden = !m.cmd;
     D.watch.hidden = !m.film;
-    D.enter.hidden = !m.lab && !m.stage;
-    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : "Enter the lab";
+    D.enter.hidden = !m.lab && !m.stage && !m.zeppelin;
+    D.enter.textContent = m.stage ? "Enter stage " + m.stageNo : m.zeppelin ? "Board the zeppelin" : "Enter the lab";
     if (D.code.textContent !== (m.cmd || "")) { D.code.textContent = m.cmd || ""; D.copy.textContent = "Copy"; }
     if (fresh || m.quote !== shownQuote) type(m.quote, fresh || !!m.reads);
     drawPortrait($("portrait"), m);
@@ -3824,8 +3826,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     AL.enter(Object.assign({ href: "lab.html", from: "lot", door: labDoorOnScreen, isFull, toggleFull,
       opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, labDoorOnScreen() || {}));
   }
-  // Into a stage: the same airlock, in the stage's colour, to its inside (stage.html): the videos
-  // that VPS made, its memory and its disk, the same rooms for every stage.
+  // Into a stage: an iris closes on its door and a clapperboard claps (airlock.js), then its inside
+  // (stage.html): the videos that VPS made, its memory and its disk, the same rooms for every stage.
   function stageDoorOnScreen(name) {
     const st = stagesNow.find((x) => x.node.name === name);
     if (!st || !st.doorAt || !W) return null;
@@ -3837,7 +3839,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   }
   function stageLookOf(name) {
     const i = stagesNow.findIndex((x) => x.node.name === name), no = i >= 0 ? stagesNow[i].no : stageNo(name, 0);
-    return window.FleetAirlock && window.FleetAirlock.stageLook ? window.FleetAirlock.stageLook(no, name, stageHue(no)) : null;
+    return window.FleetAirlock && window.FleetAirlock.stageLook ? window.FleetAirlock.stageLook(no, name, stageHue(no), i >= 0 ? stagesNow[i].node.channels : []) : null;
   }
   function enterStage(name) {
     const AL = window.FleetAirlock, href = "stage.html?vps=" + encodeURIComponent(name);
@@ -3847,7 +3849,30 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     AL.enter(Object.assign({ href, from: "lot", look: stageLookOf(name), door: () => stageDoorOnScreen(name), isFull, toggleFull,
       opened: () => { inLab = true; hush(); }, closed: () => { inLab = false; start(false); } }, stageDoorOnScreen(name) || {}));
   }
-  D.enter.addEventListener("click", () => { const m = selected && castBy.get(selected); if (m && m.stage) enterStage(m.stage); else enterLab(); });
+  // Up into the zeppelin: the lot dives toward its gondola, clouds roll up and a porthole opens on the
+  // inside (zeppelin.html): what rises on YouTube, and Hermes' pitches, to answer go, shift or drop.
+  // The zeppelin waits where it is while you are aboard.
+  function zepDoorOnScreen() {
+    if (!zepDoor || !W) return null;
+    const r = cv.getBoundingClientRect(), v = viewEl.getBoundingClientRect(), [x, y] = zepDoor;
+    const clip = { left: Math.max(0, v.left), top: Math.max(0, v.top), right: Math.min(window.innerWidth, v.right), bottom: Math.min(window.innerHeight, v.bottom) };
+    if (clip.right - clip.left < 20 || clip.bottom - clip.top < 20) return null;
+    return { canvas: cv, clip: { left: clip.left, top: clip.top, width: clip.right - clip.left, height: clip.bottom - clip.top },
+      x: Math.max(clip.left, Math.min(clip.right, r.left + (x / W) * r.width)), y: Math.max(clip.top, Math.min(clip.bottom, r.top + (y / H) * r.height)) };
+  }
+  function enterZeppelin() {
+    const AL = window.FleetAirlock;
+    if (!AL || !AL.zeppelinLook) { location.href = "zeppelin.html"; return; }
+    if (AL.busy || AL.inLab) return;
+    closeDialog();
+    AL.enter(Object.assign({ href: "zeppelin.html", from: "lot", look: AL.zeppelinLook(), door: zepDoorOnScreen, isFull, toggleFull,
+      opened: () => { inLab = true; zepFrom = performance.now(); hush(); },
+      closed: () => { inLab = false; zepHeld += performance.now() - zepFrom; start(false); } }, zepDoorOnScreen() || {}));
+  }
+  D.enter.addEventListener("click", () => {
+    const m = selected && castBy.get(selected);
+    if (m && m.stage) enterStage(m.stage); else if (m && m.zeppelin) enterZeppelin(); else enterLab();
+  });
   $("to-lab").addEventListener("click", (e) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;  // a new tab or window: no airlock
     e.preventDefault(); enterLab();
@@ -3856,6 +3881,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const [x, y] = worldAt(e), key = pickAt(x, y), m = key && castBy.get(key);
     if (key === LAB) enterLab();
     else if (m && m.stage) enterStage(m.stage);  // a double click on a stage goes in
+    else if (key === TRENDS) enterZeppelin();  // and on the zeppelin, aboard
   });
   $("d-prev").addEventListener("click", () => step(-1));
   $("d-next").addEventListener("click", () => step(1));
@@ -4482,11 +4508,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   window.addEventListener("resize", fit);
   syncTime(true);
   requestAnimationFrame(loop);
-  // Back from the lab or a stage: the airlock opens and the lot zooms out of that door.
+  // Back from the lab, a stage or the zeppelin: the way out opens and the lot zooms out of that door.
   if (window.FleetAirlock) {
-    const came = window.FleetAirlock.arrival() || "", stage = /^from-stage-(.+)$/.exec(came);
-    if (stage) window.FleetAirlock.arrive("lot", { door: () => stageDoorOnScreen(stage[1]), look: stageLookOf(stage[1]), hold: 360 });
-    else window.FleetAirlock.arrive("lot", { door: labDoorOnScreen, hold: 360 });
+    const AL = window.FleetAirlock, came = AL.arrival() || "", stage = /^from-stage-(.+)$/.exec(came);
+    if (stage) AL.arrive("lot", { door: () => stageDoorOnScreen(stage[1]), look: stageLookOf(stage[1]), hold: 360 });
+    else if (came === "from-zeppelin" && AL.zeppelinLook) AL.arrive("lot", { door: zepDoorOnScreen, look: AL.zeppelinLook(), hold: 360 });
+    else AL.arrive("lot", { door: labDoorOnScreen, hold: 360 });
   }
 })();
 </script>
