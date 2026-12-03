@@ -410,7 +410,8 @@ To go in:
 
 - On the pixel lot, click a stage, then **Enter stage 2** on its card. Or double-click
   the stage.
-- On the board, click **Go inside** on the stage's roof.
+- On the board, click **Stage 2** beside the other buildings at the top, or **Go inside**
+  on the stage's roof.
 - Or open the stage's address yourself: `http://127.0.0.1:8740/stage.html?vps=vps2`.
 
 You go in as on a film set. The picture closes in a circle on the stage, and its

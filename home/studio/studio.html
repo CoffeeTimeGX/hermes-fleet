@@ -133,6 +133,12 @@ h1, h2, p, dl, dd, ol { margin: 0; }
 .switch:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .switch svg { width: 18px; height: 18px; flex: none; }
 .switch + .switch { margin-top: -2px; }
+/* A door to each VPS's stage, under the other buildings */
+.ways { display: flex; gap: 10px; align-items: start; justify-content: end; flex-wrap: wrap; }
+.buildings, .stage-doors { display: grid; justify-items: end; gap: 8px; }
+.buildings .switch + .switch, .stage-doors .switch + .switch { margin-top: 0; }
+.stage-doors:empty { display: none; }
+.switch.door-to small { font-size: 12px; letter-spacing: 0.04em; opacity: 0.8; text-transform: none; font-family: var(--font-mono, inherit); font-weight: 400; }
 .board {
   grid-column: 1 / -1;
   display: flex;
@@ -518,6 +524,9 @@ body.replaying .lot { filter: sepia(0.22); }
 @media (max-width: 640px) {
   .office { grid-template-columns: minmax(0, 1fr); }
   .office-side { justify-items: start; }
+  .ways { justify-content: start; flex-wrap: nowrap; }
+  .ways .switch { white-space: nowrap; font-size: 13px; padding: 6px 10px 6px 8px; gap: 7px; }
+  .buildings, .stage-doors { justify-items: start; }
   .looked { text-align: left; }
   .stage-no { font-size: 52px; }
   .meters div { padding-inline: 12px; }
@@ -536,6 +545,9 @@ body.replaying .lot { filter: sepia(0.22); }
       <p class="office-note">Hermes directs from here. Each VPS below is a sound stage that makes the videos of its own channel.</p>
     </div>
     <div class="office-side">
+      <div class="ways">
+      <nav class="stage-doors" id="stage-doors" aria-label="The stages, one per VPS"></nav>
+      <div class="buildings">
       <a class="switch" href="pixel.html" title="The same lot as a pixel-art studio, with everyone at work">
         <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="0" y="3" width="9" height="6" fill="currentColor"/>
@@ -590,6 +602,8 @@ body.replaying .lot { filter: sepia(0.22); }
         </svg>
         The biplane
       </a>
+      </div>
+      </div>
       <p class="looked" id="looked">Looking at the lot…</p>
     </div>
     <div class="board" id="board"></div>
@@ -869,10 +883,30 @@ body.replaying .lot { filter: sepia(0.22); }
     const nodes = (snap && Array.isArray(snap.nodes)) ? snap.nodes : [];
     document.getElementById("lot").replaceChildren(...nodes.map(renderStage));
     renderBoard(nodes);
+    renderDoors(nodes);
     renderScreening();
     renderCallboard(nodes);
     renderNotice();
     tick();
+  }
+
+  // ---------------------------------------------------------------- a door to each stage, with the other buildings
+  function renderDoors(nodes) {
+    const box = document.getElementById("stage-doors");
+    const sig = nodes.map((n, i) => stageNo(n.name, i) + "/" + n.name + "/" + (n.channels || []).join(",")).join("|");
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.replaceChildren(...nodes.map((n, i) => {
+      const no = stageNo(n.name, i), chans = Array.isArray(n.channels) ? n.channels : [];
+      const ch = chans.map((c) => (c.toLowerCase() === "all" ? "every other channel" : c)).join(", ");
+      const svg = document.createElement("span");  // the stage's door in its colour, parsed as SVG in place
+      svg.innerHTML = '<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="9" height="7" fill="currentColor"/>' +
+        '<rect x="1" y="0" width="7" height="2" fill="currentColor"/><rect x="2" y="4" width="5" height="5" fill="' + FS.stageHue(no) + '"/>' +
+        '<rect x="3" y="5" width="1" height="1" fill="currentColor"/></svg>';
+      return el("a", { class: "switch door-to", href: "stage.html?vps=" + encodeURIComponent(n.name), "data-no": no, "data-vps": n.name,
+        title: "Go inside stage " + no + (ch ? " (" + ch + ")" : "") + ": its videos, what it is making and its disk and memory" },
+        svg.firstChild, "Stage " + no + " ", el("small", { text: n.name }));
+    }));
   }
 
   // ---------------------------------------------------------------- the screening room
@@ -1048,7 +1082,7 @@ body.replaying .lot { filter: sepia(0.22); }
   });
   // Into a stage through an iris and a clapperboard: its videos, what it makes, its disk and memory (stage.html).
   document.addEventListener("click", (e) => {
-    const a = e.target.closest && e.target.closest("a.inside");
+    const a = e.target.closest && e.target.closest("a.inside, a.door-to");
     const AL = window.FleetAirlock;
     if (!a || !AL || !AL.stageLook || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
