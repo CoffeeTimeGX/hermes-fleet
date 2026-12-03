@@ -244,12 +244,13 @@ rises, the pitches and what became of them, and the YouTube quota used today. Th
 
 The cinema across the boulevard, next to the lot, is the [box office](box-office.md). It
 runs on your PC, beside Hermes, and every 3 hours counts how your channels' own videos do
-on YouTube, TikTok and Instagram.
+on YouTube, TikTok and Instagram. It is the biggest building in town: twice the size of
+the houses and shops around it, with a plaza in front and a red carpet to its doors.
 
 - Its marquee shows today's new views and the week's most watched video. Until a channel
   is set up, it says **OPENING SOON**.
-- The longer the queue at its doors, the more new views came in today.
-- After dark, its marquee and its bulbs glow.
+- The longer the queue at its ticket booth, the more new views came in today.
+- After dark, its marquee, its bulbs and the lamps on its plaza glow.
 
 Click it to open its card: the last count, how much is set up, the videos counted, today's
 new views, the week's top video, and any problem. Then click **Enter the box office**, or
