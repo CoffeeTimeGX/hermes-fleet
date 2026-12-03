@@ -18,6 +18,8 @@ Your PC never runs a session itself; it only talks to this worker over SSH.
   jobs/failed/<id>.json             jobs that failed, timed out or were cancelled
   jobs/moved/<id>.json              jobs handed over after they had started here
   work/<id>/                        each job's workspace (below)
+  relay/<slug>/<id>/                the workspace of a job relayed here (work/<id> links to it)
+  relay/<slug>/keys.env             the keys a relayed channel's MCP servers name (mode 600)
   logs/worker.log                   what the worker did, rotated weekly
   .paused                           present while the VPS is paused, with the reason
   .limit                            present while a usage limit holds the queue
@@ -44,6 +46,12 @@ A job's workspace, `work/<id>/`:
 | `.prepared` | The template and files are in place; they are not copied again on a retry. |
 | `.pulled` | Your PC has the job, since the time inside. |
 | `.claude-session`, `.resume-session` | The Claude session id, and the one to resume after a usage limit. |
+
+A job that came with a [relay](../operations/relay.md) works in `relay/<slug>/<id>/`
+instead, a folder of its channel's own, and `work/<id>` is a link to it. Logs,
+`fleet pull`, the cleanup and the studio find it through that link as usual. The worker
+gives its provider the channel's keys in `FLEET_RELAY_ENV`; the VPS's own jobs never see
+them.
 
 ## A job's life on the VPS
 
@@ -134,6 +142,10 @@ fleet exec vps1 -- fleet-worker status
 | `fleet-worker schedule [show [--json]]` | The work schedule and what it says now. |
 | `fleet-worker schedule set` | Change the schedule with the JSON changes read from its input. `fleet schedule set` sends them. |
 | `fleet-worker gc [--days N]` | Delete the workspaces pulled more than N days ago (7 by default). |
+| `fleet-worker space [--json]` | The disk, memory, swap and load, how much the work, relayed work, logs and the fleet's tools take, and each finished job's size and videos. The stages in the studio and `fleet videos` show it. |
+| `fleet-worker delete ID` | Delete a finished job's workspace now, as the cleanup would. It refuses a job that is queued or running (exit 3) and one your PC has not pulled (exit 4). `fleet videos delete` runs it. |
+| `fleet-worker relay-env set SLUG` | Keep the keys of a relayed channel in `relay/SLUG/keys.env`, from `NAME=<base64>` lines on its input. It refuses Claude credentials and the fleet's own settings. `fleet relay` runs it. |
+| `fleet-worker relay-env drop SLUG` | The relay ended: delete its keys once no job of it is queued or running here. |
 | `fleet-worker recover` | Look for jobs whose process is gone, as the worker does every 5 minutes. |
 | `fleet-worker version` | The worker's version. |
 | `fleet-worker loop` | Run the worker (the service does this). |
@@ -171,13 +183,15 @@ fields other tools may use:
 | Field | Meaning |
 | --- | --- |
 | `worker_version`, `service` | The worker's version, and the systemd state of its service. |
+| `features` | What this worker can do for your PC: `relay`, `space` and `delete`. An older worker has none: `fleet sync` updates it. |
 | `heartbeat_age_s` | Seconds since the worker's last round (`-1` before the first). |
 | `max_parallel`, `paused`, `paused_reason`, `on_hold` | Capacity, and why no new job starts, if none does. |
 | `schedule` | `null` for 24/7. Otherwise `open` (whether a job may start now), `kind` (`open` or `extra` while one may; `off`, `dayoff`, `rest`, `gap`, `random`, `cap` or `error` while none may), `reason`, `until` (Unix time), `summary`, `tz` and `workday` (the work day's times and random starts). |
 | `limit` | The usage-limit wait, while it lasts: `provider`, `kind`, `message`, `until` (Unix time) and `until_iso`. |
 | `queue` | `inbox`, `running`, `done`, `failed` and `unpulled` counts. |
 | `stuck_handovers` | Jobs left in `jobs/outgoing/` for more than 10 minutes: a handover that stopped halfway. |
-| `disk_free_gb`, `disk_free_pct`, `low_disk` | Free space, and whether it is under `MIN_FREE_GB`. |
+| `disk_free_gb`, `disk_free_pct`, `low_disk` | Free space, and whether it is under `MIN_FREE_GB`. `disk_total_gb` and `disk_used_gb` give the whole disk. |
+| `relays` | The relayed channels this VPS has a folder for: `slug`, `keys` (whether it holds keys), `ending` (the relay ended and the keys go once its jobs are done) and `jobs` (how many of its jobs are queued or running here). |
 | `load1`, `cpus`, `mem_available_mb`, `mem_total_mb`, `uptime_s` | The machine's load and memory. |
 | `reboot_required` | Security updates wait for a reboot. |
 | `providers` | One entry per provider: `installed`, `ok`, `version`, `auth` (`oauth-token` or `api-key`), `credential_age_days`, `error`. |

@@ -29,7 +29,21 @@ removed 23 pulled workspace(s) older than 0 day(s)
 
 `gc` only deletes workspaces your PC already has. Nothing unpulled is ever deleted.
 
+To free the space of a few big videos now, and keep them on your PC:
+
+```
+fleet videos vps2
+fleet videos free vps2 20261202-221500-history-a1b2c --yes
+```
+
+In the studio, the same is **Free vps2** on a video inside stage 2 (see
+[Inside a stage](../operations/studio.md#inside-a-stage)).
+
 ## 2. Find what else takes space
+
+In the studio, go inside the stage and open **Machine**: **What takes its disk** splits
+the disk into videos and their work, relayed work, logs, the fleet's tools and the
+system. Or in a terminal:
 
 ```
 fleet exec vps2 -- "du -sh /home/fleet/fleet/work/* 2>/dev/null | sort -h | tail -n 10"
@@ -64,7 +78,7 @@ fleet health
 
 ## On your PC
 
-The fleet never deletes anything on your PC. If `fleet pull` fails because your own disk
-is full, move old folders out of `fleet-results` (see
-[Results](../operations/results.md#space-on-your-pc)), or point `results_dir` at a bigger
-disk.
+The fleet deletes nothing on your PC by itself, except the videos you deleted, 30 days
+later. If `fleet pull` fails because your own disk is full, move old folders out of
+`fleet-results` (see [Results](../operations/results.md#space-on-your-pc)), empty the bin
+with `fleet videos bin --empty --yes`, or point `results_dir` at a bigger disk.

@@ -2632,6 +2632,9 @@ class StageTest(TempDirTest):
         note = fleet.bin_root(self.cfg) / "vps2" / "older" / ".binned"
         meta = json.loads(note.read_text(encoding="utf-8"))
         note.write_text(json.dumps(dict(meta, at="2020-01-01T00:00:00Z")), encoding="utf-8")  # 30 days are over
+        with fleet.stage_lock("vps2"):  # a delete or a restore on that stage runs now: the next look does it
+            self.assertEqual(fleet.bin_purge(self.cfg), 0)
+        self.assertTrue(note.parent.is_dir())
         self.assertEqual(fleet.bin_purge(self.cfg), 1)
         self.assertEqual([i["id"] for i in fleet.bin_items(self.cfg)], ["old"])
         self.assertEqual(fleet.bin_empty(self.cfg, "vps1"), (0, 0))  # another VPS's bin

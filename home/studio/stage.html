@@ -1076,7 +1076,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   }
   const notPulled = (v) => v.on_vps === true && !v.pulled;
   function tagFor(h) {
-    if (!h || !snap) return h && h.key === "door" ? { name: "The door", role: "back to the lot" } : null;
+    if (!h || !snap) return h && h.key === "door" ? { name: "The door", role: "back out" } : null;
     const st = STATIONS[h.key];
     if (!st) return null;
     const vs = snap.videos || [], m = machine(), r = snap.relays || {}, ls = lampNow;
@@ -1090,7 +1090,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     else if (h.key === "machine") role = m.load == null ? "not looked at yet" : "load " + m.load.toFixed(2) + " on " + plural(m.cpus, "core", "cores");
     else if (h.key === "relay") { const a = (r.in || []).map((x) => x.channel + " from " + x.from.join(", ")), b = (r.out || []).map((x) => x.channel + " to " + x.to.join(", ")); role = a.length || b.length ? (a.length ? "makes " + a.join("; ") : "") + (a.length && b.length ? "; " : "") + (b.length ? "sends " + b.join("; ") : "") : "no relay on"; }
     else if (h.key === "meters") role = (m.disk == null ? "disk ?" : "disk " + Math.round(m.disk * 100) + "% full") + ", " + (m.mem == null ? "memory ?" : "memory " + Math.round(m.mem * 100) + "% used");
-    else if (h.key === "door") role = "back to the lot";
+    else if (h.key === "door") role = "back out, to where you came from";
     else if (h.key === "bin") { const b = snap.bin || []; role = b.length ? plural(b.length, "video", "videos") + ", " + size(b.reduce((a, x) => a + (x.bytes || 0), 0)) + ", kept " + (snap.bin_days || 30) + " days" : "empty"; }
     return { name, role };
   }

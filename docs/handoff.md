@@ -30,6 +30,8 @@ reach the PC or each other.
 | The video check, the daily report, the week plan, publishing to YouTube, TikTok and Instagram, the work schedule of each VPS, and the owner's ideas list (`fleet ideas`) | The owner's own apps on Google Cloud, TikTok for Developers and Meta, and TikTok's app review ([Publishing](operations/publishing.md)) |
 | The trend looker (`fleet trends`), the zeppelin over the lot: on the PC beside Hermes, it looks at what rises on YouTube in each channel's niche; Hermes pitches a video and "go 3" queues it first on the channel's VPS; "shift 3" also turns the rest of today's planned videos to the trend, each on its own VPS and at its own time | The owner's YouTube Data API key (`fleet trends key`, [Trend looker](operations/trends.md)) |
 | The lab (`fleet lab`, the lab building on the lot, `lab.html`): skills, subagents, standing orders, MCP servers, tool and VPS-skill switches and harness settings per channel, written into each job at dispatch (`lab_stamp`); Hermes proposes, the owner approves; Hermes' own skills and routines; and the hologram, a third line to Hermes (live over ACP, with voice, or basic with `hermes chat`) | The owner's own lab parts, and ACP support in the owner's Hermes if `hermes -p director acp --check` says it is missing |
+| The relay (`fleet relay`, the lab's relay switchboard): a VPS's work moves to one or more other VPSs from its next video on, through the PC, with the channel's lab and the keys its MCP servers name, until the owner ends it; Hermes proposes, the owner approves | |
+| The insides of the stages (`stage.html`, `fleet videos`): every video a VPS made, where it is and how big, the VPS's memory, swap, disk and load, and pull, free, delete and a 30-day bin on the PC; every stage has the same room, in its own colour and number | |
 | | The other ideas on the owner's list (`fleet ideas`). The starter list is `STARTER_IDEAS` in `home/bin/fleet`. |
 
 When you help with the set-up, follow [Getting started](getting-started.md) in order. The
@@ -44,6 +46,7 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 | `home/studio/studio.html` | The studio board, a page fragment. `fleet studio` serves it in a full page from the PC with live data. Opened as a plain file, it shows an example lot. It has a strip of the last 24 hours that replays the board, and a screening room for the collected videos. |
 | `home/studio/pixel.html` | The pixel lot: the same fleet drawn on a canvas in isometric pixel art, every character on the lot tied to a real value, in a town that is only scenery. The light follows the viewer's clock minute by minute, the season follows the date and the weather is made up from the date and the hour (scenery too). The picture zooms in sharp steps and drags. Full screen is the whole page (`document.documentElement`), so it still scrolls on to the call sheet, and it keeps the screen on. Sound, off until turned on, plays Lumina SFX recordings from `home/studio/sounds/` through Web Audio (`sounds/CREDITS.md` says how to make them again), and the page makes simpler sounds itself where they cannot load. A screen on the lawn shows the collected videos, the pitch room before stage 1 reads out the owner's ideas list, the zeppelin over the lot is the trend looker, and Replay plays back the last 24 hours. One file with no build step, served as `/pixel.html`. |
 | `home/studio/lab.html` | The lab: a pixel-art room whose stations open the console's tabs (skills, subagents, orders, tools and MCP, harness, routines, proposals, log), and the hologram, where the owner talks with Hermes through `/api/hermes/*`. It reads `/api/lab` and sends changes to it as JSON with the `X-Fleet-Lab` key. In full screen the room fills the screen and the console is under it. With sound on, it plays its own Lumina SFX recordings (`sounds/lab-*.mp3`). Opened as a plain file, it shows an example lab whose changes stay on the page. |
+| `home/studio/stage.html` | The inside of a stage: the same pixel-art room for every VPS, only its colour (`FS.stageHue`) and its number differ. Its parts open the console's tabs: Videos (watch, pull, free, delete), Now, Machine (memory, swap, disk, load, what takes the disk) and Bin. It reads `/api/stage?vps=` and posts `pull`, `free`, `delete`, `restore`, `purge`, `empty-bin` and `look` to it, with the lab's key, as JSON from its own origin. A delete is two presses. Opened as a plain file, it shows example stages whose changes stay on the page. |
 | `home/studio/airlock.js` | The airlock: the transition between the pixel lot (or the board) and the lab (a dive into the door, blast doors, a scan), a fade with reduced motion, skipped by any key or click. Its sounds are made in the page. The lab opens in a frame named `fleet-lab` over the page you are on, under the shut doors, so nothing reloads and the lot's full screen stays (the whole page is in full screen; another full screen element would take the doors and the frame). The two pages talk with messages: `here` and `ready` from the lab, `opening` and `opened` to it, `full` both ways (the lab's button asks, the page around goes in or out of full screen and says so), `leave` from it. Back closes it (`history.pushState`). Where no frame opens (a `frame-src` rule, or a frame that stays silent), the lab opens as `lab.html#enter`. The studio lets only its own pages frame it (`X-Frame-Options: SAMEORIGIN`, `frame-ancestors 'self'`). |
 | `home/studio/studio-data.js` | What both views share: the example lot, the polling of `/api/studio`, the meaning of each state, the replay (`at()` rebuilds a past moment from the job times, `setNow()` moves the shared clock), the 24-hour strip and the video player. `fleet studio` serves it with `FLEET_STUDIO_LIVE` set, and serves collected videos under `/media/<vps>/<job>/<file>` from each job's `output` folder in `results_dir`. |
 | `home/install.ps1`, `home/install.sh` | The PC installers: Git (Windows), Python, Tailscale, Hermes, then `fleet init`. |
@@ -75,7 +78,10 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 - **Running jobs survive worker restarts.** Jobs run in their own sessions (`setsid`) and
   the unit has `KillMode=process`. `fleet sync`, `fleet restart` and a bootstrap re-run
   must never kill a job.
-- **Nothing unpulled is ever deleted** on a VPS. `gc` only deletes pulled workspaces.
+- **Nothing unpulled is ever deleted** on a VPS. `gc` only deletes pulled workspaces, and
+  `fleet-worker delete` refuses a job that is not finished (exit 3) or not pulled (exit 4).
+  `fleet videos delete` and the stages pull a video first when the PC has no copy, and
+  keep the PC's copy in `results_dir/.bin` for 30 days (`BIN_DAYS`).
 - **The provider contract:** exit 0 success, 75 usage limit (with `logs/limit.json`),
   78 no credentials, anything else failure. The worker knows nothing else about Claude.
 - **Hermes does not run on Claude.** The owner picks its provider and model with
@@ -88,22 +94,31 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
 - **One channel per VPS, and work never moves by itself.** `fleet dispatch` sends a job
   only to the VPS whose `channels` names its channel, and the job waits there when that
   VPS is busy, paused or at its limit. Work moves to another VPS only when the owner
-  asks: `fleet handover`, `--to` or `fleet retry --to`. Hermes offers a handover, and
-  never does one on its own. A trend pitch's `shift` is the owner's answer too: each of
-  today's planned videos keeps its VPS and its time, and only its topic and channel
-  change.
+  asks: `fleet handover`, `--to`, `fleet retry --to` or a relay (`fleet relay`). Hermes
+  offers a handover and proposes a relay (`fleet relay propose`), and never does one on
+  its own. A trend pitch's `shift` is the owner's answer too: each of today's planned
+  videos keeps its VPS and its time, and only its topic and channel change.
+- **A relay goes through the PC, from the next video on.** The VPSs never talk to each
+  other: the PC moves a queued job with `hand_over(..., fresh_only=True)`, so a job that
+  has started always finishes where it started. Relayed jobs work in
+  `relay/<slug>/<id>/` on the new VPS (`work/<id>` links there), apart from its own work.
+  The keys their channel's MCP servers name go from the old VPS's `claude.env` on the PC
+  to `relay/<slug>/keys.env`, read through `FLEET_RELAY_ENV` for those jobs only. A relay
+  never moves `CLAUDE_*`, `ANTHROPIC_*` or `FLEET_*` values. Relays live in
+  `lab/relay.json`; dispatch and relays hold `relay_locked` so they never cross.
 - **One Claude account per VPS, used openly.** Never add anything that hides the link
   between the accounts or rotates accounts to get around limits. See
   [Claude accounts](providers/claude-accounts.md).
-- **The studio only reads, except the lab.** `fleet studio` listens on `127.0.0.1`, or on
-  the PC's Tailscale address with `--tailnet`, and answers only requests addressed to
-  those names. The board and the lot change nothing; actions go through `fleet` commands
-  and the director. The lab is the one exception: its page posts changes as JSON, from
-  its own origin, with a key that only the PC gets (other devices use the `#key=`
-  address). On the pixel lot, only the lot stands for the fleet: the town around it, its
+- **The studio only reads, except the lab and the stages' insides.** `fleet studio`
+  listens on `127.0.0.1`, or on the PC's Tailscale address with `--tailnet`, and answers
+  only requests addressed to those names. The board and the lot change nothing; actions
+  go through `fleet` commands and the director. The lab and the inside of a stage are the
+  exceptions: their pages post changes as JSON, from their own origin, with the lab's key
+  that only the PC gets (other devices use the `#key=` address). On the pixel lot, only the lot stands for the fleet: the town around it, its
   traffic and its passers-by stand for nothing.
-- **The lab changes only what the next jobs get.** Nothing in it connects to a VPS:
-  `lab_stamp` writes its parts into each job when it is sent, jobs already queued keep what
+- **The lab changes only what the next jobs get.** Nothing in it connects to a VPS but
+  the relay switchboard, when the owner starts or ends a relay: `lab_stamp` writes its
+  parts into each job when it is sent, jobs already queued keep what
   they had, `fleet retry` gives the lab as it is then, and `"lab": false` keeps it out. A
   lab file that cannot be read stops `fleet dispatch`, so a switch always holds. Keys never
   sit in the lab: MCP env values and headers must name a `${VARIABLE}` of the VPS's

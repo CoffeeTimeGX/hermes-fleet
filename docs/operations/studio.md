@@ -6,7 +6,8 @@ Tailscale, and every VPS is a sound stage with its channel's name on the roof. Y
 which VPSs are making a video, what each Claude session is doing right now, what waits,
 and what finished today.
 
-It has two views of the same fleet, and a lab, with links at the top of each page:
+It has two views of the same fleet, a lab, and an inside for each stage, with links at
+the top of each page:
 
 - **Board**: the fleet as signs, slates and tables, for the facts at a glance.
 - **Pixel lot**: the fleet drawn as a pixel-art film lot, where everyone at work stands
@@ -14,6 +15,9 @@ It has two views of the same fleet, and a lab, with links at the top of each pag
 - **The lab**: a building on the lot, where you control the skills, subagents, tools and
   harness that every job gets, and talk with Hermes at its hologram. See
   [The lab](lab.md).
+- **Inside a stage**: the room where one VPS makes its videos. You see every video it
+  made, its memory and its disk, and you can delete videos. See
+  [Inside a stage](#inside-a-stage).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
@@ -21,8 +25,9 @@ can play back the last 24 hours.
 ![The studio board with an example fleet](../assets/studio.png)
 
 The board and the lot only watch: nothing on them changes the fleet. To act, ask the
-director, use the `fleet` commands, or go into the lab. The lab changes what the next jobs
-get, and only from your PC or with its key. It changes nothing on the VPSs themselves.
+director, use the `fleet` commands, go into the lab, or go inside a stage. The lab changes
+what the next jobs get. Inside a stage you can pull and delete that VPS's videos. Both
+work only from your PC, or with the lab's key.
 
 ## Open it
 
@@ -34,8 +39,10 @@ fleet studio
 
 ```
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
-It looks at the VPSs every 20 seconds. It changes nothing on them: only the lab
-changes what the next jobs get, and only from this computer.
+It looks at the VPSs every 20 seconds. Only two places change anything, and only
+from this computer: the lab (what the next jobs get) and the inside of a stage, where
+you can delete a video (its VPS lets it go once this computer has it, and this computer
+keeps its copy in a bin for 30 days).
 Press Ctrl+C to stop it.
 ```
 
@@ -55,7 +62,8 @@ looked at the VPSs.
 
 **Each stage** is one VPS:
 
-- The **roof** carries the stage number and the channels the VPS makes.
+- The **roof** carries the stage number and the channels the VPS makes. **Go inside**
+  on it takes you into the stage: see [Inside a stage](#inside-a-stage).
 - A **slate** for each running job: its title (or id), its channel, the take (the
   attempt, with the usage-limit waits it went through) and how long it has been rolling.
   Under **Now** is the session's latest step, such as *Running: Render the video* or a
@@ -139,7 +147,7 @@ On each stage:
 
 | Who | Stands for | On the card |
 | --- | --- | --- |
-| The sound stage, with its number on the front | One VPS and its channels. Its lamp works like the lamp on the board. | Its lamp, sessions, disk, load and memory, `fleet status vps1` |
+| The sound stage, with its number on the front | One VPS and its channels. Its lamp works like the lamp on the board. Double-click it to go inside. | Its lamp, sessions, disk, load and memory, `fleet status vps1`, and **Enter stage 1** |
 | The air handler on the roof | How hard the VPS works. The busier it is, the more steam. | Load, memory and disk |
 | The stage manager, with a headset | The worker on the VPS that starts each job. | The worker, its heartbeat and the queue, `fleet status vps1` |
 | The crew on set | A running job, one person each. Their trade follows the session's latest step (see the next table). | The job, its take, its latest step, `fleet logs vps1 <job-id> -f` |
@@ -332,6 +340,128 @@ Zoomed in, drag the picture to look around. **−** zooms out, and **See all** s
 whole picture again. The keys + and - zoom too, and 0 shows the whole picture. When you
 pick a name on the call sheet, the picture moves to show that person.
 
+## Inside a stage
+
+Each stage has an inside: the room where its VPS makes the videos. Go in to see every
+video that VPS made, watch it, pull it or delete it, and to see what the VPS is doing,
+how full its memory and its disk are, and what takes the disk.
+
+![Inside stage 2: the room on the left, and its videos on the right](../assets/stage.png)
+
+To go in:
+
+- On the pixel lot, click a stage, then **Enter stage 2** on its card. Or double-click
+  the stage.
+- On the board, click **Go inside** on the stage's roof.
+- Or open the stage's address yourself: `http://127.0.0.1:8740/stage.html?vps=vps2`.
+
+You go in through an airlock in the stage's colour. To leave, click **Exit** at the top
+right of the room, or the door in the room: you are back where you came from, on the lot
+or on the board.
+
+Every stage has the same room, with everything in the same place. Only its colour and
+its number differ, so what you learn in one works in all of them. Point at a part of the
+room to see what it stands for, and click it to open its tab on the right:
+
+| In the room | It stands for | It opens |
+| --- | --- | --- |
+| The vault, the shelves of film cans | Every video the VPS made, on the VPS and on your PC. | **Videos** |
+| The screen | The newest video. Click it to watch it. | **Videos** |
+| The big number on the back wall | The VPS and its channels. | **Now** |
+| The ON AIR sign | What the VPS does now, like the lamp on the board: **ON AIR** while it makes a video, **READY**, **HOLD** at a usage limit, **OFF** outside its schedule, **DARK** when paused, **CHECK** when something needs a look. | **Now** |
+| The set, the camera and the lights | The video being made. The lights are on while it rolls. | **Now** |
+| The editing desk | The running job's latest step. | **Now** |
+| The relay light, over the machine room | A [relay](relay.md) to or from this VPS. | **Now** |
+| The machine room | The VPS's processor, and how hard it works. | **Machine** |
+| The two dials, DISK and MEM | How full its disk and its memory are. | **Machine** |
+| The bin, by the desk | The videos you deleted, kept on your PC for 30 days. | **Bin** |
+| The door | The way out. | |
+
+### Videos
+
+**Videos** lists every video the VPS made, newest first. Each one says where it is:
+
+- **On vps2**, with its size there: the VPS still has it.
+- **Here**, with its size: your PC has it, in your results folder.
+- **Not pulled yet**: only the VPS has it. **Pull** brings it to your PC now, and **Pull
+  them now** at the top brings all of them, as `fleet pull vps2` does.
+- **Relayed from vps1**: the VPS made it for another VPS's channel, through a relay.
+
+The buttons at the top show only some of them: **Not pulled yet**, **On the VPS**,
+**Only here** (your PC has it, the VPS no longer does) and **Failed**.
+
+Each video has these buttons:
+
+| Button | What it does |
+| --- | --- |
+| **Watch** | Plays it over the page. It plays once your PC has it. |
+| **Pull** | Brings it to your PC now. |
+| **Free vps2** | Deletes it from the VPS only, to free its disk. Your PC keeps its copy, and takes one first if it has none. |
+| **Delete** | Deletes it from the VPS, and moves your PC's copy into the bin for 30 days. |
+
+A button that deletes asks first: it turns into **Sure? Delete**. Press it again within
+four seconds to do it. A note at the foot of the list says what happened.
+
+A video is never lost by mistake:
+
+- Nothing leaves a VPS before your PC has it. When your PC has no copy, it pulls one
+  first, then the VPS deletes its own.
+- A video that is still being made, or waits in the queue, cannot be deleted. Cancel it
+  first with `fleet cancel vps2 <job-id>`.
+- A deleted video stays in the bin on your PC for 30 days. **Restore** in the **Bin** tab
+  brings it back.
+
+### Now
+
+**Now** shows what the VPS does: its lamp, the video on the set with its latest step, the
+queue, the channels it makes, the relays to or from it, its work schedule and its usage
+limit.
+
+### Machine
+
+![Inside stage 1, on the Machine tab: memory, swap, disk and processor, and what takes its disk](../assets/stage-machine.png)
+
+**Machine** shows the VPS's memory, swap, disk and processor, each as a bar that turns
+amber at 75% and red at 90%. Under them:
+
+- **What takes its disk**: the videos and their work, relayed work, logs, the fleet's
+  tools (Claude Code, Node.js and the skills), and the system.
+- **On this computer**: how much room the VPS's videos and its bin take on your PC, and
+  how much your PC's drive has free.
+- **The machine**: how long the VPS has been up, its worker and Claude Code versions, and
+  whether a system update waits for a restart.
+
+Memory and load come with each look of the studio. The disk is looked at when you go in,
+and again each minute while you stay. **Look again** asks the VPS now.
+
+### Bin
+
+**Bin** lists the stage's deleted videos. Your PC keeps each one for 30 days after you
+deleted it, then deletes it for good.
+
+- **Restore** puts it back with the stage's other videos on your PC. The VPS no longer
+  has it.
+- **Delete for good** deletes your PC's copy now.
+- **Empty the bin** deletes all of the stage's videos in the bin for good.
+
+The bin is the `.bin` folder in your results folder. See
+[Results](results.md#delete-a-video).
+
+### In the stage
+
+**Full screen**, or F, fills the screen with the room, as on the lot: scroll down for the
+tabs. **Sound off** turns on the stage's sounds: the room's air, the machine room's fans
+(louder the harder the VPS works), a film reel while a video is made, and a drawer that
+shuts when a video goes in the bin. It is the same switch as on the lot.
+
+From another device, the stage shows but does not change anything until the device has
+the lab's key. Open the lab's address with `#key=` that `fleet studio --tailnet` printed,
+then go to the stage from there. See [Watch from your phone](#watch-from-your-phone).
+
+To see a stage without a fleet, open `home/studio/stage.html` from the repository in your
+browser, and pick a stage. It shows an example stage with made-up videos, and changes
+stay on the page.
+
 ## Watch from your phone
 
 Start the studio on your PC's Tailscale address instead:
@@ -342,11 +472,13 @@ fleet studio --tailnet
 
 ```
 Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
-It looks at the VPSs every 20 seconds. It changes nothing on them: only the lab
-changes what the next jobs get, and only from this computer.
-To use the lab on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
-Keep that address to yourself: it lets the device change the lab and talk to Hermes
-(it works until the studio stops).
+It looks at the VPSs every 20 seconds. Only two places change anything, and only
+from this computer: the lab (what the next jobs get) and the inside of a stage, where
+you can delete a video (its VPS lets it go once this computer has it, and this computer
+keeps its copy in a bin for 30 days).
+To use the lab and the stages' insides on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+and go to the stages from there. Keep that address to yourself: it lets the device change
+the lab, delete videos and talk to Hermes (it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
@@ -354,9 +486,9 @@ Open that address on your phone, with the Tailscale app connected. It works on y
 devices on your tailnet too. With the fleet's
 [Tailscale policy](../tailscale.md), only your own devices can open it.
 
-Your phone can look at the lab with the first address. To change the lab or talk with
-Hermes from the phone, open the address with `#key=` instead. See
-[The lab](lab.md#from-another-device).
+Your phone can look at the lab and inside the stages with the first address. To change
+the lab, talk with Hermes or delete videos from the phone, open the address with `#key=`
+instead, and go to the stages from the lab. See [The lab](lab.md#from-another-device).
 
 The first time, Windows may ask whether Python may communicate on networks. Allow it on
 private networks: Tailscale marks its own network as private on Windows. If you
@@ -389,9 +521,14 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   devices on your tailnet can.
 - The server answers only requests addressed to your PC by its own name or address, so
   a web page from somewhere else cannot read the studio through your browser.
-- The board and the lot only read. The lab is the one page that sends changes, and the
-  server takes them only from the lab's own page, with a key that only your PC gets (or
-  the `#key=` address), as JSON. See [Security](../reference/security.md#the-lab).
+- The board and the lot only read. The lab and the inside of a stage are the only pages
+  that send changes. The server takes them only from those pages, with the lab's key that
+  only your PC gets (or the `#key=` address), as JSON. See
+  [Security](../reference/security.md#the-lab).
+- Inside a stage, your PC asks the VPS once a minute for its disk (`fleet-worker space`),
+  over the same SSH connection as `fleet status`. A delete runs `fleet-worker delete` on
+  the VPS, which refuses a video that is not finished or not pulled yet. Your PC's copy
+  goes to the bin, the `.bin` folder in your results folder.
 - The page loads its fonts from Google Fonts; everything else comes from your PC.
 - The screening room plays the files in your results folder (`results_dir` in
   `fleet.ini`) straight from your PC: only what finished jobs left in their `output`
@@ -399,9 +536,10 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   is uploaded anywhere. MP4 videos play in every common browser.
 
 To see the studio without a fleet, open `home/studio/studio.html` (the board),
-`home/studio/pixel.html` (the pixel lot) or `home/studio/lab.html` (the lab) from the
-repository in your browser. They show an example lot with made-up jobs, and an example lab
-whose changes stay on the page.
+`home/studio/pixel.html` (the pixel lot), `home/studio/lab.html` (the lab) or
+`home/studio/stage.html` (inside a stage) from the repository in your browser. They show
+an example lot with made-up jobs, and an example lab and stages whose changes stay on the
+page.
 
 ## If something looks wrong
 
@@ -415,4 +553,9 @@ whose changes stay on the page.
 | *This job left no video file that the studio can play* | The job's `output` folder holds no MP4, MOV or WebM file. Look in your results folder, or at the job with `fleet logs vps1 <job-id>`. |
 | A video does not play | Your browser cannot play that format. Open the file from your results folder instead. |
 | You hear nothing with **Sound on** | Click or tap the page once. Check that the browser tab and your device are not muted. |
+| Inside a stage: *You can look, but not change* | This device has no lab key. Open the lab's `#key=` address, then go to the stage from there. |
+| Inside a stage: *... is not finished on vps2: cancel it first* | The video is being made or waits in the queue. Cancel it first: `fleet cancel vps2 <job-id>`. |
+| Inside a stage: *vps2 does not answer, so nothing was deleted* | Your PC cannot reach the VPS now, and nothing changed. Try again later: [VPS unreachable](../runbooks/vps-unreachable.md). |
+| Inside a stage: *its worker is older than this fleet command* | Run `fleet sync vps2`, then try again. |
+| Inside a stage: *Could not look at vps2* | The VPS did not answer. Only the videos on your PC show until it does. Click **Look again** on the **Machine** tab later. |
 | `Tailscale is not connected on this computer` | Open Tailscale on your PC and sign in, then run `fleet studio --tailnet` again. |

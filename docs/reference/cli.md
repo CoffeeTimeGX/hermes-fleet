@@ -150,8 +150,9 @@ fleet handover FROM TO [JOB_ID ...] [--dry-run]
 ```
 
 Moves queued jobs from one VPS to another. Use it only when you want another VPS to make
-them: nothing else moves work between VPSs. Without job ids, it moves every job that
-waits in FROM's queue. `--dry-run` shows what would move, and moves nothing.
+them: nothing moves work between VPSs by itself. Without job ids, it moves every job that
+waits in FROM's queue. `--dry-run` shows what would move, and moves nothing. To send the
+next videos too, use `fleet relay`.
 
 - The jobs keep their ids and wait in TO's queue. When TO already has a job with the
   same id, the moved one gets `-h1` at the end (then `-h2`, and so on).
@@ -162,13 +163,44 @@ waits in FROM's queue. `--dry-run` shows what would move, and moves nothing.
   next `fleet pull`, marked `[MOVED]`.
 - Both VPSs must answer. A job stays on FROM when TO does not offer its provider, or when
   that provider is not installed or has no credentials on TO.
-- New jobs for the channel still go to the VPS that your inventory names for it. To give
-  a channel to another VPS for good, change `channels` (see
-  [Configuration](config.md#fleetini)).
+- New jobs for the channel still go to the VPS that your inventory names for it, unless
+  a relay sends them on. To give a channel to another VPS for good, change `channels`
+  (see [Configuration](config.md#fleetini)).
 - If a move breaks halfway, for example when the connection drops, the job shows as
   `outgoing` on FROM and does not run there. Run the same `fleet handover` again: it
   finishes the move and never makes a second copy. `fleet health` reports a job that
   stays `outgoing` for more than 10 minutes.
+
+### fleet relay
+
+```
+fleet relay [show]
+fleet relay WHAT to TARGETS [--why TEXT] [--dry-run] [--anyway]
+fleet relay end WHAT [--dry-run]
+fleet relay propose WHAT to TARGETS --why TEXT [--by NAME]
+fleet relay propose end WHAT --why TEXT
+fleet relay history
+```
+
+Moves a VPS's work to other VPSs from the next video on, until you end it. `WHAT` is a
+VPS (all the channels it makes) or one channel. `TARGETS` is a VPS, a list
+(`vps2,vps3`: the least busy takes each video) or `all` (every other enabled VPS).
+
+- The jobs that wait in the old VPS's queue move now, through your PC. A job that has
+  started stays and finishes where it started.
+- The channel's lab (skills, subagents, standing orders, tools, MCP servers, harness)
+  goes with every job, as always. The keys its MCP servers name go from the old VPS's
+  key file on your PC to `~/fleet/relay/<channel>/keys.env` on each new VPS, for its
+  jobs only. Claude credentials never move.
+- It checks each new VPS first: it answers, its worker knows relays, and Claude is ready
+  there. A missing VPS skill stops it unless you add `--anyway`.
+- `--dry-run` asks the VPSs and prints the plan, and changes nothing.
+- `end` sends the channel's next videos to their own VPS again, and moves back the
+  relayed jobs that have not started.
+- `propose` is how Hermes suggests one: it waits in the lab for your approval
+  (`fleet lab approve NUMBER`).
+
+`fleet relay` alone lists the relays on now. See [The relay](../operations/relay.md).
 
 ### fleet pull
 
@@ -180,6 +212,30 @@ Downloads every finished job that is not on your PC yet into the results folder,
 it as pulled on the VPS, adds a line to `index.jsonl` and prints each job's summary. See
 [Results](../operations/results.md). With `--quiet`, it prints nothing when there is
 nothing new and says nothing about unreachable VPSs (the health check reports those).
+
+### fleet videos
+
+```
+fleet videos [TARGETS] [--json]
+fleet videos delete VPS JOB_ID... [--yes]
+fleet videos free VPS JOB_ID... [--yes]
+fleet videos restore VPS JOB_ID...
+fleet videos bin [VPS] [--empty --yes] [--json]
+```
+
+Lists every finished video of each VPS, where it is (on the VPS, on your PC, or both),
+its size, and each VPS's disk and memory.
+
+| Action | What it does |
+| --- | --- |
+| `delete` | Deletes the video from its VPS, then moves your PC's copy into the bin for 30 days. When your PC has no copy, it pulls one first. A job that is queued or running is refused. |
+| `free` | Deletes it from its VPS only, to free the disk. Your PC keeps its copy, and takes one first. |
+| `restore` | Takes a video out of the bin, back into your results folder. |
+| `bin` | Lists the bin. With `--empty --yes`, deletes what is in it for good (one VPS's with `VPS`). |
+
+`delete`, `free` and `bin --empty` only say what they would do until you add `--yes`. The
+bin is `.bin` in your results folder. See
+[Results](../operations/results.md#delete-a-video).
 
 ### fleet pause, fleet resume
 
@@ -372,8 +428,10 @@ click anyone to see the real values they stand for. Both play back the last 24 h
 and play the videos you have collected with `fleet pull`. Its **lab** (`/lab.html`) is
 where you change what the next jobs get, like `fleet lab`, and talk with Hermes. It
 looks at the VPSs every 20 seconds, changes nothing on them, and runs until you press
-Ctrl+C. With `--tailnet`, it also prints the lab's address with its key, for your other
-devices. See [The studio](../operations/studio.md) and [The lab](../operations/lab.md).
+Ctrl+C. Each stage has an inside (`/stage.html?vps=vps2`) with its videos, its memory
+and its disk, where you can pull and delete videos. With `--tailnet`, it also prints the
+lab's address with its key, for your other devices. See
+[The studio](../operations/studio.md) and [The lab](../operations/lab.md).
 
 | Option | Meaning |
 | --- | --- |

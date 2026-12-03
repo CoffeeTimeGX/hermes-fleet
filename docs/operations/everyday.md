@@ -234,8 +234,22 @@ note: only these jobs moved. New Space Facts jobs still go to the VPS that fleet
 - A job that had already started on vps2, for example one that hit the usage limit
   halfway, starts over on vps4. What it made on vps2 comes home with the next pull,
   marked `[MOVED]`.
-- New jobs for vps2's channel still go to vps2. To give the channel to another VPS for
-  good, change `channels` in your inventory.
+- New jobs for vps2's channel still go to vps2. To send them to another VPS too, from
+  the next video on, use the relay (below). To give the channel to another VPS for good,
+  change `channels` in your inventory.
+
+### Move the next videos too: the relay
+
+`fleet handover` moves what waits now. The relay also sends a VPS's next videos to
+another VPS, with everything the channel works with, until you end it:
+
+```
+fleet relay vps2 to vps4 --why "vps2 is at its weekly limit until Friday"
+fleet relay end vps2
+```
+
+A video that has started always finishes where it started. You can also start a relay in
+the lab, at the relay switchboard. See [The relay](relay.md).
 
 ## Pause a VPS
 
@@ -245,7 +259,8 @@ fleet resume vps2
 ```
 
 A paused VPS starts no new jobs. Running jobs finish normally and the queue waits. New
-jobs for its channel wait there too, unless you move them with `fleet handover`.
+jobs for its channel wait there too, unless you move them with `fleet handover` or
+`fleet relay`.
 `fleet resume` also ends a usage-limit wait early (see [Usage limits](usage-limits.md)).
 
 ## Where to go next

@@ -6492,7 +6492,13 @@ def bin_purge(cfg: Config) -> int:
     gone = 0
     for it in bin_items(cfg):
         if (parse_stamp(it["purge_at"]) or 0) <= time.time():
-            shutil.rmtree(bin_root(cfg) / it["node"] / it["id"], ignore_errors=True)
+            lock = stage_lock(it["node"])
+            if not lock.acquire(blocking=False):
+                continue  # a delete or a restore on that stage runs now: the next look does it
+            try:
+                shutil.rmtree(bin_root(cfg) / it["node"] / it["id"], ignore_errors=True)
+            finally:
+                lock.release()
             gone += 1
     return gone
 

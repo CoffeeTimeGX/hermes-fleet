@@ -11,6 +11,11 @@ The lab is a building on the studio's [pixel lot](studio.md#the-pixel-lot), and 
 its own. A change in the lab goes into the next jobs of its channels. It changes nothing
 on the VPSs, and jobs already queued keep what they had.
 
+The lab also holds the relay switchboard, where you move a VPS's work to other VPSs from
+its next video on, with everything the lab gives its channels. That is the one part of
+the lab that acts on the VPSs, and only when you start or end a relay. See
+[The relay](relay.md).
+
 ## Go in
 
 In a terminal on your PC (PowerShell on Windows):
@@ -21,8 +26,10 @@ fleet studio
 
 ```
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
-It looks at the VPSs every 20 seconds. It changes nothing on them: only the lab
-changes what the next jobs get, and only from this computer.
+It looks at the VPSs every 20 seconds. Only two places change anything, and only
+from this computer: the lab (what the next jobs get) and the inside of a stage, where
+you can delete a video (its VPS lets it go once this computer has it, and this computer
+keeps its copy in a bin for 30 days).
 Press Ctrl+C to stop it.
 ```
 
@@ -105,6 +112,7 @@ the same things.
 | The server rack | **Tools & MCP** | MCP servers: tools from outside, such as a web search. |
 | The harness rig | **Harness** | How each job runs: model, effort, budget and more. |
 | The channel pods | **Harness** | What each channel's next job gets, and what its jobs used in the last 7 days. |
+| The relay switchboard, in front of the server rack | **Relay** | Move a VPS's work to other VPSs, from its next video on. Each VPS has a jack in its stage's colour, and a cord runs through your PC for each relay that is on. See [The relay](relay.md). |
 | The routine clock | **Routines** | What Hermes does on its own, on a schedule. |
 | The approvals desk | **Proposals** | The changes Hermes proposes, for your yes or no. |
 | The log printer | **Log** | What changed, when, and who changed it. |
@@ -243,7 +251,9 @@ pixel lot blinks amber.
 - A proposal nobody answers expires after 14 days.
 
 Hermes never changes the lab by itself. It changes it only when you ask for that change
-in so many words, like *"turn off WebSearch for Cooking"*.
+in so many words, like *"turn off WebSearch for Cooking"*. Hermes proposes a relay the
+same way, and it starts only when you approve it (see
+[Hermes proposes, you decide](relay.md#hermes-proposes-you-decide)).
 
 ## Hermes' skills and routines
 
@@ -333,14 +343,15 @@ the lab too. They can look, but to change the lab or talk with Hermes they need 
 key. The studio prints an address with the key in it:
 
 ```
-To use the lab on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
-Keep that address to yourself: it lets the device change the lab and talk to Hermes
-(it works until the studio stops).
+To use the lab and the stages' insides on another of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
+and go to the stages from there. Keep that address to yourself: it lets the device change
+the lab, delete videos and talk to Hermes (it works until the studio stops).
 ```
 
 Open that address on the device. The lab keeps the key for that browser tab only, and
-takes it out of the address bar. Each time the studio starts, it makes a new key. Your PC
-itself needs no key.
+takes it out of the address bar. The insides of the stages use the same key, when you go
+to them from the lab in that tab. Each time the studio starts, it makes a new key. Your
+PC itself needs no key.
 
 ## The `fleet lab` command
 
@@ -356,7 +367,7 @@ Everything in the lab works from the terminal too. Hermes uses the same command.
 | `fleet lab off tool WebSearch --channel Cooking` | Switches a tool off for one channel. Without `--channel`, for every channel. |
 | `fleet lab on tool WebSearch` | Switches it on everywhere again. |
 | `fleet lab set budget=5 effort=high` | Sets the harness for every channel. `--channel History` sets one channel's. `budget=` clears a setting. |
-| `fleet lab approve 3`, `fleet lab reject 3` | Answers a proposal. |
+| `fleet lab approve 3`, `fleet lab reject 3` | Answers a proposal. A relay that Hermes proposed starts when you approve it. |
 | `fleet lab history` | The last changes, and who made them. |
 
 All the options are in the [command reference](../reference/cli.md#fleet-lab).
@@ -364,7 +375,7 @@ All the options are in the [command reference](../reference/cli.md#fleet-lab).
 ## Where it is kept
 
 The lab is one file, `lab/lab.json`, next to `fleet.ini` (`~/.config/fleet/` on your PC).
-It keeps the last 300 changes. Back it up with the rest of that folder. The conversation
+It keeps the last 300 changes. The relays on now and their log are in `lab/relay.json`. Back it up with the rest of that folder. The conversation
 at the hologram is in `lab/hermes.json` (the conversation's id) and in Hermes' own
 session history.
 

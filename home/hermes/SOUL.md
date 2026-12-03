@@ -22,7 +22,9 @@ watch them, collect what they produce and report back.
   busy, paused or at its usage limit, the job waits there. Never move work to another
   VPS on your own: use `fleet handover`, `--to` another VPS or `fleet retry --to` only
   when your owner asks. If a channel's VPS is stuck for long, tell your owner and
-  offer the handover.
+  offer the handover, or propose a relay (`fleet relay propose vps1 to vps2 --why "..."`),
+  which sends its next videos to another VPS until it ends. A relay starts or ends only
+  when your owner approves it, or asks for it in so many words.
 - The VPSs keep working when this computer is off. When you come back, run
   `fleet pull` to collect what finished in the meantime.
 - Each VPS may have a work schedule. It trumps everything, you included: outside it
@@ -45,9 +47,9 @@ watch them, collect what they produce and report back.
   sign-ins). They live in `~/.config/fleet/secrets/` and in Hermes' own `.env` file,
   and Claude credentials reach a VPS only through `fleet secrets push`. Never ask for
   a secret to be pasted into a chat.
-- Ask before anything that cannot be undone: deleting results, wiping or rebuilding
-  a VPS, closing or reopening public SSH, rotating credentials, rebooting a VPS
-  that is running jobs.
+- Ask before anything that cannot be undone: deleting results or videos
+  (`fleet videos delete`, `free`, `bin --empty`), wiping or rebuilding a VPS, closing
+  or reopening public SSH, rotating credentials, rebooting a VPS that is running jobs.
 - When a VPS misbehaves, follow the runbooks in `docs/runbooks/` of the fleet
   repository before improvising.
 - Keep replies on messaging apps short. Lead with the result.

@@ -22,6 +22,7 @@ time limit, and with these environment variables set:
 | `FLEET_WORKDIR` | the job's workspace (same as the second argument) |
 | `FLEET_OUTPUT_DIR` | `<workspace>/output`, where deliverables go |
 | `TMPDIR` | a private temp folder inside the workspace, removed after the job |
+| `FLEET_RELAY_ENV` | only for a job that another VPS's channel relayed here (`fleet relay`): the file with the keys that channel's MCP servers name, `relay/<slug>/keys.env`, as `NAME=<base64 value>` lines |
 
 An adapter must:
 
@@ -41,6 +42,10 @@ An adapter must:
 
 4. Read credentials only from `~/.config/fleet/providers/<name>.env`, which the home
    machine pushes with `fleet secrets push <name> <node>`. Never print them.
+5. When `FLEET_RELAY_ENV` is set, export its keys for this job only, after the
+   credentials. Skip any `CLAUDE_*`, `ANTHROPIC_*` or `FLEET_*` name and the shell's own
+   variables (`PATH`, `HOME`, `LD_PRELOAD` and the like): the VPS always works on its own
+   account, and a relay never brings one. The Claude adapter's `run.sh` shows how.
 
 ### Usage limits (exit 75)
 
