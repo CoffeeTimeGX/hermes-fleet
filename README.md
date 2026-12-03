@@ -129,7 +129,7 @@ on its VPS, **Go and shift the day** also turns today's other videos to the tren
 <p align="center"><img src="docs/assets/zeppelin.png" width="88%" alt="Inside the zeppelin: the gondola with the trend board, the ticker, the pitch table and the windows on the sky, and a pitch that waits for an answer, with what the box office says works on its channel."></p>
 
 **The box office** is the cinema across the boulevard, next to the lot: a picture palace
-twice the size of the buildings around it, with a red carpet across its plaza. Its marquee shows
+that fills a whole block, with a red carpet across its plaza. Its marquee shows
 the week's most watched video, and its queue grows with the day's new views. Inside, you
 see how each channel's own videos do on YouTube, TikTok and Instagram, and what works:
 each video against a typical one of its channel, the words in titles that do better or
