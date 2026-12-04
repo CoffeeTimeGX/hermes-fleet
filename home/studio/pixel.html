@@ -154,6 +154,7 @@ h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); letter-spacing: .01
 .time { display: inline-flex; align-items: center; border: 2px solid #fff; background: #111; }
 .time button, .hbtn { font: 600 12px/1 var(--font-pixel); color: #cfc9bb; background: transparent; border: 0; padding: 5px 7px 4px; cursor: pointer; white-space: nowrap; }
 .hbtn { color: #fff; background: #111; border: 2px solid #fff; }
+a.hbtn { text-decoration: none; }
 .hrow { display: flex; gap: 5px; align-items: center; }
 .zoom { display: inline-flex; border: 2px solid #fff; background: #111; }
 .zoom button { font: 600 12px/1 var(--font-pixel); color: #fff; background: transparent; border: 0; padding: 5px 8px 4px; min-width: 26px; cursor: pointer; white-space: nowrap; }
@@ -265,7 +266,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       <p class="lede">Each VPS is a sound stage and each job a crew. Click anyone on the lot to see what they stand for. Zoom with + and &minus;, then drag to look around. The light follows this device's clock; press F for full screen, and scroll down to the call sheet there too.</p>
     </div>
     <nav class="views" aria-label="Views">
-      <a href="index.html">Board</a>
+      <a href="index.html" id="to-board">Board</a>
       <span aria-current="page">Pixel lot</span>
     </nav>
   </header>
@@ -282,6 +283,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         <div class="hud hud-l"><span class="badge" id="badge">Example</span><span class="clock" id="t-clock">--:--</span></div>
         <div class="hud hud-r">
           <div class="hrow">
+            <a class="hbtn" id="h-board" href="index.html" title="Back to the board">Board</a>
             <div class="zoom" role="group" aria-label="Zoom">
               <button type="button" id="z-out" title="Zoom out (-)" aria-label="Zoom out" disabled>&minus;</button><button type="button" id="z-fit" title="See the whole picture (0)" hidden>See all</button><button type="button" id="z-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
             </div>
@@ -4657,7 +4659,9 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     if (fsEl()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); }
     onFull();
   }
-  const toggleFull = () => (isFull() ? exitFull() : enterFull());
+  // Opened over the board, the board goes full screen and says so (full(on), below).
+  const framed = !!(window.FleetAirlock && window.FleetAirlock.embedded);
+  const toggleFull = () => (framed && window.FleetAirlock.askFull() ? undefined : isFull() ? exitFull() : enterFull());
   let lock = null, idleT = 0;
   function wake(on) {  // keep the screen on while the lot fills it
     if (on && !lock && navigator.wakeLock && document.visibilityState === "visible") {
@@ -4695,7 +4699,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     else if ((e.key === "+" || e.key === "=") && plain) { zoomStep(1); e.preventDefault(); }
     else if ((e.key === "-" || e.key === "_") && plain) { zoomStep(-1); e.preventDefault(); }
     else if (e.key === "0" && plain) { zoomTo(1); e.preventDefault(); }
-    else if (e.key === "Escape" && !e.defaultPrevented && inWindow) exitFull();
+    else if (e.key === "Escape" && !e.defaultPrevented && inWindow && !framed) exitFull();
   });
 
   // ---------------------------------------------------------------- rolling
@@ -5021,7 +5025,15 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   syncTime(true);
   requestAnimationFrame(loop);
   // Back from the lab, a stage, the zeppelin, the box office or the biplane: the way out opens and the lot zooms out of that door.
-  if (window.FleetAirlock) {
+  // Opened over the board: Board closes the lot again, without loading a page.
+  if (framed) {
+    const AL = window.FleetAirlock;
+    AL.ready({ full: (on) => { inWindow = on; onFull(); } });
+    for (const id of ["to-board", "h-board"]) $(id).addEventListener("click", (e) => {
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault(); AL.leave({ to: "board" });
+    });
+  } else if (window.FleetAirlock) {
     const AL = window.FleetAirlock, came = AL.arrival() || "", stage = /^from-stage-(.+)$/.exec(came);
     if (stage) AL.arrive("lot", { door: () => stageDoorOnScreen(stage[1]), look: stageLookOf(stage[1]), hold: 360 });
     else if (came === "from-zeppelin" && AL.zeppelinLook) AL.arrive("lot", { door: zepDoorOnScreen, look: AL.zeppelinLook(), hold: 360 });

@@ -189,6 +189,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       sealing: "The end", sealingSub: "The numbers keep coming: Hermes sends the box office to count them every 3 hours",
       cleared: "Thanks for coming", from: "from-boxoffice" };
   }
+  // The pixel lot, opened over the board: a slate, as for a stage.
+  function lotLook() {
+    return { style: "film", no: "LOT", big: "THE LOT", roll: "LOT", name: "all", color: "#e3b54b", channels: ["every channel"], title: "Pixel lot", scan: "Everyone on set",
+      scanSub: "The whole fleet at work, drawn as a film lot", granted: "Action!", welcome: "Every stage and every crew, live",
+      opening: "Out on the lot", sealing: "Back to the office", sealingSub: "The lot keeps rolling", cleared: "The board", from: "from-board" };
+  }
   function biplaneLook() {
     return { style: "sky", frame: "goggles", plate: "THE NICHE SCOUT", title: "The biplane", scan: "Goggles on",
       scanSub: "The niche scout's biplane, over the town", granted: "Contact!",
@@ -530,7 +536,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     }
   }
   function slateArt(look, dir) {
-    const no = String(look.no || "?"), big = "STAGE " + no, bigW = lettersW(big, true, 2);
+    const no = String(look.no || "?"), big = look.big || "STAGE " + no, bigW = lettersW(big, true, 2);
     const w = Math.max(124, bigW + 20), sh = 11, jaw = 8, h = 84;
     const [sc, sg] = mk(w, sh);  // the stick, that claps down on the jaw
     stripes(sg, 1, 1, w - 2, sh - 2, look.color, 1);
@@ -552,7 +558,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     letters(g, "CH.", 7, 54, SLATE.soft);
     letters(g, fitLetters((look.channels || []).join(", ") || "-", room, false), 23, 54, SLATE.ink);
     g.fillStyle = SLATE.chalk; g.fillRect(4, 61, w - 8, 1);
-    const cells = [["ROLL", "A" + no], ["SCENE", dir === "out" ? "OUT" : "IN"], ["TAKE", "1"]], cw = (w - 8) / 3;
+    const cells = [["ROLL", look.roll || "A" + no], ["SCENE", dir === "out" ? "OUT" : "IN"], ["TAKE", "1"]], cw = (w - 8) / 3;
     cells.forEach(([k, v], i) => {
       const x = Math.round(4 + i * cw);
       if (i) { g.fillStyle = SLATE.chalk; g.fillRect(x, 61, 1, h - 66); }
@@ -1233,7 +1239,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     const el = build(look.scan, look.scanSub, host, look, "in");
     let skipNow = () => {};
     const g = guard(el, () => skipNow());
-    if (reduced) { shutNow(el, look.granted, look.opening); await wait(250); }
+    if (reduced || o.quick) { shutNow(el, look.granted, look.opening); await wait(o.quick ? 0 : 250); }  // quick: the way out of a room just shut
     else { await el.al.S.closeIn(el, o, g, look); shutNow(el, look.granted, look.opening); }
     const got = o.from ? await openLayer(page, host, el, look.title) : null;
     if (!got) { g.stop(); go(page + "#enter"); return; }  // no frame here: the room opens as a page of its own
@@ -1251,7 +1257,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
 
   // Out of the room's frame: the way out closes over the room, the frame goes, and it opens on the
   // page under it. To the other view, its page loads behind the closed way out.
-  async function closeLayer(to, boardHref, fromHistory) {
+  async function closeLayer(to, boardHref, fromHistory, quick) {
     if (!layer || running) return;
     running = "leave";
     const L = layer, look = L.look || LAB_LOOK;
@@ -1259,13 +1265,23 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     let skipNow = () => {};
     const g = guard(el, () => skipNow());
     const back = to === "board" ? "Back to the board" : "Back to the lot";
-    if (reduced) { shutNow(el, look.cleared, back); await wait(250); }
+    if (reduced || quick) { shutNow(el, look.cleared, back); await wait(quick ? 0 : 250); }
     else { await el.al.S.sealIn(el, g, look, back); shutNow(el, look.cleared, back); }
     L.frame.remove();
     layer = null;
     document.documentElement.classList.remove("al-in-lab");
     document.title = L.title;
-    if (to !== L.from) { g.stop(); go(to === "lot" ? "pixel.html#" + look.from : boardHref); return; }
+    if (to !== L.from) {
+      g.stop();
+      if (L.o.closed) L.o.closed();
+      // The other view without loading a page, so full screen stays: from a room over the board, the
+      // lot opens over the board; from a room over the lot that is itself over the board, the board
+      // closes the lot. Only a page of its own loads the other view.
+      if (to === "lot" && L.from === "board") { el.remove(); running = null; enter({ href: "pixel.html", from: "board", look: lotLook(), host: L.host, quick: true }); return; }
+      if (to === "board" && embedded()) { running = null; toParent({ fleetLab: "leave", to: "board", quick: true }); return; }
+      go(to === "lot" ? "pixel.html#" + look.from : boardHref);
+      return;
+    }
     if (!fromHistory) popLab(L);
     if (L.o.closed) L.o.closed();
     await openDoors(el, g, (fn) => { skipNow = fn; }, "lot", { hold: 200, door: L.o.door });
@@ -1275,7 +1291,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     if (!layer || !e.data || e.source !== layer.frame.contentWindow) return;
     const what = e.data.fleetLab;
     if (what === "leave") closeLayer(e.data.to === "back" ? layer.from : e.data.to === "board" ? "board" : "lot",
-      e.data.href === "studio.html" ? "studio.html" : "index.html", false);
+      e.data.href === "studio.html" ? "studio.html" : "index.html", false, !!e.data.quick);
     else if (what === "full" && !running) toggleFull(layer.o);  // the room's Full screen button or F key
     else if (what === "ready" && !running) { fullChanged(); tell(layer.frame, "opened", { skipped: true }); }  // the room loaded again in its frame
   });
@@ -1368,6 +1384,6 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   // In the room's frame, the Full screen button asks the page around (its answer comes as full(on)).
   function askFull() { if (!embedded()) return false; toParent({ fleetLab: "full" }); return true; }
 
-  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, boxofficeLook, biplaneLook, sfx: SFX,
+  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, boxofficeLook, biplaneLook, lotLook, sfx: SFX,
     get busy() { return !!running; }, get inLab() { return !!layer; }, get embedded() { return embedded(); } };
 })();
