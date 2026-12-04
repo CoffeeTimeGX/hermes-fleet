@@ -267,7 +267,6 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     <nav class="views" aria-label="Views">
       <a href="index.html">Board</a>
       <span aria-current="page">Pixel lot</span>
-      <a href="lab.html" id="to-lab" title="Through the airlock: what every job works with, and Hermes at the hologram">Lab</a>
     </nav>
   </header>
   <ul class="tally" id="tally" aria-label="The lot right now"></ul>
@@ -4375,10 +4374,6 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const m = selected && castBy.get(selected);
     if (m && m.stage) enterStage(m.stage); else if (m && m.zeppelin) enterZeppelin(); else if (m && m.boxoffice) enterBoxOffice();
     else if (m && m.biplane) enterBiplane(); else enterLab();
-  });
-  $("to-lab").addEventListener("click", (e) => {
-    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;  // a new tab or window: no airlock
-    e.preventDefault(); enterLab();
   });
   cv.addEventListener("dblclick", (e) => {
     const [x, y] = worldAt(e), key = pickAt(x, y), m = key && castBy.get(key);

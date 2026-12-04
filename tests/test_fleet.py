@@ -1436,8 +1436,9 @@ class StudioTest(TempDirTest):
         for page in (board, pixel, lab, stage, zeppelin, boxoffice, biplane):  # every view reaches a room through the airlock
             self.assertIn('<script src="airlock.js"></script>', page)
             self.assertIn("FleetAirlock", page)
-        for page in (board, pixel):
-            self.assertIn('href="lab.html"', page)
+        self.assertIn('href="lab.html"', board)  # the lot shows no Lab tab: its lab building is the way in
+        self.assertNotIn('href="lab.html"', pixel)
+        self.assertIn('href: "lab.html", from: "lot"', pixel)
         self.assertIn('href="pixel.html"', lab)
         self.assertIn('href="index.html"', lab)
         self.assertIn("window.FleetAirlock = {", airlock)
