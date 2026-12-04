@@ -138,6 +138,12 @@ h1, h2, p, dl, dd, ol { margin: 0; }
 .buildings, .stage-doors { display: grid; justify-items: end; gap: 8px; }
 .buildings .switch + .switch, .stage-doors .switch + .switch { margin-top: 0; }
 .stage-doors:empty { display: none; }
+.full-btn {
+  font: 700 13px/1 var(--font-sign); letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 6px 11px; border: 1px solid var(--ink); border-radius: 4px; background: transparent; color: var(--ink); cursor: pointer;
+}
+.full-btn:hover, .full-btn[aria-pressed="true"] { background: var(--ink); color: var(--floor); }
+.full-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .switch.door-to small { font-size: 12px; letter-spacing: 0.04em; opacity: 0.8; text-transform: none; font-family: var(--font-mono, inherit); font-weight: 400; }
 .board {
   grid-column: 1 / -1;
@@ -548,7 +554,7 @@ body.replaying .lot { filter: sepia(0.22); }
       <div class="ways">
       <nav class="stage-doors" id="stage-doors" aria-label="The stages, one per VPS"></nav>
       <div class="buildings">
-      <a class="switch" href="pixel.html" title="The same lot as a pixel-art studio, with everyone at work">
+      <a class="switch" href="pixel.html" id="to-lot" title="The same lot as a pixel-art studio, with everyone at work">
         <svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true">
           <rect x="0" y="3" width="9" height="6" fill="currentColor"/>
           <rect x="0" y="0" width="9" height="2" fill="currentColor"/>
@@ -604,6 +610,7 @@ body.replaying .lot { filter: sepia(0.22); }
       </a>
       </div>
       </div>
+      <button type="button" class="full-btn" id="b-full" aria-pressed="false" title="Full screen (F): the board, and every view you open from it">Full screen</button>
       <p class="looked" id="looked">Looking at the lot…</p>
     </div>
     <div class="board" id="board"></div>
@@ -1058,6 +1065,36 @@ body.replaying .lot { filter: sepia(0.22); }
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     window.FleetAirlock.enter({ href: "lab.html", from: "board" });
+  });
+  // Out to the pixel lot, over the board: no page loads, so full screen stays.
+  const toLot = document.getElementById("to-lot");
+  if (toLot && window.FleetAirlock && window.FleetAirlock.lotLook) toLot.addEventListener("click", (e) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    window.FleetAirlock.enter({ href: "pixel.html", from: "board", look: window.FleetAirlock.lotLook() });
+  });
+  // Full screen: the whole board, and every view opened over it (they follow it, through airlock.js).
+  // Where a browser has no full screen (an iPhone), the button does nothing and hides.
+  const fullBtn = document.getElementById("b-full"), root = document.documentElement;
+  const fsOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const fsReq = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!fsReq) fullBtn.hidden = true;
+  function toggleBoardFull() {
+    if (fsOn()) { const ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); return; }
+    try { const pr = fsReq && fsReq.call(root, { navigationUI: "hide" }); if (pr && pr.catch) pr.catch(() => {}); } catch (err) { /* no full screen here */ }
+  }
+  function boardFullChanged() {
+    const on = fsOn();
+    fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    fullBtn.setAttribute("aria-pressed", String(on));
+  }
+  fullBtn.addEventListener("click", toggleBoardFull);
+  document.addEventListener("fullscreenchange", boardFullChanged);
+  document.addEventListener("webkitfullscreenchange", boardFullChanged);
+  document.addEventListener("keydown", (e) => {
+    const t = e.target, typing = !!t && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName || "") || t.isContentEditable);
+    if ((e.key === "f" || e.key === "F") && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat
+        && !(window.FleetAirlock && window.FleetAirlock.inLab)) { toggleBoardFull(); e.preventDefault(); }
   });
   // Up into the zeppelin: clouds and a porthole (airlock.js), over the board.
   const toZep = document.getElementById("to-zeppelin");

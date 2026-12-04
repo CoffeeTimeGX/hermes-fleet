@@ -70,6 +70,15 @@ studio on your phone as described below.
 
 ## The board
 
+**The buildings** at the top right open the other views: **Pixel lot**, **The lab**, **The
+zeppelin**, **The box office**, **The biplane**, and a **Stage** button for each VPS. Each one
+opens over the board, so no page loads: **Board** in that view brings you back to the
+board where you left it.
+
+**Full screen**, under the buildings, or F, fills the screen with the board. It stays on
+when you open another view from the board and when you come back. Esc or **Exit full
+screen** leaves it.
+
 **The office** at the top counts the stages by lamp, the jobs that wait, the jobs that
 finished today and the jobs that wait to be collected. It also says when the studio last
 looked at the VPSs.
@@ -376,7 +385,11 @@ Click **Full screen** at the top right of the picture, or press F. The lot fills
 screen, and the rest of the page is still under it: scroll down with the mouse wheel to
 the tally and the call sheet, as outside full screen. After three seconds without the
 mouse, the controls on the right fade; move the mouse to bring them back. To leave, click
-**Exit full screen**, or press F or Esc.
+**Exit full screen**, or press F or Esc. **Board**, at the top right of the picture, takes
+you back to the board, in full screen too.
+
+When you opened the lot from the board, full screen fills the screen with the board and
+the lot in it: going back to the board keeps it on.
 
 The lab opens in full screen too when you go in from here, and it works the same way: the
 lab fills the screen, and its console is under it. See

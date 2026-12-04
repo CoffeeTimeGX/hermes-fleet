@@ -1438,6 +1438,13 @@ class StudioTest(TempDirTest):
             self.assertIn("FleetAirlock", page)
         self.assertIn('href="lab.html"', board)  # the lot shows no Lab tab: its lab building is the way in
         self.assertNotIn('href="lab.html"', pixel)
+        # The board opens the lot over itself and goes full screen; the lot goes back without loading a page.
+        for part in ('id="to-lot"', 'look: window.FleetAirlock.lotLook()', 'id="b-full"', "toggleBoardFull"):
+            self.assertIn(part, board)
+        for part in ('id="h-board"', 'AL.leave({ to: "board" })', "window.FleetAirlock.askFull()"):
+            self.assertIn(part, pixel)
+        for part in ('to === "lot" && L.from === "board"', 'toParent({ fleetLab: "leave", to: "board", quick: true })', "lotLook,"):
+            self.assertIn(part, airlock)
         self.assertIn('href: "lab.html", from: "lot"', pixel)
         self.assertIn('href="pixel.html"', lab)
         self.assertIn('href="index.html"', lab)
