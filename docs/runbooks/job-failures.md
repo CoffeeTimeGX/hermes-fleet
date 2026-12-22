@@ -42,7 +42,9 @@ job's folder in `fleet-results` has more:
 The job was stopped at its `timeout_minutes` (180 by default, 1440 at most), and filed as
 failed. What it made so far is still in its `output/` folder.
 
-- If the work was nearly done, give the job more time: `"timeout_minutes": 300`.
+- **Finish it:** `fleet fix vps3 <job-id>` carries on from what it had made, in a new job with the
+  same time. See [Change a video](../operations/changes.md#finish-a-video-that-failed).
+- When such videos always need longer, give the next ones more time: `"timeout_minutes": 300`.
 - If it was stuck, read the end of `logs/transcript.jsonl` to see on what. A command that
   waits for input or a download that hangs are typical. Say in the prompt how to avoid
   it.
@@ -86,14 +88,20 @@ is in the job's log (`claude: the session ended with an error: ...`) and in
 ## The job finished, but the result is wrong
 
 The worker files a job as `done` when the session ends without error, whatever it made.
-If the video is not what you wanted:
+If the video is not what you wanted, say what should be different:
+
+```
+fleet fix vps3 20261118-093010-history-p02xs "The map shows the wrong country, it is Peru"
+```
+
+When it is wrong from the start:
 
 1. Read `output/SUMMARY.txt`: the session lists the choices it made.
 2. Read the transcript to see where it went another way.
 3. Make the prompt more precise, or put the channel's standing rules in a
-   [template](../operations/job-format.md#templates), and run it again.
+   [template](../operations/job-format.md#templates), and send a new job.
 
-## Run it again
+## Run it again from the start
 
 ```
 fleet retry vps3 20261118-093010-history-p02xs            # on the same VPS

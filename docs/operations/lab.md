@@ -28,10 +28,11 @@ fleet studio
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-say what its videos are about and can delete one (its VPS lets it go once this computer
-has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
-answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
-your videos' numbers with, and the biplane, where you keep the niche scout's list.
+say what its videos are about, ask for a change to one, and can delete one (its VPS lets
+it go once this computer has it, and this computer keeps its copy in a bin for 30 days),
+the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys
+and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche
+scout's list.
 Press Ctrl+C to stop it.
 ```
 

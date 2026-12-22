@@ -1,6 +1,6 @@
 ---
 name: fleet-ops
-description: Run the video fleet (up to 5 VPSs) from the home machine with the `fleet` CLI. Check health, set what each VPS's videos are about (its subject), queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
+description: Run the video fleet (up to 5 VPSs) from the home machine with the `fleet` CLI. Check health, set what each VPS's videos are about (its subject), queue Claude jobs on each channel's VPS, follow logs, change a finished video (bigger captions, another ending), cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
 version: 1.16.0
 metadata:
   hermes:
@@ -15,7 +15,7 @@ metadata:
 Any request about the VPS fleet or the videos it makes: "how is the fleet", "make a
 video for <channel>", "queue tomorrow's uploads", "what failed", "collect the finished
 videos", "is vps3 alive", "pause vps2", "move vps2's queue to vps4", "I want to watch
-the fleet", "is that video all right", "what happened yesterday", "plan next week",
+the fleet", "make the captions bigger in that one", "is that video all right", "what happened yesterday", "plan next week",
 "approve 3-5", "put it on YouTube", "vps1 should only work 8 to 11 pm", "idea: a weekly
 summary", "what ideas do we have", "what's trending", "go 3", "shift 3", "drop 3", "watch air
 fryers for Cooking", "which niches work", "is deep sea a good niche", "scout volcanoes", "how
@@ -86,11 +86,23 @@ for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change v
 4. **Collect.** `fleet pull` downloads every finished job not pulled yet and prints each
    summary. Report done and FAILED jobs separately, with the folder path. `MOVED` lines
    are the partial work of jobs that were handed over; the job itself runs elsewhere.
-5. **Fix.** `fleet cancel <vps> <job-id>` stops a job. `fleet retry <vps> <job-id>`
-   queues a fresh copy on the same VPS.
+5. **Change or fix.** "Make the captions bigger in the Saturn video", "the voice is too
+   fast", "finish that one": `fleet fix <vps> <job-id> "<what to change, in the owner's own
+   words>"`. A new session changes only that, in a copy on the VPS that made the video, first
+   in its queue. The first video stays as it is. Show the lines it prints.
+   - Without words, it fixes what the video check found, or finishes a job that failed or
+     ran out of time from where it stopped.
+   - Several changes at once: one command with all of them. The next change goes on the
+     newest version: its id ends in `-f1`, `-f2`, and `fleet jobs` notes `[change: ...]`.
+   - Only when the owner asks. When a video has a problem, say which one and offer it.
+   - It needs the video's project on its VPS, which is deleted 7 days after the pull. After
+     that, only a new job can make the video again.
+   - `fleet cancel <vps> <job-id>` stops a job. `fleet retry <vps> <job-id>` makes a job again
+     from nothing, on the same VPS: for one that never started, or went wrong from the start.
 6. **Hand over, only when the owner asks.** `fleet handover <from> <to>` moves every
    queued job of `<from>` to `<to>`; add job ids to move only those. Show the owner
    `fleet handover <from> <to> --dry-run` first when they did not name the jobs.
+   - A change to a video stays too: only its own VPS has the files it works on.
    - Running jobs stay. To move one anyway: `fleet cancel <from> <id>`, then
      `fleet retry <from> <id> --to <to>`, with the owner's yes.
    - A job that had started on `<from>` starts over on `<to>`; what it made comes home
@@ -102,8 +114,8 @@ for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change v
    finish). `fleet resume <vps>` undoes it. It does not override the schedule.
 8. **Check videos.** `fleet check <vps> <job-id>` looks at a finished video again and
    lists its problems (exit code 2 when there are some). Tell the owner about a
-   `CHECK:` note with its fix: `fleet retry <vps> <job-id>` makes it again. Do not
-   publish such a video unless the owner says so.
+   `CHECK:` note and offer its fix: `fleet fix <vps> <job-id>`. Do not publish such a video
+   unless the owner says so. When a video has a newer version (`-f1`), publish that one.
 9. **Report.** `fleet report` prints the daily report (`--hours 72` looks further back).
    The 9 am scheduled job already sends it; run it when the owner asks what happened.
 
@@ -376,7 +388,8 @@ Only `prompt` is required. Ids are generated when missing. Every field is descri
 - `claude not ok ... no credentials`: the API key or token is missing. Ask the owner to
   fill in `~/.config/fleet/secrets/<vps>/claude.env`, then run
   `fleet secrets push claude <vps>`. Never invent or request a key in chat.
-- Failed with `timed out`: raise `timeout_minutes` or split the job.
+- Failed with `timed out`: offer `fleet fix <vps> <job-id>`, which finishes it from where it
+  stopped. When it happens often, raise `timeout_minutes` or split the job.
 - Failed with `killed (often out of memory)`: lower `sessions` for that VPS or make the
   job lighter; see `docs/runbooks/job-failures.md`.
 - Failed with `provider exited 1`: read `fleet logs <vps> <id>`, and after pulling,

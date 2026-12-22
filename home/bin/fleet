@@ -10368,16 +10368,17 @@ def cmd_studio(cfg: Config, a) -> int:
     print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
           f"It looks at the VPSs every {a.every} seconds. Only five places change anything, and only\n"
           "from this computer: the lab (what the next jobs get), the inside of a stage, where you\n"
-          "say what its videos are about and can delete one (its VPS lets it go once this computer\n"
-          f"has it, and this computer keeps its copy in a bin for {BIN_DAYS} days), the zeppelin, where you\n"
-          "answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads\n"
-          "your videos' numbers with, and the biplane, where you keep the niche scout's list.", flush=True)
+          "say what its videos are about, ask for a change to one, and can delete one (its VPS lets\n"
+          f"it go once this computer has it, and this computer keeps its copy in a bin for {BIN_DAYS} days),\n"
+          "the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys\n"
+          "and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche\n"
+          "scout's list.", flush=True)
     if a.tailnet:
         print("To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another\n"
               f"of your devices, open {url}lab.html#key={desk.key}\n"
               "and go on from there. Keep that address to yourself: it lets the device change the lab\n"
-              "and the subjects, delete videos, answer pitches, fill the box office's safe, change the\n"
-              "niche scout's list and talk to Hermes (it works until the studio stops).", flush=True)
+              "and the subjects, change and delete videos, answer pitches, fill the box office's safe,\n"
+              "change the niche scout's list and talk to Hermes (it works until the studio stops).", flush=True)
     print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser

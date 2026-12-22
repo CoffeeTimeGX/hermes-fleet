@@ -131,13 +131,35 @@ fleet cancel NODE JOB_ID
 Removes a waiting job from the queue (also one that is `outgoing`), or stops a running
 one. Either way it is filed as `failed` with the reason `cancelled`.
 
+### fleet fix
+
+```
+fleet fix NODE JOB_ID ["WHAT TO CHANGE"] [--anyway] [--dry-run] [--json]
+```
+
+Changes a finished video, or finishes a failed one, in a new job. The VPS copies the job's
+project, and a new session changes only what you ask. The job it starts from stays as it is.
+The new job's id ends in `-f1` (then `-f2`), it records `fix`, and it goes first in the queue of
+the same VPS. See [Change a video](../operations/changes.md).
+
+| Option | Meaning |
+| --- | --- |
+| `"WHAT TO CHANGE"` | In your own words, 2000 characters at most. Without it, the session fixes what the video check found, or finishes the failed job. A finished video without problems needs it. |
+| `--anyway` | Ask for a second change while another one on the same video waits or runs. |
+| `--dry-run` | Print the job and what its session would be told. Queues nothing. |
+| `--json` | Print the queued job as JSON: node, id and channel. |
+
+It needs the project on the VPS, which is deleted 7 days after the job was pulled.
+
 ### fleet retry
 
 ```
 fleet retry NODE JOB_ID [--to TARGET]
 ```
 
-Queues a fresh copy of a finished or failed job, from the `job.json` in its workspace.
+Queues a fresh copy of a finished or failed job, from the `job.json` in its workspace. It starts
+from nothing: to build on what the job made, use `fleet fix`. A retry of a change (`-f1`) stays on
+its VPS.
 The copy's id ends in `-r1` (`-r2` for a retry of a retry), and it records `retry_of`.
 It goes to the same VPS unless `--to` says otherwise (`--to auto` sends it to the VPS
 that makes its channel). The workspace must still be on the VPS: it is deleted 7 days

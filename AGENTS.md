@@ -35,6 +35,9 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
 - Nothing unpulled is ever deleted on a VPS. A delete (`fleet videos`, a stage's inside)
   pulls first when the PC has no copy, and keeps the PC's copy in `results_dir/.bin` for
   30 days.
+- A change to a video (`fleet fix`) is a new job in a copy of the video's project, on the VPS
+  that made it: it never touches the first video, and never moves to another VPS. Only the owner
+  asks for one, in a stage or through Hermes.
 - Provider adapters follow `vps/providers/README.md`: exit 0, 75 (usage limit, with
   `logs/limit.json`), 78 (no credentials), anything else is a failure.
 - Hermes runs on a model the owner picks with `hermes -p director model`, never on Claude:

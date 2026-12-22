@@ -36,6 +36,9 @@ work, hand it to the VPSs, watch them, collect what they produce and report back
   offer the handover, or propose a relay (`fleet relay propose vps1 to vps2 --why "..."`),
   which sends its next videos to another VPS until it ends. A relay starts or ends only
   when your owner approves it, or asks for it in so many words.
+- When your owner wants something different in a finished video, change it instead of making
+  it again: `fleet fix <vps> <job-id> "<their words>"`. It works in a copy, so the first
+  video stays.
 - The VPSs keep working when this computer is off. When you come back, run
   `fleet pull` to collect what finished in the meantime.
 - Each VPS may have a work schedule. It trumps everything, you included: outside it

@@ -16,7 +16,8 @@ office and a biplane, with links at the top of each page:
   harness that every job gets, and talk with Hermes at its hologram. See
   [The lab](lab.md).
 - **Inside a stage**: the room where one VPS makes its videos. You say what they are about,
-  you see every video it made, its memory and its disk, and you can delete videos. See
+  you see every video it made, its memory and its disk, and you can ask for a change to a video
+  or delete it. See
   [Inside a stage](#inside-a-stage).
 - **The zeppelin**: the trend looker's gondola, over the lot. You see what rises on
   YouTube in each channel's niche and what works on your own channels, and you answer
@@ -36,7 +37,8 @@ can play back the last 24 hours.
 The board and the lot only watch: nothing on them changes the fleet. To act, ask the
 director, use the `fleet` commands, go into the lab, go inside a stage, board the
 zeppelin, go to the box office, or board the biplane. The lab changes what the next jobs
-get. Inside a stage you give that VPS its subject, and you can pull and delete its videos.
+get. Inside a stage you give that VPS its subject, and you can ask for a change to its videos,
+pull them and delete them.
 Inside the zeppelin you answer Hermes' pitches. In the box office you fill its safe, and count now. In the biplane
 you keep the niche scout's list, and look now. All five work only from your PC, or with
 the lab's key.
@@ -53,10 +55,11 @@ fleet studio
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-say what its videos are about and can delete one (its VPS lets it go once this computer
-has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
-answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
-your videos' numbers with, and the biplane, where you keep the niche scout's list.
+say what its videos are about, ask for a change to one, and can delete one (its VPS lets
+it go once this computer has it, and this computer keeps its copy in a bin for 30 days),
+the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys
+and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche
+scout's list.
 Press Ctrl+C to stop it.
 ```
 
@@ -416,8 +419,9 @@ pick a name on the call sheet, the picture moves to show that person.
 ## Inside a stage
 
 Each stage has an inside: the room where its VPS makes the videos. Go in to say what its
-videos are about, to see every video that VPS made, watch it, pull it or delete it, and to
-see what the VPS is doing, how full its memory and its disk are, and what takes the disk.
+videos are about, to see every video that VPS made, watch it, ask for a change, pull it or
+delete it, and to see what the VPS is doing, how full its memory and its disk are, and what
+takes the disk.
 
 ![Inside stage 2: the room on the left, and its videos on the right](../assets/stage.png)
 
@@ -473,6 +477,9 @@ itself, so a subject you set with `fleet subject` shows here within a minute too
   them now** at the top brings all of them, as `fleet pull vps2` does.
 - **Relayed from vps1**: the VPS made it for another VPS's channel, through a relay.
 
+A line under it links a video and its [changes](changes.md): **A new version**, with what you
+asked for, or **It has a newer version** on the one it started from.
+
 The buttons at the top show only some of them: **Not pulled yet**, **On the VPS**,
 **Only here** (your PC has it, the VPS no longer does) and **Failed**.
 
@@ -481,6 +488,7 @@ Each video has these buttons:
 | Button | What it does |
 | --- | --- |
 | **Watch** | Plays it over the page. It plays once your PC has it. |
+| **Ask for a change** | Opens a box under the video. Write what should change, such as *"Make the captions bigger"*, and press **Send** (or Ctrl and Enter). The VPS changes a copy, first in its queue, and this video stays as it is. On a failed video the button is **Finish it**. Only while the VPS still has the video: see [Change a video](changes.md). |
 | **Pull** | Brings it to your PC now. |
 | **Free vps2** | Deletes it from the VPS only, to free its disk. Your PC keeps its copy, and takes one first if it has none. |
 | **Delete** | Deletes it from the VPS, and moves your PC's copy into the bin for 30 days. |
@@ -841,15 +849,16 @@ fleet studio --tailnet
 Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-say what its videos are about and can delete one (its VPS lets it go once this computer
-has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
-answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
-your videos' numbers with, and the biplane, where you keep the niche scout's list.
+say what its videos are about, ask for a change to one, and can delete one (its VPS lets
+it go once this computer has it, and this computer keeps its copy in a bin for 30 days),
+the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys
+and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche
+scout's list.
 To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another
 of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
 and go on from there. Keep that address to yourself: it lets the device change the lab
-and the subjects, delete videos, answer pitches, fill the box office's safe, change the
-niche scout's list and talk to Hermes (it works until the studio stops).
+and the subjects, change and delete videos, answer pitches, fill the box office's safe,
+change the niche scout's list and talk to Hermes (it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 

@@ -254,7 +254,7 @@ finish_job() {
 
 # check_job <id>: look at the video a job made (app/worker/fleet-check) and keep the
 # verdict in logs/check.json and, shortened, in status.json. It never fails the job:
-# problems go in the reports, and the owner decides (fleet retry).
+# problems go in the reports, and the owner decides (fleet fix).
 check_job() {
   local id="$1" wd="$WORK/$1" out="" why="the check could not run (see logs/check.log)"
   mkdir -p "$wd/logs"

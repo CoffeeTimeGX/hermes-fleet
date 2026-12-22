@@ -66,8 +66,9 @@ add:
 | `made_for_kids` | `true` or `false`, for this video only. It wins over the channel's answer at sign-in. |
 | `synthetic_media` | `true` or `false`, for this video only: YouTube's label for realistic content made with AI. It wins over the channel's setting. |
 
-When the video check found problems, `fleet publish` stops and says which. Make the
-video again with `fleet retry`, or send it as it is with `--anyway`.
+When the video check found problems, `fleet publish` stops and says which. Have them fixed
+with `fleet fix` (see [Change a video](changes.md)) and publish the new version, or send it as
+it is with `--anyway`.
 
 ## YouTube
 
@@ -275,4 +276,4 @@ the platform. For TikTok and Instagram, **Forget** in the box office's safe, or
 | `TikTok did not grant video.upload` | TikTok has not approved the app yet. Wait for its review. |
 | `Instagram has no drafts` | Add `--now` when you want the Reel public at once. |
 | `Tailscale Funnel did not start` | See [the video needs a public link](#instagram), or give `--video-url`. |
-| `the video check found problems` | Make the video again with `fleet retry`, or add `--anyway`. |
+| `the video check found problems` | Have them fixed with `fleet fix`, pull, and publish the new version. Or add `--anyway`. |

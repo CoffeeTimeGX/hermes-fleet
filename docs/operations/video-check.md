@@ -15,7 +15,7 @@ vps1  done   20261124-130020-space-facts-p0x7d  Space Facts  2026-11-24T13:00:21
 
 The same verdict comes with the message of `fleet pull`, and the
 [daily report](scheduled-checks.md#the-daily-report) lists the videos with problems,
-with the command to make them again.
+with the command that fixes them.
 
 ## What it looks at
 
@@ -27,6 +27,7 @@ with the command to make them again.
 | The thumbnail | There is no `thumbnail.png` or `thumbnail.jpg` (also `thumb`, `cover` or `poster`), or it is less than 640 pixels wide. 1280x720 is best. |
 | The details | `output/metadata.json` is missing or is not valid JSON, or it has no title. The title may have 100 characters, the description 5000 and the tags 500, with no `<` or `>`: YouTube's own limits. |
 | Your wishes | The length, size or shape the job asks for (see below). |
+| A [change](changes.md) | Nothing in `output/` is different from before the change. |
 
 The video is `output/video.mp4` when there is one. Otherwise it is the biggest video in
 `output/`, preferring a name with "final" or "video" in it. The check uses `ffprobe` and
@@ -80,7 +81,11 @@ the verdict is updated too. A job that is still running is checked when it ends.
 
 ## What to do with a problem
 
-- **Make it again:** `fleet retry vps1 <job-id>` queues a fresh copy on the same VPS.
+- **Have it fixed:** `fleet fix vps1 <job-id>` gives the problems to a new session, which fixes
+  them in a copy of the video's project. It is quicker than making the video again. In the
+  studio, press **Ask for a change** on the video. See [Change a video](changes.md).
+- **Make it again from the start:** `fleet retry vps1 <job-id>` queues a fresh copy on the same
+  VPS.
 - **Fix it by hand:** change the file in the job's folder on your PC. To publish it as it
   is, use `fleet publish ... --anyway` (see [Publishing](publishing.md)).
 - **Change the brief:** most problems come from the prompt. Say exactly what the job

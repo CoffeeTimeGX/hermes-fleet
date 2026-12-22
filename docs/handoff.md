@@ -113,6 +113,13 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   offers a handover and proposes a relay (`fleet relay propose`), and never does one on
   its own. A trend pitch's `shift` is the owner's answer too: each of today's planned
   videos keeps its VPS and its time, and only its topic and channel change.
+- **A change to a video is a job of its own, in a copy.** `fleet fix` never touches the video it
+  starts from, so a change that goes wrong loses nothing. The worker's `copy_project` copies the
+  workspace on the VPS that made the video, because the PC only has the finished files
+  (`PULL_PARTS`). So a change never moves (`cmd_handover` and `sort_out` leave it where it is,
+  `release` refuses it), and `gc` and `delete` keep a video whose change waits or runs. A new
+  session does it, not the old one resumed: that one may be a week old, from another sign-in or
+  cut off by a limit. It gets the first brief, summary and transcript in `before/`.
 - **A relay goes through the PC, from the next video on.** The VPSs never talk to each
   other: the PC moves a queued job with `hand_over(..., fresh_only=True)`, so a job that
   has started always finishes where it started. Relayed jobs work in

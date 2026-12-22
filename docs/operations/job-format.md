@@ -46,7 +46,9 @@ would be queued, or says exactly which field is wrong.
 | `lab` | `false` keeps the [lab](lab.md) out of this job: it gets none of the lab's skills, subagents, standing orders, MCP servers, switches and harness settings. | what the lab has for its channel |
 
 `fleet dispatch` adds `node` (the VPS) and `submitted_at` (UTC), and `fleet retry` adds
-`retry_of`. When the [lab](lab.md) gives a job something, `lab` lists it (`gave`), with the
+`retry_of`. `fleet fix` adds `fix`: the job it changes (`of`), what you asked for (`say`) and
+the changes before it (`earlier`). Its worker then copies that job's project before the
+session starts. When the [lab](lab.md) gives a job something, `lab` lists it (`gave`), with the
 job's own values that the lab's harness replaced (`was`), so that `fleet retry` starts from
 the job's own values and gives it the lab as it is then. A job from the [week plan](week-plan.md) carries its `plan_id`. `fleet handover` adds `handed_over_from` (the VPS the job came from) and
 `handed_over_at` (UTC). Fields the fleet does not know are kept in the job's `job.json`
@@ -205,6 +207,7 @@ channel's jobs.
 - `--to all` sends one copy per VPS and adds the VPS to each id
   (`...-k3x9p-vps1`, `...-k3x9p-vps2` and so on).
 - `fleet retry` adds `-r1`, then `-r2` for a retry of the retry, and so on.
+- `fleet fix` adds `-f1` to the first job's id, then `-f2` for the next change, and so on.
 - `fleet handover` keeps the id. When the other VPS already has a job with that id, the
   moved job gets `-h1` at the end (or `-h2`, and so on).
 - An id must be new on its VPS. Sending a job with an id that VPS already has fails
