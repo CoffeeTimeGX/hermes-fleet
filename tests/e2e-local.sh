@@ -240,6 +240,15 @@ lim2="$(F dispatch --prompt "LIMIT2 short job" --channel Limits --to vps2 --json
 wait_for 30 J --arg id "$lim2" '.[] | select(.id == $id) | .state == "done" and .limit_waits == 1' \
   && pass "the hold ends by itself when the limit resets" || fail "limit expiry"
 check "no hold is left behind" test ! -e "$T/nodes/vps2/.limit"
+check "a limit that is far away ends the session at once, instead of a sleep until the job times out" \
+  grep -qx "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS=900000" "$T/nodes/vps2/work/$lim2/logs/stub-env.txt"
+touch "$HOME/.claude/other-sign-in"
+lim3="$(F dispatch --prompt "LIMIT2 new key" --channel Limits --to vps2 --json | jq -r '.[0].id')"
+wait_for 30 J --arg id "$lim3" '.[] | select(.id == $id) | .state == "done" and .limit_waits == 1' \
+  && ! grep -qx -- --resume "$T/nodes/vps2/work/$lim3/logs/stub-args.txt" \
+  && grep -q "an earlier attempt\|started before" "$T/nodes/vps2/work/$lim3/logs/stub-args.txt" \
+  && pass "after a change of credentials, the job starts again in the same folder" || fail "resume with another sign-in"
+rm -f "$HOME/.claude/other-sign-in"
 
 echo "== one channel per VPS, and handover"
 cat >"$T/fleet-ch.ini" <<EOF
@@ -422,6 +431,21 @@ echo '{"id":"lost2","state":"running","attempts":2}' >"$W1/work/lost2/status.jso
 FLEET_ROOT="$W1" FLEET_NODE=vps1 "$W1/app/worker/fleet-worker" recover
 wait_for 20 J '.[] | select(.id == "lost1") | .state == "done" and .attempts == 2' && pass "a lost job is requeued and finishes" || fail "lost1"
 check "a lost job without retries left is failed" J '.[] | select(.id == "lost2") | .state == "failed" and (.reason | test("no retries left"))'
+stop="$(F dispatch --prompt "SLEEP while the VPS restarts" --channel x --to vps1 --json | jq -r '.[0].id')"
+wait_for 20 grep -q '"tool_use"' "$W1/work/$stop/logs/transcript.jsonl" || fail "the job to restart did not start"
+pkill -TERM -s "$(cat "$W1/work/$stop/pid")"   # what every process gets when the VPS shuts down
+wait_for 20 test ! -e "$W1/work/$stop/pid" || fail "the job did not stop"
+check "a job that a restart stops is not filed as cancelled" test -s "$W1/jobs/running/$stop.json"
+touch -d '-10 minutes' "$W1/jobs/running/$stop.json"
+FLEET_ROOT="$W1" FLEET_NODE=vps1 "$W1/app/worker/fleet-worker" recover
+wait_for 30 J --arg id "$stop" '.[] | select(.id == $id) | .state == "done" and .attempts == 1' \
+  && pass "it goes on after the restart, and keeps its retry" || { F jobs vps1; fail "restart"; }
+check "with the same Claude session" grep -qx -- --resume "$W1/work/$stop/logs/stub-args.txt"
+twice="$(F dispatch --prompt "TWICE" --channel x --to vps1 --json | jq -r '.[0].id')"
+wait_for 20 J --arg id "$twice" '.[] | select(.id == $id) | .state == "done"' || fail "the job that answers twice"
+[[ "$(head -n 1 "$W1/work/$twice/output/SUMMARY.txt")" == "Rendered 1 video for: TWICE" ]] \
+  && grep -qx "The render is done." "$W1/work/$twice/output/SUMMARY.txt" \
+  && pass "the summary keeps Claude's full answer when it answers again after a background render" || fail "summary of two answers"
 
 echo "== video check"
 if command -v ffmpeg >/dev/null 2>&1; then

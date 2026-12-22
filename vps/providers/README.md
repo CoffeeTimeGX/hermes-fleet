@@ -22,6 +22,7 @@ time limit, and with these environment variables set:
 | `FLEET_WORKDIR` | the job's workspace (same as the second argument) |
 | `FLEET_OUTPUT_DIR` | `<workspace>/output`, where deliverables go |
 | `TMPDIR` | a private temp folder inside the workspace, removed after the job |
+| `FLEET_TIMEOUT_MINUTES` | how long the job may take; the worker stops it after that |
 | `FLEET_RELAY_ENV` | only for a job that another VPS's channel relayed here (`fleet relay`): the file with the keys that channel's MCP servers name, `relay/<slug>/keys.env`, as `NAME=<base64 value>` lines |
 
 An adapter must:
@@ -65,7 +66,11 @@ those returns do not count as retries.
 The worker prepares a workspace only once (it leaves a `.prepared` marker), so a job
 that comes back finds the files its session already wrote. The Claude adapter also
 saves the session id in `.resume-session` and continues that same session with
-`claude --resume`. Earlier transcripts are kept as `logs/transcript.N.jsonl`.
+`claude --resume`. It does the same for a job that was cut when the VPS restarted
+(`.claude-running` is still there then). When Claude Code cannot go on with the session,
+because it is gone or because the VPS has other credentials now, the job starts again
+from the beginning and is told that the folder holds an earlier attempt. Earlier
+transcripts are kept as `logs/transcript.N.jsonl`.
 
 ## Adding another provider later
 

@@ -405,6 +405,7 @@ cmd__run() {
   cp -f "$job" "$wd/job.json"
   echo "$$" >"$wd/pid"
   export FLEET_JOB_ID="$id" FLEET_WORKDIR="$wd" FLEET_OUTPUT_DIR="$wd/output" TMPDIR="$wd/.tmp"
+  rm -f "$wd/.stopped"
   local slug
   slug="$(job_slug "$job")"
   if [[ -n "$slug" ]]; then
@@ -420,6 +421,7 @@ cmd__run() {
   if ! [[ "$timeout_min" =~ ^[1-9][0-9]{0,3}$ ]] || (( timeout_min > 1440 )); then
     timeout_min="$DEFAULT_TIMEOUT_MINUTES"
   fi
+  export FLEET_TIMEOUT_MINUTES="$timeout_min"
   started="$(date +%s)"
   json_merge "$wd/status.json" --arg t "$(now)" --arg p "$provider" --argjson pid "$$" --argjson e "$started" \
     '.state="running" | .started_at=$t | .started_epoch=$e | .provider=$p | .pid=$pid
@@ -447,9 +449,9 @@ cmd__run() {
   fi
 
   log "job $id started (provider $provider, timeout ${timeout_min}m)"
-  # A cancel sends SIGTERM to this whole session. Record it, let the provider
-  # exit, and file the job as cancelled rather than lost.
-  trap 'touch "$wd/.cancelled"' TERM
+  # `cancel` marks the job (.cancelled), then sends SIGTERM to this whole session. A VPS that
+  # shuts down sends it too, without the mark. Either way, let the provider exit first.
+  trap 'touch "$wd/.stopped"' TERM
   local code=0
   timeout --kill-after=60 "${timeout_min}m" bash "$adapter" "$wd/job.json" "$wd" \
     >>"$wd/logs/provider.log" 2>&1 </dev/null || code=$?
@@ -458,6 +460,14 @@ cmd__run() {
   local elapsed=$(( $(date +%s) - started ))
   if [[ -f "$wd/.cancelled" ]]; then
     finish_job "$id" failed "$code" "cancelled"
+  elif [[ -f "$wd/.stopped" && ! "$code" =~ ^(0|75|78)$ ]]; then
+    # Not the job's fault, so it does not use up a retry (five times at most). It stays in
+    # running/: `recover` puts it back in the queue when the worker is up again.
+    json_merge "$wd/status.json" --arg r "stopped when the VPS restarted; it goes on when the worker is back" \
+      '.stops=((.stops // 0) + 1) | .reason=$r
+       | if .stops <= 5 then .attempts=([((.attempts // 1) - 1), 0] | max) else . end'
+    rm -f "$wd/pid"
+    log "job $id was stopped from outside (is the VPS restarting?); it goes back in the queue afterwards"
   elif [[ "$code" -eq 0 ]]; then
     check_job "$id" || true   # before the job counts as done, so a pull brings the verdict home
     if [[ -f "$wd/.cancelled" ]]; then finish_job "$id" failed 130 "cancelled"; else finish_job "$id" "done" 0 ""; fi
