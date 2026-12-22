@@ -1123,6 +1123,175 @@ class HandoverTest(TempDirTest):
         self.assertIn("q1 stays on vps1: boom", err)
 
 
+class FixTest(TempDirTest):
+    """fleet fix: a change to a finished video is a job of its own, on the same VPS, made in a copy
+    of the video's project; without words, it fixes what the check found or finishes a failed job."""
+    JID = "20261201-090000-space-facts-ab12c"
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.first = {
+            "id": self.JID, "node": "vps1", "submitted_at": "2026-12-01T09:00:00Z", "channel": "Space Facts",
+            "title": "Black holes", "prompt": "Make a video about black holes.", "provider": "claude", "timeout_minutes": 120,
+            "subject": "space", "template": "shorts", "retry_of": "older", "relay": {"slug": "x"}, "handed_over_from": "vps2",
+            "handed_over_at": "t", "checks": {"vertical": True},
+            "files": [{"path": "topic.md", "content": "the topic"},
+                      {"path": fleet.LAB_SETTINGS, "content": '{"permissions": {"deny": ["Mine"]}}'},
+                      {"path": ".claude/rules/lab-glasses.md", "content": "as it was that day", "lab": True}]}
+        self.vps = {}      # what `fleet-worker project <id>` answers on vps1
+        self.queued = []   # (VPS, the job, first)
+
+    def project(self, job, state="done", **kw) -> dict:
+        return dict({"state": state, "reason": None, "check": {"ok": True, "problems": []}, "kb": 9, "ids": list(self.vps) or [self.JID],
+                     "changes": [], "job": job}, **kw)
+
+    def fix(self, *words, status=None):
+        def fake_remote(c, n, command, **_):
+            self.assertEqual((n.name, command.split()[-2]), ("vps1", "project"))
+            got = self.vps.get(command.split()[-1])
+            if isinstance(got, tuple):
+                return ran(got[0], b"", got[1].encode())
+            return ran(0, json.dumps(got).encode()) if got else ran(4, b"", b"there is no such job here")
+
+        def fake_upload(c, n, job, first=False):
+            self.queued.append((n.name, job, first))
+        with mock.patch.object(fleet, "remote", side_effect=fake_remote), \
+                mock.patch.object(fleet, "fetch_status", return_value=status or healthy()), \
+                mock.patch.object(fleet, "upload_job", side_effect=fake_upload):
+            return quietly(fleet.cmd_fix, self.cfg, fleet.parse_cli(["fix", "vps1", *words]))
+
+    def test_a_change_is_a_new_job_that_starts_from_the_video(self):
+        self.vps[self.JID] = self.project(self.first)
+        rc, out, _ = self.fix(self.JID, "make the captions bigger")
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.splitlines(), [
+            f"queued {self.JID}-f1 on vps1, first in its queue",
+            f'  it changes "Black holes" ({self.JID}): make the captions bigger',
+            "  the video it starts from stays as it is"])
+        (node, job, first), = self.queued
+        self.assertEqual((node, first, job["id"], job["fix"]), ("vps1", True, self.JID + "-f1",
+                                                               {"of": self.JID, "say": "make the captions bigger"}))
+        self.assertEqual((job["title"], job["timeout_minutes"], job["subject"], job["checks"]),
+                         ("Black holes", 120, "space", {"vertical": True}))  # the rest is the first job's
+        for gone in ("template", "retry_of", "relay", "handed_over_from", "handed_over_at"):
+            self.assertNotIn(gone, job)
+        files = {f["path"]: f for f in job["files"]}
+        self.assertNotIn("topic.md", files)  # it is in the copy already, as the first session left it
+        self.assertEqual(files["before/brief.md"]["content"], "Make a video about black holes.")
+        self.assertIn("goggles", files[".claude/rules/lab-glasses.md"]["content"])  # the lab's of today, not of that day
+        self.assertIn("Mine", files[fleet.LAB_SETTINGS]["content"])  # the job's own settings go on
+        self.assertIn("This job changes a video that is already made.", job["prompt"])
+        self.assertIn("What the owner asks for:\nmake the captions bigger\n", job["prompt"])
+        self.assertIn("Change only what is asked.", job["prompt"])
+        self.assertNotIn("black holes", job["prompt"])  # not the whole video again
+        self.assertEqual(fleet.validate_job(json.loads(json.dumps(job)))["id"], job["id"])
+
+    def test_a_change_to_a_change_keeps_the_ones_before(self):
+        one = dict(self.first, id=self.JID + "-f1", fix={"of": self.JID, "say": "make the captions bigger"},
+                   prompt="This job changes a video", files=[{"path": "before/brief.md", "content": "Make a video about black holes."}])
+        self.vps = {self.JID: self.project(self.first), self.JID + "-f1": self.project(one)}
+        (self.cfg.results_dir / "vps1" / (self.JID + "-f2")).mkdir(parents=True)  # its VPS forgot it; this computer has it
+        (fleet.bin_root(self.cfg) / "vps1" / (self.JID + "-f3")).mkdir(parents=True)  # and one more in the bin
+        rc, out, _ = self.fix(self.JID + "-f1", "a slower", "voice")
+        self.assertIn(f"queued {self.JID}-f4 on vps1", out)
+        job = self.queued[0][1]
+        self.assertEqual(job["fix"], {"of": self.JID + "-f1", "say": "a slower voice", "earlier": ["make the captions bigger"]})
+        self.assertIn("Keep them:\n- make the captions bigger\n", job["prompt"])
+        self.assertEqual([f["content"] for f in job["files"] if f["path"] == "before/brief.md"], ["Make a video about black holes."])
+        self.assertEqual(fleet.fix_name(self.cfg, "vps2", self.JID + "-r2-f1", []), self.JID + "-f1")  # another VPS's ids are its own
+
+    def test_without_words(self):
+        self.vps[self.JID] = self.project(self.first)
+        with self.assertRaisesRegex(fleet.FleetError, f'say what to change, for example: fleet fix vps1 {self.JID} "make'):
+            self.fix(self.JID)
+        self.vps[self.JID] = self.project(self.first, check={"ok": False, "problems": ["the sound is silent", "no thumbnail"]})
+        rc, out, _ = self.fix(self.JID)
+        self.assertIn("fix what the video check found: the sound is silent; no thumbnail", out)
+        self.assertIn("video found:\n- the sound is silent\n- no thumbnail\n", self.queued[0][1]["prompt"])
+        self.vps[self.JID] = self.project(self.first, "failed", reason="timed out after 120m")
+        rc, out, _ = self.fix(self.JID)
+        job = self.queued[1][1]
+        self.assertIn(f'it finishes "Black holes" ({self.JID}): finish it', out)
+        self.assertIn("This job finishes a video that an earlier session did not finish: timed out after 120m.", job["prompt"])
+        self.assertIn("carry on from there", job["prompt"])
+        # a change that failed, asked again without words, is the same change
+        half = dict(self.first, id=self.JID + "-f1", fix={"of": self.JID, "say": "make it 20 seconds", "earlier": ["no music"]})
+        self.vps[self.JID + "-f1"] = self.project(half, "failed", reason="provider exited 1")
+        self.fix(self.JID + "-f1")
+        job = self.queued[2][1]
+        self.assertEqual((job["fix"]["say"], job["fix"]["earlier"]), ("make it 20 seconds", ["no music"]))
+        self.assertIn("This job finishes a change to a video that an earlier session did not finish", job["prompt"])
+        self.assertIn("What the owner asks for:\nmake it 20 seconds", job["prompt"])
+
+    def test_one_change_at_a_time(self):
+        going = [{"id": self.JID + "-f1", "state": "running", "say": "bigger captions"}]
+        self.vps[self.JID] = self.project(self.first, changes=going, ids=[self.JID, self.JID + "-f1"])
+        with self.assertRaisesRegex(fleet.FleetError, re.escape(f"{self.JID}-f1 is changing this video already (bigger captions)")):
+            self.fix(self.JID, "no music")
+        rc, out, _ = self.fix(self.JID, "no music", "--anyway")
+        self.assertIn(f"queued {self.JID}-f2 on vps1", out)
+        going[0]["state"] = "done"
+        rc, out, _ = self.fix(self.JID, "no music")
+        self.assertIn(f"note: {self.JID}-f1 is a newer version of this video (bigger captions). This change starts from "
+                      f"{self.JID}, without it.", out)
+
+    def test_when_it_cannot(self):
+        for answer, why in (((1, "fleet-worker: unknown command 'project' (try: fleet-worker help)"), "run fleet sync vps1"),
+                            ((3, f"job {self.JID} is being made here now"), "is being made here now"),
+                            ((4, f"the files of {self.JID} are no longer here"), "are no longer here")):
+            self.vps[self.JID] = answer
+            with self.assertRaisesRegex(fleet.FleetError, re.escape(why)) as e:
+                self.fix(self.JID, "bigger")
+        self.assertNotIn("This computer has the finished files", str(e.exception))
+        pulled_job(self.cfg, self.JID)
+        with self.assertRaisesRegex(fleet.FleetError, "This computer has the finished files, but not what they were made from"):
+            self.fix(self.JID, "bigger")
+        self.vps[self.JID] = self.project(self.first)
+        with self.assertRaisesRegex(fleet.FleetError, "in 2000 characters at most"):
+            self.fix(self.JID, "x" * 2001)
+        with self.assertRaisesRegex(fleet.FleetError, "invalid job id"):
+            self.fix("../x", "bigger")
+        with self.assertRaisesRegex(fleet.FleetError, "the change was not queued: .*vps1 unreachable"):
+            self.fix(self.JID, "bigger", status={"reachable": False, "error": "timed out"})
+        self.assertEqual(self.queued, [])
+
+    def test_a_vps_at_its_limit_says_when_it_starts(self):
+        self.vps[self.JID] = self.project(self.first)
+        rc, out, _ = self.fix(self.JID, "bigger", status=UsageLimitTest.limited(2))
+        self.assertRegex(out, r"^queued \S+-f1 on vps1, first in its queue \(vps1: at its usage limit until .*waits in its queue")
+
+    def test_any_words_dashes_too(self):
+        a = fleet.parse_cli(["fix", "vps1", self.JID, "-20%", "volume", "--json"])
+        self.assertEqual((a.words, a.json, a.anyway), (["-20%", "volume"], True, False))
+        a = fleet.parse_cli(["fix", "--dry-run", "vps1", self.JID])
+        self.assertEqual((a.node, a.job_id, a.words, a.dry_run), ("vps1", self.JID, [], True))
+        self.vps[self.JID] = self.project(self.first)
+        rc, out, _ = self.fix(self.JID, "bigger", "--json")
+        self.assertEqual(json.loads(out), [{"node": "vps1", "id": self.JID + "-f1", "channel": "Space Facts"}])
+        rc, out, _ = self.fix(self.JID, "bigger", "--dry-run")
+        self.assertEqual((json.loads(out)["fix"]["of"], len(self.queued)), (self.JID, 1))
+
+    def test_a_change_never_leaves_its_vps(self):
+        change = {"id": "a-f1", "state": "inbox", "channel": "Space Facts", "provider": "claude", "fix_of": "a", "node": "vps1"}
+        move, stay = fleet.sort_out([change, {"id": "b", "state": "inbox", "node": "vps1"}])
+        self.assertEqual(([j["id"] for j in move], [(j["id"], j["why"]) for j in stay]),
+                         (["b"], [("a-f1", "it changes a video whose files are there")]))
+        with mock.patch.object(fleet, "remote", return_value=ran(0, json.dumps([change]).encode())):
+            for ids, code in (([], 0), (["a-f1"], 1)):
+                a = argparse.Namespace(from_node="vps1", to_node="vps2", job_ids=ids, dry_run=False)
+                rc, _, err = quietly(fleet.cmd_handover, self.cfg, a)
+                self.assertEqual(rc, code)
+                self.assertIn("a-f1 stays on vps1: it changes a video whose files are there", err)
+        with mock.patch.object(fleet, "remote", return_value=ran(0, json.dumps({"prompt": "x", "fix": {"of": "a"}}).encode())):
+            with self.assertRaisesRegex(fleet.FleetError, "changes a video whose files are on vps1, so it can only run there"):
+                fleet.cmd_retry(self.cfg, argparse.Namespace(node="vps1", job_id="a-f1", to="vps2"))
+        with self.assertRaisesRegex(fleet.FleetError, '"fix" must be an object'):
+            fleet.validate_job({"prompt": "x", "fix": {"of": "../x"}})
+
+
 # --------------------------------------------------------------------------- secrets
 
 class SecretsTest(TempDirTest):
@@ -3212,6 +3381,12 @@ class StageTest(TempDirTest):
             post({"vps": "vps1", "op": "purge", "id": "a"})
         self.assertEqual(post({"vps": "vps1", "op": "empty-bin"})["said"], "the bin was empty")
         self.assertEqual(post({"vps": "vps1", "op": "look"})["said"], "looking at it now")
+        with mock.patch.object(fleet, "cmd_fix", side_effect=lambda c, a: print(f"queued {a.job_id}-f1: {a.words[0]}")) as fix:
+            self.assertEqual(post({"vps": "vps1", "op": "fix", "id": "a", "say": "bigger\ncaptions"})["said"],
+                             "queued a-f1: bigger\ncaptions")
+            self.assertEqual((fix.call_args[0][1].node, fix.call_args[0][1].anyway), ("vps1", False))
+            with self.assertRaisesRegex(fleet.FleetError, "what should change"):
+                post({"vps": "vps1", "op": "fix", "id": "a"})
         for body, why in (({"vps": "vps9", "op": "look"}, "there is no VPS vps9 in fleet.ini"),
                           ({"vps": "vps1", "op": "format-disk"}, "which change?"),
                           ({"vps": "vps1"}, "which change?")):
@@ -3246,6 +3421,23 @@ class StageTest(TempDirTest):
             self.assertEqual(calls, ["vps1", "vps1"])
             d = settled("vps2")
             self.assertEqual((d["space"], d["error"][:5]), (None, "vps2:"))
+
+    def test_a_change_shows_with_its_words_and_a_new_video_at_once(self):
+        space = {"disk": {"total_kb": 10, "used_kb": 4, "free_kb": 6}, "jobs": [
+            {"id": "a", "state": "done", "finished_at": "2026-12-01T10:00:00Z"},
+            {"id": "a-f1", "state": "done", "finished_at": "2026-12-01T11:00:00Z", "fix_of": "a", "fix_say": "bigger  captions"}]}
+        d = self.here("a-f2")
+        (d / "job.json").write_text(json.dumps({"id": "a-f2", "fix": {"of": "a-f1", "say": "no\nmusic"}}), encoding="utf-8")
+        looks = mock.Mock()
+        looks.get.side_effect = lambda name, now=False: {"space": space, "error": None, "busy": now, "at": time.time() - 30}
+        live = lambda *jobs: {"nodes": [{"name": "vps1", "jobs": list(jobs)}]}  # noqa: E731
+        snap = fleet.stage_snapshot(self.cfg, "vps1", live({"id": "a", "state": "done"}), looks, True)
+        self.assertEqual({v["id"]: (v["fix_of"], v["fix_say"]) for v in snap["videos"]},
+                         {"a": (None, None), "a-f1": ("a", "bigger captions"), "a-f2": ("a-f1", "no music")})
+        looks.get.assert_called_once_with("vps1")
+        snap = fleet.stage_snapshot(self.cfg, "vps1", live({"id": "b", "state": "done"}), looks, True)
+        looks.get.assert_called_with("vps1", now=True)  # b finished since that look: its stage looks again now
+        self.assertTrue(snap["looking"])
 
     def test_fleet_videos(self):
         self.here("here-only")
@@ -3535,6 +3727,27 @@ class VideoCheckTest(TempDirTest):
         self.assertEqual(checker.find_video(ws, 5).name, "video.mp4")  # not a name: chosen as usual
         self.assertIsNone(checker.find_video(ws / "nothing", None))
 
+    def test_what_a_change_to_a_video_touched(self):
+        ws = self.workspace({"checks": {"audio": False, "metadata": False, "thumbnail": False}},
+                            files=("video.mp4", "thumbnail.png", "parts/one.mp4", "SUMMARY.txt"))
+        self.assertIsNone(checker.changed_files(ws))  # this job changes no video
+        (ws / "before").mkdir()
+        same = checker.sha256(ws / "output" / "video.mp4")
+        (ws / "before" / "output.sha256").write_text(  # as fleet-worker writes it (sha256sum)
+            "".join(f"{same}  ./{f}\n" for f in ("video.mp4", "thumbnail.png", "parts/one.mp4")), encoding="utf-8")
+        self.assertEqual(checker.changed_files(ws), [])  # the summary is always a new one: it does not count
+        with mock.patch.object(checker, "probe", return_value=(None, "not a video")):  # without ffprobe too
+            self.assertIn("nothing in output/ changed: it is still what it was before the change", checker.check(ws)["problems"])
+        (ws / "output" / "video.mp4").write_bytes(b"new")
+        (ws / "output" / "captions.srt").write_bytes(b"new")
+        (ws / "output" / "parts" / "one.mp4").unlink()
+        self.assertEqual(checker.changed_files(ws), ["captions.srt", "parts/one.mp4 (removed)", "video.mp4"])
+        with mock.patch.object(checker, "probe", return_value=(None, "not a video")):
+            v = checker.check(ws)
+        self.assertNotIn("nothing in output/", " ".join(v["problems"]))
+        self.assertEqual(v["facts"]["changed"][-1], "video.mp4")
+        self.assertIn("  changed: captions.srt, parts/one.mp4 (removed), video.mp4", fleet.describe_check(v))
+
     def test_without_ffprobe_the_check_is_skipped(self):
         ws = self.workspace(files=("video.mp4",))
         with mock.patch.object(checker, "run", return_value=(127, "", "[Errno 2] No such file or directory")):
@@ -3628,10 +3841,29 @@ class ReportTest(TempDirTest):
         out = fleet.report_text(d)
         self.assertIn("vps1 (Space Facts): 2 video(s) made", out)
         self.assertIn("vps2 (any channel): 0 video(s) made, 1 failed, 1 queued", out)
-        self.assertIn('- vps1 "Saturn" (a): the sound is silent. Again: fleet retry vps1 a', out)
+        self.assertIn('- vps1 "Saturn" (a): the sound is silent. Fix it: fleet fix vps1 a', out)
         self.assertIn("- vps2 c: provider exited 1. Again: fleet retry vps2 c", out)
         self.assertIn("Needs you:\n- vps2: paused", out)
         self.assertNotIn("old", out)
+
+    def test_what_a_change_put_right(self):
+        now = fleet.now_iso()
+        job = lambda jid, state="done", **kw: dict({"node": "vps1", "id": jid, "state": state, "finished_at": now,  # noqa: E731
+                                                    "started_at": now}, **kw)
+        bad = {"ok": False, "problems": ["the sound is silent"]}
+        d = self.report([job("a", check=bad), job("a-f1", fix_of="a", fix_say="add sound", check={"ok": True}),
+                         job("b", check=bad), job("b-f1", "running", fix_of="b", finished_at=None),
+                         job("c", "failed", reason="timed out after 180m", exit_code=124),
+                         job("d", "failed", reason="provider claude has no credentials on vps1", exit_code=78),
+                         job("e", "failed", reason="provider exited 1", exit_code=1), job("e-f1", fix_of="e", check={"ok": True})])
+        self.assertEqual((d["nodes"][0]["made"], d["nodes"][0]["changed"]), (2, 2))
+        out = fleet.report_text(d)
+        self.assertIn("vps1 (Space Facts): 2 video(s) made, 2 changed or finished, 3 failed, 1 running", out)
+        self.assertIn("- vps1 b: the sound is silent. Being fixed: b-f1", out)
+        self.assertIn("- vps1 c: timed out after 180m. Finish it: fleet fix vps1 c", out)
+        self.assertIn("- vps1 d: provider claude has no credentials on vps1. Again: fleet retry vps1 d", out)
+        self.assertNotIn("- vps1 a:", out)  # its change put it right
+        self.assertNotIn("- vps1 e:", out)
 
     def test_quiet_day_and_a_silent_vps(self):
         out = fleet.report_text(self.report([], silent=["vps2"]))

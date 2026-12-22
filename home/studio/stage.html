@@ -155,6 +155,12 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
 .loc.warn { border-color: var(--bad); color: var(--bad); font-weight: 600; }
 .loc.gone { border-style: dashed; }
 .loc.relay { border-color: var(--some); color: var(--ink); }
+.card .change { font-size: 12.5px; overflow-wrap: anywhere; padding-left: 8px; border-left: 3px solid var(--stage); }
+/* Asking for a change to a video, in the owner's words. */
+.ask { display: grid; gap: 6px; padding-top: 8px; border-top: 2px dashed var(--edge); }
+.ask label { font: 700 14px/1.1 var(--font-pixel); }
+.ask textarea { font: 500 14px/1.4 var(--font-mono); width: 100%; min-height: 74px; padding: 8px 10px; border: 2px solid var(--ink); background: var(--panel); color: var(--ink); resize: vertical; }
+.ask textarea:focus-visible { outline: 3px solid var(--stage); outline-offset: 0; }
 /* Now: the stage's lamp, as on the lot's doors. */
 .lamp { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 2px solid var(--ink); background: var(--page); }
 .lamp i { width: 16px; height: 16px; background: var(--off); flex: none; border: 2px solid var(--ink); }
@@ -194,7 +200,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     <div>
       <p class="eyebrow" id="eyebrow">Hermes Fleet Studio · a stage</p>
       <h1 id="h1">A stage</h1>
-      <p class="lede">The videos this VPS made, what it is making now, its memory and its disk. Delete a video here: its VPS lets it go once this computer has it, and this computer keeps its copy in the bin for 30 days.</p>
+      <p class="lede">The videos this VPS made, what it is making now, its memory and its disk. Ask for a change to a video without making it all again. Delete a video here: its VPS lets it go once this computer has it, and this computer keeps its copy in the bin for 30 days.</p>
     </div>
     <nav class="views" aria-label="Views">
       <a href="index.html" id="to-board">Board</a>
@@ -230,7 +236,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       <div class="body" id="body"><div class="pane" id="pane" role="tabpanel"></div></div>
     </section>
   </div>
-  <p class="foot" id="foot">The same works with the <code>fleet videos</code> command on your PC. A video leaves its VPS only once this computer has it, and this computer keeps a deleted video in the bin for 30 days.</p>
+  <p class="foot" id="foot">The same works with the <code>fleet videos</code> and <code>fleet fix</code> commands on your PC. A video leaves its VPS only once this computer has it, and this computer keeps a deleted video in the bin for 30 days.</p>
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
@@ -405,6 +411,16 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       const first = !v.pulled ? "pulled it first; " : "", freed = v.vps_bytes;
       v.pulled = true; v.on_pc = true; v.pc_bytes = v.pc_bytes || Math.max(MB, v.vps_bytes - MB); v.on_vps = false; v.vps_bytes = 0;
       said = name + "/" + v.id + ": " + first + "deleted from " + name + " (" + size(freed) + " freed there); this computer keeps it";
+    } else if (b.op === "fix") {
+      if (!v || v.on_vps !== true) throw new Error("the files of " + b.id + " are no longer here");
+      const words = String(b.say || "").replace(/\s+/g, " ").trim(), found = (v.problems || []).join("; ");
+      if (v.state === "done" && !words && !found) throw new Error("say what to change, for example: make the captions bigger");
+      const say = words || (v.state === "failed" ? "finish it" : "fix what the video check found: " + found), base = v.id.replace(/(-[fr]\d+)+$/, "");
+      const used = d.videos.concat((d.live && d.live.jobs) || []).map((x) => x.id);
+      let k = 1;
+      while (used.includes(base + "-f" + k)) k++;
+      if (d.live && d.live.jobs) d.live.jobs.push({ id: base + "-f" + k, channel: v.channel, state: "inbox", title: v.title, submitted_at: new Date().toISOString(), fix_of: v.id, fix_say: say });
+      said = "queued " + base + "-f" + k + " on " + name + ", first in its queue\nit " + (v.state === "failed" ? "finishes" : "changes") + " \"" + v.title + "\" (" + v.id + "): " + say;
     } else if (b.op === "delete") {
       if (!v) throw new Error("there is no such video on " + name);
       const first = v.on_vps === true && !v.pulled ? "pulled it first; " : "", freed = v.vps_bytes, bytes = v.pc_bytes || Math.max(MB, v.vps_bytes - MB);
@@ -1208,6 +1224,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const win = P(13.8, 0.03, 30), col = (slot && slot.col) || SC, vault = slot ? [slot.x, slot.y] : P(0.5, 3.3, 44);
     if (op === "pull") waiting.slice(0, 7).forEach((q, i) => fly(win, [q[0] + 1, q[1] + 5], SC, i * 170));
     else if (op === "free") fly(vault, vault, col, 0, "dust");
+    else if (op === "fix") fly(vault, P(14.5, 9, 18), col);  // to the editing desk
     else if (op === "delete") fly(vault, binAt, col);
     else if (op === "restore") fly(binAt, slots[0] ? [slots[0].x, slots[0].y] : vault, col);
     else if (op === "purge" || op === "empty-bin") for (let i = 0; i < 5; i++) fly(binAt, [binAt[0] + (i - 2) * 5, binAt[1] - 4], col, i * 90, "dust");
@@ -1456,7 +1473,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   // The buttons that change something: busy while it works, and a second press for what deletes.
   const busy = new Map(), armed = new Map();
   const SURE = { free: "Sure? Free " + (NAME || "it"), delete: "Sure? Delete", purge: "Sure? Delete for good", "empty-bin": "Sure? Empty it" };
-  const BUSY = { pull: "Pulling…", free: "Freeing…", delete: "Deleting…", restore: "Restoring…", purge: "Deleting…", "empty-bin": "Emptying…", look: "Looking…" };
+  const BUSY = { pull: "Pulling…", free: "Freeing…", delete: "Deleting…", restore: "Restoring…", purge: "Deleting…", "empty-bin": "Emptying…", look: "Looking…", fix: "Sending…" };
   function act(a, id, label, cls, title) {
     const k = a + ":" + (id || ""), b = busy.get(k), sure = (armed.get(k) || 0) > Date.now();
     return '<button type="button" class="btn small' + (cls ? " " + cls : "") + (sure ? " sure" : "") + '" data-act="' + a + '" data-id="' + esc(id || "") + '"' +
@@ -1481,6 +1498,23 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (list.length > VF.shown) h += '<div class="bar"><button type="button" class="btn small" data-act="more">Show ' + Math.min(40, list.length - VF.shown) + " more</button></div>";
     return h;
   }
+  // A change to a video (fleet fix): a new session makes it in a copy, so the video itself stays as it is.
+  let asking = null;  // the card whose change is being written, and the words so far
+  const sent = new Map();  // the changes just sent: the queue shows them a few seconds later
+  const askIn = () => paneEl.querySelector("#ask-in");
+  function changeOf(id) {
+    const s = sent.get(id);
+    return ((snap.live && snap.live.jobs) || []).find((j) => j.fix_of === id && (j.state === "running" || j.state === "inbox")) ||
+      (s && Date.now() - s.at < 45000 ? { state: "inbox", fix_say: s.say } : null);
+  }
+  function askForm(v) {
+    const failed = v.state === "failed", found = v.state === "done" && v.problems && v.problems.length;
+    return '<form class="ask" data-ask="' + esc(v.id) + '"><label for="ask-in">' + (failed ? "Finish it: anything to do another way?" : "What should change?") + "</label>" +
+      '<textarea id="ask-in" rows="3" dir="auto" maxlength="' + (snap.say_max || 2000) + '" placeholder="' + (failed ? "You can leave this empty." : "For example: make the captions bigger, and cut the first 3 seconds") + '">' + esc(asking.say) + "</textarea>" +
+      '<p class="hint">' + (failed ? "A new session carries on from what the first one left, in a copy on " : "A new session changes only that, in a copy on ") + esc(NAME) + ", first in the queue. " +
+      (failed ? "What is there now stays." : "This video stays as it is.") + (found ? " Leave it empty to fix what the check found." : "") + "</p>" +
+      '<div class="row"><span class="acts"><button type="button" class="btn small" data-act="ask-close" data-id="' + esc(v.id) + '">Cancel</button>' + act("fix", v.id, failed ? "Finish it" : "Send", "go") + "</span></div></form>";
+  }
   const joinPath = (dir, id) => String(dir || "") + (/\\/.test(dir || "") ? "\\" : "/") + id;
   function videoCard(v) {
     const col = v.state === "failed" ? "#6b6f72" : hueOf(v.channel || ""), where = [];
@@ -1490,22 +1524,32 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (v.on_pc) where.push('<span class="loc pc">Here · ' + size(v.pc_bytes) + "</span>");
     if (notPulled(v)) where.push('<span class="loc warn">Not pulled yet</span>');
     if (v.relay_from) where.push('<span class="loc relay">Relayed from ' + esc(v.relay_from) + "</span>");
+    const going = changeOf(v.id), newer = v.fix_of || going ? null : (snap.videos || []).find((x) => x.fix_of === v.id && x.state === "done"), says = [];
+    if (v.fix_of) says.push("A new version: " + (v.fix_say || "changed"));
+    if (going) says.push((going.state === "running" ? "A change is being made now: " : "A change waits in the queue: ") + (going.fix_say || ""));
+    else if (newer) says.push("It has a newer version: " + (newer.fix_say || newer.id));
     const meta = [v.channel, v.finished_at ? (v.state === "failed" ? "failed " : "finished ") + whenIso(v.finished_at) : "", v.video_bytes ? "the video is " + size(v.video_bytes) : v.state === "done" ? "no video file" : ""].filter(Boolean).join(" · ");
     const more = ["Job: " + v.id];
+    if (v.fix_of) more.push("Made from: " + v.fix_of);
     if (v.on_pc && snap.pc && snap.pc.folder) more.push("On this computer: " + joinPath(snap.pc.folder, v.id));
     if (v.problems && v.problems.length) more.push("The check found:\n- " + v.problems.join("\n- "));
     const canWatch = !!v.video || (!LIVE && v.state === "done");
     const watchB = '<button type="button" class="btn small go" data-act="watch" data-id="' + esc(v.id) + '"' + (canWatch ? "" : " disabled") +
       ' title="' + esc(canWatch ? "Play it here" : v.on_pc ? "It left no video file the studio can play" : "Pull it to watch it here") + '">Watch</button>';
     const acts = [watchB];
+    if (v.on_vps === true && (v.state === "done" || v.state === "failed") && !(asking && asking.id === v.id))
+      acts.push('<button type="button" class="btn small" data-act="ask" data-id="' + esc(v.id) + '"' + (going || !writable() ? " disabled" : "") + ' title="' +
+        esc(going ? "A change to it is on its way already" : v.state === "failed" ? "A new session carries on from what this one left" : "Say what to change: only that is made again, and this video stays as it is") + '">' +
+        (v.state === "failed" ? "Finish it" : "Ask for a change") + "</button>");
     if (notPulled(v)) acts.push(act("pull", v.id, "Pull", "", "Bring it to this computer now"));
     if (v.on_vps === true) acts.push(act("free", v.id, "Free " + NAME, "", "Delete it from " + NAME + " to free its disk. This computer keeps its copy (it takes one first)."));
     acts.push(act("delete", v.id, "Delete", "warn", "Delete it from " + NAME + " (this computer takes it first if it has not) and keep this computer's copy in the bin for " + (snap.bin_days || 30) + " days."));
     return '<article class="card vid" data-card="v:' + esc(v.id) + '"><div class="row"><span class="dot" style="--c:' + col + '"></span><span class="name">' + esc(v.title || v.id) + "</span>" +
       (v.state === "failed" ? '<span class="state bad">failed</span>' : v.state === "moved" ? '<span class="state off">handed over</span>' : "") + "</div>" +
       '<p class="meta">' + esc(meta) + '</p><div class="where">' + where.join("") + "</div>" +
+      says.map((x) => '<p class="change">' + esc(x) + "</p>").join("") +
       '<details class="body-text"><summary>Details</summary><pre>' + esc(more.join("\n")) + "</pre></details>" +
-      '<div class="row"><span class="acts">' + acts.join("") + "</span></div></article>";
+      '<div class="row"><span class="acts">' + acts.join("") + "</span></div>" + (asking && asking.id === v.id ? askForm(v) : "") + "</article>";
   }
   function paneNow() {
     const ls = lampNow, live = snap.live, jobs = (live && live.jobs) || [], acts = (live && live.activity) || {}, st = (live && live.status) || {};
@@ -1515,6 +1559,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const running = jobs.filter((j) => j.state === "running"), waiting = jobs.filter((j) => j.state === "inbox"), out = jobs.filter((j) => j.state === "outgoing");
     const job = (j, extra) => '<article class="card"><div class="row"><span class="dot" style="--c:' + hueOf(j.channel || "") + '"></span><span class="name">' + esc(j.title || j.id) + "</span>" +
       (j.relay && j.relay.from ? '<span class="loc relay">Relayed from ' + esc(j.relay.from) + "</span>" : "") + '</div><p class="meta">' + esc([j.channel, extra].filter(Boolean).join(" · ")) + "</p>" +
+      (j.fix_of ? '<p class="change">A change to a finished video: ' + esc(j.fix_say || "") + "</p>" : "") +
       (j.state === "running" && acts[j.id] && FS.activityText ? '<p class="about">' + esc(FS.activityText(acts[j.id]) || "") + "</p>" : "") + "</article>";
     h += sec("On the set");
     h += running.length ? '<div class="list">' + running.map((j) => job(j, j.started_at ? "started " + agoIso(j.started_at) : "")).join("") + "</div>" : empty(live && live.reachable ? "Nothing is being made now." : "Nothing to show: the studio cannot see " + esc(NAME) + " now.");
@@ -1609,6 +1654,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     tabsEl.hidden = !NAME || !snap;
     if (NAME && !snap && !failed) { paneEl.innerHTML = empty("Looking at " + esc(NAME) + "…"); return; }
     if (!NAME || !snap) { paneEl.innerHTML = panePicker(); return; }
+    if (asking && tab === "videos" && askIn() && document.activeElement === askIn()) return;  // nothing moves under what is being typed
     const keep = document.activeElement && paneEl.contains(document.activeElement) ? document.activeElement : null;
     const sig = keep ? [keep.dataset.act, keep.dataset.id, keep.dataset.f].join("|") : null;
     const opened = Array.from(paneEl.querySelectorAll("details[open]")).map((d) => (d.closest("[data-card]") || { dataset: {} }).dataset.card);
@@ -1624,7 +1670,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (!v || !FS.play) return;
     FS.play({ id: v.id, title: v.title, channel: v.channel, node: NAME, finished_at: v.finished_at, video: v.video, poster: v.poster, example: !LIVE });
   }
-  const OP_PART = { pull: "vault", free: "vault", delete: "bin", restore: "vault", purge: "bin", "empty-bin": "bin", look: "meters" };
+  const OP_PART = { fix: "desk", pull: "vault", free: "vault", delete: "bin", restore: "vault", purge: "bin", "empty-bin": "bin", look: "meters" };
   paneEl.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act]");
     if (!b || b.disabled) return;
@@ -1632,6 +1678,9 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (a === "filter") { VF.filter = b.dataset.f; VF.shown = 40; renderConsole(); return; }
     if (a === "more") { VF.shown += 40; renderConsole(); return; }
     if (a === "watch") { watch(id); return; }
+    if (a === "ask") { asking = { id, say: "" }; renderConsole(); const t = askIn(); if (t) t.focus(); return; }
+    if (a === "ask-close") { closeAsk(); return; }
+    if (asking && asking.id === id && a !== "fix") asking = null;
     if (SURE[a] && !((armed.get(k) || 0) > Date.now())) {  // a second press within 4 seconds does it
       armed.set(k, Date.now() + 4000);
       renderConsole();
@@ -1643,7 +1692,8 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     renderConsole();
     const slot = slots.find((x) => x.id === id), waiting = flags.slice();
     try {
-      const said = await post({ op: a, id });
+      const said = await post(a === "fix" ? { op: a, id, say: asking ? asking.say : "" } : { op: a, id });
+      if (a === "fix") { if (LIVE) sent.set(id, { say: asking ? asking.say.trim() : "", at: Date.now() }); asking = null; }
       busy.delete(k);
       toast(said, true);
       zap(OP_PART[a] || "vault");
@@ -1656,10 +1706,25 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     }
     renderConsole();
   });
+  function closeAsk() {
+    const id = asking && asking.id;
+    asking = null;
+    if (document.activeElement) document.activeElement.blur();
+    renderConsole();
+    const b = id && paneEl.querySelector('[data-act="ask"][data-id="' + CSS.escape(id) + '"]');
+    if (b) b.focus({ preventScroll: true });
+  }
+  paneEl.addEventListener("input", (e) => { if (asking && e.target.id === "ask-in") asking.say = e.target.value; });
+  paneEl.addEventListener("submit", (e) => e.preventDefault());
+  paneEl.addEventListener("keydown", (e) => {
+    if (!asking || e.target.id !== "ask-in") return;
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeAsk(); }
+    else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); const b = paneEl.querySelector('[data-act="fix"]'); if (b) { b.focus(); b.click(); } }
+  });
   let toastT = 0;
   function toast(msg, ok) {  // a short note at the foot of the console after a change
     let el = $("toast");
-    if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere"; bodyEl.appendChild(el); }
+    if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere;white-space:pre-line"; bodyEl.appendChild(el); }
     const m = String(msg || "");  // a VPS name or a job id stays as it is written: "vps4/…", not "Vps4/…"
     el.textContent = (m.startsWith(NAME) || /^[a-z0-9][a-z0-9-]*\//.test(m) ? m : cap(m)) + (LIVE ? "" : " (the example: nothing really changed)");
     el.style.background = ok ? "var(--ink)" : "var(--bad)";
@@ -1767,7 +1832,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   document.addEventListener("visibilitychange", () => { if (document.hidden) hushSound(); else if (SND.ac) startSound(); });
   function sfx(kind) {
     if (!soundOn()) return;
-    const file = { pull: "free", free: "free", delete: "bin", purge: "bin", "empty-bin": "bin", restore: "back", look: "print", no: "no", on: "on", arm: "arm", done: "done", fail: "fail", lights: "lights" }[kind];
+    const file = { pull: "free", free: "free", delete: "bin", purge: "bin", "empty-bin": "bin", restore: "back", look: "print", fix: "print", no: "no", on: "on", arm: "arm", done: "done", fail: "fail", lights: "lights" }[kind];
     if (file && clip(file, kind === "lights" ? 0.8 : 0.9)) return;
     if (!AL || !AL.sfx) return;
     if (kind === "no" || kind === "fail") AL.sfx.sealed();

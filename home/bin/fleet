@@ -15,7 +15,9 @@ Everyday
   fleet jobs [TARGETS] [--state S] [--json]
   fleet logs NODE JOB_ID [-f]              a job's provider log
   fleet cancel NODE JOB_ID                 cancel a queued or running job
-  fleet retry NODE JOB_ID [--to T]         queue a copy of a finished or failed job
+  fleet fix NODE JOB_ID ["what to change"] change a finished video, or finish a failed one, from a
+                                           copy of its project: quicker than making it again
+  fleet retry NODE JOB_ID [--to T]         make a finished or failed job again from the start
   fleet handover FROM TO [JOB_ID ...]      move queued jobs to another VPS (only when you ask)
   fleet relay [WHAT to TARGETS | end WHAT] move a VPS's or a channel's work to other VPSs from its
                                            next video on, through this computer (only when you ask)
@@ -764,6 +766,9 @@ def validate_job(job: dict, where: str = "job") -> dict:
         bad("\"allowed_tools\" must be a string or a list of strings")
     if "checks" in job and job["checks"] is not False and not isinstance(job["checks"], dict):
         bad("\"checks\" must be false or an object like {\"min_seconds\": 45, \"vertical\": true}")
+    fix = job.get("fix")
+    if fix is not None and not (isinstance(fix, dict) and ID_RE.match(str(fix.get("of", "")))):
+        bad("\"fix\" must be an object that names the job it changes, like {\"of\": \"<job id>\"}")
     files = job.get("files", [])
     if not isinstance(files, list):
         bad("\"files\" must be a list")
@@ -1099,7 +1104,8 @@ def cmd_jobs(cfg: Config, a) -> int:
         return rc
     rows = [("NODE", "STATE", "ID", "CHANNEL", "STARTED", "FINISHED", "NOTE")]
     for j in all_jobs:
-        note = " ".join(x for x in (j.get("reason") or "", check_line(j.get("check")),
+        note = " ".join(x for x in (f"[change: {' '.join(str(j.get('fix_say') or '').split())[:60]}]" if j.get("fix_of") else "",
+                                    j.get("reason") or "", check_line(j.get("check")),
                                     "(pulled)" if j.get("pulled") else "") if x)
         rows.append((j["node"], j["state"], j["id"], j.get("channel") or "-", j.get("started_at") or "-",
                      j.get("finished_at") or "-", note))
@@ -1145,6 +1151,8 @@ def cmd_retry(cfg: Config, a) -> int:
         job = json.loads(text(r.stdout))
     except ValueError:
         raise FleetError(f"{n.name}: job {a.job_id} has an unreadable job.json") from None
+    if job.get("fix") and a.to and a.to != n.name:
+        raise FleetError(f"{a.job_id} changes a video whose files are on {n.name}, so it can only run there")
     for k in ("node", "submitted_at", "id"):
         job.pop(k, None)
     m = re.match(r"^(.*)-r(\d+)$", a.job_id)
@@ -1154,6 +1162,149 @@ def cmd_retry(cfg: Config, a) -> int:
     for key in ("handed_over_from", "handed_over_at", "handover"):
         job.pop(key, None)
     return dispatch_jobs(cfg, [validate_job(job, a.job_id)], a.to or n.name, False, False)
+
+
+# A change to a finished video. It is a job of its own, on the same VPS: its worker copies the
+# project the video was made in (copy_project), and a new session changes only what is asked. The
+# first video stays as it is, so a change that goes wrong loses nothing. The files a session works
+# with are never pulled, so a change can only be made where the video was made, while its VPS
+# still has them (a week after the pull).
+FIX_SAY_MAX = 2000          # characters for what to change
+FIX_EARLIER_MAX = 12        # the changes asked for before that a new one still names
+FIX_BRIEF = "before/brief.md"
+FIX_HOW = """How to work:
+- Look around first: how was this video put together? ./before/brief.md is the brief it was made from, ./before/SUMMARY.txt \
+is what the session that made it said at its end, and ./before/transcript.jsonl is that session's full log. The log is long: \
+search it for what you need (a voice, a model, a seed, a setting, a command) instead of reading it whole.
+- {scope}
+- Use again what is here. Do not generate new pictures, clips, voice or music for the parts that stay: that costs money, and \
+it comes out different.
+- Put each changed file in ./output/ under the name it has now, in place of the old one, and leave no second version beside \
+it. Update metadata.json, the thumbnail and the script there when they no longer fit the video.
+- Before you end, check the result against what was asked: look at still pictures from the parts you changed, and check the \
+length and the sound. Everything else in the brief still holds.
+Nobody can answer questions during the run: when a wish can be read in two ways, take the likelier one. In your final summary, \
+say what you changed and what you left as it was."""
+
+
+def fix_prompt(state: str, reason: str, say: str, problems: list, earlier: list, change: bool = False) -> str:
+    """What the session that changes a video (or finishes one) is asked to do. change: what an
+    earlier session did not finish was a change itself."""
+    here = ("This folder is a copy of its project, as the session that worked on it left it: scripts, pictures, sound, and "
+            "what is in ./output/.")
+    listed = lambda xs: "\n".join(f"- {x}" for x in xs)  # noqa: E731
+    if state == "done":
+        out = [f"This job changes a video that is already made. {here} The first video stays safe in its own folder, so work "
+               "freely in this one."]
+        scope = ("Change only what is asked. The rest stays as it is: script, voice, music, pictures, length and style, unless "
+                 "the change needs it.")
+    else:
+        out = [f"This job finishes a {'change to a video' if change else 'video'} that an earlier session did not finish: "
+               f"{reason or 'it failed'}. {here}"]
+        scope = ("Read the brief, see what is done and what is missing, keep what is good, and carry on from there until "
+                 "everything the brief asks for is in ./output/. If the same thing would go wrong again, go about it another way.")
+    if say:
+        out.append(f"What the owner asks for:\n{say}")
+    if problems:
+        out.append(("The check that looks at every finished video also found this. Fix it too:\n" if say else
+                    "Fix what the check that looks at every finished video found:\n") + listed(problems))
+    if earlier:
+        out.append("The owner asked for these changes before, and they are in this copy already. Keep them:\n" + listed(earlier))
+    return "\n\n".join(out + [FIX_HOW.replace("{scope}", scope)])
+
+
+def fix_name(cfg: Config, node: str, jid: str, used: list) -> str:
+    """The id of the next change to this video: <the first job's id>-f1, then -f2. An id that this
+    VPS, this computer or its bin has is never used again."""
+    base = re.sub(r"(-[fr]\d{1,4})+$", "", jid)[:120]
+    names = {str(x) for x in used}
+    for d in (cfg.results_dir / node, bin_root(cfg) / node):
+        with contextlib.suppress(OSError):
+            names |= {p.name for p in d.iterdir()}
+    taken = [int(m.group(1)) for m in (re.match(rf"^{re.escape(base)}-f(\d{{1,4}})$", x) for x in names) if m]
+    return f"{base}-f{max(taken, default=0) + 1}"
+
+
+def fix_job(cfg: Config, n: Node, jid: str, say: str, anyway: bool = False) -> tuple:
+    """(the job that changes this finished video, or finishes this failed one; what to tell the owner)."""
+    if not ID_RE.match(jid or ""):
+        raise FleetError("invalid job id")
+    say = "\n".join(" ".join(line.split()) for line in str(say or "").strip().splitlines()).strip()
+    if len(say) > FIX_SAY_MAX:
+        raise FleetError(f"say what to change in {FIX_SAY_MAX} characters at most (it is {len(say)})")
+    r = remote(cfg, n, f"{worker(cfg, n)} project {jid}", timeout=120)
+    d = said_json(r.stdout) if r.returncode == 0 else None
+    if not isinstance(d, dict) or not isinstance(d.get("job"), dict):
+        why = text(r.stderr)[-300:] or f"exit {r.returncode}"
+        if "unknown command" in why:
+            why = f"its worker is older than this fleet command: run fleet sync {n.name}"
+        elif r.returncode == 4 and (cfg.results_dir / n.name / jid).is_dir():
+            why += (". This computer has the finished files, but not what they were made from, so the video can only be "
+                    "made again as a new job")
+        raise FleetError(f"{n.name}: {why}")
+    old, state = d["job"], str(d.get("state"))
+    chk = d["check"] if isinstance(d.get("check"), dict) else {}
+    problems = [" ".join(str(p).split())[:200] for p in chk.get("problems") or []] if chk.get("ok") is False else []
+    if state == "done" and not say and not problems:
+        raise FleetError(f"say what to change, for example: fleet fix {n.name} {jid} \"make the captions bigger\"")
+    changes = [c for c in d.get("changes") or [] if isinstance(c, dict)]
+    going = [c for c in changes if c.get("state") in ("inbox", "running")]
+    if going and not anyway:
+        c = going[0]
+        raise FleetError(f"{c['id']} is changing this video already ({c.get('say') or 'what the check found'}). Wait until it is "
+                         f"done and ask for the next change on {c['id']}, so that one video gets both. Or cancel it (fleet "
+                         f"cancel {n.name} {c['id']}) and ask for both at once. With --anyway, this one is made next to it")
+    was = old["fix"] if isinstance(old.get("fix"), dict) else {}
+    earlier = [str(x) for x in was.get("earlier") or [] if str(x).strip()]
+    if state == "done" and was.get("say"):
+        earlier.append(" ".join(str(was["say"]).split()))
+    elif was.get("say") and not say:
+        say = str(was["say"])  # a change that failed, asked again without words: the same change, from where it stopped
+    asked = " ".join(say.split()) or ("fix what the video check found: " + "; ".join(problems) if problems else "finish it")
+    job = {k: v for k, v in old.items() if k not in ("id", "node", "submitted_at", "retry_of", "relay", "template", "fix", "files",
+                                                     "handed_over_from", "handed_over_at", "handover")}
+    # The files that came with the first job are in the project already, as its session left them. The
+    # lab's come again as they are today (lab_stamp), merged with the job's own settings.
+    files = [f for f in old.get("files") or [] if isinstance(f, dict)]
+    labs = {f.get("path") for f in files if f.get("lab")} | {LAB_SETTINGS, LAB_MCP}
+    brief = next((f.get("content") for f in files if f.get("path") == FIX_BRIEF), None) if was else old.get("prompt")
+    job["files"] = [f for f in files if not f.get("lab") and f.get("path") in labs]
+    job["files"].append({"path": FIX_BRIEF, "content": str(brief or old.get("prompt") or "")})
+    job["id"] = fix_name(cfg, n.name, jid, d.get("ids") or [])
+    job["fix"] = {"of": jid, "say": (say or asked)[:FIX_SAY_MAX]}
+    if earlier:
+        job["fix"]["earlier"] = earlier[-FIX_EARLIER_MAX:]
+    job["prompt"] = fix_prompt(state, str(d.get("reason") or ""), say, problems, earlier[-FIX_EARLIER_MAX:], bool(was))
+    told = [f"it {'changes' if state == 'done' else 'finishes'} {job_label(dict(old, id=jid))}: {asked[:300]}",
+            "the video it starts from stays as it is" if state == "done" else "what the first try made stays as it is"]
+    for c in changes:
+        if c.get("state") == "done":
+            told.append(f"note: {c['id']} is a newer version of this video ({c.get('say') or 'what the check found'}). This change "
+                        f"starts from {jid}, without it. To build on the newer one: fleet cancel {n.name} {job['id']}, then "
+                        f"fleet fix {n.name} {c['id']} \"...\"")
+    return validate_job(job, jid), told
+
+
+def cmd_fix(cfg: Config, a) -> int:
+    """Change a finished video without making it all again, or finish one that failed."""
+    n = one_node(cfg, a.node)
+    job, told = fix_job(cfg, n, a.job_id, " ".join(a.words), anyway=a.anyway)
+    if a.dry_run:
+        return dispatch_jobs(cfg, [job], n.name, True, a.json, first=True)
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        dispatch_jobs(cfg, [job], n.name, False, True, first=True)
+    queued = last_json(out.getvalue().encode("utf-8"), [])
+    said = [re.sub(r"^(fleet|warning): ", "", x.strip()) for x in err.getvalue().splitlines()
+            if x.strip() and not x.startswith("note: ")]
+    if not queued:
+        raise FleetError("the change was not queued: " + ("; ".join(said) or f"{n.name} did not take it"))
+    if a.json:
+        print(json.dumps(queued))
+        return 0
+    print(f"queued {job['id']} on {n.name}, first in its queue" + (f" ({'; '.join(said)})" if said else ""))
+    print("\n".join("  " + line for line in told))
+    return 0
 
 
 def receive_handover(cfg: Config, n: Node, job: dict, first: bool = False) -> str:
@@ -1255,6 +1406,11 @@ def cmd_handover(cfg: Config, a) -> int:
         j = jobs.get(jid)
         state = (j or {}).get("state")
         if state in ("inbox", "outgoing"):
+            if j.get("fix_of"):
+                print(f"{'fleet' if a.job_ids else 'note'}: {jid} stays on {frm.name}: it changes a video whose files are "
+                      f"there", file=sys.stderr)
+                rc = rc or (1 if a.job_ids else 0)
+                continue
             if (j.get("provider") or "claude") in to.providers:
                 movable.append(j)
                 continue
@@ -1668,8 +1824,10 @@ def cmd_pull(cfg: Config, a) -> int:
                 verdict = "CHECK: " + "; ".join(str(x) for x in chk.get("problems") or [])[:400]
             else:
                 verdict = check_line(chk)
+            changed = (f"\n    a change to {j['fix_of']}: {' '.join(str(j.get('fix_say') or '').split())[:200]}"
+                       if j.get("fix_of") else "")
             lines.append(f"[{status}] {name}/{j['id']}  channel: {j.get('channel')}{reason}{err}\n"
-                         f"    {j['path']}" + (f"\n    {summary}" if summary else "")
+                         f"    {j['path']}{changed}" + (f"\n    {summary}" if summary else "")
                          + (f"\n    {verdict}" if verdict else ""))
     if lines:
         print(f"Pulled {len(lines)} finished job(s) into {cfg.results_dir}:")
@@ -1724,6 +1882,8 @@ def describe_check(v: dict) -> list:
     for key in ("thumbnail", "title"):
         if facts.get(key):
             lines.append(f"  {key}: {facts[key]}")
+    if isinstance(facts.get("changed"), list) and facts["changed"]:
+        lines.append(f"  changed: {', '.join(str(x) for x in facts['changed'])}")
     return lines
 
 
@@ -1763,6 +1923,33 @@ def job_label(j: dict) -> str:
     return f"\"{t}\" ({j['id']})" if t else j["id"]
 
 
+def put_right(j: dict) -> str:
+    """The command that puts a finished job right: fix it from what it made, or, when it made
+    nothing (it never started, no credentials, a job file that cannot run), run it again."""
+    if j.get("being_fixed"):
+        return f"Being fixed: {j['being_fixed']}"
+    if j.get("state") == "failed" and (not j.get("started_at") or j.get("exit_code") in (64, 65, 78, 127)):
+        return f"Again: fleet retry {j['node']} {j['id']}"
+    return f"{'Finish' if j.get('state') == 'failed' else 'Fix'} it: fleet fix {j['node']} {j['id']}"
+
+
+def not_put_right(jobs: list, all_jobs: list) -> list:
+    """These finished jobs without the ones that a later change (fleet fix) put right: that one
+    counts now, with what the check says about it. One whose change is queued or running says so."""
+    changes = {}
+    for j in all_jobs:
+        if j.get("fix_of"):
+            changes.setdefault((j["node"], j["fix_of"]), []).append(j)
+    out = []
+    for j in jobs:
+        mine = changes.get((j["node"], j["id"]), [])
+        if any(c["state"] == "done" for c in mine):
+            continue
+        going = next((c["id"] for c in mine if c["state"] in ("inbox", "running")), None)
+        out.append(dict(j, being_fixed=going) if going else j)
+    return out
+
+
 def report_data(cfg: Config, hours: float) -> dict:
     """What the daily report says, as data."""
     nodes, waiting = split_set_up(cfg, enabled_nodes(cfg))
@@ -1781,7 +1968,8 @@ def report_data(cfg: Config, hours: float) -> dict:
             "channels": own or (["any channel"] if "all" in {channel_key(c) for c in channel_names(n)} else []),
             "makes": makes_words(n),
             "reachable": isinstance(st, dict) and bool(st.get("reachable")) and n.name not in silent,
-            "made": len(done),
+            "made": sum(1 for j in done if not j.get("fix_of")),
+            "changed": sum(1 for j in done if j.get("fix_of")),
             "made_ok": sum(1 for j in done if (j.get("check") or {}).get("ok") is True),
             "failed": sum(1 for j in recent if j["node"] == n.name and j["state"] == "failed"),
             "running": sum(1 for j in mine if j["state"] == "running"),
@@ -1789,8 +1977,9 @@ def report_data(cfg: Config, hours: float) -> dict:
             "limit_until": active_limit(st).get("until") if isinstance(st, dict) else None,
             "off_duty": schedule_hold(st).get("reason") or None,
         })
-    with_problems = [j for j in recent if j["state"] == "done" and (j.get("check") or {}).get("ok") is False]
-    failed = [j for j in recent if j["state"] == "failed"]
+    with_problems = not_put_right([j for j in recent if j["state"] == "done"
+                                   and (j.get("check") or {}).get("ok") is False], jobs)
+    failed = not_put_right([j for j in recent if j["state"] == "failed"], jobs)
     needs = list(health_problems(cfg, HEALTH_DEFAULTS, statuses).values())
     plan = plan_summary(cfg, since)
     if plan.get("error"):
@@ -1845,6 +2034,7 @@ def report_text(d: dict) -> str:
             lines.append(f"{n['node']} ({chans}): did not answer")
             continue
         parts = [f"{n['made']} video(s) made"]
+        parts += [f"{n['changed']} changed or finished"] if n.get("changed") else []
         parts += [f"{n['failed']} failed"] if n["failed"] else []
         parts += [f"{n['running']} running"] if n["running"] else []
         parts += [f"{n['queued']} queued"] if n["queued"] else []
@@ -1857,14 +2047,13 @@ def report_text(d: dict) -> str:
         lines.append("Videos with problems:")
         for j in d["problems"][:8]:
             probs = "; ".join(str(p) for p in (j.get("check") or {}).get("problems") or [])
-            lines.append(f"- {j['node']} {job_label(j)}: {probs[:240]}. Again: fleet retry {j['node']} {j['id']}")
+            lines.append(f"- {j['node']} {job_label(j)}: {probs[:240]}. {put_right(j)}")
         if len(d["problems"]) > 8:
             lines.append(f"- and {len(d['problems']) - 8} more (fleet jobs)")
     if d["failed"]:
         lines.append("Failed:")
         for j in d["failed"][:8]:
-            lines.append(f"- {j['node']} {job_label(j)}: {j.get('reason') or 'failed'}. "
-                         f"Again: fleet retry {j['node']} {j['id']}")
+            lines.append(f"- {j['node']} {job_label(j)}: {j.get('reason') or 'failed'}. {put_right(j)}")
         if len(d["failed"]) > 8:
             lines.append(f"- and {len(d['failed']) - 8} more (fleet jobs --state failed)")
     plan = d.get("plan") or {}
@@ -3802,7 +3991,9 @@ def sort_out(jobs: list) -> tuple:
     move, stay = [], []
     for j in jobs:
         state = j.get("state")
-        if state == "inbox" and not (j.get("started_at") or j.get("attempts") or j.get("limit_waits")):
+        if state == "inbox" and j.get("fix_of"):
+            stay.append(dict(j, why="it changes a video whose files are there"))
+        elif state == "inbox" and not (j.get("started_at") or j.get("attempts") or j.get("limit_waits")):
             move.append(j)
         elif state == "inbox":
             stay.append(dict(j, why="it had started there, so it finishes there"))
@@ -4899,7 +5090,7 @@ def cmd_publish(cfg: Config, a) -> int:
     chk = v["check"]
     if chk and chk.get("ok") is False and not a.anyway:
         raise FleetError("the video check found problems: " + "; ".join(map(str, chk.get("problems") or [])) +
-                         f". Make it again (fleet retry {a.node} {a.job_id}), or add --anyway")
+                         f". Fix it (fleet fix {a.node} {a.job_id}), or add --anyway")
     accounts = {}
     for p in wanted:
         path = account_file(cfg, p, channel)
@@ -8715,8 +8906,10 @@ def pc_video(name: str, d: Path) -> dict:
                and any(w in r.stem.lower() for w in ("thumb", "cover", "poster"))]
     chk = st.get("check") if isinstance(st.get("check"), dict) else {}
     relay = job.get("relay") if isinstance(job.get("relay"), dict) else {}
+    fix = job["fix"] if isinstance(job.get("fix"), dict) else {}
     row = {"id": d.name, "title": job_title(job, d), "channel": job.get("channel") or st.get("channel"),
            "state": st.get("state") or "done", "finished_at": st.get("finished_at"), "relay_from": relay.get("from"),
+           "fix_of": fix.get("of"), "fix_say": " ".join(str(fix.get("say") or "").split())[:300] or None,
            "videos": len(videos), "video": media_url(name, d.name, best[0]) if best else None,
            "video_bytes": best[1] if best else 0, "poster": media_url(name, d.name, posters[0]) if posters else None,
            "problems": [str(x)[:200] for x in chk.get("problems") or []][:6] if chk.get("ok") is False else []}
@@ -8745,7 +8938,9 @@ def stage_videos(cfg: Config, name: str, space) -> list:
         jid = j["id"]
         row = dict(pc.get(jid) or {"id": jid, "title": " ".join(str(j.get("title") or "").split())[:160],
                                    "channel": j.get("channel"), "state": j.get("state"), "finished_at": j.get("finished_at"),
-                                   "relay_from": j.get("relay_from"), "videos": len(j.get("videos") or []), "video": None,
+                                   "relay_from": j.get("relay_from"), "fix_of": j.get("fix_of"),
+                                   "fix_say": " ".join(str(j.get("fix_say") or "").split())[:300] or None,
+                                   "videos": len(j.get("videos") or []), "video": None,
                                    "video_bytes": max([number(v.get("bytes"), 0) for v in j.get("videos") or [] if isinstance(v, dict)] or [0]),
                                    "poster": None, "pc_bytes": 0,
                                    "problems": [str(x)[:200] for x in ((j.get("check") or {}).get("problems") or [])][:6]
@@ -9019,10 +9214,15 @@ def stage_snapshot(cfg: Config, name: str, studio: dict, looks, writable: bool) 
     except FleetError:
         relays = []
     live = next((x for x in (studio or {}).get("nodes") or [] if isinstance(x, dict) and x.get("name") == name), None)
+    if look["space"] and time.time() - look["at"] > 10:  # a video finished since that look: look again now, not in a minute
+        known = {j.get("id") for j in look["space"].get("jobs") or [] if isinstance(j, dict)}
+        if any(j.get("state") in ("done", "failed") and j.get("id") not in known for j in (live or {}).get("jobs") or []
+               if isinstance(j, dict)):
+            look = looks.get(name, now=True)
     videos = stage_videos(cfg, name, look["space"])
     binned = bin_items(cfg, name)
     return {"generated_at": now_iso(), "fleet_version": VERSION, "writable": writable, "name": name, "no": stage_number(cfg, name),
-            "enabled": n.enabled, "subject": n.subject, "subject_max": SUBJECT_MAX, "channels": channel_names(n),
+            "enabled": n.enabled, "subject": n.subject, "subject_max": SUBJECT_MAX, "say_max": FIX_SAY_MAX, "channels": channel_names(n),
             "makes": relayed_channels(cfg, name, relays), "sessions": n.sessions, "live": live,
             "relays": {"in": [r for r in relays if name in r["to"]], "out": [r for r in relays if name in r["from"]]},
             "space": look["space"], "space_at": stamp_at(look["at"]) if look["at"] else None, "space_error": look["error"],
@@ -9053,6 +9253,13 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
             (f"; {len(bad)} could not come: {bad[0]['pull_error'][:160]}" if bad else "")
     elif op in ("delete", "free"):
         said = video_delete(cfg, name, jid, by="the stage", keep_here=op == "free")
+    elif op == "fix":  # "make the captions bigger": a change to a finished video
+        if not isinstance(body.get("say"), str):
+            raise FleetError("what should change?")
+        if not n.enabled:
+            raise FleetError(f"{name} is not enabled")
+        said = said_by(cmd_fix, cfg, argparse.Namespace(node=name, job_id=jid, words=[body["say"]], anyway=False,
+                                                        dry_run=False, json=False))
     elif op == "restore":
         said = video_restore(cfg, name, jid)
     elif op == "purge":
@@ -10234,7 +10441,16 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("cancel", help="cancel a job")
     s.add_argument("node")
     s.add_argument("job_id")
-    s = sp.add_parser("retry", help="queue a copy of a finished or failed job")
+    s = sp.add_parser("fix", help="change a finished video, or finish a failed one, without making it all again")
+    s.add_argument("node")
+    s.add_argument("job_id")
+    s.add_argument("words", nargs="*", metavar="WHAT TO CHANGE",
+                   help="in your own words, between quotes. Without words: fix what the video check found, or finish a job "
+                        "that failed")
+    s.add_argument("--anyway", action="store_true", help="also when another change to the same video is not finished yet")
+    s.add_argument("--dry-run", action="store_true", help="print the job, queue nothing")
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("retry", help="make a finished or failed job again from the start")
     s.add_argument("node")
     s.add_argument("job_id")
     s.add_argument("--to", help="where to run the copy (default: the same node)")
@@ -10467,7 +10683,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS = {
     "list": cmd_list, "subject": cmd_subject, "ping": cmd_ping, "status": cmd_status, "health": cmd_health, "dispatch": cmd_dispatch,
-    "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "retry": cmd_retry, "handover": cmd_handover,
+    "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "fix": cmd_fix, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
     "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio,
@@ -10549,6 +10765,9 @@ def parse_cli(argv: list) -> argparse.Namespace:
     if (i is not None and argv[i] == "skills" and len(argv) > i + 1 and not argv[i + 1].startswith("-")
             and argv[i + 1] not in ("list", "check", "install")):
         argv = argv[:i + 1] + ["check"] + argv[i + 1:]  # `fleet skills vps1` checks vps1's skills
+    if i is not None and argv[i] == "fix" and "--" not in argv:  # "-20% volume" is what to change, not an option
+        opts = [x for x in argv[i + 1:] if x in ("--anyway", "--dry-run", "--json", "-h", "--help")]
+        argv = argv[:i + 1] + opts + ["--"] + [x for x in argv[i + 1:] if x not in opts]
     parser = build_parser()
     subs = next(x for x in parser._actions if isinstance(x, argparse._SubParsersAction)).choices
     if i is not None and argv[i] in subs:

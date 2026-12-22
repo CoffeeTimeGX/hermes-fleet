@@ -19,9 +19,12 @@ missing ("skipped" says why). A job tunes it with "checks" in its job file:
              "metadata": true, "video": "output/final.mp4"}
 
 audio, thumbnail and metadata are on unless set to false; the others are off unless set.
+For a change to a finished video (`fleet fix`), it also says which files of output/ the change
+touched ("changed" in the facts), and that nothing changed when that is so.
 It needs ffprobe and ffmpeg (the bootstrap installs them) and only the Python standard
 library.
 """
+import hashlib
 import json
 import os
 import re
@@ -221,6 +224,41 @@ def metadata_problems(out):
     return m, probs
 
 
+def sha256(path):
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def changed_files(ws):
+    """The files of output/ that a change to a finished video touched, new and removed ones too:
+    compared with what the worker wrote down when it copied the project (before/output.sha256).
+    None when this job changes no video, or there is nothing to compare with."""
+    try:
+        text = (ws / "before" / "output.sha256").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    was = {m.group(2): m.group(1) for m in re.finditer(r"^([0-9a-f]{64}) [ *]\./(.+)$", text, re.M)}
+    if not was:
+        return None
+    out, changed = ws / "output", []
+    for root, _, files in os.walk(out):
+        for f in files:
+            p = Path(root) / f
+            rel = p.relative_to(out).as_posix()
+            if rel == "SUMMARY.txt" or p.is_symlink():
+                continue
+            try:
+                same = was.pop(rel, None) == sha256(p)
+            except OSError:
+                same = False
+            if not same:
+                changed.append(rel)
+    return sorted(changed + [f"{rel} (removed)" for rel in was])
+
+
 def judge(ws, checks):
     """Look at the workspace and return the verdict (without checked_at)."""
     out = ws / "output"
@@ -292,6 +330,11 @@ def judge(ws, checks):
         probs.extend(mprobs)
         if meta and isinstance(meta.get("title"), str):
             verdict["facts"]["title"] = meta["title"][:120]
+    changed = changed_files(ws)
+    if changed is not None:
+        verdict["facts"]["changed"] = changed[:20]
+        if not changed:
+            probs.append("nothing in output/ changed: it is still what it was before the change")
     verdict["ok"] = not probs
     return verdict
 

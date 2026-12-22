@@ -465,7 +465,7 @@ if command -v ffmpeg >/dev/null 2>&1; then
   if F check vps1 "$bad" >/dev/null 2>&1; then fail "fleet check exits 0 for a bad video"; fi
   pass "fleet check exits non-zero for a video with problems"
   out="$(F report)"
-  grep -q "^Videos with problems:" <<<"$out" && grep -q "Again: fleet retry vps1 $bad" <<<"$out" \
+  grep -q "^Videos with problems:" <<<"$out" && grep -q "Fix it: fleet fix vps1 $bad" <<<"$out" \
     && grep -q "^vps1 (any channel): .* made" <<<"$out" \
     && pass "the daily report lists the videos with problems" || { echo "$out"; fail "report"; }
   F report --json | jq -e --arg id "$good" '.nodes[] | select(.node == "vps1") | .made_ok >= 1' >/dev/null \
@@ -473,6 +473,74 @@ if command -v ffmpeg >/dev/null 2>&1; then
 else
   echo "SKIP the video check: ffmpeg is not installed"
 fi
+
+echo "== a change to a finished video (fleet fix)"
+VW="$T/nodes/vps1/work"
+cat >"$T/jobs/first.json" <<'EOF'
+{"channel": "Space Facts", "title": "First cut", "prompt": "the first brief", "template": "style", "checks": false,
+ "files": [{"path": "topic.md", "content": "the topic"}]}
+EOF
+mkdir -p "$T/nodes/vps1/app/templates/style"
+echo "as the template had it" >"$T/nodes/vps1/app/templates/style/style.txt"
+cut="$(F dispatch "$T/jobs/first.json" --to vps1 --json | jq -r '.[0].id')"
+[[ -n "$cut" ]] || fail "the first cut was not queued"
+wait_for 30 J --arg id "$cut" '.[] | select(.id == $id) | .state == "done"' || fail "the first cut did not finish"
+# what its session left: a script that names its own folder, a changed template file, a link
+printf 'cd %s\nrender %s/output/video.txt %s-other/x\n' "$VW/$cut" "$VW/$cut" "$VW/$cut" >"$VW/$cut/render.sh"
+echo "changed by the session" >"$VW/$cut/style.txt"
+ln -s "$VW/$cut/output/video.txt" "$VW/$cut/newest"
+files_of() { (cd "$1" && find . -type f ! -name .pulled -exec sha256sum {} + | sort -k 2); }
+was="$(files_of "$VW/$cut")"
+has "say what to change, for example: fleet fix vps1 $cut" F fix vps1 "$cut" \
+  && pass "a change needs words when the check found nothing" || fail "fix without words"
+has "there is no job $cut here" F fix vps2 "$cut" "bigger" && pass "a video is changed only on the VPS that made it" \
+  || fail "fix on another VPS"
+F pause vps1 >/dev/null
+out="$(F fix vps1 "$cut" make the captions bigger)"
+grep -q "^queued $cut-f1 on vps1, first in its queue (vps1: paused" <<<"$out" \
+  && grep -q 'it changes "First cut" .*: make the captions bigger' <<<"$out" \
+  && pass "fleet fix queues a change, first in the queue" || { echo "$out"; fail "fleet fix"; }
+has "$cut-f1 is changing this video already" F fix vps1 "$cut" "and slower" && pass "a second change waits for the first" \
+  || fail "two changes at once"
+has "it changes a video whose files are there" F handover vps1 vps2 "$cut-f1" && [[ "$(state_of "$cut-f1")" == inbox ]] \
+  && pass "a change is never handed over" || fail "a change was handed over"
+F pull vps1 --quiet >/dev/null
+has "a change to it is queued or being made" F videos delete vps1 "$cut" --yes && [[ -d "$VW/$cut" ]] \
+  && pass "the first video's files stay while a change to it waits" || fail "delete under a change"
+F resume vps1 >/dev/null
+wait_for 30 J --arg id "$cut-f1" '.[] | select(.id == $id) | .state == "done"' || { F jobs vps1; fail "the change did not finish"; }
+CW="$VW/$cut-f1"
+now="$(files_of "$VW/$cut")"
+[[ "$now" == "$was" ]] && pass "the first video and its files stay as they were" \
+  || { diff <(echo "$was") <(echo "$now"); fail "the first video changed"; }
+check "the change starts from the first session's files" grep -qx "changed by the session" "$CW/style.txt"
+[[ "$(cat "$CW/render.sh")" == "cd $CW"$'\n'"render $CW/output/video.txt $VW/$cut-other/x" \
+   && "$(readlink "$CW/newest")" == "$CW/output/video.txt" ]] \
+  && pass "its scripts and links name the copy, not the first folder" || { cat "$CW/render.sh"; fail "paths in the copy"; }
+[[ "$(cat "$CW/before/brief.md")" == "the first brief" && -s "$CW/before/transcript.jsonl" && -s "$CW/before/SUMMARY.txt" ]] \
+  && pass "it has the first brief, and how the video was made" || fail "before/"
+grep -q "make the captions bigger" "$CW/logs/stub-args.txt" && ! grep -q "the first brief" "$CW/logs/stub-args.txt" \
+  && ! grep -qx -- --resume "$CW/logs/stub-args.txt" && pass "a new session is asked for the change, not for the whole video" \
+  || fail "what the session is asked"
+has "change: make the captions bigger" F jobs vps1 && has "a change to $cut: make the captions bigger" F pull vps1 \
+  && pass "fleet jobs and fleet pull say what changed" || fail "changes in the lists"
+has "queued $cut-f2 on vps1" F fix vps1 "$cut-f1" "SAME please" \
+  && wait_for 30 J --arg id "$cut-f2" '.[] | select(.id == $id) | .state == "done"' || fail "a change to a change"
+grep -q -- "- make the captions bigger" "$VW/$cut-f2/logs/stub-args.txt" && [[ "$(cat "$VW/$cut-f2/before/brief.md")" == "the first brief" ]] \
+  && pass "the next change keeps the one before" || fail "the change before"
+flop="$(F dispatch --prompt "a FAIL now" --channel "Space Facts" --to vps1 --json | jq -r '.[0].id')"
+wait_for 30 J --arg id "$flop" '.[] | select(.id == $id) | .state == "failed"' || fail "the failing job"
+has "it finishes $flop" F fix vps1 "$flop" && wait_for 30 J --arg id "$flop-f1" '.[] | select(.id == $id) | .state == "done"' \
+  && grep -q "finishes a video that an earlier session did not finish: provider exited 1" "$VW/$flop-f1/logs/stub-args.txt" \
+  && pass "without words, it finishes a job that failed" || fail "finish a failed job"
+same="$(F dispatch --prompt "one more video" --channel "Space Facts" --to vps1 --json | jq -r '.[0].id')"
+wait_for 30 J --arg id "$same" '.[] | select(.id == $id) | .state == "done"' || fail "one more video"
+F fix vps1 "$same" "SAME please" >/dev/null
+wait_for 30 J --arg id "$same-f1" '.[] | select(.id == $id) | .state == "done" and any(.check.problems[]; test("nothing in output/ changed"))' \
+  && pass "the check says so when a change changed nothing" || { F jobs vps1; fail "an empty change"; }
+mv "$VW/$cut-f2" "$T/gone"
+has "no longer here" F fix vps1 "$cut-f2" "bigger" && pass "and it says when the files are gone from the VPS" || fail "fix without files"
+mv "$T/gone" "$VW/$cut-f2"
 
 echo "== schedule (it trumps everything)"
 later="$(date -u -d '+2 hours' +%H:00)-$(date -u -d '+3 hours' +%H:00)"

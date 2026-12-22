@@ -9,6 +9,7 @@
 #             (the way Claude Code 2.1.30x reports it); the run after it succeeds. With
 #             --resume, unless the file ~/.claude/other-sign-in is there: then it stops
 #             the way 2.1.341 does for a session made with other credentials
+#   SAME      the session changes nothing in output/ (for a change to a finished video)
 #   TWICE     the session answers, then answers once more in a few words when the work it
 #             left in the background ends
 #   KEYS      the session writes what a relayed channel's MCP servers would see to
@@ -66,7 +67,7 @@ if [[ -z "$resume" && "$prompt" != *"started before"* && "$prompt" =~ LIMIT([0-9
   exit 1
 fi
 mkdir -p output
-echo "video for: $prompt" >output/video.txt
+[[ "$prompt" == *SAME* ]] || echo "video for: $prompt" >output/video.txt
 if [[ "$prompt" == *KEYS* ]]; then
   printf 'BRAVE_API_KEY=%s\nANTHROPIC_API_KEY=%s\nfolder=%s\n' "${BRAVE_API_KEY:-unset}" "${ANTHROPIC_API_KEY:-unset}" \
     "$(pwd -P)" >output/keys.txt
