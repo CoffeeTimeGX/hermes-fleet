@@ -216,6 +216,8 @@
     dance: { at: every(230, 4), pose: (i) => arms(i % 2 ? [140, 170] : [40, 100], i % 2 ? [-20, 40] : [-140, -170], { up: i % 2, lean: i === 1 ? 1 : i === 3 ? -1 : 0, feet: i % 2 ? [[2, 0], [-2, 0]] : [[1, i ? 1 : 0], [-2, i ? 0 : 1]] }) },
     bow: { at: (t, u) => (u < 250 ? 1 : u < 1100 ? 2 : u < 1350 ? 1 : 0), pose: (i) => arms([10 + i * 30, 30 + i * 30], [0, 0], { lean: i, nod: i, breath: i === 2 ? 1 : 0 }) },
     chat: { at: (t) => [0, 1, 0, 2][hash(Math.floor(t / 420)) % 4], talks: true, pose: (i) => arms([[0, 5], [30, 90], [15, 60]][i], [0, 5]) },
+    steer: { at: every(640, 4), focus: true, pose: (i) => arms([[76, 104], [90, 120], [76, 104], [60, 88]][i], [[60, 88], [46, 74], [60, 88], [76, 104]][i]) },
+    salute: { at: () => 0, pose: () => arms([88, 196], [0, 0]) },
     hips: { at: () => 0, pose: () => arms([-35, 60], [35, -60]) },
     sit: { at: (t) => (Math.floor(t / 2300) % 3 === 0 ? Math.floor(t / 180) % 2 : 0), sit: true, pose: (i) => arms([15, 70], [10, 60], { feet: [[2, i], [0, 0]] }) },
     type: { at: every(120, 4), sit: true, focus: true, pose: (i) => arms([28, 92 + (i === 1 ? 14 : i === 3 ? -8 : 0)], [30, 90], { both: i % 2 === 0, nod: 0 }) },
