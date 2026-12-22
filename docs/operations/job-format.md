@@ -29,11 +29,12 @@ would be queued, or says exactly which field is wrong.
 | `prompt_file` | A text or Markdown file whose content becomes the prompt. The path is relative to the job file. `fleet dispatch` reads it on your PC, so the VPS receives an ordinary `prompt`. | |
 | `channel` | Which of your channels the job is for, up to 200 characters. It decides which VPS makes the video: the one that goes by that name, such as `vps1`, or whose `channels` names it (capitals, spaces and `-` do not matter, so `Space Facts` and `space-facts` are the same channel). It also goes into the job id, the session's instructions and every report. | `general` |
 | `subject` | What the channel's videos are about, up to 200 characters. The session keeps to it where the job leaves something open. | the [subject](subjects.md) of the channel's VPS |
+| `language` | The language of the video: what is said, the words on screen, the title and the description. Any name, such as `French` or `Moroccan Arabic`, up to 60 characters. | the [language](subjects.md#choose-the-language) of the channel's VPS, or else what the prompt asks for |
 | `title` | A short title for reports, up to 200 characters. | none |
 | `id` | The job's id: letters, digits, `.`, `_` and `-`, up to 128 characters, starting with a letter or a digit. It must not exist yet on the VPS. | made up, for example `20261118-142233-space-facts-k3x9p` (UTC time, channel, random letters) |
 | `template` | A folder from `vps/templates/` that is copied into the job's workspace before the session starts. See [Templates](#templates). | none |
 | `files` | Files to write into the workspace. See [Files](#files). | none |
-| `timeout_minutes` | Stop the job after this many minutes, from 1 to 1440 (24 hours). | 180 |
+| `timeout_minutes` | Stop the job after this many minutes, from 1 to 1440 (24 hours). The session knows how long it has. | 180 |
 | `max_retries` | How many times the job starts again after its process was lost, for example when the VPS rebooted, from 0 to 5. A job that fails on its own is not started again; use `fleet retry` for that. | 1 |
 | `max_turns` | The most agentic turns the session may take, from 1 to 10000. At the limit, the session stops with an error. | no limit |
 | `model` | The Claude model: an alias such as `opus`, `sonnet`, `haiku` or `fable`, or a full model id such as `claude-opus-5-5`. | the account's default |
@@ -46,7 +47,9 @@ would be queued, or says exactly which field is wrong.
 | `lab` | `false` keeps the [lab](lab.md) out of this job: it gets none of the lab's skills, subagents, standing orders, MCP servers, switches and harness settings. | what the lab has for its channel |
 
 `fleet dispatch` adds `node` (the VPS) and `submitted_at` (UTC), and `fleet retry` adds
-`retry_of`. When the [lab](lab.md) gives a job something, `lab` lists it (`gave`), with the
+`retry_of`. `fleet fix` adds `fix`: the job it changes (`of`), what you asked for (`say`) and
+the changes before it (`earlier`). Its worker then copies that job's project before the
+session starts. When the [lab](lab.md) gives a job something, `lab` lists it (`gave`), with the
 job's own values that the lab's harness replaced (`was`), so that `fleet retry` starts from
 the job's own values and gives it the lab as it is then. A job from the [week plan](week-plan.md) carries its `plan_id`. `fleet handover` adds `handed_over_from` (the VPS the job came from) and
 `handed_over_at` (UTC). Fields the fleet does not know are kept in the job's `job.json`
@@ -205,6 +208,7 @@ channel's jobs.
 - `--to all` sends one copy per VPS and adds the VPS to each id
   (`...-k3x9p-vps1`, `...-k3x9p-vps2` and so on).
 - `fleet retry` adds `-r1`, then `-r2` for a retry of the retry, and so on.
+- `fleet fix` adds `-f1` to the first job's id, then `-f2` for the next change, and so on.
 - `fleet handover` keeps the id. When the other VPS already has a job with that id, the
   moved job gets `-h1` at the end (or `-h2`, and so on).
 - An id must be new on its VPS. Sending a job with an id that VPS already has fails

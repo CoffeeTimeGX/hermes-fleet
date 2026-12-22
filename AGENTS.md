@@ -35,13 +35,17 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
 - Nothing unpulled is ever deleted on a VPS. A delete (`fleet videos`, a stage's inside)
   pulls first when the PC has no copy, and keeps the PC's copy in `results_dir/.bin` for
   30 days.
+- A change to a video (`fleet fix`) is a new job in a copy of the video's project, on the VPS
+  that made it: it never touches the first video, and never moves to another VPS. Only the owner
+  asks for one, in a stage or through Hermes.
 - Provider adapters follow `vps/providers/README.md`: exit 0, 75 (usage limit, with
   `logs/limit.json`), 78 (no credentials), anything else is a failure.
 - Hermes runs on a model the owner picks with `hermes -p director model`, never on Claude:
   `fleet init` does not set Hermes' model. Every Hermes command the fleet runs targets the
   `director` profile (`hermes -p director`).
 - Each VPS makes videos about its own subject, any text the owner likes, changed whenever they
-  like (`subject` in `fleet.ini`, `fleet subject`): never tie code or docs to certain subjects.
+  like (`subject` in `fleet.ini`, `fleet subject`), and in any language (`language`): never tie
+  code or docs to certain subjects.
   Its channel (`channels`, or else the VPS's own name) keys what is kept, so a new subject
   loses nothing. The owner may have fewer than five VPSs: one never set up is no problem.
 - The `glasses` standing order (`HOUSE_RULES`) goes with every job: the people and animals in
@@ -67,7 +71,7 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   The board and the pixel lot only read; the lab, the stages' insides (`stage.html`), the
   zeppelin's (`zeppelin.html`: the owner's go, shift or drop), the box office
   (`boxoffice.html`: a look now, and its safe) and the biplane (`biplane.html`: a look
-  now, and the niche scout's list) post only from their own pages, with the lab's key.
+  now, the niche scout's list, and a niche as a VPS's subject) post only from their own pages, with the lab's key.
 - The box office (`fleet boxoffice`) runs on the PC, never on a VPS, and reads only the
   channels' own numbers through each platform's official API. It never posts. Its safe
   keeps keys and sign-ins in `secrets_dir/publish`, shared with publishing, and never sends

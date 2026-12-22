@@ -71,7 +71,7 @@ start_worker() {
 
 echo "== inventory, code and credentials"
 check "list shows the inventory" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' list | grep -q vps3"
-[[ "$(F sync | grep -c 'synced worker 1.16.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
+[[ "$(F sync | grep -c 'synced worker 1.17.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
 for n in vps1 vps2 vps3; do printf 'ANTHROPIC_API_KEY=sk-test\n# CLAUDE_CODE_OAUTH_TOKEN=\n' >"$T/secrets/$n/claude.env"; done
 chmod 600 "$T"/secrets/*/claude.env
 chmod 644 "$T/secrets/vps1/claude.env"
@@ -87,6 +87,10 @@ start_worker vps1 MAX_PARALLEL=2
 start_worker vps2
 start_worker vps3 MIN_FREE_GB=999999
 check "workers write heartbeats" wait_for 10 test -s "$T/nodes/vps3/.heartbeat"
+# Look without a pause while the loop writes a few: an empty one reads as a stopped worker.
+empty=0 end=$((SECONDS + 4))
+while (( SECONDS < end )); do [[ -s "$T/nodes/vps3/.heartbeat" ]] || empty=$((empty + 1)); done
+check "a heartbeat is never empty, not even while it is written" test "$empty" == 0
 F status >"$T/status.txt"
 check "status shows claude ok" grep -Eq '^vps1 +unknown .*claude:ok' "$T/status.txt"
 check "status --json flags vps3 as low on disk" bash -c \
@@ -240,6 +244,15 @@ lim2="$(F dispatch --prompt "LIMIT2 short job" --channel Limits --to vps2 --json
 wait_for 30 J --arg id "$lim2" '.[] | select(.id == $id) | .state == "done" and .limit_waits == 1' \
   && pass "the hold ends by itself when the limit resets" || fail "limit expiry"
 check "no hold is left behind" test ! -e "$T/nodes/vps2/.limit"
+check "a limit that is far away ends the session at once, instead of a sleep until the job times out" \
+  grep -qx "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS=900000" "$T/nodes/vps2/work/$lim2/logs/stub-env.txt"
+touch "$HOME/.claude/other-sign-in"
+lim3="$(F dispatch --prompt "LIMIT2 new key" --channel Limits --to vps2 --json | jq -r '.[0].id')"
+wait_for 30 J --arg id "$lim3" '.[] | select(.id == $id) | .state == "done" and .limit_waits == 1' \
+  && ! grep -qx -- --resume "$T/nodes/vps2/work/$lim3/logs/stub-args.txt" \
+  && grep -q "an earlier attempt\|started before" "$T/nodes/vps2/work/$lim3/logs/stub-args.txt" \
+  && pass "after a change of credentials, the job starts again in the same folder" || fail "resume with another sign-in"
+rm -f "$HOME/.claude/other-sign-in"
 
 echo "== one channel per VPS, and handover"
 cat >"$T/fleet-ch.ini" <<EOF
@@ -365,7 +378,7 @@ has "^vps2 makes videos about: Deep sea creatures$" FS subject vps2 "Deep sea cr
   && grep -qx "subject = Deep sea creatures" "$T/fleet-su.ini" \
   && pass "fleet subject writes what a VPS makes videos about into the inventory" || fail "subject"
 s1="$(FS dispatch --prompt "about the giant squid" --channel vps2 --json | jq -r '.[0].id')"
-has "^vps2 makes videos about: old cars, from the 1950s$" FS subject vps2 "old cars, from the 1950s" \
+has "^vps2 makes videos about: old cars, from the 1950s$" FS subject vps2 "old cars, from the 1950s" --language "Moroccan Arabic" \
   && pass "and changes it any day" || fail "new subject"
 s2="$(FS dispatch --prompt "about the first tail fins" --to vps2 --json | jq -r '.[0].id')"
 wait_for 30 J --arg a "$s1" --arg b "$s2" '[.[] | select((.id == $a or .id == $b) and .state == "done")] | length == 2' \
@@ -374,6 +387,8 @@ check "the session knows what its VPS makes videos about" \
   grep -q "this channel's videos are about: Deep sea creatures\\. " "$W2/work/$s1/logs/stub-args.txt"
 check "a new subject counts from the next video" \
   grep -q "this channel's videos are about: old cars, from the 1950s\\. " "$W2/work/$s2/logs/stub-args.txt"
+check "and the language its videos are in" \
+  grep -q "This channel's videos are in this language: Moroccan Arabic\\. " "$W2/work/$s2/logs/stub-args.txt"
 check "the channel keeps the VPS's name, whatever the subject" J --arg a "$s1" --arg b "$s2" \
   '[.[] | select((.id == $a or .id == $b) and .channel == "vps2")] | length == 2'
 
@@ -422,6 +437,21 @@ echo '{"id":"lost2","state":"running","attempts":2}' >"$W1/work/lost2/status.jso
 FLEET_ROOT="$W1" FLEET_NODE=vps1 "$W1/app/worker/fleet-worker" recover
 wait_for 20 J '.[] | select(.id == "lost1") | .state == "done" and .attempts == 2' && pass "a lost job is requeued and finishes" || fail "lost1"
 check "a lost job without retries left is failed" J '.[] | select(.id == "lost2") | .state == "failed" and (.reason | test("no retries left"))'
+stop="$(F dispatch --prompt "SLEEP while the VPS restarts" --channel x --to vps1 --json | jq -r '.[0].id')"
+wait_for 20 grep -q '"tool_use"' "$W1/work/$stop/logs/transcript.jsonl" || fail "the job to restart did not start"
+pkill -TERM -s "$(cat "$W1/work/$stop/pid")"   # what every process gets when the VPS shuts down
+wait_for 20 test ! -e "$W1/work/$stop/pid" || fail "the job did not stop"
+check "a job that a restart stops is not filed as cancelled" test -s "$W1/jobs/running/$stop.json"
+touch -d '-10 minutes' "$W1/jobs/running/$stop.json"
+FLEET_ROOT="$W1" FLEET_NODE=vps1 "$W1/app/worker/fleet-worker" recover
+wait_for 30 J --arg id "$stop" '.[] | select(.id == $id) | .state == "done" and .attempts == 1' \
+  && pass "it goes on after the restart, and keeps its retry" || { F jobs vps1; fail "restart"; }
+check "with the same Claude session" grep -qx -- --resume "$W1/work/$stop/logs/stub-args.txt"
+twice="$(F dispatch --prompt "TWICE" --channel x --to vps1 --json | jq -r '.[0].id')"
+wait_for 20 J --arg id "$twice" '.[] | select(.id == $id) | .state == "done"' || fail "the job that answers twice"
+[[ "$(head -n 1 "$W1/work/$twice/output/SUMMARY.txt")" == "Rendered 1 video for: TWICE" ]] \
+  && grep -qx "The render is done." "$W1/work/$twice/output/SUMMARY.txt" \
+  && pass "the summary keeps Claude's full answer when it answers again after a background render" || fail "summary of two answers"
 
 echo "== video check"
 if command -v ffmpeg >/dev/null 2>&1; then
@@ -441,7 +471,7 @@ if command -v ffmpeg >/dev/null 2>&1; then
   if F check vps1 "$bad" >/dev/null 2>&1; then fail "fleet check exits 0 for a bad video"; fi
   pass "fleet check exits non-zero for a video with problems"
   out="$(F report)"
-  grep -q "^Videos with problems:" <<<"$out" && grep -q "Again: fleet retry vps1 $bad" <<<"$out" \
+  grep -q "^Videos with problems:" <<<"$out" && grep -q "Fix it: fleet fix vps1 $bad" <<<"$out" \
     && grep -q "^vps1 (any channel): .* made" <<<"$out" \
     && pass "the daily report lists the videos with problems" || { echo "$out"; fail "report"; }
   F report --json | jq -e --arg id "$good" '.nodes[] | select(.node == "vps1") | .made_ok >= 1' >/dev/null \
@@ -449,6 +479,74 @@ if command -v ffmpeg >/dev/null 2>&1; then
 else
   echo "SKIP the video check: ffmpeg is not installed"
 fi
+
+echo "== a change to a finished video (fleet fix)"
+VW="$T/nodes/vps1/work"
+cat >"$T/jobs/first.json" <<'EOF'
+{"channel": "Space Facts", "title": "First cut", "prompt": "the first brief", "template": "style", "checks": false,
+ "files": [{"path": "topic.md", "content": "the topic"}]}
+EOF
+mkdir -p "$T/nodes/vps1/app/templates/style"
+echo "as the template had it" >"$T/nodes/vps1/app/templates/style/style.txt"
+cut="$(F dispatch "$T/jobs/first.json" --to vps1 --json | jq -r '.[0].id')"
+[[ -n "$cut" ]] || fail "the first cut was not queued"
+wait_for 30 J --arg id "$cut" '.[] | select(.id == $id) | .state == "done"' || fail "the first cut did not finish"
+# what its session left: a script that names its own folder, a changed template file, a link
+printf 'cd %s\nrender %s/output/video.txt %s-other/x\n' "$VW/$cut" "$VW/$cut" "$VW/$cut" >"$VW/$cut/render.sh"
+echo "changed by the session" >"$VW/$cut/style.txt"
+ln -s "$VW/$cut/output/video.txt" "$VW/$cut/newest"
+files_of() { (cd "$1" && find . -type f ! -name .pulled -exec sha256sum {} + | sort -k 2); }
+was="$(files_of "$VW/$cut")"
+has "say what to change, for example: fleet fix vps1 $cut" F fix vps1 "$cut" \
+  && pass "a change needs words when the check found nothing" || fail "fix without words"
+has "there is no job $cut here" F fix vps2 "$cut" "bigger" && pass "a video is changed only on the VPS that made it" \
+  || fail "fix on another VPS"
+F pause vps1 >/dev/null
+out="$(F fix vps1 "$cut" make the captions bigger)"
+grep -q "^queued $cut-f1 on vps1, first in its queue (vps1: paused" <<<"$out" \
+  && grep -q 'it changes "First cut" .*: make the captions bigger' <<<"$out" \
+  && pass "fleet fix queues a change, first in the queue" || { echo "$out"; fail "fleet fix"; }
+has "$cut-f1 is changing this video already" F fix vps1 "$cut" "and slower" && pass "a second change waits for the first" \
+  || fail "two changes at once"
+has "it changes a video whose files are there" F handover vps1 vps2 "$cut-f1" && [[ "$(state_of "$cut-f1")" == inbox ]] \
+  && pass "a change is never handed over" || fail "a change was handed over"
+F pull vps1 --quiet >/dev/null
+has "a change to it is queued or being made" F videos delete vps1 "$cut" --yes && [[ -d "$VW/$cut" ]] \
+  && pass "the first video's files stay while a change to it waits" || fail "delete under a change"
+F resume vps1 >/dev/null
+wait_for 30 J --arg id "$cut-f1" '.[] | select(.id == $id) | .state == "done"' || { F jobs vps1; fail "the change did not finish"; }
+CW="$VW/$cut-f1"
+now="$(files_of "$VW/$cut")"
+[[ "$now" == "$was" ]] && pass "the first video and its files stay as they were" \
+  || { diff <(echo "$was") <(echo "$now"); fail "the first video changed"; }
+check "the change starts from the first session's files" grep -qx "changed by the session" "$CW/style.txt"
+[[ "$(cat "$CW/render.sh")" == "cd $CW"$'\n'"render $CW/output/video.txt $VW/$cut-other/x" \
+   && "$(readlink "$CW/newest")" == "$CW/output/video.txt" ]] \
+  && pass "its scripts and links name the copy, not the first folder" || { cat "$CW/render.sh"; fail "paths in the copy"; }
+[[ "$(cat "$CW/before/brief.md")" == "the first brief" && -s "$CW/before/transcript.jsonl" && -s "$CW/before/SUMMARY.txt" ]] \
+  && pass "it has the first brief, and how the video was made" || fail "before/"
+grep -q "make the captions bigger" "$CW/logs/stub-args.txt" && ! grep -q "the first brief" "$CW/logs/stub-args.txt" \
+  && ! grep -qx -- --resume "$CW/logs/stub-args.txt" && pass "a new session is asked for the change, not for the whole video" \
+  || fail "what the session is asked"
+has "change: make the captions bigger" F jobs vps1 && has "a change to $cut: make the captions bigger" F pull vps1 \
+  && pass "fleet jobs and fleet pull say what changed" || fail "changes in the lists"
+has "queued $cut-f2 on vps1" F fix vps1 "$cut-f1" "SAME please" \
+  && wait_for 30 J --arg id "$cut-f2" '.[] | select(.id == $id) | .state == "done"' || fail "a change to a change"
+grep -q -- "- make the captions bigger" "$VW/$cut-f2/logs/stub-args.txt" && [[ "$(cat "$VW/$cut-f2/before/brief.md")" == "the first brief" ]] \
+  && pass "the next change keeps the one before" || fail "the change before"
+flop="$(F dispatch --prompt "a FAIL now" --channel "Space Facts" --to vps1 --json | jq -r '.[0].id')"
+wait_for 30 J --arg id "$flop" '.[] | select(.id == $id) | .state == "failed"' || fail "the failing job"
+has "it finishes $flop" F fix vps1 "$flop" && wait_for 30 J --arg id "$flop-f1" '.[] | select(.id == $id) | .state == "done"' \
+  && grep -q "finishes a video that an earlier session did not finish: provider exited 1" "$VW/$flop-f1/logs/stub-args.txt" \
+  && pass "without words, it finishes a job that failed" || fail "finish a failed job"
+same="$(F dispatch --prompt "one more video" --channel "Space Facts" --to vps1 --json | jq -r '.[0].id')"
+wait_for 30 J --arg id "$same" '.[] | select(.id == $id) | .state == "done"' || fail "one more video"
+F fix vps1 "$same" "SAME please" >/dev/null
+wait_for 30 J --arg id "$same-f1" '.[] | select(.id == $id) | .state == "done" and any(.check.problems[]; test("nothing in output/ changed"))' \
+  && pass "the check says so when a change changed nothing" || { F jobs vps1; fail "an empty change"; }
+mv "$VW/$cut-f2" "$T/gone"
+has "no longer here" F fix vps1 "$cut-f2" "bigger" && pass "and it says when the files are gone from the VPS" || fail "fix without files"
+mv "$T/gone" "$VW/$cut-f2"
 
 echo "== schedule (it trumps everything)"
 later="$(date -u -d '+2 hours' +%H:00)-$(date -u -d '+3 hours' +%H:00)"
@@ -464,7 +562,11 @@ has "vps1 .*OFF DUTY until" F status vps1 && pass "fleet status shows the VPS of
 S '.nodes[] | select(.name == "vps1") | .status.schedule.open == false' >/dev/null \
   && pass "the studio sees the schedule" || fail "studio schedule"
 check "the worker log says why it waits" grep -q "not starting new jobs: off duty until" "$W1/logs/worker.log"
+rm -f "$W1/.last-end"
 has "extra work time until" F schedule open vps1 --for 30m && pass "schedule open gives extra time" || fail "schedule open"
+end=$((SECONDS + 20))
+while [[ ! -e "$W1/jobs/done/$sched_id.json" ]] && (( SECONDS < end )); do :; done
+check "when a job is out of the way, the pause after it already counts" test -s "$W1/.last-end"
 wait_for 20 J --arg id "$sched_id" '.[] | select(.id == $id) | .state == "done"' \
   && pass "the waiting job starts in the extra time" || fail "extra time"
 has "off duty until" F schedule close vps1 && pass "schedule close ends the extra time" || fail "schedule close"
@@ -485,7 +587,8 @@ wait_for 20 J --arg id "$bad_id" '.[] | select(.id == $id) | .state == "done"' &
 echo "== health"
 F health --changes-only >"$T/h1.txt"
 check "changes-only reports new problems" grep -q "^NEW .*vps3: low disk" "$T/h1.txt"
-[[ -z "$(F health --changes-only)" ]] && pass "changes-only stays quiet when nothing changed" || fail "changes-only repeated itself"
+again="$(F health --changes-only)"
+[[ -z "$again" ]] && pass "changes-only stays quiet when nothing changed" || fail "changes-only repeated itself: $again"
 kill "${WORKER_PIDS[2]}"; wait "${WORKER_PIDS[2]}" 2>/dev/null || true
 echo 1 >"$T/nodes/vps3/.heartbeat"
 check "a dead worker loop is reported" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' health | grep -q 'vps3: the worker loop is not running'"

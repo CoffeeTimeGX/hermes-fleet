@@ -62,12 +62,18 @@ add:
 | Key | Meaning |
 | --- | --- |
 | `caption` | The words under a TikTok or Instagram post. Without it, the fleet writes the title, the description and up to 8 tags as hashtags. |
+| `language` | The language of the video, such as `French` or `fr`. YouTube gets it with the video. Without it, the fleet takes the job's [language](subjects.md#choose-the-language), if it has one. |
 | `category_id` | A YouTube category number, such as `"28"` for Science and Technology. |
 | `made_for_kids` | `true` or `false`, for this video only. It wins over the channel's answer at sign-in. |
 | `synthetic_media` | `true` or `false`, for this video only: YouTube's label for realistic content made with AI. It wins over the channel's setting. |
 
-When the video check found problems, `fleet publish` stops and says which. Make the
-video again with `fleet retry`, or send it as it is with `--anyway`.
+When the video check found problems, `fleet publish` stops and says which. Have them fixed
+with `fleet fix` (see [Change a video](changes.md)) and publish the new version, or send it as
+it is with `--anyway`.
+
+A video goes to each platform once. When you send it there again, `fleet publish` stops and says when
+it went; `--anyway` sends it all the same. It also tells you when the video has a newer version, and
+when another version of it is out already, so that you can delete that one.
 
 ## YouTube
 
@@ -245,7 +251,7 @@ fleet publish vps1 <job-id> --to youtube                           # a private Y
 fleet publish vps1 <job-id> --to youtube --at "2026-12-01 18:00"   # public by itself at that time
 fleet publish vps1 <job-id> --to youtube,tiktok,instagram --now    # all three
 fleet publish vps1 <job-id> --to youtube --dry-run                 # say what would be sent
-fleet publish vps1 <job-id> --to youtube --anyway                  # even if the video check found problems
+fleet publish vps1 <job-id> --to youtube --anyway                  # even if the video check found problems, or it went there before
 fleet publish vps1 <job-id> --to youtube --channel "History"       # another channel's accounts
 fleet publish --accounts                                           # the signed-in accounts
 ```
@@ -275,4 +281,5 @@ the platform. For TikTok and Instagram, **Forget** in the box office's safe, or
 | `TikTok did not grant video.upload` | TikTok has not approved the app yet. Wait for its review. |
 | `Instagram has no drafts` | Add `--now` when you want the Reel public at once. |
 | `Tailscale Funnel did not start` | See [the video needs a public link](#instagram), or give `--video-url`. |
-| `the video check found problems` | Make the video again with `fleet retry`, or add `--anyway`. |
+| `the video check found problems` | Have them fixed with `fleet fix`, pull, and publish the new version. Or add `--anyway`. |
+| `this video went to youtube on ... already` | Nothing, when once is enough. When one of several platforms failed, send it to the rest with the `--to` that the message gives. |

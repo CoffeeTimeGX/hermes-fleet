@@ -106,9 +106,9 @@ vps1 (Space Facts): 2 video(s) made, 1 queued
 vps2 (History): 1 video(s) made, off duty until 18:00
 vps3 (Cooking): 0 video(s) made, 1 failed, usage limit until 14:05
 Videos with problems:
-- vps1 "How far away is the edge of the universe?" (20261124-013002-space-facts-p0x7d): the sound is silent (its loudest moment is -91 dB). Again: fleet retry vps1 20261124-013002-space-facts-p0x7d
+- vps1 "How far away is the edge of the universe?" (20261124-013002-space-facts-p0x7d): the sound is silent (its loudest moment is -91 dB). Fix it: fleet fix vps1 20261124-013002-space-facts-p0x7d
 Failed:
-- vps3 "Five-minute pancakes" (20261124-020011-cooking-a9k2m): timed out after 180m. Again: fleet retry vps3 20261124-020011-cooking-a9k2m
+- vps3 "Five-minute pancakes" (20261124-020011-cooking-a9k2m): timed out after 180m. Finish it: fleet fix vps3 20261124-020011-cooking-a9k2m
 Week plan: 3 video(s) queued, 6 approved and waiting for their day
 Published: 1 TikTok inbox upload(s), 2 YouTube draft(s)
 Trend looker: 3 look(s), 1 pitch(es), 0 sent to a VPS
@@ -118,6 +118,10 @@ Needs you:
 - Week plan: 2 topic(s) wait for your yes. Answer "approve all" or "approve 15-16"; see them with: fleet plan show
 - Trend looker: pitch 3 for Space Facts waits for your answer: "Why black holes make spaghetti". Say "go 3" or "drop 3"
 ```
+
+Send Hermes the line of a video, or run its command yourself: see
+[Change a video](changes.md). A video that a later change put right is no longer listed. The report
+names up to 8 videos with problems and 8 failed jobs, the newest first; `fleet jobs` lists them all.
 
 It covers each VPS, the [video check](video-check.md)'s problems, failed jobs, the
 [week plan](week-plan.md), what was [published](publishing.md), the

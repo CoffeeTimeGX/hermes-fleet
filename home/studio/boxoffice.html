@@ -6,9 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>Hermes Fleet Box Office</title>
 <meta name="description" content="Inside the box office next to your video fleet's lot: how each channel's own videos do on YouTube, TikTok and Instagram, what works, and the safe for its keys and sign-ins.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233f51b5'%3E%3Crect x='4' y='6' width='56' height='14' rx='3'/%3E%3Crect x='4' y='25' width='56' height='14' rx='3'/%3E%3Crect x='4' y='44' width='56' height='14' rx='3'/%3E%3C/g%3E%3Cg fill='%23ff7043'%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3Ccircle cx='13' cy='32' r='3'/%3E%3Ccircle cx='13' cy='51' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+25&text=0123456789&display=swap">
 <style>
 /* Inside the box office: the cinema next to the lot. It runs on your PC beside Hermes, never on a
    VPS. Every 3 hours it reads how each channel's own videos do on YouTube, TikTok and Instagram,
@@ -20,7 +22,7 @@
   --film: #120a0c; --hole: #f1e5d5; --gold: #e3b54b;
   --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --bo: #a3222f;
   --yt: #e0302b; --tt: #1aa6b8; --ig: #c2368f;
-  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-pixel: "Jersey 25", "Pixelify Sans", "Courier New", monospace;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -33,6 +35,7 @@
 }
 * { box-sizing: border-box; }
 * { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+* { font-synthesis: none; }  /* its 2 and 5 read as 8, so the digits are Jersey 25, which has one weight: no false bold */
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
@@ -216,12 +219,13 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
+<script src="cast.js"></script>
 <script>
 (function () {
   "use strict";
   const FS = window.FleetStudio || {};
   const LIVE = FS.LIVE === true;
-  const AL = window.FleetAirlock || null;
+  const AL = window.FleetAirlock || null, FC = window.FleetCast;
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -453,7 +457,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       for (let k = 0; k + 1 < xs.length; k += 2) { const xa = Math.round(xs[k]), xb = Math.round(xs[k + 1]); if (xb > xa) g.fillRect(xa, y, xb - xa, 1); }
     }
   }
-  function line(g, x0, y0, x1, y1, col) {
+  function stroke(g, x0, y0, x1, y1, col) {
     g.fillStyle = col;
     x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
     const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
@@ -466,7 +470,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if (e2 <= dx) { err += dx; y0 += sy; }
     }
   }
-  const seg = (g, a, b, col) => line(g, a[0], a[1], b[0], b[1], col);
+  const seg = (g, a, b, col) => stroke(g, a[0], a[1], b[0], b[1], col);
   const flat = (g, x0, y0, x1, y1, col, z) => poly(g, [P(x0, y0, z), P(x1, y0, z), P(x1, y1, z), P(x0, y1, z)], col);
   const wallR = (x0, x1, z0, z1, y) => [P(x0, y, z0), P(x1, y, z0), P(x1, y, z1), P(x0, y, z1)];  // a patch of the back wall (or a face that looks the same way)
   const wallL = (y0, y1, z0, z1, x) => [P(x, y0, z0), P(x, y1, z0), P(x, y1, z1), P(x, y0, z1)];  // a patch of the left wall
@@ -550,14 +554,15 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   const QUEUE = [[4.6, 7.95], [4.3, 8.95], [5.7, 9.3], [6.7, 9.3], [7.7, 9.3], [8.7, 9.3], [9.7, 9.3], [10.7, 9.3], [11.7, 9.3], [12.7, 9.3]];
   const POSTS = [[6.2, 8.55], [8.8, 8.55], [11.4, 8.55], [13.6, 8.55], [3.6, 10.05], [6.2, 10.05], [8.8, 10.05], [11.4, 10.05], [13.6, 10.05]];
   const ROPES = [[0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7], [7, 8]];
-  let bgC = null, objs = [], hits = [], spots = {}, chartC = null, boardC = null, clockAt = null, dialAt = null, lampAt = null, tillAt = null, popAt = null, portholes = [];
-  function obj(key, d, f) { const [c, g] = mk(W, H); f(g); objs.push({ key, d, c }); }
+  let bgC = null, objs = [], hits = [], spots = {}, ways = null, exitAt = null, posterAt = [], chartC = null, boardC = null, clockAt = null, dialAt = null, lampAt = null, tillAt = null, popAt = null, portholes = [];
+  // A thing on the carpet: its parts in turn, one that keeps still and is drawn once, then one that moves, drawn at each frame.
+  function obj(key, d, ...parts) { objs.push({ key, d, parts: parts.map((f, i) => { if (i % 2) return { live: f }; const [c, g] = mk(W, H); f(g); return { c }; }) }); }
   function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
 
   function buildRoom() {
     let g;
     [bgC, g] = mk(W, H);
-    objs = []; hits = []; spots = {}; portholes = [];
+    objs = []; hits = []; spots = {}; portholes = []; posterAt = [];
     // the floor's cut edges, then the carpet: deep teal with a gold motif, and a red runner from the
     // street doors (behind you) to the auditorium
     poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], "#24161a");
@@ -592,9 +597,10 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     poly(g, [P(-0.8, RD, -7), P(0, RD, -7), P(0, RD, WALL), P(-0.8, RD, WALL)], shade(C.capD, 0.12));
     wallChart(g); wallBoard(g); wallDoors(g); wallDial(g); wallSafe(g); wallPosters(g); wallExit(g);
     floorBooth(); floorPopcorn(); floorPalm();
-    spots.queue = [8.6, 10.9];
+    spots.queue = [8.6, 10.9, "-y"];
     hit("queue", [P(4, 8.2, 0), P(13.4, 8.2, 0), P(13.4, 10.2, 0), P(4, 10.2, 0), P(4, 8.2, 18), P(13.4, 10.2, 18)], 8);
-    objs.sort((a, b) => a.d - b.d);
+    ways = FC.paths(RW, RD, [[BOOTH.x0, BOOTH.y0, BOOTH.x1, BOOTH.y1], [POP.x0, POP.y0, POP.x1, POP.y1], [16.6, 1.1, 17.6, 2.1], [6.1, 8.5, 13.7, 8.6], [3.5, 10, 13.7, 10.1]]);  // nobody walks through the furniture, or over a rope
+    usher.room = ways;
   }
 
   function wallChart(g) {  // the back wall, at the left: the views each day, the last 14 days
@@ -604,7 +610,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const w = Math.round((x1 - x0) * 8), h = z1 - z0, [c, cg] = mk(w, h);
     chartC = { c, g: cg, w, h };
     hit("chart", wallR(x0, x1, z0, z1, 0.01), 5);
-    spots.chart = [2.2, 2.2];
+    spots.chart = [2.4, 1.3, "-y"];
   }
   function wallBoard(g) {  // the now showing board: the week's most watched videos, and bulbs that chase round it
     const { x0, x1, z0, z1 } = BOARD;
@@ -617,7 +623,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const w = Math.round((x1 - x0) * 8) + 4, h = z1 - z0 + 8, [c, bg2] = mk(w, h);
     boardC = { c, g: bg2, w, h };
     hit("board", wallR(x0 - 0.3, x1 + 0.3, z0 - 3, z1 + 3, 0.01), 4);
-    spots.board = [7.9, 2.3];
+    spots.board = [7.9, 1.6, "-y"];
   }
   function wallDoors(g) {  // the auditorium's doors, padded in red, their portholes lit by the film inside
     const { x0, x1, z1 } = DOORS, mid = (x0 + x1) / 2;
@@ -640,7 +646,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(g, Math.round(c[0] + Math.cos(a) * 5), Math.round(c[1] + Math.sin(a) * 5), 1, 1, i % 3 ? "#8a7b5c" : C.ink); }
     hit("doors", wallR(x0 - 0.25, x1 + 0.25, 0, z1 + 12, 0.01), 5);
     hit("clock", wallR(mid - 1, mid + 1, 48, 64, 0.01), 4);
-    spots.doors = [13.6, 2.2]; spots.clock = [13.0, 2.4];
+    spots.doors = [12.3, 1.3, "+y"]; spots.clock = [13.4, 2.6, "-y"];
   }
   const dialAngle = (f) => Math.PI * (1 + clamp01(f));  // from the left (none), over the top, to the right (all)
   function wallDial(g) {  // the quota dial: how much of today's YouTube quota the box office spent
@@ -653,7 +659,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     for (let i = 0; i <= 8; i++) { const a = dialAngle(i / 8); px(g, Math.round(c[0] + Math.cos(a) * 5), Math.round(c[1] + Math.sin(a) * 5), 1, 1, i >= 7 ? "#c0392b" : i >= 5 ? "#c98a12" : "#3a7a4a"); }
     wallText(g, "YT", mid - 0.45, 38, C.goldL);
     hit("dial", wallR(x0, x1, 32, 52, 0.01), 5);
-    spots.dial = [16.2, 2.6];
+    spots.dial = [15.9, 1.4, "-y"];
   }
   function wallSafe(g) {  // the left wall: the safe, a round vault door in its steel frame, its lamp over it
     const { y0, y1, z0, z1, yc, zc } = SAFE;
@@ -661,15 +667,6 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     poly(g, wallL(y0, y1, z0, z1, 0.01), C.steelD);
     for (const [a, b] of [[y0 + 0.1, y0 + 0.35], [y1 - 0.35, y1 - 0.1]]) for (const z of [z0 + 3, z1 - 5]) { const q = P(0.015, (a + b) / 2, z); px(g, q[0], q[1], 1, 1, C.steelL); }
     wallDisc(g, yc, zc, 17, "#3a4148");
-    wallDisc(g, yc, zc, 15, C.steel);
-    wallDisc(g, yc, zc, 11, C.steel2);
-    wallDisc(g, yc, zc, 10, C.steel);
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, q = P(0.04, yc - (Math.cos(a) * 13) / 8, zc + Math.sin(a) * 13); px(g, q[0], q[1], 1, 1, C.steelL); }
-    const hc = P(0.05, yc, zc);  // the wheel that throws its bolts, and the dial beside it
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4; line(g, hc[0], hc[1], hc[0] + Math.round(Math.cos(a) * 6), hc[1] + Math.round(Math.sin(a) * 6), "#3a4148"); }
-    disc(g, hc[0], hc[1], 2, C.goldD); px(g, hc[0], hc[1], 1, 1, C.goldL);
-    const dc = P(0.05, yc + 1.15, zc + 9);
-    disc(g, dc[0], dc[1], 3, "#1b1f23"); disc(g, dc[0], dc[1], 2, "#2e353b"); px(g, dc[0], dc[1] - 2, 1, 1, "#ffffff");
     for (const z of [zc - 9, zc + 9]) { const q = P(0.04, y1 - 0.25, z); px(g, q[0] - 1, q[1] - 2, 2, 5, "#3a4148"); }  // the hinges
     const p0 = P(0.04, yc + 0.6, z0 + 8);
     px(g, p0[0], p0[1] - 1, 15, 7, C.goldD); px(g, p0[0] + 1, p0[1], 13, 5, C.gold);
@@ -677,7 +674,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     lampAt = P(0.04, yc, z1 + 7);
     px(g, lampAt[0] - 2, lampAt[1] - 1, 5, 3, "#1b1f23");
     hit("safe", wallL(y0 - 0.15, y1 + 0.15, z0 - 2, z1 + 10, 0.01), 4);
-    spots.safe = [2.0, 3.0];
+    spots.safe = [1.6, 3.4, "-x"];
   }
   function wallPosters(g) {  // the left wall: a framed poster for each channel, in its colour
     const chans = bo().chans.slice(0, 3), n = Math.max(1, chans.length), y0 = 5.4, y1 = 9.35, gap = 0.25, w = (y1 - y0 - gap * (n - 1)) / n;
@@ -694,9 +691,10 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       text(g, ini, tq[0], tq[1], "#fff6dc", -1);
       const st = P(0.016, b - 0.15, 19);
       for (let k = 0; k < 3; k++) px(g, st[0] + k * 2, st[1] - k, 1, 1, C.goldL);
+      posterAt.push({ a, b, star: s, channel: c && c.channel });
     }
     hit("posters", wallL(y0 - 0.12, y1 + 0.12, 13, 50, 0.01), 5);
-    spots.posters = [1.9, 7.4];
+    spots.posters = [1.3, 8.0, "-x"];
   }
   function wallExit(g) {  // the left wall, at the front: the way out, under its green sign
     const y0 = 10.15, y1 = 11.35, z1 = 32, mid = (y0 + y1) / 2, half = textW("EXIT") / 16;
@@ -708,7 +706,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const e = P(0.02, mid + half, z1 + 13);
     text(g, "EXIT", e[0], e[1], C.green, -1);
     hit("exit", [P(0.02, y0 - 0.3, 0), P(0.02, y1 + 0.3, 0), P(0.02, y1 + 0.3, z1 + 16), P(0.02, y0 - 0.3, z1 + 16)], 4);
-    spots.exit = [1.5, 10.8];
+    spots.exit = [1.3, 10.8, "-x"]; exitAt = { y0, y1, z1 };
   }
   function floorBooth() {  // the ticket booth: glass all round, a gold dome, the cashier inside, the till on its ledge
     const { x0, x1, y0, y1 } = BOOTH, mx = (x0 + x1) / 2;
@@ -717,14 +715,16 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       for (let x = x0 + 0.4; x < x1 - 0.2; x += 0.6) seg(g, P(x, y1 + 0.005, 2), P(x, y1 + 0.005, 9), C.woodLine);
       poly(g, [P(x0, y1, 11), P(x1, y1, 11), P(x1, y1, 24), P(x0, y1, 24)], "#24323b");
       poly(g, [P(x1, y0, 11), P(x1, y1, 11), P(x1, y1, 24), P(x1, y0, 24)], "#1c2830");
-      const cp = P(mx, y1 - 0.5, 0);  // the cashier, behind the glass
-      px(g, cp[0] - 3, cp[1] - 21, 7, 6, C.uniform); px(g, cp[0] - 3, cp[1] - 21, 1, 6, C.uniformD); px(g, cp[0], cp[1] - 20, 1, 1, C.goldL);
-      px(g, cp[0] - 2, cp[1] - 26, 5, 5, "#e0b48f"); px(g, cp[0] - 3, cp[1] - 28, 7, 2, C.uniform); px(g, cp[0] - 2, cp[1] - 28, 5, 1, C.goldL);
-      px(g, cp[0] + 1, cp[1] - 24, 1, 1, "#1d1a15");
+    }, (g, t) => {  // the cashier, behind the glass
+      const w = [P(x0, y1, 11), P(x1, y1, 11), P(x1, y1, 24), P(x0, y1, 24)], c = P(4.55, y1 - 0.3, 0), sold = t - soldAt;
+      g.save(); g.beginPath(); g.moveTo(w[0][0], w[0][1]); for (const p of w.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); g.clip();
+      FC.tall(g, c[0], c[1], CASHIER, Object.assign({ t, seed: 31, flip: true, shadow: false }, sold < 700 && !reduced ? { act: "hold", prop: "ticket" } : line.length ? FC.routine(["chat", "press", "chat", "write:clipboard"], t, 31) : FC.routine(["stand", "read:book", "hips"], t, 31), { sit: false }));
+      g.restore();
+    }, (g) => {
       for (const x of [x0 + 0.05, mx, x1 - 0.05]) seg(g, P(x, y1 + 0.01, 11), P(x, y1 + 0.01, 24), C.gold);
       seg(g, P(x1 + 0.01, (y0 + y1) / 2, 11), P(x1 + 0.01, (y0 + y1) / 2, 24), C.goldD);
       for (let i = 0; i < 4; i++) { const q = P(x0 + 0.5 + i * 0.25, y1 + 0.02, 22 - i); px(g, q[0], q[1], 1, 1, "rgba(220,240,255,.5)"); }
-      box(g, x0 - 0.12, y0 - 0.12, x1 + 0.12, y1 + 0.12, 11, 12, C.goldL, C.gold, C.goldD);  // the ledge
+      box(g, x1, y0 - 0.12, x1 + 0.2, y1 + 0.4, 11, 12, C.goldL, C.gold, C.goldD); box(g, x0 - 0.12, y1, x1 + 0.2, y1 + 0.4, 11, 12, C.goldL, C.gold, C.goldD);  // the ledge, round the glass
       box(g, x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, 24, 31, "#6b1420", "#8e1b2a", "#6b1420");
       seg(g, P(x0 - 0.1, y1 + 0.1, 24), P(x1 + 0.1, y1 + 0.1, 24), C.goldD); seg(g, P(x0 - 0.1, y1 + 0.1, 31), P(x1 + 0.1, y1 + 0.1, 31), C.goldL);
       const s = "TICKETS", q = P(mx - textW(s) / 16, y1 + 0.11, 29);
@@ -739,7 +739,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     });
     hit("booth", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x1, y0, 31), P(x0, y0, 31), P(mx, (y0 + y1) / 2, 48)], 5);
     hit("till", [P(x1 - 1.1, y1 - 0.2, 10), P(x1 - 0.2, y1 + 0.6, 10), P(x1 - 1.1, y1 + 0.6, 21), P(x1 - 0.2, y1 - 0.2, 21)], 3);
-    spots.booth = [4.5, 8.3]; spots.till = [6.9, 7.9];
+    spots.booth = [6.9, 7.8, "-x"]; spots.till = [6.9, 7.8, "-x"];
   }
   function floorPopcorn() {  // the popcorn machine: a red cart, a glass case full of popcorn
     const { x0, x1, y0, y1 } = POP;
@@ -759,29 +759,39 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       text(g, "POP", q[0], q[1], C.goldH, 1);
       const tp = P((x0 + x1) / 2, (y0 + y1) / 2, 27);
       px(g, tp[0] - 1, tp[1] - 4, 3, 4, C.goldD); px(g, tp[0] - 2, tp[1] - 5, 5, 1, C.goldL);
+    }, (g, t) => {  // the kettle, tipping over now and then, and steam from the chimney
+      const tip = reduced ? 0 : Math.max(0, Math.sin(t / 1300)) ** 6, k = P((x0 + x1) / 2, y1 - 0.02, 21);
+      px(g, k[0] - 2, k[1] - 1 + Math.round(tip), 5, 2, "#8a7440"); px(g, k[0] - 1 - Math.round(tip * 2), k[1] + 1, 3, 1, "#c9b26a"); px(g, k[0], k[1] - 2, 1, 1, "#5d4b2e");
+      if (tip > 0.4) for (let i = 0; i < 4; i++) px(g, k[0] - 3 + (hash("fall" + i + Math.floor(t / 70)) % 3), k[1] + 2 + ((Math.floor(t / 40) + i * 2) % 5), 1, 1, i % 2 ? "#ffffff" : "#ffd84a");
+      const tp = P((x0 + x1) / 2, (y0 + y1) / 2, 32); if (!reduced) for (let i = 0; i < 3; i++) { const f = ((t / 1700) + i / 3) % 1; g.globalAlpha = 0.35 * (1 - f); disc(g, Math.round(tp[0] + Math.sin(f * 6 + i) * 2), Math.round(tp[1] - f * 12), f > 0.5 ? 2 : 1, "#f3ead2"); } g.globalAlpha = 1;
     });
     popAt = { front: [P(x0 + 0.15, y1 - 0.04, 12), P(x1 - 0.15, y1 - 0.04, 12)], top: 22 };
     hit("popcorn", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x1, y0, 31), P(x0, y0, 31), P(x0, y1, 31)], 5);
-    spots.popcorn = [14.6, 7.4];
+    spots.popcorn = [15.3, 7.1, "-y"];
   }
   function floorPalm() {  // a palm in a gold urn, in the corner by the quota dial
-    const gx = 17.1, gy = 1.6;
+    const gx = 17.1, gy = 1.6, p = P(gx, gy, 0);
     obj("palm", gx + gy, (g) => {
-      const p = P(gx, gy, 0);
       px(g, p[0] - 4, p[1] - 9, 9, 9, C.goldD); px(g, p[0] - 3, p[1] - 9, 7, 8, C.gold); px(g, p[0] - 5, p[1] - 10, 11, 2, C.goldL); px(g, p[0] - 3, p[1] - 5, 7, 1, "#1d1a18");
       px(g, p[0], p[1] - 20, 1, 11, "#6b4a32");
+    }, (g, t) => {  // its fronds stir each time the doors let the air through
       const fr = [[-9, -2], [-7, -6], [-3, -8], [3, -8], [7, -6], [9, -2], [-5, 1], [5, 1]];
-      for (const [dx, dy] of fr) line(g, p[0], p[1] - 20, p[0] + dx, p[1] - 20 + dy + 4, dx % 2 ? "#3f8f45" : "#2e7336");
+      fr.forEach(([dx, dy], i) => { const k = reduced ? 0 : Math.sin(t / 700 + i * 1.3) * (0.5 + 1.2 * doorsK); stroke(g, p[0], p[1] - 20, p[0] + dx + k * 0.6, p[1] - 16 + dy + k, dx % 2 ? "#3f8f45" : "#2e7336"); });
       px(g, p[0] - 1, p[1] - 21, 3, 2, "#4fa055");
     });
   }
 
   // ---------------------------------------------------------------- what moves
-  // The chart grows a bar a day; the board pages through the week's most watched videos, its bulbs
+  // The chart grows a bar a day; the board flips through the week's most watched videos, its bulbs
   // chasing round it; the safe's lamp is green when every channel is set up, amber while some wait,
-  // red on a problem; the clock, the dial and the till say when, how much and how many. Popcorn pops
-  // for each hit. The queue is as long as today's new views are many, and the cashier walks to the
-  // part you open.
+  // red on a problem, and inside it a key hangs for each platform that is set; the clock, the dial and
+  // the till say when, how much and how many. Popcorn pops for each hit. The queue is as long as
+  // today's new views are many: guests come in off the street, buy their ticket, take popcorn or not,
+  // and go in to see the film; when it ends they come out again. The usher walks to the part you open.
+  const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
+  let wokeAt = null, countAt = 0, soldAt = -1e9, doorsK = 0, exitK = 0, safeK = 0, hover = "", cheerTill = 0, line = [];
+  const awake = (t, wait, ms) => (reduced ? 1 : wokeAt == null ? 0 : smooth((t - Math.max(wokeAt, countAt) - wait) / ms));
+  const passing = (t, every, takes, seed) => { const at = (t + seed) % every; return reduced || at > takes ? -1 : at / takes; };  // something that comes by every so often: how far along it is, or -1
   function drawChart(g, t) {
     if (!chartC) return;
     const b = bo(), s = chartC.g, w = chartC.w, h = chartC.h;
@@ -794,12 +804,14 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       for (const p of PLATS) {
         const v = Number(row[1][p]) || 0;
         if (!v) continue;
-        const bh = Math.max(1, Math.round((v / top) * (h - 16)));
+        const bh = Math.max(1, Math.round((v / top) * (h - 16) * awake(t, 200 + i * 45, 700)));
         s.fillStyle = today && !reduced && Math.floor(t / 600) % 2 ? shade(PPIX[p], 0.4) : PPIX[p];
         s.fillRect(x, y - bh + 1, 1, bh); y -= bh;
       }
       if (!total) { s.fillStyle = "#24453a"; s.fillRect(x, h - 5, 1, 1); }
+      else if (today && !reduced) { const f = (t / 1100) % 1; s.globalAlpha = 1 - f; s.fillStyle = C.goldH; s.fillRect(x, Math.round(y - f * 6), 1, 1); s.globalAlpha = 1; }  // today's is still growing
     });
+    if (!reduced) { const x = Math.floor((t / 60) % (w + 40)) - 6; s.globalAlpha = 0.12; s.fillStyle = "#c8ffe0"; s.fillRect(x, 0, 3, h); s.globalAlpha = 1; }
     slant(g, chartC.c, CHART.x0, 0.012, CHART.z1);
     const word = b.broken ? "FILE?" : "VIEWS";
     wallText(g, word, CHART.x0 + 0.25, CHART.z1 - 2, b.broken ? C.red : C.goldL);
@@ -818,6 +830,9 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     if (out.length > rows) { const l = out[rows - 1]; out.length = rows; out[rows - 1] = (l.length <= n - 2 ? l : l.slice(0, n - 2).trimEnd()) + ".."; }
     return out;
   }
+  // The board's letters turn over like a station's: each rolls through a few others, then stops at its own.
+  const FLAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const flaps = (str, row, at, age, t) => (age > 900 ? str : String(str).split("").map((c, j) => (c === " " || age > 120 + row * 110 + (at + j) * 34 ? c : FLAPS[(hash(Math.floor(t / 50) + ":" + row + ":" + (at + j)) >>> 9) % 36])).join(""));
   function drawBoard(g, t) {  // one of the week's three most watched videos at a time, its title over two lines
     if (!boardC) return;
     const b = bo(), { x0, z1 } = BOARD, s = boardC.g, w = boardC.w, hh = boardC.h;
@@ -839,38 +854,104 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       rows.push([[PTAG[v.platform], PPIX[v.platform]], alt ? [times(v.x) + " USUAL", v.x >= 1 ? C.green : C.red] : [brief(v.views) + " VIEWS", C.amber]]);
     }
     slant(g, boardC.c, x0 - 0.25, 0.006, z1 + 4);
+    const pages = !!snap && b.week.length > 0 && b.ready > 0 && !b.broken;
     rows.slice(0, 4).forEach((r, i) => {  // each letter on the row's grid, so the rows stay apart
-      const q = P(x0 + 0.25, 0.02, z1 - 12 - i * 8);
+      const q = P(x0 + 0.25, 0.02, z1 - 12 - i * 8), age = !pages || reduced ? 1e9 : i === 3 ? t % 2500 : t % 5000;
       let k = 0;
-      for (const [str, col] of r) { if (str) text(g, str, q[0] + 4 * k, q[1] + 2 * k, col, 1); k += str.length + 1; }
+      for (const [str, col] of r) { if (str) text(g, flaps(str, i, k, age, t), q[0] + 4 * k, q[1] + 2 * k, col, 1); k += str.length + 1; }
     });
   }
   function drawClock(g) {
     if (!clockAt) return;
-    const d = new Date(), hA = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2 - Math.PI / 2, mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
-    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(mA) * 4, clockAt.y + Math.sin(mA) * 4, C.ink);
-    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(hA) * 3, clockAt.y + Math.sin(hA) * 3, "#c0392b");
+    const d = new Date(), turn = (k) => k * Math.PI * 2 - Math.PI / 2, hA = turn(((d.getHours() % 12) + d.getMinutes() / 60) / 12), mA = turn(d.getMinutes() / 60), sA = turn(d.getSeconds() / 60);
+    line2(g, clockAt, mA, 4, C.ink); line2(g, clockAt, hA, 3, C.ink);
+    if (!reduced) line2(g, clockAt, sA, 4, "#c0392b");
   }
-  function drawDial(g, dt) {
+  const line2 = (g, c, a, r, col) => stroke(g, c.x, c.y, c.x + Math.cos(a) * r, c.y + Math.sin(a) * r, col);
+  function drawDial(g, t, dt) {
     if (!dialAt) return;
     const q = (snap && snap.quota) || {}, f = Number(q.most) > 0 ? clamp01(Number(q.used || 0) / Number(q.most)) : 0, k = reduced ? 1 : Math.min(1, dt / 400);
     dialAt.v += (f - dialAt.v) * k;
-    const a = dialAngle(dialAt.v);
-    line(g, dialAt.x, dialAt.y, dialAt.x + Math.round(Math.cos(a) * 4), dialAt.y + Math.round(Math.sin(a) * 4), f >= 0.9 ? "#c0392b" : "#1d2428");
+    const a = dialAngle(dialAt.v) + (reduced ? 0 : Math.sin(t / 95) * 0.03 + Math.sin(t / 1400) * 0.05);
+    stroke(g, dialAt.x, dialAt.y, dialAt.x + Math.round(Math.cos(a) * 4.4), dialAt.y + Math.round(Math.sin(a) * 4.4), f >= 0.9 ? "#c0392b" : "#1d2428");
     px(g, dialAt.x - 1, dialAt.y, 3, 1, C.goldD);
   }
+  const film = (t, i) => (reduced ? 0.6 : 0.45 + 0.35 * Math.abs(Math.sin(t / 230 + i * 1.7)) + 0.2 * ((hash(Math.floor(t / 120) + ":" + i) % 100) / 100));  // how bright the film is just now
+  const filmCol = (t) => ["#9fc6ff", "#ffd9a0", "#c9b6ff", "#a8e8c0", "#ffb3a0"][reduced ? 0 : hash("cut" + Math.floor(t / 1900)) % 5];
   function drawPortholes(g, t) {  // the film inside flickers in the auditorium's portholes
     for (const [i, q] of portholes.entries()) {
-      const k = reduced ? 0.6 : 0.45 + 0.35 * Math.abs(Math.sin(t / 230 + i * 1.7)) + 0.2 * ((hash(Math.floor(t / 120) + ":" + i) % 100) / 100);
-      g.globalAlpha = 1; disc(g, q[0], q[1], 3, "#2a1a0e");
-      g.globalAlpha = k; disc(g, q[0], q[1], 2, i % 2 ? "#9fc6ff" : "#ffd9a0"); g.globalAlpha = 1;
+      disc(g, q[0], q[1], 3, "#2a1a0e");
+      g.globalAlpha = film(t, i); disc(g, q[0], q[1], 2, filmCol(t)); g.globalAlpha = 1;
     }
   }
-  function drawTill(g, t) {  // its little display: the videos counted
+  function drawDoors(g, t, k) {  // the auditorium's doors swing in: the screen far inside, and heads in the rows before it
+    const { x0, x1, z1 } = DOORS, mid = (x0 + x1) / 2, w = mid - x0, a = smooth(k) * 1.36, q = wallR(x0, x1, 0, z1, 0.012), at = (x, y, z) => P(x, -y, z);
+    g.save(); g.beginPath(); g.moveTo(q[0][0], q[0][1]); for (const p of q.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); g.clip();
+    poly(g, q, "#120a14");
+    poly(g, [at(x0 - 1, 0, 0), at(x1, 0, 0), at(x1, 5, 0), at(x0 - 1, 5, 0)], "#3a121c"); poly(g, [at(mid - 0.6, 0, 0), at(mid + 0.6, 0, 0), at(mid + 0.4, 5, 0), at(mid - 0.4, 5, 0)], "#6b1826");
+    g.globalAlpha = film(t, 0); poly(g, [at(x0 - 1.4, 5, 5), at(x1 - 1.6, 5, 5), at(x1 - 1.6, 5, 24), at(x0 - 1.4, 5, 24)], filmCol(t)); g.globalAlpha = 0.5 * film(t, 0);
+    const s = at(x0 - 0.4 + (reduced ? 1 : (t / 900) % 2.2), 5, 11); disc(g, s[0], s[1], 3, "#ffffff"); g.globalAlpha = 1;
+    for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) { if (Math.abs(i - 2.5) < 0.9) continue; const h = at(x0 - 0.5 + i * 0.62, 3.6 - r * 1.2, 6), up = !reduced && hash(i + ":" + r + Math.floor(t / 1400)) % 7 === 0 ? 1 : 0; px(g, h[0] - 1, h[1] - 3 - up, 3, 3, "#0b060c"); px(g, h[0] - 2, h[1], 5, 6, "#1c0d14"); }
+    for (const [hx, dir] of [[x1, -1], [x0, 1]]) {
+      const p = (f, z) => at(hx + dir * Math.cos(a) * w * f, Math.sin(a) * w * f, z), leaf = (f0, f1, za, zb, col) => poly(g, [p(f0, za), p(f1, za), p(f1, zb), p(f0, zb)], col);
+      leaf(0, 1, 0, z1, dir > 0 ? "#7a1520" : "#4a0d15");
+      for (let z = 4; z < z1 - 2; z += 6) for (let f = 0.15; f < 0.95; f += 0.3) { const d = p(f, z); px(g, d[0], d[1], 1, 1, C.goldD); }
+      const c = p(0.5, 25); px(g, c[0] - 1, c[1] - 3, 2, 7, C.goldD); px(g, c[0] - 1, c[1] - 2, 2, 5, filmCol(t)); seg(g, p(1, 0), p(1, z1), C.goldD);
+    }
+    g.restore();
+  }
+  // The safe's door: its wheel turns, then it swings open on its hinges; inside, a key hangs for each
+  // platform of each channel that is set up, and an empty hook for one that is not.
+  function drawSafe(g, t, k) {
+    const { yc, zc } = SAFE, R = 15, r8 = R / 8, turn = smooth(k / 0.42) * 4.2, open = smooth((k - 0.38) / 0.62) * 1.85, hinge = yc + r8;
+    const at = (off, z) => P(0.045 + Math.sin(open) * off, hinge - Math.cos(open) * off, z);
+    const round = (r, col, dx, dy) => { const pts = []; for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, q = at(r8 + (Math.cos(a) * r) / 8, zc + Math.sin(a) * r); pts.push([q[0] + (dx || 0), q[1] + (dy || 0)]); } poly(g, pts, col); };
+    if (open > 0.01) {
+      wallDisc(g, yc, zc, 14, "#0d1013"); wallDisc(g, yc - 0.12, zc - 1, 12, "#171c20");
+      const chans = (snap && snap.channels) || [], rows = chans.slice(0, 4);
+      rows.forEach((c, i) => {
+        const z = zc + 9 - i * 6.4; seg(g, P(0.05, yc + 1.2, z), P(0.05, yc - 1.2, z), "#3a4148"); { const q = P(0.05, yc + 1.35, z - 2); px(g, q[0], q[1], 2, 2, hueOf(c.channel)); }
+        PLATS.forEach((p, j) => {
+          const q = P(0.05, yc + 0.75 - j * 0.75, z), set = !!((c.setup || {})[p] || {}).ready, sw = !reduced && set ? Math.round(Math.sin(t / 420 + i * 2 + j) * 0.7) : 0;
+          if (!set) { px(g, q[0], q[1] + 1, 1, 1, "#4b545b"); return; }
+          px(g, q[0] - 1, q[1] + 1, 3, 2, C.gold); px(g, q[0], q[1] + 1, 1, 1, "#171c20"); px(g, q[0] + sw, q[1] + 3, 1, 2, C.goldL); px(g, q[0] + sw + 1, q[1] + 4, 1, 1, C.goldL);
+          if (!reduced && (t + i * 900 + j * 1500) % 5200 < 160) px(g, q[0] - 1, q[1] + 1, 1, 1, "#ffffff");
+        });
+      });
+    }
+    if (open > 0.1) round(R, "#2c3136", 2, 1);  // how thick the door is
+    round(R, C.steelD); round(R - 1, C.steel); round(11, C.steel2); round(10, C.steel);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, q = at(r8 + (Math.cos(a) * 13) / 8, zc + Math.sin(a) * 13); px(g, q[0], q[1], 1, 1, C.steelL); }
+    const hc = at(r8, zc);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + Math.PI / 4 + turn, e = at(r8 + (Math.cos(a) * 6) / 8, zc + Math.sin(a) * 6); seg(g, hc, e, "#3a4148"); px(g, e[0], e[1], 1, 1, C.goldL); }
+    disc(g, hc[0], hc[1], 2, C.goldD); px(g, hc[0], hc[1], 1, 1, C.goldL);
+    if (open < 0.9) { const dc = at(r8 - 1.15, zc + 9), a = smooth(k / 0.3) * 9 - Math.PI / 2; disc(g, dc[0], dc[1], 3, "#1b1f23"); disc(g, dc[0], dc[1], 2, "#2e353b"); px(g, dc[0] + Math.round(Math.cos(a) * 2), dc[1] + Math.round(Math.sin(a) * 2), 1, 1, "#ffffff"); }
+    const shine = passing(t, 8000, 1100, 1500);
+    if (shine >= 0 && open < 0.01) { const x = P(0.05, yc + 1.6 - shine * 3.2, zc + 4); g.globalAlpha = 0.5 * Math.sin(shine * Math.PI); stroke(g, x[0] - 3, x[1] + 5, x[0] + 3, x[1] - 6, "#ffffff"); g.globalAlpha = 1; }
+  }
+  function drawExit(g, t, k) {  // the way out stands open on the street, by this device's clock: the day, or its lamps
+    const { y0, y1, z1 } = exitAt, h = new Date().getHours(), day = h >= 7 && h < 19, a = smooth(k) * 1.3, w = y1 - y0, at = (f, z) => P(0.03 + Math.sin(a) * w * f, y0 + Math.cos(a) * w * f, z);
+    const quad = (f0, f1, za, zb, col) => poly(g, [at(f0, za), at(f1, za), at(f1, zb), at(f0, zb)], col);
+    poly(g, wallL(y0, y1, 0, z1, 0.012), day ? "#a9d6f5" : "#141c42"); poly(g, wallL(y0, y1, 0, 15, 0.012), day ? "#c9b48c" : "#2b2436"); poly(g, wallL(y0, y1, 0, 6, 0.012), day ? "#8b9096" : "#23262e");
+    if (!reduced) { const f = passing(t, 3600, 900, 0); if (f >= 0) { const q = P(0.02, y1 - 0.1 - f * (w - 0.35), 6); px(g, q[0], q[1] - 3, 4, 3, day ? "#d6402f" : "#7a2a22"); px(g, q[0] + 3, q[1] - 2, 1, 1, "#fff3b0"); } }
+    if (!day) { const q = P(0.02, y0 + 0.4, 24); FC.glow(g, q[0], q[1], 5, "#ffd98a", 0.6); }
+    quad(0, 1, 0, z1, "#3b2414"); quad(0.1, 0.9, 3, z1 - 3, "#4a2e1b"); seg(g, at(1, 0), at(1, z1), C.goldD);
+    const hd = at(0.86, 15); px(g, hd[0] - 1, hd[1], 2, 2, C.goldL);
+  }
+  function drawPosters(g, t) {  // a star twinkles on each poster, and the light slides over the glass
+    posterAt.forEach((p, i) => {
+      const k = reduced ? 0 : Math.sin(t / 520 + i * 2.1), s = p.star;
+      if (k > 0.55) { px(g, s[0] - 3, s[1], 7, 1, "#fff6dc"); px(g, s[0], s[1] - 3, 1, 7, "#fff6dc"); }
+      const f = passing(t, 7000, 800, 7000 - i * 220);
+      if (f >= 0) { const y = p.b - f * (p.b - p.a); g.globalAlpha = 0.45 * Math.sin(f * Math.PI); poly(g, wallL(Math.max(p.a, y - 0.16), Math.min(p.b, y + 0.1), 15, 48, 0.02), "#ffffff"); g.globalAlpha = 1; }
+    });
+  }
+  function drawTill(g, t) {  // its little display: the videos counted, rolling up to a new count
     if (!tillAt) return;
-    const b = bo(), n = String(Math.min(999, b.vids.length));
+    const b = bo(), n = Math.round(Math.min(999, b.vids.length) * awake(t, 100, 1100)), ring = !reduced && t - soldAt < 500;
     px(g, tillAt[0] - 3, tillAt[1] - 3, 9, 6, "#0c1410");
-    text(g, n.padStart(2, " ").slice(-3), tillAt[0] - 2, tillAt[1] - 2, b.vids.length ? C.green : "#2f6a4b");
+    text(g, String(n).padStart(2, " ").slice(-3), tillAt[0] - 2, tillAt[1] - 2, b.vids.length ? C.green : "#2f6a4b");
+    if (ring) { px(g, tillAt[0] - 1, tillAt[1] + 4, 6, 1, "#c3ccd2"); px(g, tillAt[0] + 1, tillAt[1] - 5, 2, 1, C.goldH); }  // its drawer opens with each ticket sold
   }
   let popped = [];
   function drawPopcorn(g, t, dt) {  // popcorn pops in its case: more of it while videos do better than usual
@@ -883,72 +964,140 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     popped = popped.filter((p) => (p.t += dt) < 650);
     for (const p of popped) { p.y += (p.vy * dt) / 16; p.vy += 0.09 * dt / 16; px(g, p.x, Math.min(p.y, popAt.front[0][1] - 1), 1, 1, "#ffffff"); }
   }
+  // The guests. Each keeps a plan: where to go next, what to do there and for how long.
   const SKINS = ["#f1c7a5", "#e0ac84", "#c68a5e", "#9c6640", "#7a4a2c", "#f6d5bd"];
   const HAIRS = ["#2b1d14", "#5a3a22", "#8a5a2b", "#c99a4e", "#1c1c1c", "#8a8a8a", "#a3402c"];
   const SHIRTS = ["#3b82d6", "#2fae66", "#e89a2c", "#9b59d0", "#e0533d", "#1fb5a8", "#d94f8a", "#f2efe6", "#4a4f57"];
-  function guest(g, gx, gy, k, t, flip) {  // someone in the queue, shifting from foot to foot now and then
-    const p = P(gx, gy, 0), x = p[0], y = p[1], hsh = hash("guest" + k), step = reduced ? 0 : Math.floor((t + hsh % 2000) / 900) % 5 === 0 ? 1 : 0;
-    const sk = SKINS[hsh % SKINS.length], hr = HAIRS[(hsh >>> 4) % HAIRS.length], sh = SHIRTS[(hsh >>> 8) % SHIRTS.length], f = flip ? -1 : 1;
-    g.globalAlpha = 0.3; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
-    px(g, x - 2, y - 4 - step, 2, 4 + step, "#2a2622"); px(g, x + 1, y - 4, 2, 4, "#2a2622");
-    px(g, x - 3, y - 11 - step, 7, 7, sh); px(g, x - 3, y - 11 - step, 1, 7, shade(sh, -0.25));
-    px(g, x - 2, y - 16 - step, 5, 5, sk); px(g, x - 2, y - 17 - step, 5, 2, hr);
-    if ((hsh >>> 12) % 3 === 0) px(g, x + (f > 0 ? -3 : 2), y - 16 - step, 1, 4, hr);
-    px(g, x + (f > 0 ? 1 : -1), y - 14 - step, 1, 1, "#1d1a15");
-    if ((hsh >>> 14) % 4 === 0) { px(g, x + 3 * f, y - 9 - step, 2, 3, "#f3ead2"); px(g, x + 3 * f, y - 9 - step, 2, 1, "#d6402f"); }  // a box of popcorn
+  const PANTS = ["#2f3542", "#4a3b2c", "#26323a", "#5a5148", "#3b2f4a"], WAITS = [["stand", "chat", "stand"], ["phone", "stand", "phone"], ["stand", "look", "stand"], ["hips", "stand", "chat"], ["sip", "stand", "chat"]];
+  const STREET = [13.6, 11.95], CASHIER = { skin: "#e0b48f", hair: "#3b2618", style: "bun", shirt: C.uniform, trim: C.goldL, buttons: C.goldL, pants: "#1d1a18", hat: "pillbox", hatC: C.uniform };
+  let strollers = [], born = 0, settled = false, nextIn = 0, nextOut = 0, inside = 3;
+  function newGuest(x, y) {
+    const k = hash("guest" + (born += 1)), pick = (list, n) => list[(k >>> n) % list.length], hats = [null, null, null, "beret", "cap", null];
+    const g = FC.walker({ gx: x, gy: y, seed: k % 9973, speed: 2.1 + (k % 7) / 9, flip: true, back: k % 5 > 1, prop: null, stay: 1e12, acts: pick(WAITS, 5),
+      look: { skin: pick(SKINS, 0), hair: pick(HAIRS, 4), shirt: pick(SHIRTS, 8), pants: pick(PANTS, 12), style: pick(["", "", "long", "bun", "", "bald"], 15), hat: pick(hats, 18), hatC: pick(SHIRTS, 20), shades: (k >>> 23) % 3 === 0, coat: (k >>> 25) % 4 === 0 } });
+    return Object.assign(g, { kid: k % 8 === 3, plan: [], hold: 0, turn: k % 5 > 1 ? "-x" : "+y" });
+  }
+  const place = (i, g) => [QUEUE[i][0], QUEUE[i][1], i ? g.turn : "-y"];
+  function queueUp(g, i, from) { g.room = from ? ways : null; g.go(place(i, g), g.acts, 1e12); }
+  // Who comes and who goes: the first in the queue is served every few seconds and the rest move up;
+  // someone new comes in from the street; and when the film ends, those inside come out.
+  function moveCrowd(t, dt) {
+    const n = queueSize();
+    if (!settled && snap) { for (let i = 0; i < n; i++) { const g = newGuest(...QUEUE[i]); g.back = i ? g.turn === "-x" : true; g.flip = i > 0; line.push(g); } settled = true; nextOut = t + 9000; }
+    if (reduced) { while (line.length > n) line.pop(); while (line.length < n) line.push(newGuest(...QUEUE[line.length])); return; }
+    if (line.length < n && t > nextIn) { const g = newGuest(...STREET); line.push(g); queueUp(g, line.length - 1, true); nextIn = t + 700 + (g.seed % 1100); }
+    if (line.length > n) { const g = line.pop(); g.plan = [[STREET, null, 0]]; strollers.push(g); }
+    line.forEach((g, i) => { if (g.up && t > g.up) { g.up = 0; queueUp(g, i, false); } g.move(dt); });
+    const first = line[0];
+    if (first && !first.to && !first.up && first.idle > 2300 + (first.seed % 1500)) {
+      line.shift(); soldAt = t; if (tillAt) fly(tillAt, P(first.gx, first.gy, 12), "ticket");
+      line.forEach((g, i) => { g.up = t + 260 + i * 170; });
+      const x = 12.9 + (first.seed % 14) / 10, eats = first.seed % 3 > 0;
+      first.plan = [[place(0, first), ["hold:ticket"], 620, "ticket"]];
+      if (eats) first.plan.push([[14.6, 6.95, "-y"], ["reach", "press"], 1500 + (first.seed % 900)], [[x, 2.2, "-y"], ["stand"], 60, "popcorn"]);
+      first.plan.push([[x, 1.05, "-y"], ["stand"], 160 + (first.seed % 300)], [[x, 0.12, "-y"], null, 0, undefined, true]);
+      strollers.push(first);
+    }
+    if (t > nextOut && inside > 2) {  // the film is over
+      const k = Math.min(5, inside);
+      for (let i = 0; i < k; i++) { const x = 12.7 + ((i * 7) % 5) * 0.42, g = newGuest(x, 0.12); g.plan = [[[x, 1.5, "+y"], null, 0, i % 3 ? null : "popcorn", true], [[13 + ((i * 3) % 4) * 0.4, 3 + (i % 3), "+y"], ["talk", "cheer"], i % 2 ? 1300 : 0], [[13 + ((i * 5) % 4) * 0.4, 11.95], null, 0]]; g.hold = 400 + i * 850; g.back = false; strollers.push(g); }
+      inside = 0; nextOut = t + 34000;
+    }
+    for (const g of strollers) {
+      g.move(dt);
+      if (g.to || g.idle < g.hold) continue;
+      const step = g.plan.shift();
+      if (!step) { g.left = true; if (g.gy < 1) inside += 1; continue; }
+      const [spot, acts, ms, prop, straight] = step;
+      if (prop !== undefined) g.prop = prop;
+      g.room = straight ? null : ways; g.hold = ms; g.at = null; g.go(spot, acts || ["stand"], 1e12);
+    }
+    strollers = strollers.filter((g) => !g.left);
+  }
+  function drawGuest(g, t, w) {
+    const a = Math.min(clamp01((12 - w.gy) / 0.7), clamp01((w.gy - 0.1) / 0.8)), more = w.to || w.prop == null ? {} : { prop: w.prop };  // in and out of the light at the doors
+    if (a <= 0) return;
+    if (t < cheerTill && !w.to) Object.assign(more, { act: "cheer", back: false });
+    g.globalAlpha = a;
+    if (w.kid) { const p = P(w.gx, w.gy, 0); g.globalAlpha = 0.3 * a; ellipse(g, p[0], p[1], 4, 2, "#0b0c0e"); g.globalAlpha = a; FC.small(g, p[0], p[1], w.look, Object.assign({ t, seed: w.seed, flip: w.flip, back: w.back }, w.act(t), more)); }
+    else w.draw(g, P, t, null, more);
+    g.globalAlpha = 1;
+  }
+  // A pigeon got in after the popcorn. It pecks about by the machine, and flits off when someone comes close.
+  const bird = { x: 15.6, y: 7.4, from: null, t0: 0, flip: false }, PERCH = [[15.9, 7.5], [12.2, 7.3], [16.4, 4.2], [11.3, 11.0], [16.6, 9.4], [9.6, 4.6]];
+  function moveBird(t) {
+    if (reduced || bird.from) { if (bird.from && t - bird.t0 > 900) bird.from = null; return; }
+    if ([usher, ...strollers].some((w) => Math.hypot(w.gx - bird.x, w.gy - bird.y) < 1.15)) { const free = PERCH.filter(([x, y]) => Math.hypot(x - bird.x, y - bird.y) > 2), p = free[hash("perch" + Math.floor(t)) % free.length]; bird.from = [bird.x, bird.y]; bird.flip = p[0] - p[1] < bird.x - bird.y; bird.x = p[0]; bird.y = p[1]; bird.t0 = t; }
+  }
+  function drawBird(g, t) {
+    if (bird.from) { const k = smooth((t - bird.t0) / 900), p = P(bird.from[0] + (bird.x - bird.from[0]) * k, bird.from[1] + (bird.y - bird.from[1]) * k, Math.sin(k * Math.PI) * 26); FC.pigeon(g, p[0], p[1], t, { fly: true, flip: bird.flip }); return; }
+    const p = P(bird.x, bird.y, 0); g.globalAlpha = 0.3; px(g, p[0] - 2, p[1], 5, 1, "#0b0c0e"); g.globalAlpha = 1; FC.pigeon(g, p[0], p[1], t, { seed: 41, flip: bird.flip });
+    if (hash("crumb" + Math.floor(bird.x * 9)) % 2) { px(g, p[0] + 3, p[1], 1, 1, "#fff6d8"); px(g, p[0] - 4, p[1] + 1, 1, 1, "#ffd84a"); }
+  }
+  // A ticket on its way from the till to whoever bought it.
+  let flights = [];
+  function fly(from, to, kind) { if (!reduced) flights.push({ from, to, kind, t0: performance.now() }); }
+  function drawFlights(g, t) {
+    flights = flights.filter((f) => t - f.t0 < 520);
+    for (const f of flights) { const k = Math.max(0, (t - f.t0) / 520), q = smooth(k), x = f.from[0] + (f.to[0] - f.from[0]) * q, y = f.from[1] + (f.to[1] - f.from[1]) * q - Math.sin(q * Math.PI) * 9; px(g, x - 1, y - 1, Math.floor(t / 70) % 2 ? 3 : 2, 2, "#f0c060"); px(g, x, y - 1, 1, 1, "#b8862e"); }
   }
   function queueSize() {  // one guest for every so many new views today: none at 0, ten from 100,000
     const v = bo().today;
     return !snap || bo().broken || !v ? 0 : Math.max(1, Math.min(QUEUE.length, Math.round(Math.log10(v + 1) * 2)));
   }
   function drawPost(g, x, y) { const p = P(x, y, 0); px(g, p[0], p[1] - 9, 1, 9, C.goldD); px(g, p[0] - 1, p[1] - 10, 3, 2, C.goldL); px(g, p[0] - 1, p[1] - 1, 3, 1, C.goldD); }
-  function drawRope(g, a, b) {
-    const pa = P(a[0], a[1], 8), pb = P(b[0], b[1], 8), n = Math.max(2, Math.round(Math.abs(pb[0] - pa[0])));
-    for (let i = 0; i <= n; i++) { const k = i / n, x = pa[0] + (pb[0] - pa[0]) * k, y = pa[1] + (pb[1] - pa[1]) * k + Math.round(Math.sin(Math.PI * k) * 2); px(g, x, y, 1, 1, C.velvet); px(g, x, y + 1, 1, 1, C.velvetD); }
+  function drawRope(g, a, b, k0, k1, t) {  // a third of a rope at a time, so that people stand before it or behind it as they should
+    const pa = P(a[0], a[1], 8), pb = P(b[0], b[1], 8), n = Math.max(2, Math.round(Math.abs(pb[0] - pa[0]))), stir = reduced ? 0 : Math.sin(t / 900 + a[0]) * 0.4;
+    for (let i = Math.ceil(k0 * n); i <= k1 * n; i++) { const k = i / n, x = pa[0] + (pb[0] - pa[0]) * k, y = pa[1] + (pb[1] - pa[1]) * k + Math.round(Math.sin(Math.PI * k) * (2.2 + stir)); px(g, x, y, 1, 1, C.velvet); px(g, x, y + 1, 1, 1, C.velvetD); }
   }
-  function drawChandelier(g, t) {  // over the middle of the lobby, swaying a little
-    const at = P(9.4, 6.2, 58), sw = reduced ? 0 : Math.round(Math.sin(t / 2100) * 1.2), x = at[0] + sw;
-    line(g, at[0], 0, x, at[1] - 9, "#5d4b2e");
+  const swing = (t) => (reduced ? 0 : Math.sin(t / 2100) * 1.6 + Math.sin(t / 830) * 0.3 * doorsK);
+  function drawChandelier(g, t) {  // over the middle of the lobby, swaying a little, its glass catching the light
+    const at = P(9.4, 6.2, 58), sw = Math.round(swing(t)), x = at[0] + sw;
+    stroke(g, at[0], 0, x, at[1] - 9, "#5d4b2e");
     px(g, x - 1, at[1] - 9, 3, 2, C.goldL);
     px(g, x - 7, at[1] - 7, 15, 2, C.gold); px(g, x - 9, at[1] - 5, 19, 2, C.goldD); px(g, x - 5, at[1] - 3, 11, 2, C.gold); px(g, x - 2, at[1] - 1, 5, 2, C.goldD);
-    for (const dx of [-8, -4, 0, 4, 8]) { px(g, x + dx, at[1] - 9, 1, 2, "#fff3c4"); px(g, x + dx, at[1] - 3 + (Math.abs(dx) === 8 ? -2 : 0), 1, 2, "rgba(255,255,255,.6)"); }
+    for (const dx of [-8, -4, 0, 4, 8]) {
+      const lag = reduced ? 0 : Math.round(Math.sin(t / 2100 - 0.7 + dx * 0.05) * 0.8), y = at[1] - 3 + (Math.abs(dx) === 8 ? -2 : 0);
+      px(g, x + dx, at[1] - 9, 1, 2, reduced || hash("flame" + dx + Math.floor(t / 160)) % 5 ? "#fff3c4" : "#ffd98a"); px(g, x + dx, y, 1, 2, "rgba(255,255,255,.6)"); px(g, x + dx - lag, y + 2, 1, 1, "#ffffff");
+      const k = passing(t, 2600, 260, hash("twinkle" + dx) % 2600); if (k >= 0) { px(g, x + dx - 1, y + 1, 3, 1, "#ffffff"); px(g, x + dx, y, 1, 3, "#ffffff"); }
+    }
   }
-  const crew = { gx: 7.2, gy: 7.9, to: null, flip: false };
-  function goTo(key) { const s = spots[key]; if (s) crew.to = s.slice(); }
-  function drawCrew(g, t) {  // the usher: a red jacket with gold buttons, a pillbox hat, white gloves
-    const p = P(crew.gx, crew.gy, 0), x = p[0], y = p[1], step = crew.to && !reduced ? Math.floor(t / 160) % 2 : 0, f = crew.flip ? -1 : 1;
-    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
-    px(g, x - 2, y - 4, 2, 4 - step, "#1d1a18"); px(g, x + 1, y - 4, 2, 3 + step, "#1d1a18");
-    px(g, x - 3, y - 12, 7, 9, C.uniform); px(g, x - 3, y - 12, 1, 9, C.uniformD);
-    px(g, x, y - 11, 1, 1, C.goldL); px(g, x, y - 8, 1, 1, C.goldL); px(g, x - 3, y - 12, 7, 1, C.goldD);
-    px(g, x - 2, y - 17, 5, 5, "#e0b48f");
-    px(g, x - 2, y - 20, 5, 3, C.uniform); px(g, x - 2, y - 18, 5, 1, C.goldL);
-    px(g, x + (f > 0 ? 1 : -1), y - 15, 1, 1, "#1d1a15");
-    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 2, "#ffffff");
-  }
-  function moveCrew(dt) {
-    if (!crew.to) return;
-    const dx = crew.to[0] - crew.gx, dy = crew.to[1] - crew.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
-    if (d <= v || reduced) { crew.gx = crew.to[0]; crew.gy = crew.to[1]; crew.to = null; return; }
-    crew.gx += dx / d * v; crew.gy += dy / d * v;
-    crew.flip = (dx - dy) < 0;
-  }
+  // The usher: a red jacket with gold buttons, a pillbox hat, white gloves. They go where you click, and
+  // round the lobby by themselves: they hold the doors, straighten a poster, have a word with the queue.
+  const WORK = {
+    board: ["point", "peer"], chart: ["chalk", "write:clipboard", "peer"], posters: ["press", "peer"], queue: ["talk", "point"], doors: ["bow", "hold:flashlight", "bow"], popcorn: ["reach", "hold:popcorn"], safe: ["press", "peer"],
+    booth: ["talk", "point"], till: ["press", "peer"], clock: ["peer", "write:clipboard"], dial: ["peer", "write:clipboard"], exit: ["wave", "bow"],
+  };
+  const usher = FC.walker({ gx: 7.6, gy: 7.4, seed: 19, speed: 2.9, acts: ["stand", "hips"], look: { skin: "#c68a5e", hair: "#1c1410", shirt: C.uniform, trim: C.goldL, buttons: C.goldL, pants: "#1d1a18", hat: "pillbox", hatC: C.uniform, gloves: "#ffffff" },
+    tour: () => ["doors", "posters", "doors", "queue", "popcorn", "chart", "doors", "dial"].map((k) => [spots[k], WORK[k]]) });
+  function goTo(key) { if (spots[key]) usher.go(spots[key], WORK[key], 45000); }
   function glows(g, t) {
-    const b = bo();
+    const b = bo(), sw = swing(t);
     g.save(); g.globalCompositeOperation = "lighter";
     const c = P(9.4, 6.2, 0);  // the chandelier's light on the carpet
-    g.globalAlpha = 0.12; ellipse(g, c[0], c[1], 46, 20, "#ffe7a8");
-    g.globalAlpha = 0.07; ellipse(g, c[0], c[1], 70, 30, "#ffe7a8");
+    g.globalAlpha = 0.12; ellipse(g, c[0] + sw * 2, c[1], 46, 20, "#ffe7a8");
+    g.globalAlpha = 0.07; ellipse(g, c[0] + sw * 3, c[1], 70, 30, "#ffe7a8");
+    { const l = P(9.4, 6.2, 58); g.globalAlpha = 1; FC.glow(g, l[0] + sw, l[1] - 5, 17, "#ffe7a8", 0.2); }
     const bc = P((BOARD.x0 + BOARD.x1) / 2, 1.2, 0);  // the board's light, and the booth's
     g.globalAlpha = 0.1; ellipse(g, bc[0], bc[1], 40, 12, "#ffd9a0");
     const kc = P((BOOTH.x0 + BOOTH.x1) / 2, BOOTH.y1 + 0.8, 0);
     g.globalAlpha = 0.1; ellipse(g, kc[0], kc[1], 22, 8, "#bfe6ff");
+    const pc = P(POP.x0 + 0.65, POP.y1 + 0.5, 0); g.globalAlpha = reduced ? 0.1 : 0.09 + 0.02 * Math.sin(t / 300); ellipse(g, pc[0], pc[1], 17, 7, "#ffd9a0");
+    for (let i = 0; i < 12; i++) for (const x of [DOORS.x0 + 0.3, DOORS.x1 - 0.3]) {  // little lights along the runner lead the way in
+      const q = P(x, 11.6 - i, 0), on = reduced || (Math.floor(t / 130) - i) % 12 < 3 && (Math.floor(t / 130) - i) % 12 >= 0; g.globalAlpha = on ? 0.95 : 0.35; px(g, q[0], q[1], 1, 1, "#ffe39a"); if (on) { g.globalAlpha = 0.18; px(g, q[0] - 1, q[1] - 1, 3, 3, "#ffe39a"); }
+    }
+    if (doorsK > 0.02) { const k = smooth(doorsK), f = film(t, 0); g.globalAlpha = 0.2 * k * f; poly(g, [P(DOORS.x0 + 0.2, 0.05, 0), P(DOORS.x1 - 0.2, 0.05, 0), P(DOORS.x1 + 0.5, 4.6 * k, 0), P(DOORS.x0 - 0.2, 4.6 * k, 0)], filmCol(t)); }
+    if (safeK > 0.5 && b.ready) { const q = P(0.05, SAFE.yc, SAFE.zc); g.globalAlpha = (safeK - 0.5) * 2; FC.glow(g, q[0], q[1], 15, "#ffd98a", 0.22); }
+    g.globalAlpha = 0.75; FC.dust(g, t, 16, 110, 90, 120, 74, "#fff3d6", "lobby");
+    for (let i = 0; i < 9; i++) {  // the bulbs along the booth's roof
+      const q = P(BOOTH.x0 + 0.05 + i * 0.44, BOOTH.y1 + 0.12, 24.5), on = reduced || (i + Math.floor(t / 210)) % 3 > 0; g.globalAlpha = on ? 0.95 : 0.25; px(g, q[0], q[1], 1, 1, "#ffe39a");
+    }
     g.restore();
     if (lampAt) {  // the safe's lamp
       const state = b.broken || b.problems.length ? "bad" : b.ready && b.ready === b.slots ? "ok" : "some";
       const col = state === "ok" ? "#4ff08a" : state === "bad" ? "#ff4b3e" : "#ffb300", lit = state === "ok" || reduced || Math.floor(t / 600) % 2 === 0;
       px(g, lampAt[0] - 1, lampAt[1], 3, 1, lit ? col : shade(col, -0.6));
-      if (lit) { g.globalAlpha = 0.25; disc(g, lampAt[0], lampAt[1], 3, col); g.globalAlpha = 1; }
+      if (lit) FC.glow(g, lampAt[0], lampAt[1], 7, col, 0.4);
     }
   }
   function arrow(g, x, y, t) {  // over the part you opened
@@ -966,24 +1115,41 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: (cols || TICKET_COLS)[i % (cols || TICKET_COLS).length] });
   }
   let last = 0, picked = null;
+  const pointer = FC.pointer("#ffe39a");
+  function counted(before) {  // a new count came in: the till rolls, the chart grows again, and the queue cheers when there are more views
+    if (reduced) return;
+    countAt = performance.now(); soldAt = countAt;
+    if (bo().today > before) cheerTill = countAt + 1900;
+  }
   function frame(t) {
-    const dt = last ? Math.min(100, t - last) : 16;
+    const dt = last ? Math.min(100, t - last) : 16, ease = (v, to, ms) => v + Math.max(-dt / ms, Math.min(dt / ms, to - v));
     last = t;
-    moveCrew(dt);
+    if (snap && wokeAt == null) wokeAt = t;
+    if (wokeAt != null) { usher.move(dt); moveCrowd(t, dt); moveBird(t); }
+    const atDoor = (w, x, y, r) => Math.hypot(w.gx - x, w.gy - y) < r;
+    doorsK = ease(doorsK, hover === "doors" || strollers.some((w) => w.gy < 2.1 && atDoor(w, 13.6, 0.5, 1.9) && (w.to || w.gy < 1.2)) ? 1 : 0, 480);
+    exitK = ease(exitK, hover === "exit" || (usher.to && spots.exit && atDoor(usher, spots.exit[0], spots.exit[1], 1.4)) ? 1 : 0, 420);
+    safeK = ease(safeK, writable() && (hover === "safe" || picked === "safe") ? 1 : 0, 1500);
     ctx.clearRect(0, 0, W, H);
     if (bgC) ctx.drawImage(bgC, 0, 0);
-    drawChart(ctx, t); drawBoard(ctx, t); drawClock(ctx); drawDial(ctx, dt); drawPortholes(ctx, t);
-    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
+    drawChart(ctx, t); drawBoard(ctx, t); drawClock(ctx); drawDial(ctx, t, dt); drawPosters(ctx, t);
+    if (doorsK > 0.02) drawDoors(ctx, t, doorsK); else drawPortholes(ctx, t);
+    drawSafe(ctx, t, reduced ? (safeK > 0.5 ? 1 : 0) : safeK);
+    if (exitK > 0.02 && exitAt) drawExit(ctx, t, exitK);
+    const things = objs.map((o) => ({ d: o.d, f: () => { for (const p of o.parts) { if (p.c) ctx.drawImage(p.c, 0, 0); else p.live(ctx, t); } } }));
     for (const [x, y] of POSTS) things.push({ d: x + y, f: () => drawPost(ctx, x, y) });
-    for (const [i, j] of ROPES) { const a = POSTS[i], b = POSTS[j]; things.push({ d: (a[0] + b[0]) / 2 + (a[1] + b[1]) / 2 - 0.05, f: () => drawRope(ctx, a, b) }); }
-    const n = queueSize();
-    for (let i = 0; i < n; i++) { const [x, y] = QUEUE[i]; things.push({ d: x + y, f: () => guest(ctx, x, y, i, t, i > 1) }); }
-    things.push({ d: BOOTH.x1 + BOOTH.y1 + 0.3, f: () => drawTill(ctx, t) });
+    for (const [i, j] of ROPES) { const a = POSTS[i], b = POSTS[j]; for (let k = 0; k < 3; k++) { const m = (k + 0.5) / 3; things.push({ d: a[0] + (b[0] - a[0]) * m + a[1] + (b[1] - a[1]) * m - 0.05, f: () => drawRope(ctx, a, b, k / 3, (k + 1) / 3, t) }); } }
+    for (const w of line) things.push({ d: w.gx + w.gy, f: () => drawGuest(ctx, t, w) });
+    for (const w of strollers) things.push({ d: w.gx + w.gy, f: () => drawGuest(ctx, t, w) });
+    things.push({ d: BOOTH.x1 + BOOTH.y1 - 2.2, f: () => drawTill(ctx, t) });
     things.push({ d: POP.x1 + POP.y1, f: () => drawPopcorn(ctx, t, dt) });
-    things.push({ d: crew.gx + crew.gy, f: () => drawCrew(ctx, t) });
+    things.push({ d: usher.gx + usher.gy, f: () => usher.draw(ctx, P, t, null, t < cheerTill && !usher.to ? { act: "clap", back: false, prop: null } : {}) });
+    things.push({ d: bird.from ? 90 : bird.x + bird.y, f: () => drawBird(ctx, t) });
     things.push({ d: 99, f: () => drawChandelier(ctx, t) });
     things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
     glows(ctx, t);
+    drawFlights(ctx, t);
+    pointer.draw(ctx, t, picked);
     const sel = picked && hits.find((h) => h.key === picked);
     if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
     sparks = sparks.filter((s) => (s.t += dt) < 900);
@@ -1033,6 +1199,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   }
   cv.addEventListener("pointermove", (e) => {
     const h = pickAt(e), t = tagFor(h);
+    hover = h && h.key; pointer.over(t ? h : null);
     cv.classList.toggle("point", !!t);
     if (!t) { tagEl.hidden = true; return; }
     tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
@@ -1040,9 +1207,10 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     tagEl.style.top = h.y * scale + "px";
     tagEl.hidden = false;
   });
-  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); hover = null; pointer.over(null); });
   cv.addEventListener("click", (e) => {
-    const h = pickAt(e);
+    const h = pickAt(e), r = cv.getBoundingClientRect();
+    pointer.click(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H, !!h);
     if (!h) return;
     if (h.key === "exit") return leave("back");
     if (!snap) return;
@@ -1522,11 +1690,11 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
         ", " + plural(queueSize(), "guest queues", "guests queue") + " at the ticket booth. The console lists everything in it.");
     }
   }
-  let built = "", seenLook = null;
+  let built = "", seenLook = null, seenToday = 0;
   function draw() {
     const b = bo();
-    if (snap && seenLook != null && b.last && b.last !== seenLook) { sfx("look"); zap("till"); }  // a new count came in
-    seenLook = snap ? b.last : seenLook;
+    if (snap && seenLook != null && b.last && b.last !== seenLook) { sfx("look"); zap("till"); counted(seenToday); }  // a new count came in
+    seenLook = snap ? b.last : seenLook; seenToday = b.today;
     const sig = JSON.stringify(b.chans.slice(0, 3).map((c) => c.channel));
     if (sig !== built || !bgC) { built = sig; buildRoom(); }
     chrome();

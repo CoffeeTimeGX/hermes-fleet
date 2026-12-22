@@ -137,6 +137,20 @@ says so when the scout did not look.
 
 You can do the same in the biplane, in `fleet studio`.
 
+## Make videos about a niche
+
+When you like a niche, give it to one of your VPSs. In the biplane, press **Make videos about
+it** on the niche, then the VPS. Or type it:
+
+```powershell
+fleet subject vps2 "Deep sea creatures"
+```
+
+From its next video on, that VPS makes videos about it. Its finished videos and its channel stay
+as they are, and you can change it again whenever you like: see [Subjects](subjects.md). With the
+button, the [trend looker](trends.md) also takes the niche's search words for that channel, unless
+you gave it words of your own.
+
 - The list holds 60 niches at most.
 - Each niche is looked at once a day at most. `fleet niches look` takes the niches that
   are due: new ones, and those last looked at 20 hours ago or more.

@@ -164,9 +164,9 @@ fleet trends watch "Cooking" --words "air fryer, one pan dinners"
 
 | Option | What it does |
 | --- | --- |
-| `--words "a, b"` | What to search for, up to 8 words or short phrases. `--words ""` goes back to the subject. They belong to the subject the VPS has now: with another subject they rest. |
-| `--region US` | Only what is popular in one country (a two-letter code). `--region ""` for anywhere. |
-| `--language en` | Prefer videos in one language. `--language ""` for any. |
+| `--words "a, b"` | What to search for, up to 8 words or short phrases. `--words` with nothing after it goes back to the subject. They belong to the subject the VPS has now: with another subject they rest. |
+| `--region US` | Only what is popular in one country (a two-letter code). `--region any` for anywhere. |
+| `--language en` | Prefer videos in one language. `--language any` for any. Without it, the looker takes the [language of the VPS](subjects.md#choose-the-language), if it has one. |
 | `--min 2000` | The views an hour that count as rising. The default is 1,000. |
 | `--off` and `--on` | Stop looking for a channel, and start again. |
 

@@ -1,6 +1,6 @@
 # Hermes Fleet
 
-One [Hermes Agent](https://hermes-agent.nousresearch.com/) on your home computer runs a
+One [Hermes Agent](https://hermesagent.com/) on your home computer runs a
 fleet of up to five Hostinger VPSs. Each VPS runs Claude Code sessions that make videos
 about the [subject](operations/subjects.md) you give it, which you can change any day. You
 talk to Hermes from the terminal or from Telegram on your phone. Hermes queues each video

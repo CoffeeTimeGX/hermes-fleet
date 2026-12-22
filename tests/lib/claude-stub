@@ -6,7 +6,12 @@
 #   SLEEP     the session takes 2 minutes (for cancel tests), after one tool call
 #   LIST      the session writes the workspace file list to output/files.txt
 #   LIMIT<n>  the account hits its usage limit, which resets in n seconds
-#             (the way Claude Code 2.1.30x reports it); a --resume run succeeds
+#             (the way Claude Code 2.1.30x reports it); the run after it succeeds. With
+#             --resume, unless the file ~/.claude/other-sign-in is there: then it stops
+#             the way 2.1.341 does for a session made with other credentials
+#   SAME      the session changes nothing in output/ (for a change to a finished video)
+#   TWICE     the session answers, then answers once more in a few words when the work it
+#             left in the background ends
 #   KEYS      the session writes what a relayed channel's MCP servers would see to
 #             output/keys.txt: BRAVE_API_KEY, which Claude credential it has, its folder
 #   VIDEO     the session makes a real 3-second vertical video with sound, a
@@ -30,6 +35,11 @@ n=1
 while [[ -e "logs/stub-args.$n.txt" ]]; do n=$((n + 1)); done
 printf '%s\n' "${args[@]}" >"logs/stub-args.$n.txt"
 cp "logs/stub-args.$n.txt" logs/stub-args.txt
+env | grep -E '^(BASH_|CLAUDE_CODE_)' | sort >logs/stub-env.txt || true
+if [[ -n "$resume" && -e "$HOME/.claude/other-sign-in" ]]; then
+  echo "This session was started with your Claude subscription, and this run would send its history using an API key." >&2
+  exit 1
+fi
 session="${resume:-stub-$(date +%s)-$$}"
 mkdir -p "$HOME/.claude/projects/stub"
 echo '{"type":"user"}' >>"$HOME/.claude/projects/stub/$session.jsonl"
@@ -45,7 +55,7 @@ if [[ "$prompt" == *FAIL* ]]; then
   echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"failed on purpose"}'
   exit 1
 fi
-if [[ -z "$resume" && "$prompt" =~ LIMIT([0-9]+) ]]; then
+if [[ -z "$resume" && "$prompt" != *"started before"* && "$prompt" =~ LIMIT([0-9]+) ]]; then
   reset=$(( $(date +%s) + BASH_REMATCH[1] ))
   msg="You've hit your session limit · resets 9pm (UTC)"
   jq -nc --argjson r "$reset" '{type:"rate_limit_event", rate_limit_info:{status:"rejected", resetsAt:$r,
@@ -57,7 +67,7 @@ if [[ -z "$resume" && "$prompt" =~ LIMIT([0-9]+) ]]; then
   exit 1
 fi
 mkdir -p output
-echo "video for: $prompt" >output/video.txt
+[[ "$prompt" == *SAME* ]] || echo "video for: $prompt" >output/video.txt
 if [[ "$prompt" == *KEYS* ]]; then
   printf 'BRAVE_API_KEY=%s\nANTHROPIC_API_KEY=%s\nfolder=%s\n' "${BRAVE_API_KEY:-unset}" "${ANTHROPIC_API_KEY:-unset}" \
     "$(pwd -P)" >output/keys.txt
@@ -78,3 +88,7 @@ fi
 echo 'not json: the parser must skip this line'
 jq -nc --arg r "Rendered 1 video for: $prompt${resume:+ (resumed $resume)}" \
   '{type:"result", subtype:"success", is_error:false, result:$r, num_turns:3, duration_ms:1200, total_cost_usd:0.42}'
+if [[ "$prompt" == *TWICE* ]]; then
+  jq -nc '{type:"result", subtype:"success", is_error:false, result:"The render is done.", num_turns:4, duration_ms:1900,
+    total_cost_usd:0.45}'
+fi

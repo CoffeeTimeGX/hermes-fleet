@@ -81,9 +81,15 @@ Every 5 seconds the worker:
 3. claims the oldest job in the inbox while fewer jobs run than `MAX_PARALLEL`, and
    starts it in a process session of its own, under a time limit.
 
-At start, and about every 5 minutes, it looks for running jobs whose process is gone,
-after a reboot or a crash. Such a job goes back to the inbox while it has retries left
-(`max_retries`, 1 by default), and is filed as failed otherwise.
+At start, and about every 5 minutes, it looks for running jobs whose process is gone. After a
+reboot, such a job goes back to the inbox and goes on with the same Claude session; that uses up no
+retry (five times at most). After a crash it goes back while it has retries left (`max_retries`, 1 by
+default), and is filed as failed otherwise.
+
+A job with a `fix` field (from `fleet fix`) starts in a copy of another job's workspace, without that
+job's logs, its session and what the lab had given it. The copy keeps the earlier brief, summary,
+transcript and check in `before/`. While a change is queued or running, the cleanup keeps the
+video it starts from, and `delete` refuses it.
 
 When a job ends well, the worker runs `app/worker/fleet-check` on its workspace before
 the job counts as done. The check never fails the job: its verdict goes into
@@ -135,6 +141,7 @@ fleet exec vps1 -- fleet-worker status
 | `fleet-worker logs ID [-f] [-n LINES]` | A job's provider log. |
 | `fleet-worker cancel ID` | Cancel a waiting, outgoing or running job. |
 | `fleet-worker release ID NODE`, `released ID`, `unrelease ID` | The three steps of a handover: take a waiting job out of the queue for NODE, let it go once NODE has it, or put it back. `fleet handover` runs them. |
+| `fleet-worker project ID` | What `fleet fix` needs of a finished job, as JSON: its state, its video's title, its reason, its check, the size of its project, its changes and its job file. |
 | `fleet-worker finished [--json]` | Finished jobs that are not pulled yet. |
 | `fleet-worker mark-pulled ID` | Mark a job as pulled. |
 | `fleet-worker pause [REASON]`, `resume` | Stop and restart starting new jobs; `resume` also ends a usage-limit wait, but not the schedule. |
@@ -143,7 +150,7 @@ fleet exec vps1 -- fleet-worker status
 | `fleet-worker schedule set` | Change the schedule with the JSON changes read from its input. `fleet schedule set` sends them. |
 | `fleet-worker gc [--days N]` | Delete the workspaces pulled more than N days ago (7 by default). |
 | `fleet-worker space [--json]` | The disk, memory, swap and load, how much the work, relayed work, logs and the fleet's tools take, and each finished job's size and videos. The stages in the studio and `fleet videos` show it. |
-| `fleet-worker delete ID` | Delete a finished job's workspace now, as the cleanup would. It refuses a job that is queued or running (exit 3) and one your PC has not pulled (exit 4). `fleet videos delete` runs it. |
+| `fleet-worker delete ID` | Delete a finished job's workspace now, as the cleanup would. It refuses a job that is queued or running (exit 3), one your PC has not pulled (exit 4) and one whose change is queued or running (exit 5). `fleet videos delete` runs it. |
 | `fleet-worker relay-env set SLUG` | Keep the keys of a relayed channel in `relay/SLUG/keys.env`, from `NAME=<base64>` lines on its input. It refuses Claude credentials and the fleet's own settings. `fleet relay` runs it. |
 | `fleet-worker relay-env drop SLUG` | The relay ended: delete its keys once no job of it is queued or running here. |
 | `fleet-worker recover` | Look for jobs whose process is gone, as the worker does every 5 minutes. |
@@ -183,7 +190,7 @@ fields other tools may use:
 | Field | Meaning |
 | --- | --- |
 | `worker_version`, `service` | The worker's version, and the systemd state of its service. |
-| `features` | What this worker can do for your PC: `relay`, `space` and `delete`. An older worker has none: `fleet sync` updates it. |
+| `features` | What this worker can do for your PC: `relay`, `space`, `delete` and `fix`. An older worker has none: `fleet sync` updates it. |
 | `heartbeat_age_s` | Seconds since the worker's last round (`-1` before the first). |
 | `max_parallel`, `paused`, `paused_reason`, `on_hold` | Capacity, and why no new job starts, if none does. |
 | `schedule` | `null` for 24/7. Otherwise `open` (whether a job may start now), `kind` (`open` or `extra` while one may; `off`, `dayoff`, `rest`, `gap`, `random`, `cap` or `error` while none may), `reason`, `until` (Unix time), `summary`, `tz` and `workday` (the work day's times and random starts). |

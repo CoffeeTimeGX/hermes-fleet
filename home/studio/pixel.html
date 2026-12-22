@@ -6,9 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>Hermes Fleet Lot</title>
 <meta name="description" content="Your video fleet as a pixel-art film lot: every VPS a sound stage, every job a crew at work.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233f51b5'%3E%3Crect x='4' y='6' width='56' height='14' rx='3'/%3E%3Crect x='4' y='25' width='56' height='14' rx='3'/%3E%3Crect x='4' y='44' width='56' height='14' rx='3'/%3E%3C/g%3E%3Cg fill='%23ff7043'%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3Ccircle cx='13' cy='32' r='3'/%3E%3Ccircle cx='13' cy='51' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+25&text=0123456789&display=swap">
 <style>
 /* The pixel lot: the same fleet as the board, drawn as a film lot in isometric pixel art.
    Every person and object on the lot stands for something real; click one to see it. */
@@ -31,7 +33,7 @@
   --dark: #757a76;
   --off: #4f6fb3;
   --trouble: #cc6317;
-  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-pixel: "Jersey 25", "Pixelify Sans", "Courier New", monospace;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -54,6 +56,9 @@
 /* Pixelify Sans draws "fl" and "fi" as one odd glyph: "flyers" read "Ayers". The font shorthand would bring
    ligatures back on each element that sets it, hence !important. */
 * { font-variant-ligatures: none !important; }
+/* Its 2 and its 5 both read as an 8 ("vps2" read "vps8"), so the digits come from Jersey 25, which has one
+   weight: no false bold. */
+* { font-synthesis: none; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
@@ -81,7 +86,8 @@ h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); letter-spacing: .01
 .views span[aria-current] { background: var(--ink); color: var(--page); }
 .tally { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .tally li { display: inline-flex; align-items: center; gap: 8px; background: var(--panel); border: 2px solid var(--edge); padding: 5px 10px; font-size: 13px; }
-.tally b { font: 700 18px/1 var(--font-pixel); }
+.tally b { font: 700 18px/1 var(--font-pixel); display: inline-block; }
+.tally b.new { animation: tick .35s ease-out; }
 .tally i { width: 10px; height: 10px; background: var(--c, var(--ink-soft)); flex: none; }
 .notice { padding: 9px 12px; border: 2px dashed var(--edge); background: var(--panel); font-size: 13px; }
 .notice.lost { border: 2px solid var(--rolling); }
@@ -116,7 +122,12 @@ h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); letter-spacing: .01
   padding: 4px 6px 3px; border: 1px solid rgba(255, 255, 255, .28);
 }
 .tag i { display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--c); }
+.tag i.on { animation: blink 1.3s steps(2, jump-none) infinite; }
 .tag span { color: #d9d3c4; font-weight: 500; }
+.tag.tight .about, .tag.tiny span, .tag.no span, .tag.no b { display: none; }
+.tag b { font-weight: inherit; }
+.tag.no::after { content: attr(data-no); }
+.tag.no i { margin-right: 3px; }
 .screen.small .tag { font-size: 10px; padding: 3px 4px 2px; }
 .screen.small .tag span { display: none; }
 .screen.small .hud { top: 4px; gap: 3px; }
@@ -183,6 +194,10 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
 }
 .nametag span { color: var(--gold); font-weight: 500; }
 .nametag[hidden] { display: none; }
+.nametag { animation: tagin .14s ease-out; }
+@keyframes tagin { from { opacity: 0; margin-top: 5px; } }
+@keyframes boxin { from { opacity: 0; transform: translateY(14px); } }
+@keyframes tick { 0% { transform: translateY(-60%); opacity: 0; } 60% { transform: translateY(8%); } 100% { transform: none; opacity: 1; } }
 @keyframes blink { 50% { opacity: .15; } }
 
 /* The dialog box: who you picked and the real values they stand for. */
@@ -193,6 +208,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   padding: 12px; display: grid; grid-template-columns: auto 1fr; gap: 10px 12px;
 }
 .dialog[hidden] { display: none; }
+.dialog { animation: boxin .2s cubic-bezier(.2, .9, .3, 1.2); }
 .dialog.right { left: auto; right: 22px; }
 .film.stacked .dialog { position: relative; left: auto; right: auto; bottom: auto; width: auto; margin: 14px 2px 0; box-shadow: 0 0 0 3px var(--box); }
 .portrait { width: 56px; height: 96px; image-rendering: pixelated; background: #2a2c46; border: 2px solid var(--box-edge); }
@@ -252,7 +268,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
 .foot { color: var(--ink-soft); font-size: 12.5px; }
 .foot code, .lede code { font-size: .95em; }
 @media (prefers-reduced-motion: reduce) {
-  .badge.live::before, .quote .typed::after { animation: none; }
+  .badge.live::before, .quote .typed::after, .nametag, .dialog, .tally b.new, .tag i.on { animation: none; }
   .hud, .replaybar { transition: none; }
 }
 </style>
@@ -337,12 +353,13 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
+<script src="cast.js"></script>
 <script>
 (function () {
   "use strict";
   const FS = window.FleetStudio;
   const { LIVE, DAY_MS, when, ago, span, timecode, clock, localTimes, stageNo, plural,
-    activityText, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState, makesOf } = FS;
+    activityText, crewKind, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState, makesOf } = FS;
   const stageHue = FS.stageHue || (() => "#a3322a");  // a stage's own colour: its number here, its inside
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // The lot's own clock: now, or the moment a replay shows.
@@ -490,7 +507,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     Z: "71247", ".": "00002", ",": "00024", "!": "22202", "?": "71202", "'": "22000", ":": "02020", "-": "00700",
     "/": "11244", "&": "25253", "#": "57575", "+": "02720", "(": "24442", ")": "21112", " ": "00000",
   };
-  const F5 = {  // 5 x 7: the digits and the letters of the hill sign and the box office's name
+  const F5 = {  // 5 x 7: the digits and the letters of the hill sign, the box office's name and what is called over a stage
     "0": [14, 17, 19, 21, 25, 17, 14], "1": [4, 12, 4, 4, 4, 4, 14], "2": [14, 17, 1, 2, 4, 8, 31], "3": [31, 2, 4, 2, 1, 17, 14],
     "4": [2, 6, 10, 18, 31, 2, 2], "5": [31, 16, 30, 1, 1, 17, 14], "6": [6, 8, 16, 30, 17, 17, 14], "7": [31, 1, 2, 4, 8, 8, 8],
     "8": [14, 17, 17, 14, 17, 17, 14], "9": [14, 17, 17, 15, 1, 2, 12], H: [17, 17, 17, 31, 17, 17, 17],
@@ -498,6 +515,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     S: [15, 16, 16, 14, 1, 1, 30], F: [31, 16, 16, 30, 16, 16, 16], L: [16, 16, 16, 16, 16, 16, 31], T: [31, 4, 4, 4, 4, 4, 4],
     A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30], O: [14, 17, 17, 17, 17, 17, 14],
     X: [17, 17, 10, 4, 10, 17, 17], I: [14, 4, 4, 4, 4, 4, 14], C: [14, 17, 16, 16, 16, 17, 14],
+    W: [17, 17, 17, 21, 21, 27, 17], P: [30, 17, 17, 30, 16, 16, 16], U: [17, 17, 17, 17, 17, 17, 14], "!": [4, 4, 4, 4, 4, 0, 4],
     " ": [0, 0, 0, 0, 0, 0, 0],
   };
   // Pixel text from (x, y). shear 1 or -1 slants it along a wall that runs down or up to the right;
@@ -583,7 +601,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   // time-lapse runs a whole day in a minute from where it starts.
   // The lot's clock: auto, a minute of the day held with the slider, or the time-lapse. A replay
   // (replayAt, a past moment) overrides them all: the lot shows the light of that moment.
-  let lightMode = "auto", lapse = null, replayAt = null;
+  let lightMode = "auto", lapse = null, replayAt = null, lastT = 0;  // lastT: the time of the last picture, in ms
   try { lightMode = localStorage.getItem("fleet-lot-light") || "auto"; } catch (e) { lightMode = "auto"; }
   if (lightMode !== "auto" && !/^\d{1,4}$/.test(lightMode)) lightMode = "auto";
   function nowMin() {
@@ -1104,9 +1122,52 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
 
   // The backdrop on each stage's set: a colour from its channel's name.
   const SETS = ["#20305f", "#6b3f2a", "#2f5b3c", "#5a2b4f", "#2c5e6e", "#7a5a1f", "#3b3b6b", "#6a2f2f"];
+  // A stage that is still to be built, for a VPS that is not set up: the steel of the frame and its
+  // arches stand, the first panels of the walls are on. The crane, the mixer and the builders are drawn
+  // in every frame (siteCast).
+  function drawSite(g, st) {
+    const steel = "#b4583c", dark = "#8a4130", R = st.edge === "R", bays = [0, 5 / 3, 10 / 3, SW];
+    const arch = (a, col) => { let q = null; for (let i = 0; i <= 12; i++) { const t = i / 12, p = S(st, a, -SD * (1 - t), WH + RH * Math.sin(Math.PI * t)); if (q) seg(g, q, p, col); q = p; } };
+    const post = (a, v, col) => { const p = S(st, a, v, 0), q = S(st, a, v, WH); px(g, p[0], q[1], 1, p[1] - q[1] + 1, col); px(g, p[0] + 1, q[1], 1, p[1] - q[1] + 1, shade(col, -0.25)); };
+    spoly(g, st, [[-0.15, -SD - 0.1, 0], [SW + 0.15, -SD - 0.1, 0], [SW + 0.15, 0.15, 0], [-0.15, 0.15, 0]], shade(PAL.concrete, -0.2));
+    sflat(g, st, -0.05, -SD, SW + 0.05, 0.05, DR.snow ? "#dfe5ea" : "#bdb6a8", 1);
+    for (let a = 1; a < SW; a++) seg(g, S(st, a, -SD, 1), S(st, a, 0, 1), "#a69f91");
+    for (let v = -3; v < 0; v++) seg(g, S(st, 0, v, 1), S(st, SW, v, 1), "#a69f91");
+    for (const a of bays) post(a, -SD, dark);
+    seg(g, S(st, 0, -SD, WH), S(st, SW, -SD, WH), dark); seg(g, S(st, 0, -SD, 17), S(st, SW, -SD, 17), dark);
+    bays.forEach((a, i) => arch(a, i < 2 ? dark : steel));
+    for (const t of [0.25, 0.5, 0.75]) { const v = -SD * (1 - t), z = WH + RH * Math.sin(Math.PI * t); seg(g, S(st, 0, v, z), S(st, t === 0.75 ? 10 / 3 : SW, v, z), t === 0.5 ? steel : dark); }
+    // the first panels of the end wall, and its braces
+    const end = R ? shade(PAL.wall, -0.17) : PAL.wall, front = R ? PAL.wall : shade(PAL.wall, -0.17);
+    spoly(g, st, [[SW, -SD, 0], [SW, 0, 0], [SW, 0, 12], [SW, -1.3, 12], [SW, -1.3, 20], [SW, -SD, 20]], end);
+    for (let v = -SD + 0.65; v < -0.1; v += 0.65) seg(g, S(st, SW, v, 0), S(st, SW, v, v < -1.3 ? 20 : 12), shade(end, -0.12));
+    post(SW, -SD / 2, steel); seg(g, S(st, SW, -SD, WH), S(st, SW, 0, WH), steel);
+    seg(g, S(st, SW, -SD, 20), S(st, SW, -SD / 2, WH), dark); seg(g, S(st, SW, -SD / 2, 20), S(st, SW, 0, WH), dark);
+    // the front: the opening of the door, panels to its right with the number on them already
+    spoly(g, st, [[3.0, 0, 0], [SW, 0, 0], [SW, 0, 24], [4.3, 0, 24], [4.3, 0, 17], [3.0, 0, 17]], front);
+    for (let a = 3.65; a < SW; a += 0.65) seg(g, S(st, a, 0, 0), S(st, a, 0, a > 4.3 ? 24 : 17), shade(front, -0.12));
+    spoly(g, st, [[0, 0, 0], [0.6, 0, 0], [0.6, 0, 10], [0, 0, 10]], front);
+    for (const a of [0, 1.2, 3.0, SW]) post(a, 0, steel);
+    seg(g, S(st, 0, 0, WH), S(st, SW, 0, WH), steel); seg(g, S(st, 1.2, 0, 24), S(st, 3.0, 0, 24), steel);
+    const no = String(st.no), np = S(st, R ? 3.5 : 4.75, 0, 15);
+    text(g, no, np[0], np[1], mix(stageHue(no), front, 0.35), { big: true, scale: 1, shear: R ? 1 : -1 });
+    if (DR.snow) for (const t of [0.4, 0.5, 0.6]) { const v = -SD * (1 - t), z = WH + 1 + RH * Math.sin(Math.PI * t); for (const a of bays) { const p = S(st, a, v, z); px(g, p[0], p[1], 1, 1, SNOWC); } }
+    // on the apron: planks, sand, bags of cement, a board that says what comes
+    for (let i = 0; i < 4; i++) sbox(g, st, 3.5, 1.3, 4.9, 1.95, i * 2, i * 2 + 2, i % 2 ? "#c79a62" : "#b98a54");
+    const sand = S(st, 5.6, 1.7, 0); ellipse(g, sand[0], sand[1], 10, 4.5, "#c9b27c"); ellipse(g, sand[0] - 1, sand[1] - 2, 7, 3.4, "#dcc791"); ellipse(g, sand[0] - 2, sand[1] - 4, 3.5, 1.8, "#ead9a8");
+    for (const [a, v, z] of [[5.3, 0.5, 0], [5.75, 0.5, 0], [5.5, 0.5, 2]]) sbox(g, st, a, v, a + 0.42, v + 0.5, z, z + 2, "#cfd2d4");
+    const b = S(st, 0.25, 1.85, 0), w = textW("SOON") + 4;
+    px(g, b[0] - 6, b[1] - 12, 1, 13, "#6b5038"); px(g, b[0] + 6, b[1] - 12, 1, 13, "#6b5038");
+    px(g, b[0] - Math.floor(w / 2), b[1] - 17, w, 9, "#f2c12e"); px(g, b[0] - Math.floor(w / 2), b[1] - 17, w, 1, "#1d1a15"); px(g, b[0] - Math.floor(w / 2), b[1] - 9, w, 1, "#1d1a15");
+    text(g, "SOON", b[0] - Math.floor(textW("SOON") / 2), b[1] - 15, "#1d1a15");
+    st.lamp = null; st.unit = null; st.trailerWin = null; st.doorAt = S(st, 2.1, 0, 10);
+    staticHits.push(Object.assign(bbox([S(st, 0, 0, 0), S(st, SW, 0, 0), S(st, SW, -SD, 0), S(st, 0, -SD, WH), S(st, 0, -SD / 2, WH + RH), S(st, SW, -SD / 2, WH + RH)]), { key: st.key + ":stage", pri: 9 }));
+    st.top = S(st, SW * 0.62, -SD / 2, WH + RH + 3);
+  }
   function drawStage(g, st) {
+    if (st.ss.state === "empty") { drawSite(g, st); return; }
     const s = st.ss.state, R = st.edge === "R";
-    const dim = s === "dark" ? 0.28 : s === "offline" || s === "empty" ? 0.5 : s === "off" ? 0.16 : 0;
+    const dim = s === "dark" ? 0.28 : s === "offline" ? 0.5 : s === "off" ? 0.16 : 0;
     const wall = dim ? mix(PAL.wall, "#57534e", dim) : PAL.wall, shd = shade(wall, -0.17);
     const doorWall = R ? wall : shd, endWall = R ? shd : wall;
     spoly(g, st, [[0, 0, 0], [SW, 0, 0], [SW, 0, WH], [0, 0, WH]], doorWall);
@@ -1202,11 +1263,11 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     poly(g, [P(G - 2.45, 10.25, 6), P(G - 2.45, 11.15, 6), P(G - 2.45, 11.15, 11), P(G - 2.45, 10.25, 11)], PAL.glassDark);
     box(g, G - 3.95, 9.85, G - 2.25, 11.55, 13, 15, "#a0453a", "#b44f42", "#8e3b32");
     if (DR.holiday) { stringOf(g, lights.bulbs, strand(P(G - 3.95, 11.55, 12.5), P(G - 2.25, 11.55, 12.5), 1), 2); stringOf(g, lights.bulbs, strand(P(G - 2.25, 11.55, 12.5), P(G - 2.25, 9.85, 12.5), 1), 4); }
-    const fc = (G + 8) / 2, C = P(fc, fc);
-    ellipse(g, C[0], C[1] - 2, 19, 9.5, "#cdbb94"); ellipse(g, C[0], C[1] - 4, 18, 9, "#bfae88");
-    ellipse(g, C[0], C[1] - 4, 15, 7.5, "#4f8fb8"); ellipse(g, C[0] - 2, C[1] - 5, 9, 4, "#6aa6cc");
-    px(g, C[0] - 1, C[1] - 13, 3, 9, "#cdbb94"); ellipse(g, C[0], C[1] - 13, 5, 2.5, "#bfae88"); ellipse(g, C[0], C[1] - 13, 3.5, 1.6, "#6aa6cc");
-    lights.fountain = [C[0], C[1] - 14];
+    const fc = (G + 8) / 2, C = P(fc, fc), [bc, b] = mk(48, 40), x = 24, y = 24;  // the fountain, on its own: people pass behind it and before it
+    ellipse(b, x, y - 2, 19, 9.5, "#cdbb94"); ellipse(b, x, y - 4, 18, 9, "#bfae88");
+    ellipse(b, x, y - 4, 15, 7.5, "#4f8fb8"); ellipse(b, x - 2, y - 5, 9, 4, "#6aa6cc");
+    px(b, x - 1, y - 13, 3, 9, "#cdbb94"); ellipse(b, x, y - 13, 6, 2.8, "#bfae88"); ellipse(b, x, y - 13, 4.5, 1.8, "#6aa6cc");
+    lights.fountain = [C[0], C[1] - 14]; lights.basin = bc;
     const r = rng(hash("cars"));
     for (let y = G - 8.2, i = 0; y < G - 1.6; y += 1.55, i++) {
       if (r() < 0.3) continue;
@@ -1982,6 +2043,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       door: onFace(LB, "L", mid, 9),
       // where the queue stands: at the booth's window, five along the front, then back along a rope
       spots: Array.from({ length: 9 }, (_, i) => (i < 5 ? [kc - 0.75 * i, K[3] + 0.45 + (i % 2) * 0.05] : [kc - 0.75 * (9 - i), K[3] + 1.4 + (i % 2) * 0.05])),
+      street: [b[0] - 1.1, hb3 + 3.3], wayIn: [[mid - 1.4, K[3] + 0.4], [mid - 1.4, hb3 + 0.5], [mid - 0.35, hb3 + 0.35], [mid - 0.2, hb3 + 0.05]],  // where they come from, and how the first goes in
       // the posts of the velvet ropes along the carpet and between the rows of the queue, and which
       // of them each rope joins
       posts: [[mid - 1.25, hb3 + 0.8], [mid - 1.25, (hb3 + fp[3]) / 2 + 0.6], [mid - 1.25, fp[3] - 0.15],
@@ -2024,7 +2086,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     for (let z = 6; z < 30; z += 8) pane(g, list, keep, "R", (keep[1] + keep[3]) / 2, z, { w: 1, h: 3, glass: "#3b3a38", list: false });
     crenels(keep, 32);
     const fl = P(keep[2] - 0.3, (keep[1] + keep[3]) / 2, 35);
-    px(g, fl[0], fl[1] - 10, 1, 10, "#4a4540"); px(g, fl[0] + 1, fl[1] - 10, 6, 4, "#c0392b"); px(g, fl[0] + 1, fl[1] - 8, 6, 1, "#e3b54b");
+    px(g, fl[0], fl[1] - 11, 1, 11, "#4a4540"); city.flags.push([fl[0], fl[1] - 11, 7, 4, "#c0392b", "#e3b54b"]);
     const t0 = [x0 - 0.3, b[1], x1, b[1] + 1.2], t1 = [x0 - 0.3, b[3] - 1.2, x1, b[3]], wall = [x0, b[1] + 1.2, x1, b[3] - 1.2];
     bx(g, t0, 0, 24, stone); crenels(t0, 24);
     bx(g, wall, 0, 17, stone); crenels(wall, 17);
@@ -2078,7 +2140,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     for (const o of out) {
       const q = P(o.x, o.y);
       if (q[0] < -20 || q[0] > W + 20 || q[1] < TOWN() || q[1] - 40 > H) continue;
-      if (o.k === "palm") palm(g, q[0], q[1], 21 + (hash(o.x + ":" + o.y) % 6), (hash(o.y + ":" + o.x) & 1) === 1);
+      if (o.k === "palm") city.palms.push({ x: q[0], y: q[1], d: o.x + o.y, h: 21 + (hash(o.x + ":" + o.y) % 6), flip: (hash(o.y + ":" + o.x) & 1) === 1 });
       else if (o.k === "lamp") streetLamp(g, o.x, o.y, o.s);
       else busStop(g, o.x, o.y);
     }
@@ -2119,7 +2181,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   // and the blocks beyond the boulevard. Both are drawn once for each size of the screen.
   function buildTown(gb, gf) {
     city.winB = []; city.winF = []; city.emB = []; city.emF = []; city.haloB = []; city.haloF = []; city.pools = []; city.blink = [];
-    city.bulbsB = []; city.bulbsF = []; city.box = null;
+    city.bulbsB = []; city.bulbsF = []; city.box = null; city.flags = []; city.palms = [];
     farLand();
     drawHills(gb);
     const plan = townPlan();
@@ -2133,74 +2195,22 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   }
 
   // ---------------------------------------------------------------- people
-  // Everyone is drawn from a few rows of pixels: 9 x 16, feet at the bottom centre.
+  // cast.js draws everyone and moves them: 14 rows of pixels from the shoes to the hair. Here is who
+  // they are, and what each of them does at their post: a few seconds of one act, then of another.
+  const FC = window.FleetCast;
   const SKINS = ["#f1c7a5", "#e0ac84", "#c68a5e", "#9c6640", "#7a4a2c", "#f6d5bd"];
   const HAIRS = ["#2b1d14", "#5a3a22", "#8a5a2b", "#c99a4e", "#e3c27a", "#1c1c1c", "#8a8a8a", "#a3402c"];
-  const sprites = new Map();
-  function personSprite(o, flip) {
-    const key = JSON.stringify(o) + (flip ? "<" : ">");
-    if (sprites.has(key)) return sprites.get(key);
-    const [c, g] = mk(9, 16);
-    const f = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
-    const pose = o.pose || "stand", seated = pose === "sit" || pose === "sleep";
-    const sk = o.skin, hr = o.hair, sh = o.shirt, shD = shade(o.shirt, -0.28), pa = o.pants, paD = shade(o.pants, -0.28);
-    const shoe = o.shoes || "#2a2522", hy = seated ? 4 : 2;
-    // legs
-    if (seated) {
-      f(2, 12, 6, 2, pa); f(2, 12, 6, 1, paD); f(6, 14, 2, 1, paD); f(6, 15, 3, 1, shoe);
-    } else if (pose === "walkA") {
-      f(2, 11, 5, 1, pa); f(1, 12, 2, 2, paD); f(5, 12, 2, 2, pa); f(1, 14, 2, 1, paD); f(6, 14, 2, 1, pa);
-      f(0, 15, 2, 1, shoe); f(6, 15, 3, 1, shoe);
-    } else if (pose === "walkB") {
-      f(2, 11, 5, 1, pa); f(3, 12, 3, 3, pa); f(3, 12, 1, 3, paD); f(3, 15, 4, 1, shoe);
-    } else {
-      f(2, 11, 5, 1, pa); f(2, 12, 2, 3, paD); f(5, 12, 2, 3, pa); f(2, 15, 2, 1, shoe); f(5, 15, 3, 1, shoe);
-    }
-    // body and arms
-    const ty = hy + 5;
-    f(2, ty, 5, seated ? 3 : 4, sh); f(2, ty, 1, seated ? 3 : 4, shD);
-    if (o.vest) { f(2, ty + 1, 5, 1, o.vest); f(4, ty, 1, seated ? 3 : 4, o.vest); }
-    if (pose === "up") {
-      f(1, hy + 2, 1, 3, shD); f(7, hy + 2, 1, 3, sh); f(1, hy + 1, 1, 1, sk); f(7, hy + 1, 1, 1, sk);
-    } else if (pose === "look") {
-      f(1, ty, 1, 3, shD); f(1, ty + 3, 1, 1, sk); f(7, ty - 1, 1, 2, sh); f(6, hy + 2, 3, 1, "#1e1e22");
-    } else if (seated) {
-      f(1, ty, 1, 2, shD); f(7, ty, 1, 2, sh); f(6, ty + 2, 2, 1, sk);
-    } else if (pose === "walkA") {
-      f(1, ty, 1, 3, shD); f(1, ty + 3, 1, 1, sk); f(7, ty, 1, 2, sh); f(8, ty + 2, 1, 1, sk);
-    } else {
-      f(1, ty, 1, 3, shD); f(7, ty, 1, 3, sh); f(1, ty + 3, 1, 1, sk); f(7, ty + 3, 1, 1, sk);
-    }
-    // head
-    f(3, hy + 2, 4, 2, sk); f(3, hy + 4, 3, 1, sk);
-    if (o.style === "bald") { f(3, hy, 3, 1, sk); f(2, hy + 1, 5, 1, sk); f(2, hy + 2, 1, 2, hr); }
-    else { f(3, hy, 3, 1, hr); f(2, hy + 1, 5, 1, hr); f(2, hy + 2, 1, 2, hr); }
-    if (o.style === "long") { f(2, hy + 2, 1, 5, hr); f(3, hy + 4, 1, 2, hr); }
-    if (pose === "sleep") f(5, hy + 3, 1, 1, shade(sk, -0.25)); else if (pose !== "look") f(5, hy + 2, 1, 1, "#1d1a18");
-    // hats
-    const hc = o.hatC || "#2f4a7a";
-    if (o.hat === "cap") { f(3, hy - 1, 3, 1, hc); f(2, hy, 5, 2, hc); f(6, hy + 1, 2, 1, shade(hc, -0.3)); }
-    else if (o.hat === "hard") { f(3, hy - 1, 3, 1, hc); f(2, hy, 5, 2, hc); f(1, hy + 1, 7, 1, shade(hc, -0.2)); }
-    else if (o.hat === "beret") { f(2, hy - 1, 4, 1, hc); f(2, hy, 6, 1, hc); }
-    else if (o.hat === "guard") { f(2, hy - 1, 5, 2, hc); f(4, hy - 1, 1, 1, "#e3b54b"); f(5, hy + 1, 3, 1, "#151515"); }
-    else if (o.hat === "headset") { f(2, hy, 5, 1, "#222"); f(2, hy + 2, 1, 2, "#222"); f(6, hy + 4, 2, 1, "#222"); }
-    else if (o.hat === "hood") { f(2, hy, 5, 1, hc); f(2, hy + 1, 2, 4, hc); f(6, hy + 1, 1, 2, hc); }
-    if (o.shades) f(4, hy + 2, 3, 1, "#111");
-    // what they hold
-    const iy = seated ? ty + 1 : ty + 2;
-    if (o.prop === "clipboard") { f(7, iy, 2, 3, "#c79a5e"); f(7, iy + 1, 2, 1, "#f2efe6"); }
-    else if (o.prop === "script") { f(7, iy, 2, 3, "#f4f1e8"); f(7, iy + 1, 1, 1, "#9a948a"); }
-    else if (o.prop === "megaphone") { f(7, hy + 3, 1, 1, "#ece6d6"); f(8, hy + 2, 1, 3, "#ece6d6"); }
-    else if (o.prop === "broom") { f(8, ty - 2, 1, 10, "#8b5a33"); f(7, 14, 2, 2, "#d8b45a"); }
-    else if (o.prop === "flashlight") { f(8, iy, 1, 2, "#3a3a3a"); f(8, iy, 1, 1, "#fff3b0"); }
-    else if (o.prop === "wrench") { f(8, iy - 1, 1, 3, "#9aa3a8"); }
-    else if (o.prop === "can") { f(7, iy, 2, 2, "#5b5f63"); f(7, iy, 2, 1, "#8d9296"); }
-    else if (o.prop === "coffee") { f(8, iy, 1, 2, "#f4f1e8"); }
-    let out = c;
-    if (flip) { const [c2, g2] = mk(9, 16); g2.scale(-1, 1); g2.drawImage(c, -9, 0); out = c2; }
-    sprites.set(key, out);
-    return out;
-  }
+  const DOES = {
+    director: ["direct", "direct", "sit", "sip", "phone"], lookout: ["look", "look", "look", "hips", "sip", "wave"],
+    guard: ["stand", "hips", "look", "stand", "wave"], courier: ["stand", "phone", "hips", "write"], pitching: ["talk", "point", "talk", "chat"], idle: ["stand", "write", "hips", "sip"],
+    chief: ["write", "stand", "hips", "sip", "write"], calling: ["wave", "point", "talk"],
+    rolling: ["write", "point", "talk", "stand", "phone", "write"], standby: ["stand", "sip", "write", "hips", "chat"], worried: ["phone", "talk", "point", "hips"],
+    operator: ["film"], dp: ["film", "point", "film", "talk"], editor: ["type", "type", "type", "sip"], technician: ["type", "type", "fix", "stand"], screenwriter: ["type", "type", "type", "sit", "sip"],
+    supervisor: ["read", "scribble", "read", "scribble"], researcher: ["type", "read", "type", "scribble"], ad: ["point", "write", "talk", "write"], second: ["film", "film", "point"],
+    star: ["talk", "point", "wave", "dance", "cheer", "talk", "bow", "hips"], resting: ["sit", "read", "sip", "sit", "phone"], stuck: ["hips", "phone", "stand", "look"],
+    line: ["stand", "read", "stand", "hips", "chat"], next: ["hold", "stand", "read", "hold"], watchman: ["sit", "read", "sip", "sit"], sleeper: ["sleep"], electrician: ["fix", "fix", "fix", "hips"],
+    janitor: ["sweep"], search: ["stand", "look", "stand"], queue: ["stand", "stand", "phone", "chat", "hips", "look", "sip"],
+  };
   function look(seed, o) {  // a face for someone: skin and hair from their seat on the lot
     const h = hash(seed);
     return Object.assign({ skin: pick(SKINS, h), hair: pick(HAIRS, h >>> 4), style: pick(["short", "short", "long", "bald", "short", "long"], h >>> 9) }, o);
@@ -2214,13 +2224,16 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     px(g, x - 3 * d - (d < 0 ? 1 : 0), y - 12, 1, 7, "#6e4a2c");
     px(g, x - 3 * d - (d < 0 ? 0 : 0), y - 11, d > 0 ? 3 : -3, 3, col || "#2a2a33");
   }
-  function camera(g, x, y, flip, t, rec) {  // a camera on a tripod, aimed at the door
-    const d = flip ? -1 : 1;
+  function camera(g, x, y, flip, t, rec) {  // a film camera on its tripod, aimed at the door, its two reels turning while it films
+    const d = flip ? -1 : 1, on = rec && !reduced, turn = on ? Math.floor(t / 150) % 4 : 0, pan = on && Math.floor((t + x * 90) / 2100) % 3 === 1 ? 1 : 0;
     line(g, x, y - 8, x - 3, y, "#2b2b2b"); line(g, x, y - 8, x + 3, y, "#2b2b2b"); line(g, x, y - 8, x, y + 1, "#2b2b2b");
     px(g, x - 3, y - 13, 6, 5, "#26272b"); px(g, x - 3, y - 13, 6, 1, "#45474d");
-    px(g, d > 0 ? x + 3 : x - 5, y - 13, 2, 3, "#3a3c42"); px(g, d > 0 ? x + 4 : x - 5, y - 12, 1, 1, "#7fb0d8");
-    px(g, x - 2, y - 16, 4, 3, "#26272b"); px(g, x - 2, y - 16, 2, 2, "#3d3f45");
-    if (rec && (reduced || Math.floor(t / 600) % 2 === 0)) px(g, d > 0 ? x - 3 : x + 2, y - 15, 1, 1, "#ff3b2f");
+    px(g, d > 0 ? x + 3 : x - 5, y - 13 + pan, 2, 3, "#3a3c42"); px(g, d > 0 ? x + 4 : x - 5, y - 12 + pan, 1, 1, "#7fb0d8");
+    for (const rx of [x - 4, x]) {
+      px(g, rx, y - 17, 4, 4, "#26272b"); px(g, rx, y - 17, 1, 1, "#45474d"); px(g, rx + 1, y - 16, 2, 2, "#4d5057");
+      px(g, rx + (turn === 0 || turn === 3 ? 1 : 2), y - 16 + (turn < 2 ? 0 : 1), 1, 1, "#b9bec6");
+    }
+    if (rec && (reduced || Math.floor(t / 600) % 2 === 0)) px(g, d > 0 ? x - 3 : x + 2, y - 11, 1, 1, "#ff3b2f");
   }
   function table(g, gx, gy, w, d, z, col) { box(g, gx - w / 2, gy - d / 2, gx + w / 2, gy + d / 2, z - 1, z, shade(col, 0.15), col, shade(col, -0.25)); for (const [a, b] of [[gx - w / 2 + 0.05, gy + d / 2 - 0.05], [gx + w / 2 - 0.05, gy + d / 2 - 0.05], [gx + w / 2 - 0.05, gy - d / 2 + 0.05]]) seg(g, P(a, b, 0), P(a, b, z - 1), shade(col, -0.35)); }
   // What sits beside a crew member, by the kind of work: an edit bay, a terminal on a road case...
@@ -2275,22 +2288,48 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     text(g, label, x - Math.floor(textW(label) / 2), y - 11, "#f3a51f");
     line(g, x - 7, y - 4, x - 8, y, "#3b3a37"); line(g, x + 7, y - 4, x + 8, y, "#3b3a37");
   }
-  function palm(g, x, y, h, flip) {
-    const d = flip ? -1 : 1;
-    for (let i = 0; i < h; i++) px(g, x + Math.round(d * Math.sin(i / h * 1.4) * 2), y - i, 2, 1, i % 4 === 0 ? "#5e4029" : PAL.trunk);
-    const tx = x + Math.round(d * Math.sin(1.4) * 2), ty = y - h;
-    for (const [dx, dy, len] of [[1, 0.3, 8], [-1, 0.3, 8], [0.8, -0.5, 6], [-0.8, -0.5, 6], [0.3, 0.9, 6], [-0.4, 1, 5]]) {
-      for (let i = 0; i < len; i++) px(g, tx + Math.round(dx * i), ty + Math.round(dy * i + (i * i) / 14), 2, 1, i % 3 ? PAL.palm : PAL.palm2);
+  // One breeze for the whole lot, in slow waves from left to right, stronger in the rain: about -1 to 1.
+  function wind(t, x) {
+    if (reduced || t == null) return 0;
+    const w = LIGHT && LIGHT.wx, k = 0.6 + (w ? 0.45 * w.rain + 0.15 * w.cloud : 0);
+    return Math.max(-1, Math.min(1, k * (0.22 + 0.5 * Math.sin(t / 2100 - x / 90) + 0.38 * Math.sin(t / 830 - x / 37))));
+  }
+  const palmC = new Map();
+  function palm(g, x, y, h, flip, t) {  // its crown leans with the wind, and each leaf stirs in its own time
+    const lean = Math.round(wind(t, x) * 3), stir = reduced || t == null ? 0 : Math.floor(t / 240 + x) % 4, key = [h, flip ? 1 : 0, lean, stir, snowTops ? 1 : 0].join();
+    let c = palmC.get(key);
+    if (!c) {
+      const [cc, q] = mk(36, h + 16), d = flip ? -1 : 1, X = 17, Y = h + 8;
+      const at = (f) => X + Math.round(d * Math.sin(f * 1.4) * 2 + lean * 0.7 * f * f);
+      for (let i = 0; i < h; i++) px(q, at(i / h), Y - i, 2, 1, i % 4 === 0 ? "#5e4029" : PAL.trunk);
+      const tx = at(1), ty = Y - h;
+      [[1, 0.3, 8], [-1, 0.3, 8], [0.8, -0.5, 6], [-0.8, -0.5, 6], [0.3, 0.9, 6], [-0.4, 1, 5]].forEach(([dx, dy, len], n) => {
+        for (let i = 0; i < len; i++) {
+          const f = i / len, up = lean * dx > 0 ? -Math.abs(lean) * f * 0.7 : Math.abs(lean) * f * 0.45, tip = (stir + n) % 4 === 0 && f > 0.6 ? 1 : 0;
+          px(q, tx + Math.round(dx * i + lean * 0.5 * f), ty + Math.round(dy * i + (i * i) / 14 + up + tip), 2, 1, snowTops && f < 0.55 && dy < 0.5 ? "#e6eef0" : i % 3 ? PAL.palm : PAL.palm2);
+        }
+      });
+      px(q, tx - 1, ty, 3, 2, "#6a4a2a");
+      palmC.set(key, c = cc);
     }
-    px(g, tx - 1, ty, 3, 2, "#6a4a2a");
+    g.drawImage(c, x - 17, y - h - 8);
+  }
+  // A flag on a pole whose top is at (x, y): the cloth runs in waves, quicker and wider in more wind.
+  function flag(g, x, y, w, h, col, band, t) {
+    const k = 0.7 + 0.5 * Math.abs(wind(t, x)), tt = reduced ? 0 : t / 170;
+    for (let i = 0; i < w; i++) {
+      const a = reduced ? 0 : Math.sin(tt - i * 0.9 + x), dy = Math.round(a * k * Math.min(1.4, (i + 1) / 3)), lit = a > 0.4 ? 0.16 : a < -0.4 ? -0.18 : 0;
+      px(g, x + 1 + i, y + dy, 1, h, shade(col, lit));
+      if (band) px(g, x + 1 + i, y + dy + Math.floor(h / 2), 1, 1, shade(band, lit));
+    }
   }
   function lampPost(g, x, y) { px(g, x, y - 20, 1, 20, "#2f3236"); px(g, x - 1, y - 22, 3, 2, "#2f3236"); px(g, x - 1, y - 20, 3, 1, "#f7e7b0"); px(g, x - 1, y, 3, 1, "#2f3236"); }
   // A van or a cart, along the lanes: dir is the way it faces ("x+", "x-", "y+", "y-").
-  function vehicle(g, gx, gy, dir, kind, col) {
+  function vehicle(g, gx, gy, dir, kind, col, roll) {
     const along = dir[0] === "x", L = kind === "van" ? 1.15 : 0.7, Wd = kind === "van" ? 0.55 : 0.42;
     const [x0, x1, y0, y1] = along ? [gx - L, gx + L, gy - Wd, gy + Wd] : [gx - Wd, gx + Wd, gy - L, gy + L];
     const fwd = dir[1] === "+" ? 1 : -1;
-    for (const [wx, wy] of along ? [[gx - L * 0.6, y1], [gx + L * 0.6, y1]] : [[x1, gy - L * 0.6], [x1, gy + L * 0.6]]) { const p = P(wx, wy, 0); px(g, p[0] - 1, p[1] - 2, 3, 2, "#1d1c1b"); }
+    for (const [wx, wy] of along ? [[gx - L * 0.6, y1], [gx + L * 0.6, y1]] : [[x1, gy - L * 0.6], [x1, gy + L * 0.6]]) { const p = P(wx, wy, 0), n = Math.floor(roll || 0) % 4; px(g, p[0] - 1, p[1] - 2, 3, 2, "#1d1c1b"); px(g, p[0] - 1 + [0, 1, 2, 1][n], p[1] - (n === 1 ? 2 : 1), 1, 1, "#7d8187"); }
     if (kind === "van") {
       const split = along ? gx + (L - 0.7) * fwd : gy + (L - 0.7) * fwd;
       const body = along ? (fwd > 0 ? [x0, split, y0, y1] : [split, x1, y0, y1]) : (fwd > 0 ? [x0, x1, y0, split] : [x0, x1, split, y1]);
@@ -2324,7 +2363,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   const TRAILER = ["#d6402f", "#2e86c1", "#27ae60", "#8e44ad", "#e67e22", "#16a085", "#c0392b", "#d4ac0d"];
   const sentence = (s) => { s = String(s || "").trim(); return !s || /[.!?…"”]$/.test(s) ? s : s + "."; };
   const short = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
-  const titled = (j) => "“" + short(j.title || j.id, 60) + "”";
+  const titled = (j) => "“" + short(j.title || j.id, 60) + "”" + (j.fix_of ? ", changed" : "");
+  const changeRow = (j) => (j.fix_of ? [["Change", short(j.fix_say || "what the check found", 160)]] : []);  // fleet fix
   const agoAt = (t) => (t ? ago(t) + " (" + clock(t / 1000) + ")" : "not yet");
 
   let snap = null, contact = true, looks = 0;
@@ -2341,7 +2381,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       const s = segs.find((x) => dist <= x.from + x.d) || segs[segs.length - 1];
       if (!s) return { gx: pts[0][0], gy: pts[0][1], dir: "x-" };
       const k = Math.max(0, Math.min(1, (dist - s.from) / s.d)), dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1];
-      return { gx: s.a[0] + dx * k, gy: s.a[1] + dy * k, dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "x+" : "x-") : (dy > 0 ? "y+" : "y-") };
+      return { gx: s.a[0] + dx * k, gy: s.a[1] + dy * k, dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "x+" : "x-") : (dy > 0 ? "y+" : "y-"), left: dx - dy < 0, dist };
     } };
   }
   function between(A, B) {  // from one stage's door to another's, along the lanes
@@ -2362,33 +2402,45 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       return { gx: s.at[0], gy: s.at[1], dir: s.dir, moving: false, step: s };
     };
   }
-  function crewKind(a) {
-    if (!a) return "operator";
-    if (a.kind === "text") return "dp";
-    const n = a.name || "", d = String(a.detail || "");
-    if (n === "Bash") return /ffmpeg|render|encod|video|audio|mux|subtit|whisper|voice|tts|thumbnail/i.test(d) ? "editor" : "technician";
-    if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(n)) return "screenwriter";
-    if (/^(Read|Glob|Grep|LS)$/.test(n)) return "supervisor";
-    if (/^Web/.test(n)) return "researcher";
-    if (n === "TodoWrite") return "ad";
-    if (n === "Task" || n === "Agent") return "second";
-    return "technician";
+  // Someone who goes from spot to spot and stays a while at each: where they are at t (ms), and on the
+  // way how far they have walked, in pixels.
+  const STROLL = 1.9 / 1000;  // tiles in a millisecond
+  function rounds(stops, stay) {
+    const legs = stops.map((a, i) => { const b = stops[(i + 1) % stops.length], d = Math.hypot(b[0] - a[0], b[1] - a[1]); return { a, b, go: d / STROLL, left: b[0] - a[0] - (b[1] - a[1]) < 0 }; });
+    const all = legs.reduce((n, l) => n + stay + l.go, 0);
+    return (t) => {
+      let u = reduced ? 0 : t % all;
+      for (const l of legs) {
+        if (u < stay) return { gx: l.a[0], gy: l.a[1], flip: l.left, roams: true };
+        u -= stay;
+        if (u < l.go) return { gx: l.a[0] + ((l.b[0] - l.a[0]) * u) / l.go, gy: l.a[1] + ((l.b[1] - l.a[1]) * u) / l.go, flip: l.left, walk: u * STROLL * 8, roams: true };
+        u -= l.go;
+      }
+      return { gx: stops[0][0], gy: stops[0][1], roams: true };
+    };
+  }
+  // The camera of a stage that rolls stands on a short track before the door: still for a while, then
+  // it rolls to the other end of the track, pushed by whoever films.
+  function dolly(st, t) {
+    if (reduced) return { a: 0, roll: 0 };
+    const every = 7400, go = 1300, tt = t + (hash(st.key) % 5000), n = Math.floor(tt / every), u = tt - n * every, dir = n % 2 ? 1 : -1, k = u < go ? smooth(u / go) : 1;
+    return { a: 0.5 * dir * (2 * k - 1), roll: u < go ? dir : 0, walk: k * 8 };
   }
   const CREW = {
-    operator: { role: "Camera operator", pose: "stand", hat: "cap", shirt: "#3b3f46", stands: "a session that has not taken its first step yet" },
-    dp: { role: "Director of photography", pose: "stand", hat: "beret", shirt: "#2c2f38", stands: "what the session last said" },
-    editor: { role: "Editor", pose: "sit", hat: "headset", shirt: "#5b3f6e", stands: "a command that renders or encodes" },
-    technician: { role: "Technician", pose: "stand", hat: "cap", shirt: "#2f5d73", stands: "a command the session runs" },
-    screenwriter: { role: "Screenwriter", pose: "sit", hat: "beret", shirt: "#8a3b2f", stands: "a file the session writes" },
-    supervisor: { role: "Script supervisor", pose: "sit", shirt: "#3f6b4a", stands: "files the session reads or searches" },
-    researcher: { role: "Researcher", pose: "sit", shirt: "#6b5a2f", stands: "a web search or a web page" },
-    ad: { role: "Assistant director", pose: "stand", hat: "headset", prop: "clipboard", shirt: "#2f4a7a", stands: "the session's plan" },
-    second: { role: "Second unit", pose: "stand", hat: "cap", shirt: "#4a4f57", stands: "a part handed to a helper" },
+    operator: { role: "Camera operator", hat: "cap", shirt: "#3b3f46", stands: "a session that has not taken its first step yet" },
+    dp: { role: "Director of photography", hat: "beret", shirt: "#2c2f38", stands: "what the session last said" },
+    editor: { role: "Editor", sit: true, hat: "headset", shirt: "#5b3f6e", stands: "a command that renders or encodes" },
+    technician: { role: "Technician", hat: "cap", shirt: "#2f5d73", stands: "a command the session runs" },
+    screenwriter: { role: "Screenwriter", sit: true, hat: "beret", shirt: "#8a3b2f", stands: "a file the session writes" },
+    supervisor: { role: "Script supervisor", sit: true, shirt: "#3f6b4a", stands: "files the session reads or searches" },
+    researcher: { role: "Researcher", sit: true, shirt: "#6b5a2f", stands: "a web search or a web page" },
+    ad: { role: "Assistant director", hat: "headset", prop: "clipboard", shirt: "#2f4a7a", stands: "the session's plan" },
+    second: { role: "Second unit", hat: "cap", shirt: "#4a4f57", stands: "a part handed to a helper" },
   };
   const LOT = "The lot";
   function add(m) {
     m.name = m.name || nameOf(m.key);
-    m.phase = hash(m.key) % 4000;
+    m.phase = hash(m.key) % 4000; m.seed = hash(m.key) % 100000;
     cast.push(m); castBy.set(m.key, m);
     return m;
   }
@@ -2458,7 +2510,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         ["Stages", T.stages + (counts.length ? ": " + counts.join(", ") : "")], ["Waiting", String(T.waiting)],
         ["Done today", String(T.done)], ["Failed today", String(T.failed)], ["To collect", String(T.collect)]],
       cmd: LIVE ? "fleet status" : "fleet studio",
-      pos: () => ({ gx: 4.65, gy: 6.35, z: 2, pose: "sit" }), under: (g, t, s) => chair(g, s[0], s[1] + 1, "#a3322a") });
+      pos: () => ({ gx: 4.65, gy: 6.35, z: 2, sit: true, does: "director" }), under: (g, t, s) => chair(g, s[0], s[1] + 1, "#a3322a") });
     const lost = (st) => !st.node.reachable && !st.node.pending && !st.node.not_set_up, silent = stagesNow.filter(lost).map((st) => st.node.name);
     const asked = T.stages - T.empty;  // the VPSs there are: one not set up yet is not missing
     add({ key: "lookout", name: "Iris", role: "Lookout", where: "On the water tower", group: LOT, order: 1,
@@ -2469,7 +2521,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       params: [["Looks every", every + " s"], ["Last look", gen ? agoAt(gen) : "not yet"], ["Answering", T.answering + " of " + asked],
         ["This page asks", LIVE ? "every 5 s" : "every 20 s (example)"]],
       cmd: "fleet ping",
-      pos: (t) => ({ gx: 2.3 + 1.2, gy: towerY + 1.2, z: 54, pose: "look", flip: !reduced && Math.floor(t / 7000) % 3 === 2 }) });
+      pos: (t) => ({ gx: 2.3 + 1.2, gy: towerY + 1.2, z: 54, does: "lookout", flip: !reduced && Math.floor(t / 7000) % 3 === 2 }) });
     const errs = stagesNow.filter(lost);
     add({ key: "guard", name: "Sam", role: "Gate guard", where: "The front gate · your private road", group: LOT, order: 2,
       stands: "the road to the VPSs, your Tailscale network",
@@ -2478,7 +2530,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       params: [["Road", "Tailscale, your private network"], ["Reachable", T.answering + " of " + T.stages]]
         .concat(errs.map((st) => [st.node.name, short(st.node.error || "no answer", 90)])),
       cmd: errs.length ? "fleet ping " + errs[0].node.name : null,
-      pos: (t) => ({ gx: G - 3.05, gy: 9.7, pose: courierNear(t) ? "up" : "stand", flip: true }) });
+      pos: (t) => ({ gx: G - 3.05, gy: 9.7, act: courierNear(t) ? "up" : null, does: "guard", flip: true }) });
     const perStage = stagesNow.map((st) => [st, Number(((st.node.status || {}).queue || {}).unpulled) || 0]).filter((x) => x[1] > 0);
     const home = [G - 5.9, 10.3];
     const steps = [];
@@ -2511,7 +2563,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       params: [["To collect", String(T.collect)]].concat(perStage.map(([st, k]) => [st.node.name, plural(k, "film", "films")]))
         .concat([["Collected today", String(T.pulledToday)]]),
       cmd: T.collect ? "fleet pull" : null,
-      pos: (t) => { const v = courierAt(t); return v.moving || (v.step && v.step.stop) ? { gx: v.gx, gy: v.gy, hidden: true } : { gx: G - 4.75, gy: 11.05, flip: true }; } });
+      pos: (t) => { const v = courierAt(t); return v.moving || (v.step && v.step.stop) ? { gx: v.gx, gy: v.gy, hidden: true, roams: true } : { gx: G - 4.75, gy: 11.05, flip: true, does: "courier" }; } });
     const nw = T.newest;
     add({ key: "marquee", name: "The marquee", role: "Now showing", where: "By the red carpet", group: LOT, order: 4, object: "marquee",
       stands: "the newest video finished in the last 24 hours",
@@ -2569,7 +2621,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       pick: (k) => { if (reading.slots[k]) reading.t0 = Date.now() - reading.slots[k].start; },  // pitch this one now
       cmd: "fleet ideas",
       bubble: () => { const r = readNow(); return r && r.k < reading.n && r.into < 2600 ? String(r.k + 1) : null; },
-      pos: () => ({ gx: 3.6, gy: ideasBase + 5.4 }) });
+      pos: () => { const r = readNow(); return { gx: 3.6, gy: ideasBase + 5.4, does: r && r.k < reading.n && r.into < r.slot.ms - 1200 ? "pitching" : "idle" }; } });
     const e = [4.7, ideasBase + 4.9];
     props.push({ gx: e[0], gy: e[1], key: IDEAS, draw: (g) => { const q = P(e[0], e[1]); return easel(g, q[0], q[1], list); } });
   }
@@ -2856,7 +2908,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       quote, params, cmd: "fleet lab",
       look: look(LAB, { shirt: "#f1f4f5", pants: "#2f3a40", prop: "clipboard", vest: "#d9e4e6" }),
       bubble: () => (waiting.length ? String(waiting.length) : null),
-      pos: () => ({ gx: labX + 4.3, gy: LAB_Y1 + 0.9, flip: true }) });
+      pos: () => ({ gx: labX + 4.3, gy: LAB_Y1 + 0.9, flip: true, does: waiting.length ? "calling" : "chief" }) });
   }
   let zepDoor = null, zepHeld = 0, zepFrom = 0;  // its gondola on the lot; how long it waited while you were aboard
   function zepAt(t) {  // drifting to and fro over the lot, clear of the controls in the corners, turning at each end
@@ -2967,14 +3019,29 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const n = Number(bo && !bo.error && bo.today) || 0;
     return n <= 0 ? 0 : Math.min(9, Math.ceil(Math.log10(n + 1) * 1.7));
   }
+  // The queue moves up: every so often the first one gets a ticket and goes in, the others take a step
+  // forward one after the other, and someone new walks up to its end.
+  const QUEUE_EVERY = 13000;
+  function queueAt(B, n, t) {
+    const c = reduced ? 0 : Math.floor(t / QUEUE_EVERY), u = reduced ? QUEUE_EVERY : t - c * QUEUE_EVERY, out = [];
+    const step = (who, pts, wait) => {  // where someone is on the way to their new place
+      const w = route(pts), d = Math.max(0, u - wait) * STROLL, v = u > wait && d < w.len ? w.at(d) : null, end = pts[u <= wait ? 0 : pts.length - 1];
+      return v ? { gx: v.gx, gy: v.gy, walk: d * 8, left: v.left, who, d: v.gx + v.gy, last: w.len - d } : { gx: end[0], gy: end[1], who, d: end[0] + end[1], last: u <= wait ? w.len : 0 };
+    };
+    for (let i = 0; i < n; i++) out.push(step(c + i + 1, i + 1 < n ? [B.spots[i + 1], B.spots[i]] : [B.street, [B.street[0] + 1.2, B.spots[i][1] + 0.5], B.spots[i]], 700 + 260 * i));
+    if (n && u < 6000) {  // round the booth and through the doors
+      const v = step(c, [B.spots[0]].concat(B.wayIn), 300);
+      if (v.last > 0.02) out.push(Object.assign(v, { alpha: Math.min(1, v.last / 0.35) }));
+    }
+    return out;
+  }
   function boxOfficeLive(g, t, Lt) {
     const B = city.box;
     if (!B || !castBy.has(BOXOFFICE)) return [];
     const bo = boxNow(), tt = reduced ? 0 : t, k = clamp01((Lt.dark - 0.15) / 0.25), C = B.board, o = boxG;
     o.clearRect(0, 0, W, H);
     // the queue and the posts of its ropes, the farthest first
-    const n = queueOf(bo), stuffs = [];
-    for (let i = 0; i < n; i++) stuffs.push({ d: B.spots[i][0] + B.spots[i][1], i });
+    const n = queueOf(bo), stuffs = queueAt(B, n, t);
     for (const q of B.posts) stuffs.push({ d: q[0] + q[1], post: q });
     for (const q of B.lamps || []) stuffs.push({ d: q[0] + q[1], lamp: q });
     for (const [i, j] of B.ropes || []) {  // the velvet ropes in short lengths, so each takes its turn between the people
@@ -2994,12 +3061,14 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         px(o, q[0] - 1, top, 3, 3, "#f4efe2"); px(o, q[0] - 2, top + 1, 5, 1, "#f4efe2");
         continue;
       }
-      const [gx, gy] = B.spots[it.i], q = P(gx, gy), sd = "box:" + it.i, h = hash(sd);
-      const shuffle = !reduced && Math.floor((tt + (h % 5000)) / 1300) % 6 === 0;  // now and then someone shifts their weight
+      const q = P(it.gx, it.gy), sd = "box:" + (it.who % 60), h = hash(sd);
       const who = look(sd, { shirt: pick(["#3b82d6", "#2fae66", "#e89a2c", "#9b59d0", "#e0533d", "#1fb5a8", "#d94f8a", "#4a4f57"], h >>> 3),
-        pants: pick(["#2f3a4a", "#3b3328", "#1f2a33", "#4a3f5c"], h >>> 6), pose: shuffle ? "walkB" : h % 5 === 0 ? "look" : "stand" });
-      o.globalAlpha = 0.3; ellipse(o, q[0], q[1], 4, 2, "#0b0c0e"); o.globalAlpha = 1;
-      o.drawImage(personSprite(who, true), q[0] - 4, q[1] - 16);
+        pants: pick(["#2f3a4a", "#3b3328", "#1f2a33", "#4a3f5c"], h >>> 6), shades: h % 3 === 0 });
+      const a = it.walk != null ? { act: "walk", dist: it.walk } : FC.routine(DOES.queue, t, h % 100000);
+      if (it.alpha != null) o.globalAlpha = it.alpha;
+      shadow(o, q[0], q[1]);
+      FC.small(o, q[0], q[1], who, { act: a.act, u: a.u, dist: a.dist, t, seed: h % 100000, flip: it.left != null ? it.left : h % 4 === 0 });
+      o.globalAlpha = 1;
     }
     // the news on the letter board, moving right to left when it is longer than the board
     const tf = { shear: 1, step: true }, news = boxNews(bo), tw = textW(news, tf), a0 = C[0] + 0.25, a1 = C[2] - 0.25, bw = 2 * Math.round(((a1 - a0) * 8) / 2);
@@ -3114,23 +3183,24 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
           ["Queue", (q.inbox || 0) + " waiting, " + (q.running || 0) + " running, " + (q.done || 0) + " done, " + (q.failed || 0) + " failed"],
           ["Paused", s.paused ? "yes" + (s.paused_reason ? ": " + s.paused_reason : "") : "no"],
           ["Schedule", scheduleOf(s) ? scheduleOf(s).summary || "set" : "24/7"]].concat(Number(s.stuck_handovers) ? [["Stuck handovers", String(s.stuck_handovers)]] : []),
-        cmd: "fleet status " + nm, pos: spot(st, 0.85, 1.05, { flip: inward(st) }) });
+        cmd: "fleet status " + nm, pos: spot(st, 0.85, 1.05, { flip: inward(st), does: ss.state === "rolling" ? "rolling" : ss.state === "trouble" ? "worried" : "standby" }) });
     }
     running.forEach((j, k) => {
       const a = (n.activity || {})[j.id] || null, kind = crewKind(a), C = CREW[kind];
-      const sl = [[3.05, 1.35], [1.75, 2.2], [3.4, 2.5]][k % 3], key = st.key + ":crew:" + j.id;
+      const sl = [[3.05, 1.35], [1.75, 2.2], [3.4, 2.5]][k % 3], key = st.key + ":crew:" + j.id, films = k === 0 && /^(operator|dp|second)$/.test(kind);
       const act = activityText(a), stepAt = a && a.mtime ? a.mtime * 1000 : null;
       const said = kind === "dp" ? "“" + short(act, 160) + "”" : kind === "operator" ? "Rolling on " + titled(j) + ". The session hasn't taken a step yet." : sentence(act);
       add({ key, role: C.role, where, group: grp, order: 2 + k,
         stands: "the job " + titled(j) + ", by its latest step: " + C.stands,
         quote: said, look: look(key, { shirt: C.shirt, pants: "#2f2f36", hat: C.hat, hatC: "#1f1f24", prop: C.prop }),
-        params: [["Scene", j.title || "(no title)"], ["Job", j.id], ["Channel", j.channel || "?"], ["Take", take(j)],
-          ["Rolling for", j.started_at ? span(when(j.started_at)) : "?"], ["Now", act || "nothing yet"], ["Step", stepAt ? agoAt(stepAt) : "-"]],
+        params: [["Scene", j.title || "(no title)"]].concat(changeRow(j), [["Job", j.id], ["Channel", j.channel || "?"], ["Take", take(j)],
+          ["Rolling for", j.started_at ? span(when(j.started_at)) : "?"], ["Now", act || "nothing yet"], ["Step", stepAt ? agoAt(stepAt) : "-"]]),
         cmd: "fleet logs " + nm + " " + j.id + " -f",
-        pos: spot(st, sl[0], sl[1], { pose: C.pose, flip: outward(st) }),
-        under: C.pose === "sit" ? (g, t, p) => chair(g, p[0], p[1] + 1, st.color, outward(st)) : null });
+        mark: kind, pos: films ? (t) => { const d = dolly(st, t), q = SG(st, 2.1 + d.a, 1.78); return Object.assign({ gx: q[0], gy: q[1], flip: outward(st), does: kind, moves: true }, d.roll ? { act: "carry", dist: d.walk } : {}); }
+          : spot(st, sl[0], sl[1], { sit: !!C.sit, does: kind, flip: outward(st) }),
+        under: C.sit ? (g, t, p) => chair(g, p[0], p[1] + 1, st.color, outward(st)) : null });
       if (!/^(operator|dp)$/.test(kind)) { const d = SG(st, sl[0] + 0.6, sl[1] - 0.22); props.push({ gx: d[0], gy: d[1], key, draw: (g, t) => deskProp(g, kind, d[0], d[1], t, true) }); }
-      if (k === 0) { const c = SG(st, 2.1, 0.95); props.push({ gx: c[0], gy: c[1], key, draw: (g, t) => { const p = P(c[0], c[1]); camera(g, p[0], p[1], st.edge === "L", t, true); } }); }
+      if (k === 0) props.push({ key, pos: (t) => { const c = SG(st, 2.1 + dolly(st, t).a, 0.95); return { gx: c[0], gy: c[1] }; }, draw: (g, t, v) => { const p = P(v.gx, v.gy); camera(g, p[0], p[1], st.edge === "L", t, true); } });
     });
     if (up || n.pending) {
       const ok = prov ? prov.ok !== false : true;
@@ -3147,8 +3217,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
           ["Credential age", prov.credential_age_days != null ? plural(Number(prov.credential_age_days), "day", "days") : "?"],
           ["Usage limit", lim ? (lim.kind || "limit") + ", resets " + clock(Number(lim.until)) + " (in " + inTime(Number(lim.until) * 1000) + ")" : "none"]] : [["Provider", "no report yet"]],
         cmd: ok ? null : "fleet health",
-        pos: where2 === "set" ? spot(st, 2.1, -0.22, { flip: inward(st) }) : where2 === "trailer" ? spot(st, 6, 1.4, { hidden: true })
-          : spot(st, 4.95, 3.0, { pose: where2 === "chair" ? "sit" : "stand", flip: inward(st) }),
+        pos: where2 === "set" ? spot(st, 2.1, -0.22, { flip: inward(st), does: "star" }) : where2 === "trailer" ? spot(st, 6, 1.4, { hidden: true })
+          : spot(st, 4.95, 3.0, { sit: where2 === "chair", does: where2 === "chair" ? "resting" : "stuck", flip: inward(st) }),
         under: where2 === "chair" ? (g, t, p) => chair(g, p[0], p[1] + 1, "#e3b54b", inward(st)) : null });
     }
     inbox.slice(0, 5).forEach((j, k) => {
@@ -3157,10 +3227,10 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         stands: "a job in the queue: " + titled(j),
         quote: held ? "Holding " + titled(j) + " until the limit resets." : k === 0 ? "Next up: " + titled(j) + "." : "Number " + (k + 1) + " in line with " + titled(j) + ".",
         look: look(key, { shirt: "#3f7cac", pants: "#3b3f46", prop: "script" }),
-        params: [["Script", j.title || "(no title)"], ["Job", j.id], ["Channel", j.channel || "?"], ["In line", (k + 1) + " of " + inbox.length],
-          ["Waiting since", j.submitted_at ? agoAt(when(j.submitted_at)) : "?"]].concat(j.reason ? [["Note", localTimes(j.reason)]] : [])
+        params: [["Script", j.title || "(no title)"]].concat(changeRow(j), [["Job", j.id], ["Channel", j.channel || "?"], ["In line", (k + 1) + " of " + inbox.length],
+          ["Waiting since", j.submitted_at ? agoAt(when(j.submitted_at)) : "?"]]).concat(j.reason ? [["Note", localTimes(j.reason)]] : [])
           .concat(Number(j.limit_waits) ? [["Take", take(j)]] : []),
-        cmd: "fleet jobs " + nm + " --state inbox", pos: spot(st, 4.45, 1.2 + k * 0.55, { flip: outward(st) }) });
+        cmd: "fleet jobs " + nm + " --state inbox", pos: spot(st, 4.45, 1.2 + k * 0.55, { flip: outward(st), does: k ? "line" : "next", load: true }) });
     });
     outgoing.forEach((j, k) => {
       const m = /\bto\s+([A-Za-z0-9._-]+)/i.exec(j.reason || ""), target = m ? stagesNow.find((x) => x.node.name === m[1]) : null;
@@ -3172,7 +3242,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       add({ key, role: "Cart driver", where, group: grp, order: 20 + k,
         stands: "a job you asked to move to another VPS",
         quote: target ? "Taking " + titled(j) + " over to stage " + target.no + " (" + target.node.name + "), like you asked." : "Moving " + titled(j) + ": " + (j.reason || "a handover") + ".",
-        look: look(key, { shirt: "#c0392b", pants: "#2f2f36", hat: "cap", hatC: "#f2efe6", pose: "sit" }),
+        look: look(key, { shirt: "#c0392b", pants: "#2f2f36", hat: "cap", hatC: "#f2efe6" }),
         params: [["Script", j.title || "(no title)"], ["Job", j.id], ["From", nm], ["To", target ? target.node.name : m ? m[1] : "?"]].concat(j.reason ? [["Note", localTimes(j.reason)]] : []),
         cmd: "fleet jobs " + nm + " --state outgoing", cart: sched });
     });
@@ -3182,7 +3252,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       [[1.7, 1.5, "Gaffer"], [2.95, 1.85, "Grip"]].forEach(([a, v, r], k) => add({ key: st.key + ":sleeper:" + k, role: r + ", asleep", where, group: grp, order: 30 + k, zzz: true,
         stands: "the usage limit this stage waits out", quote: "Zzz… wake us at " + (lim ? clock(Number(lim.until)) : "the reset") + ".",
         look: look(st.key + ":sleeper:" + k, { shirt: k ? "#55606b" : "#6b4f3f", pants: "#2f2f36", hat: k ? "cap" : null, hatC: "#3b3f46" }),
-        params: lp, cmd: null, pos: spot(st, a, v, { pose: "sleep", flip: k ? inward(st) : outward(st) }),
+        params: lp, cmd: null, pos: spot(st, a, v, { sit: true, does: "sleeper", flip: k ? inward(st) : outward(st) }),
         under: (g, t, p) => chair(g, p[0], p[1] + 1, "#5b5f63", k ? inward(st) : outward(st)) }));
       const c = SG(st, 3.95, 0.95);
       add({ key: st.key + ":clock", name: "Reset clock", role: "When the limit resets", where, group: grp, order: 32, object: "clock",
@@ -3196,7 +3266,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         stands: "the schedule of " + nm + ": it says when this stage may start a job",
         quote: "We're off duty: " + ss.note + ". Scripts that come in wait at the door. The schedule trumps everything, even the director.",
         look: look(st.key + ":watchman", { shirt: "#34495e", pants: "#2c3e50", hat: "cap", hatC: "#1f2a36" }),
-        params: sp, cmd: "fleet schedule show " + nm, pos: spot(st, 1.6, 1.7, { pose: "sit", flip: outward(st) }),
+        params: sp, cmd: "fleet schedule show " + nm, pos: spot(st, 1.6, 1.7, { sit: true, does: "watchman", flip: outward(st) }),
         under: (g, t, p) => chair(g, p[0], p[1] + 1, "#5b5f63", outward(st)) });
       const c = SG(st, 3.95, 0.95);
       add({ key: st.key + ":back", name: "Back-at sign", role: "When the stage opens again", where, group: grp, order: 32, object: "clock",
@@ -3211,10 +3281,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         look: look(st.key + ":janitor", { shirt: "#6d7075", pants: "#55585d", hat: "cap", hatC: "#3b3f46", prop: "broom" }),
         params: [["Paused", "yes"], ["Reason", s.paused_reason || "none given"], ["Waiting", plural(inbox.length, "job", "jobs")]],
         cmd: "fleet resume " + nm,
-        pos: (t) => {
-          const k = reduced ? 0.3 : (t / 9000) % 2, f = k < 1 ? k : 2 - k, g2 = SG(st, 0.8 + f * 3.2, 1.65);
-          return { gx: g2[0], gy: g2[1], pose: reduced ? "stand" : Math.floor(t / 260) % 2 ? "walkA" : "walkB", flip: (k < 1) === (st.edge === "L") };
-        } });
+        does: "janitor", pos: rounds([0.8, 1.7, 2.6, 3.5, 4.2, 3.1, 2.2, 1.3].map((x) => SG(st, x, 1.65)), 2600) });
     }
     const fault = ss.state === "trouble" ? ss.note : null, stuck = Number(s.stuck_handovers) || 0;
     if (up && (fault || s.reboot_required || stuck)) {
@@ -3226,18 +3293,15 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         look: look(st.key + ":electrician", { shirt: "#3b3f46", vest: "#ff8a2a", pants: "#2f3a4f", hat: "hard", hatC: "#f2c12e", prop: "wrench" }),
         params: [["Problem", what], ["Reboot", s.reboot_required ? "needed" : "not needed"], ["Stuck handovers", String(stuck)], ["Disk", disk]],
         cmd: fault ? "fleet health" : s.reboot_required ? "fleet reboot " + nm : "fleet health",
-        pos: spot(st, 4.2, 0.5, { pose: "up", flip: outward(st) }) });
+        pos: spot(st, 4.2, 0.5, { does: "electrician", flip: outward(st) }) });
     }
+    if (n.not_set_up) siteCast(st, nm, where, grp, n);
     if (!up && !n.pending && !n.not_set_up) {
       add({ key: st.key + ":search", role: "Search party", where, group: grp, order: 1, flashlight: true,
         stands: "a VPS your PC cannot reach", quote: "Can't raise stage " + st.no + ". " + sentence(short(n.error || "No answer", 90)),
         look: look(st.key + ":search", { shirt: "#c46a2a", pants: "#3b3328", hat: "hood", hatC: "#c46a2a", prop: "flashlight" }),
         params: [["VPS", nm], ["Error", n.error || "no answer"], ["Last look", gen ? agoAt(gen) : "?"]], cmd: "fleet ping " + nm,
-        pos: (t) => {
-          const k = reduced ? 1 : t / 5200, g2 = SG(st, 2.5 + 1.9 * Math.cos(k), 1.6 + 0.75 * Math.sin(k));
-          const dx = -Math.sin(k) * (st.edge === "R" ? 1 : -1);
-          return { gx: g2[0], gy: g2[1], pose: reduced ? "stand" : Math.floor(t / 300) % 2 ? "walkA" : "walkB", flip: dx < 0 };
-        } });
+        does: "search", pos: rounds([[4.3, 1.7], [3.4, 2.3], [2.2, 2.4], [0.8, 1.9], [0.7, 1.1], [1.9, 0.8], [3.5, 0.9]].map(([x, v]) => SG(st, x, v)), 1700) });
     }
     if (unpulled) {
       const c = SG(st, 0.32, 0.45);
@@ -3257,6 +3321,52 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         cmd: failed.length ? "fleet logs " + nm + " " + failed[0].id : null,
         at: b, drawObj: (g) => { const p = P(b[0], b[1]); board(g, p[0], p[1], done.length, failed.length); return { x: p[0] - 6, y: p[1] - 17, w: 12, h: 18 }; } });
     }
+  }
+
+  // The building site of a VPS that is not set up: a foreman, two builders, a mixer that turns and a
+  // crane that swings panels over the frame. They all stand for the same thing, and it is not a fault.
+  function siteCast(st, nm, where, grp, n) {
+    const key = st.key + ":builder", vest = { vest: "#ff8a2a", pants: "#3b4a63", hat: "hard", hatC: "#f2c12e", shades: true }, seed = hash(key) % 9000;
+    const how = String(n.error || "").replace(/^not set up yet: /, "");
+    add({ key, role: "Site foreman", where, group: grp, order: 1,
+      stands: "a VPS you have not set up yet", quote: "Stage " + st.no + " isn't built yet, and that's fine if you don't need it. When you have a VPS for it, we'll be quick.",
+      look: look(key, Object.assign({}, vest, { shirt: "#e8e4da", prop: "clipboard" })),
+      params: [["VPS", nm + ", not set up"]].concat(how ? [["To set it up", how]] : []), cmd: "fleet bootstrap " + nm + " --public",
+      pos: spot(st, 1.0, 1.35, { flip: inward(st), does: "chief" }) });
+    const hand = look(key + ":hammer", Object.assign({}, vest, { shirt: "#5b7fa6" })), mate = look(key + ":planks", Object.assign({}, vest, { shirt: "#7a5a8a", hatC: "#f4f1e8" }));
+    const h = SG(st, 3.2, 0.45), run = rounds([[4.2, 2.35], [2.1, 1.1], [2.1, -1.4], [2.1, 1.1]].map(([a, v]) => SG(st, a, v)), 1500);
+    props.push({ key, gx: h[0], gy: h[1], draw: (g, t) => { const p = P(h[0], h[1]), a = FC.routine(["hammer", "hammer", "hammer", "hips", "fix"], t, seed); shadow(g, p[0], p[1]); FC.small(g, p[0], p[1], hand, { act: a.act, u: a.u, t, seed, flip: st.edge === "R" }); return { x: p[0] - 6, y: p[1] - 18, w: 13, h: 19 }; } });
+    props.push({ key, pos: (t) => run(t + seed), draw: (g, t, v) => {  // to the planks and back, with a load on the way in
+      const p = P(v.gx, v.gy), inn = v.walk != null && v.flip === (st.edge === "R");
+      shadow(g, p[0], p[1]);
+      FC.small(g, p[0], p[1], mate, v.walk != null ? { act: inn ? "carry" : "walk", dist: v.walk, t, seed, flip: v.flip, prop: inn ? "box" : undefined, propC: "#c79a62" } : { act: "stand", t, seed, flip: v.flip });
+      return { x: p[0] - 6, y: p[1] - 18, w: 13, h: 19 };
+    } });
+    const m = SG(st, 6.35, 1.0);
+    props.push({ key, gx: m[0], gy: m[1], draw: (g, t) => {  // the mixer
+      const p = P(m[0], m[1]), k = reduced ? 0 : Math.floor(t / 130) % 4;
+      px(g, p[0] - 5, p[1] - 1, 11, 1, "rgba(20,17,13,.22)"); px(g, p[0] - 4, p[1] - 5, 1, 5, "#4a4d52"); px(g, p[0] + 4, p[1] - 5, 1, 5, "#4a4d52"); px(g, p[0] - 5, p[1] - 2, 3, 2, "#1d1c1b");
+      disc(g, p[0], p[1] - 9, 5, "#e07b2e"); disc(g, p[0] - 1, p[1] - 10, 3, "#f2964a"); px(g, p[0] + 3, p[1] - 14, 4, 4, "#c4651f"); px(g, p[0] + 4, p[1] - 13, 2, 2, "#3a3530");
+      const a = (k * Math.PI) / 2 + 0.4; px(g, p[0] + Math.round(Math.cos(a) * 3), p[1] - 9 + Math.round(Math.sin(a) * 3), 2, 1, "#7d3d10"); px(g, p[0] - Math.round(Math.cos(a) * 3), p[1] - 9 - Math.round(Math.sin(a) * 3), 1, 2, "#7d3d10");
+      return { x: p[0] - 6, y: p[1] - 15, w: 13, h: 16 };
+    } });
+    const c = SG(st, 0.55, -SD + 0.5);
+    props.push({ key, gx: SG(st, SW, 0)[0], gy: SG(st, SW, 0)[1], draw: (g, t) => crane(g, t + seed * 7, c) });
+  }
+  function crane(g, t, at) {  // a tower crane: it swings, lets down its hook, picks a panel up and swings back
+    const top = 82, all = 17000, u = reduced ? 0.3 : (t % all) / all, swing = (a, b, k) => a + (b - a) * smooth(k), A = 0.35, B2 = 1.75;
+    const ang = u < 0.3 ? A : u < 0.5 ? swing(A, B2, (u - 0.3) / 0.2) : u < 0.8 ? B2 : swing(B2, A, (u - 0.8) / 0.2);
+    const low = (k) => Math.sin(Math.PI * clamp01(k)), drop = u < 0.3 ? low(u / 0.3) : u > 0.5 && u < 0.8 ? low((u - 0.5) / 0.3) : 0, load = u > 0.15 && u < 0.65;
+    const b = P(at[0], at[1]), y0 = b[1] - top, tip = (r, z) => P(at[0] + Math.cos(ang) * r, at[1] + Math.sin(ang) * r, z), col = "#f2c12e", dk = "#b98d16";
+    for (let z = 0; z < top; z += 4) { px(g, b[0] - 2, b[1] - z - 3, 1, 4, col); px(g, b[0] + 2, b[1] - z - 3, 1, 4, dk); line(g, b[0] - 1, b[1] - z, b[0] + 1, b[1] - z - 3, dk); }
+    const e = tip(6.2, top), r = tip(-2.4, top), p = tip(4.4, top), cab = [b[0], y0];
+    line(g, r[0], r[1], e[0], e[1], col); line(g, r[0], r[1] - 1, e[0], e[1] - 1, dk);
+    line(g, cab[0], y0 - 10, e[0], e[1] - 2, "#6b6f75"); line(g, cab[0], y0 - 10, r[0], r[1] - 2, "#6b6f75"); px(g, cab[0], y0 - 10, 1, 10, col);
+    px(g, r[0] - 2, r[1], 5, 4, "#7d8187"); px(g, cab[0] - 2, y0, 6, 5, col); px(g, cab[0], y0 + 1, 3, 2, "#9fd3e6");
+    const len = Math.round(12 + drop * 34); px(g, p[0], p[1], 1, len, "#3a3d42"); px(g, p[0] - 1, p[1] + len, 3, 2, "#d6402f");
+    if (load) { px(g, p[0] - 6, p[1] + len + 4, 13, 7, "#d9cdb8"); px(g, p[0] - 6, p[1] + len + 4, 13, 1, "#efe6d4"); line(g, p[0], p[1] + len + 1, p[0] - 5, p[1] + len + 4, "#3a3d42"); line(g, p[0], p[1] + len + 1, p[0] + 5, p[1] + len + 4, "#3a3d42"); }
+    if (LIGHT && LIGHT.dark > 0.2 && (reduced || Math.floor(t / 800) % 2)) overlayQ.push((g2) => px(g2, cab[0], y0 - 11, 1, 1, "#ff4b3a"));
+    return null;
   }
 
   // What already stands on the plaza, as boxes of pixels [x0, y0, x1, y1], so that new things find room.
@@ -3289,11 +3399,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   }
   function scenery() {
     occupied = [];
+    props.push({ gx: 3, gy: 3, draw: (g, t) => { const p = P(3, 3, 31); px(g, p[0], p[1] - 13, 1, 13, "#4a4540"); px(g, p[0], p[1] - 14, 1, 1, "#e3b54b"); flag(g, p[0], p[1] - 13, 9, 5, TEAL, "#f2efe6", t); } });
     for (let d = 22; d < 2 * G - 11; d += 4.4) {
       if (Math.abs(d - (G + 8)) < 5) continue;
       for (const sgn of [-1, 1]) {
         const gx = (d + sgn * 2.75) / 2, gy = (d - sgn * 2.75) / 2, h = 21 + (hash([d, sgn].join()) % 6);
-        props.push({ gx, gy, draw: (g) => { const p = P(gx, gy); palm(g, p[0], p[1], h, sgn < 0); } });
+        props.push({ gx, gy, draw: (g, t) => { const p = P(gx, gy); palm(g, p[0], p[1], h, sgn < 0, t); } });
         const p = P(gx, gy); keep(p[0], p[1], 18, h + 8);
       }
     }
@@ -3315,14 +3426,44 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       const at = lawnSpot(G - 9.5, G - 3.5, 20, 32, -1);
       if (at) { const q = P(at[0], at[1]); keep(q[0], q[1], 20, 32); props.push({ gx: at[0], gy: at[1], draw: (g, t) => holidayTree(g, t, at[0], at[1]) }); }
     }
+    props.push({ gx: fc, gy: fc, draw: (g, t) => fountain(g, t, fp[0], fp[1]) });
+    props.push({ gx: 7.5, gy: 1.5, draw: (g, t) => wardrobe(g, t) });
     props.push({ gx: G - 3.4, gy: G - 3.4, key: "marquee", draw: (g, t) => marquee(g, t) });
     props.push({ gx: G - 1.2, gy: 9.6, draw: (g) => gateFront(g) });
     props.push({ key: "courier", pos: (t) => courierAt(t), draw: (g, t, v) => {
-      vehicle(g, v.gx, v.gy, v.dir, "van", "#f4f1e8");
+      const p = P(v.gx, v.gy), a = g.globalAlpha; g.globalAlpha = 0.18 * a; ellipse(g, p[0], p[1] + 1, 15, 6, "#14110d"); g.globalAlpha = a;
+      vehicle(g, v.gx, v.gy, v.dir, "van", "#f4f1e8", (v.dist || 0) * 6);
       const s = P(v.gx, v.gy);
       if (v.step && v.step.stop) overlayQ.push((g2) => bubble(g2, s[0], s[1] - 24, "!"));
       return { x: s[0] - 15, y: s[1] - 22, w: 30, h: 26 };
     } });
+  }
+  // The fountain: a jet that breaks into drops, a curtain of water off the rim of its bowl, and rings
+  // spreading in the basin. Under snow it is frozen, with icicles on the rim.
+  function fountain(g, t, x, y) {
+    if (lights.basin) g.drawImage(lights.basin, x - 24, y - 24);
+    const rim = y - 13, pool = y - 4;
+    if (DR.snow) { for (let i = -5; i <= 5; i += 2) px(g, x + i, rim + 2 - Math.floor(Math.abs(i) / 3), 1, 2 + (Math.abs(i * 7) % 3), "#eaf5fb"); px(g, x - 1, rim - 3, 3, 3, "#eaf5fb"); px(g, x, rim - 5, 1, 2, "#ffffff"); return; }
+    if (reduced) { px(g, x, rim - 7, 1, 7, "#e2f4ff"); return; }
+    for (let i = 0; i < 3; i++) {  // rings in the basin
+      const k = (t / 1700 + i / 3) % 1, rx = 5 + 9 * k, ry = rx / 2;
+      g.globalAlpha = 0.55 * (1 - k);
+      for (let a = 0; a < 6.28; a += 0.32) px(g, x + Math.round(Math.cos(a) * rx), pool + Math.round(Math.sin(a) * ry), 1, 1, "#bfe3f5");
+    }
+    g.globalAlpha = 0.85;
+    for (let i = 0; i < 9; i++) {  // the curtain off the rim, the near side only
+      const a = (i / 8) * Math.PI, sx = x + Math.round(Math.cos(a) * 6), sy = rim + Math.round(Math.sin(a) * 2.6), len = pool + Math.round(Math.sin(a) * 3) - sy;
+      for (let q = Math.floor(t / 38 + i * 5) % 6; q < len; q += 6) px(g, sx, sy + q, 1, Math.min(3, len - q), i % 2 ? "#d3edfb" : "#a9d5ee");
+    }
+    const hh = 8 + Math.round(1.6 * Math.sin(t / 640) + 0.8 * Math.sin(t / 211)), blow = wind(t, x);
+    g.globalAlpha = 0.95;
+    for (let i = 0; i < hh; i++) px(g, x + ((Math.floor(t / 70) + i) % 5 === 0 ? 1 : 0), rim - i, i < hh - 3 ? 2 : 1, 1, (i + Math.floor(t / 90)) % 3 ? "#e2f4ff" : "#ffffff");
+    for (let i = 0; i < 18; i++) {  // drops, out in every direction and down
+      const k = (t / 880 + (i * 0.618) % 1) % 1, a = i * 2.4, rr = 7 + (i % 4) * 1.6, top = rim - hh, ex = x + Math.cos(a) * rr + blow * 3, ey = pool + Math.sin(a) * rr * 0.5;
+      px(g, Math.round(x + (ex - x) * k), Math.round(top - 3 * Math.sin(Math.PI * Math.min(1, k * 2)) + (ey - top) * k * k), 1, 1, i % 3 ? "#e2f4ff" : "#ffffff");
+      if (k > 0.94) px(g, Math.round(ex) - 1, Math.round(ey), 3, 1, "#ffffff");
+    }
+    g.globalAlpha = 1;
   }
   function marquee(g, t) {
     const p = P(G - 3.4, G - 3.4), bw = 50, bh = 21, bx = p[0] - 25, by = p[1] - 40;
@@ -3748,6 +3889,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   const WALKERS = Array.from({ length: 16 }, (_, i) => look("walker" + i, {
     shirt: pick(["#c0392b", "#2e86c1", "#e3b54b", "#27ae60", "#8e44ad", "#ecf0f1", "#34495e", "#d35400", "#e27fa0", "#5b8c85"], i * 7 + 3),
     pants: pick(["#2f2f36", "#3b4f6b", "#5a4a3a", "#2a2a30", "#6b6f75"], i), hat: i % 5 === 0 ? "cap" : null, hatC: pick(["#3b3f46", "#c0392b", "#2e86c1"], i) }));
+  const SUNNY = WALKERS.map((o) => Object.assign({}, o, { shades: true }));
   function roads() {
     const key = W + ":" + G + ":" + OY;
     if (key === roadKey) return;
@@ -3757,7 +3899,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     walks = [route([[G + 0.7, f], [G + 0.7, G + 0.7], [f, G + 0.7]]), route([[f, G + 0.7], [G + 0.7, G + 0.7], [G + 0.7, f]]),
       route([[G + 4.85, f], [G + 4.85, G + 4.85], [f, G + 4.85]]), route([[f, G + 4.85], [G + 4.85, G + 4.85], [G + 4.85, f]])];
   }
-  function minAt(tp) { return lapse ? ((lapse.from + ((tp - lapse.at) / 1000) * 24) % 1440 + 1440) % 1440 : nowMin(); }
+  function minAt(tp) { return lapse ? ((lapse.from + ((tp - DAY0 - lapse.at) / 1000) * 24) % 1440 + 1440) % 1440 : nowMin(); }
   function strollers(min) {
     const h = min / 60, bump = (c, w, a) => a * Math.exp(-(((h - c) / w) ** 2));
     return Math.min(0.85, 0.04 + bump(12.5, 4.2, 0.6) + bump(18.5, 2.4, 0.3) + bump(22, 1.5, 0.1));
@@ -3767,7 +3909,9 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     for (let n = n0; n <= n1; n++) {
       const h = hash(seed + ":" + n), born = n * o.slot + (h % o.jit), dist = (t - born) * o.speed;
       if (dist < 0 || dist > rt.len || (h >>> 8) / 16777216 > dens(minAt(born))) continue;
-      out.push([rt.at(dist), h]);
+      const at = rt.at(dist);
+      at.dist = dist;
+      out.push([at, h]);
     }
   }
   function passersBy(t, items) {
@@ -3781,14 +3925,165 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     }
     const people = [];
     walks.forEach((rt, i) => slots(tt, rt, WALK, "walk" + i, strollers, people));
-    for (const [v, h] of people) items.push({ d: v.gx + v.gy, walker: { v, look: WALKERS[(h >>> 4) % WALKERS.length], ph: h % 997 } });
+    const sunny = LIGHT && LIGHT.dark < 0.3 && WX.cloud < 0.55 && WX.rain < 0.1;  // on a sunny day most of them wear sunglasses
+    for (const [v, h] of people) {
+      const k = (h >>> 4) % WALKERS.length, r = (h >>> 9) % 20;
+      items.push({ d: v.gx + v.gy, walker: { v, look: sunny && h % 3 ? SUNNY[k] : WALKERS[k], ph: h % 997, dog: r === 0, prop: r < 3 ? "coffee" : r < 5 ? "phone" : r === 5 ? "box" : undefined } });
+    }
+  }
+  // ---------------------------------------------------------------- extras in costume, and small life
+  // Like the passers-by, none of them stands for anything in the fleet: the clock alone says where
+  // they are, and the hour, the season and the weather decide how many turn up.
+  // The extras come out of the wardrobe tent beside the bungalow, stroll down the promenade and
+  // round the fountain, pose on the red carpet and walk back.
+  const COSTUMES = [
+    { hat: "astro", shirt: "#e9edf1", pants: "#d3dae0", shoes: "#8d969e", trim: "#d6402f", gloves: "#b9c2ca" },
+    { hat: "helmet", hatC: "#aab4bd", shirt: "#9aa6b0", pants: "#7d8892", shoes: "#5b646c", belt: "#6b4a2c", shades: true },
+    { hat: "pirate", beard: true, shirt: "#e9e2d0", vest: "#7a2f2a", pants: "#2f2a26", belt: "#d8a531", shades: true },
+    { hat: "wizard", hatC: "#4a3a9a", coat: "#4a3a9a", beard: true, hair: "#e6e6ea", shirt: "#4a3a9a", trim: "#f2c12e", shades: true },
+    { hat: "crown", coat: "#a3283a", shirt: "#f2ecdc", trim: "#e3b54b", pants: "#5a2030", style: "long", shades: true },
+    { hat: "chef", shirt: "#f4f4f0", buttons: "#8b8f94", pants: "#3b3f46", shades: true, prop: "book" },
+    { hat: "cowboy", hatC: "#8a5a32", shirt: "#b5533a", vest: "#5a3a22", pants: "#3b4f6b", scarf: "#d6402f", shades: true },
+    { hat: "hood", hatC: "#1f2f45", shirt: "#1f2f45", pants: "#1f2f45", shoes: "#e3b54b", trim: "#2fb5a5", goggles: "#3fd0e0" },
+    { hat: "captain", shirt: "#1f3560", buttons: "#e3b54b", pants: "#1f3560", shades: true },
+    { hat: "beret", hatC: "#c0392b", shirt: "#f2f2ee", trim: "#2b2b33", pants: "#2b2b33", scarf: "#c0392b", shades: true, prop: "balloon", propC: "#e0533d" },
+  ].map((o, i) => look("costume" + i, o));
+  const SANTA = look("santa", { hat: "santa", coat: "#c0392b", shirt: "#c0392b", pants: "#c0392b", beard: true, hair: "#f4f4f0", trim: "#f4f4f0", shoes: "#2b2522", belt: "#2b2522", shades: true, prop: "box", propC: "#2f8f4a" });
+  const EXTRA = { slot: 8200, jit: 3600, speed: 1.35 / 1000, pose: 5200 };
+  let parade = null;
+  function extrasWay() {  // from the tent down one side of the promenade to the carpet, and back up the other
+    if (parade && parade.G === G) return parade;
+    const f = (G + 8) / 2, c = G - 5.1, side = (d, o) => [(d + o) / 2, (d - o) / 2];
+    const out = [[7.45, 2.7], [7.1, 6.2], [8.4, 7.9], side(20, 0.8), side(2 * f - 5.2, 0.8), side(2 * f - 1.6, 4.7), side(2 * f + 1.6, 4.7), side(2 * f + 5.2, 0.7), [c + 0.35, c - 0.35]];
+    const back = [[c + 0.35, c - 0.35], side(2 * f + 5.2, -0.7), side(2 * f + 1.6, -4.7), side(2 * f - 1.6, -4.7), side(2 * f - 5.2, -0.8), side(20, -0.8), [8.0, 8.6], [7.0, 6.4], [7.3, 2.7]];
+    return (parade = { G, out: route(out), back: route(back) });
+  }
+  function extrasOut(min) { const h = min / 60, bump = (c, w, a) => a * Math.exp(-(((h - c) / w) ** 2)); return Math.min(0.8, 0.03 + bump(12, 3.8, 0.62) + bump(18, 2.6, 0.5)); }
+  function extras(t, items) {
+    const w = extrasWay(), tt = reduced ? 3.61e6 : t, go = w.out.len / EXTRA.speed, home = w.back.len / EXTRA.speed, all = go + EXTRA.pose + home, wet = LIGHT && LIGHT.wx && (LIGHT.wx.rain > 0.25 || LIGHT.wx.snow > 0.45);
+    for (let n = Math.floor((tt - all - EXTRA.jit) / EXTRA.slot); n <= Math.floor(tt / EXTRA.slot); n++) {
+      const h = hash("extra:" + n), born = n * EXTRA.slot + (h % EXTRA.jit), u = tt - born;
+      if (u < 0 || u > all || (h >>> 8) / 16777216 > extrasOut(minAt(born))) continue;
+      const posing = u >= go && u < go + EXTRA.pose, d = u < go ? u * EXTRA.speed : posing ? w.out.len : (u - go - EXTRA.pose) * EXTRA.speed, v = (u < go + EXTRA.pose ? w.out : w.back).at(d);
+      const who = DR.holiday && h % 6 === 0 ? SANTA : COSTUMES[(h >>> 5) % COSTUMES.length], ph = h % 997, end = Math.min(u, all - u), left = v.left;
+      const one = (gx, gy, L, seed) => items.push({ d: gx + gy, draw: (g) => {
+        const s = P(gx, gy), a = posing ? FC.routine(["wave", "bow", "cheer", "hips", "dance"], t, seed) : { act: "walk", dist: d * 8 };
+        g.globalAlpha = clamp01(end / 450);
+        shadow(g, s[0], s[1]);
+        FC.small(g, s[0], s[1], L, { act: a.act, u: a.u, dist: a.dist, t, seed, flip: posing ? seed % 2 === 0 : left });
+        if (wet && !posing) umbrella(g, s[0], s[1] - 17, UMB[seed % UMB.length]);
+        g.globalAlpha = 1;
+      } });
+      one(v.gx, v.gy, who, ph);
+      if (h % 5 === 0) one(v.gx + (left ? 0.35 : -0.35), v.gy + (left ? 0.35 : -0.35), COSTUMES[(h >>> 13) % COSTUMES.length], ph + 31);  // two of them together
+      if (posing && !reduced) {  // the photographers' flashes
+        const f = hash(n + ":" + Math.floor(t / 170));
+        if (f % 5 === 0) { const q = SG({ edge: "R", base: 0 }, v.gx + (f % 2 ? 1.5 : -1.2), v.gy - SD + (f % 3 ? 1.3 : -1.4)), z = P(q[0], q[1], 7 + (f % 5)); overlayQ.push((g) => { g.fillStyle = "#ffffff"; g.fillRect(z[0] - 1, z[1], 3, 1); g.fillRect(z[0], z[1] - 1, 1, 3); }); }
+      }
+    }
+  }
+  // The wardrobe tent: a striped cloth roof over a rail of costumes.
+  function wardrobe(g, t) {
+    const x0 = 6.7, x1 = 8.3, y0 = 0.7, y1 = 2.3, z = 15, blow = Math.round(wind(t, P(x1, y1)[0]) * 1.4);
+    poly(g, [P(x0, y1), P(x1, y1), P(x1, y1, z), P(x0, y1, z)], "#3a2f4a"); poly(g, [P(x1, y0), P(x1, y1), P(x1, y1, z), P(x1, y0, z)], "#e6ddec");
+    for (let i = 0; i < 4; i++) { const a = y0 + (i * 2 + 1) * 0.2; poly(g, [P(x1, a), P(x1, a + 0.2), P(x1, a + 0.2, z), P(x1, a, z)], "#8a5fa8"); }
+    ["#c0392b", "#e9edf1", "#4a3a9a", "#e3b54b", "#2f7f7a", "#b5533a"].forEach((c, i) => { const p = P(x0 + 0.25 + i * 0.2, y1, 11); px(g, p[0], p[1], 2, 6 + (i % 3), c); });  // the costumes on their rail
+    seg(g, P(x0 + 0.1, y1, 11.5), P(x1 - 0.1, y1, 11.5), "#cfc7b6");
+    const top = P((x0 + x1) / 2, (y0 + y1) / 2, z + 9), e = 0.18;
+    const cloth = (a, b, c) => poly(g, [a, b, top], snowy(c, 0.8));
+    for (let i = 0; i < 6; i++) { const a = x0 - e + ((x1 - x0 + 2 * e) * i) / 6, b = x0 - e + ((x1 - x0 + 2 * e) * (i + 1)) / 6; cloth(P(a, y1 + e, z), P(b, y1 + e, z), i % 2 ? "#f4eef8" : "#9a6bb8"); }
+    for (let i = 0; i < 6; i++) { const a = y1 + e - ((y1 - y0 + 2 * e) * i) / 6, b = y1 + e - ((y1 - y0 + 2 * e) * (i + 1)) / 6; cloth(P(x1 + e, a, z), P(x1 + e, b, z), i % 2 ? "#ddd2e6" : "#7f5599"); }
+    for (let i = 0; i < 8; i++) { const p = P(x0 - e + ((x1 - x0 + 2 * e) * (i + 0.5)) / 8, y1 + e, z); px(g, p[0] - 1, p[1], 2, 2 + ((i + blow + 8) % 2), i % 2 ? "#f4eef8" : "#9a6bb8"); }  // its scalloped edge stirs
+    px(g, top[0], top[1] - 4, 1, 4, "#4a4540"); flag(g, top[0], top[1] - 5, 5, 3, "#e3b54b", null, t);
+  }
+  // Pigeons peck about by the fountain, take off together now and then, wheel over the lawn and land
+  // again. A cat goes from one nap to the next. Butterflies come with the flowers, fireflies on summer
+  // nights, leaves blow over in autumn.
+  const FLOCK = 41000, ALOFT = 7600;
+  function smallLife(t, items) {
+    const tt = reduced ? 1000 : t, w = (LIGHT && LIGHT.wx) || {}, dark = LIGHT ? LIGHT.dark : 0, calm = (w.rain || 0) < 0.2 && (w.snow || 0) < 0.3, f = (G + 8) / 2;
+    if (dark < 0.55 && calm) {
+      const spot = (n, i) => { const h = hash("pigeon:" + n + ":" + i), a = (h % 628) / 100, r = 2.5 + ((h >>> 10) % 100) / 70; return [f + Math.cos(a) * r, f + Math.sin(a) * r]; };
+      const n = Math.floor(tt / FLOCK), u = tt - n * FLOCK, off = FLOCK - ALOFT;
+      for (let i = 0; i < 7; i++) {
+        const A = spot(n, i), late = (hash("late" + n + i) % 700), k = clamp01((u - off - late) / (ALOFT - 900)), coat = i % 3 === 0 ? "#d9d6d0" : i % 3 === 1 ? "#8a92a0" : "#6d7482";
+        const hop = (m) => { const h = hash("hop:" + n + ":" + i + ":" + m); return [A[0] + ((h % 100) - 50) / 110, A[1] + (((h >>> 8) % 100) - 50) / 110]; };
+        const m = Math.floor((u + i * 370) / 2300), e = smooth((((u + i * 370) % 2300)) / 420), a = hop(m - 1), b = hop(m), g0 = [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e];
+        if (k <= 0 || reduced) { items.push({ d: g0[0] + g0[1], draw: (g) => { const s = P(g0[0], g0[1]); px(g, s[0] - 1, s[1], 3, 1, "rgba(20,17,13,.2)"); FC.pigeon(g, s[0], s[1], t, { seed: i * 991, coat, flip: b[0] - a[0] - (b[1] - a[1]) < 0 }); } }); continue; }
+        const B2 = (() => { const h = hash("hop:" + (n + 1) + ":" + i + ":-1"), S0 = spot(n + 1, i); return [S0[0] + ((h % 100) - 50) / 110, S0[1] + (((h >>> 8) % 100) - 50) / 110]; })();
+        const q = smooth(k), ang = -Math.PI / 2 + q * Math.PI * 4 + i * 0.22, rr = Math.sin(Math.PI * k) * (3.6 + i * 0.25), gx = g0[0] + (B2[0] - g0[0]) * q + Math.cos(ang) * rr, gy = g0[1] + (B2[1] - g0[1]) * q + Math.sin(ang) * rr, z = Math.sin(Math.PI * k) * (30 + (i % 3) * 5);
+        const sx = P(gx, gy)[0], vx = Math.sin(ang) + Math.cos(ang);  // which way it flies on the screen
+        items.push({ d: gx + gy + z / 6, draw: (g) => { const s = P(gx, gy); px(g, s[0] - 1, s[1], 3, 1, "rgba(20,17,13,.14)"); FC.pigeon(g, sx, Math.round(s[1] - z), t, { seed: i * 991, coat, fly: true, flip: vx > 0 }); } });
+      }
+    }
+    const c = catWay(tt);
+    items.push({ d: c.gx + c.gy, draw: (g) => { const s = P(c.gx, c.gy, c.z || 0); px(g, s[0] - 3, s[1], 7, 1, "rgba(20,17,13,.2)"); FC.cat(g, s[0], s[1], t, { act: c.walk != null ? "walk" : c.n % 2 ? "sit" : "nap", coat: "#3a3f47", shades: true, dist: c.walk, flip: c.flip }); } });
+    if ((DR.season === "spring" || DR.season === "summer") && dark < 0.3 && calm && !reduced) {
+      const cols = ["#f4d35e", "#ffffff", "#ff9ec0", "#8fd0ff", "#ffb35c"];
+      for (let i = 0; i < 7; i++) {
+        const side = i % 2 ? 1 : -1, cx = G - 3.2 + side * 2.6 - (i > 3 ? 4 + side : 0), cy = G - 3.2 - side * 2.6 - (i > 3 ? 4 - side * 2 : 0), k = tt / 1000 + i * 9.7;
+        const gx = cx + Math.sin(k * 0.61) * 1.5 + Math.sin(k * 1.7) * 0.3, gy = cy + Math.cos(k * 0.47) * 1.5, z = 7 + Math.sin(k * 1.9) * 4 + Math.sin(k * 5.3) * 1.5;
+        items.push({ d: gx + gy + 1, draw: (g) => { const s = P(gx, gy); FC.butterfly(g, s[0], Math.round(s[1] - z), t + i * 57, cols[i % cols.length]); } });
+      }
+    }
+    if (DR.season === "summer" && dark > 0.5 && calm && !reduced) overlayQ.push((g) => {
+      g.save(); g.globalCompositeOperation = "lighter";
+      for (let i = 0; i < 16; i++) {
+        const k = tt / 1000 + i * 13.1, a = hash("fly" + i), gx = 11 + (a % 100) / 100 * (G - 13) + Math.sin(k * 0.5) * 0.8, gy = 11 + ((a >>> 8) % 100) / 100 * (G - 13) + Math.cos(k * 0.41) * 0.8, on = Math.max(0, Math.sin(k * 1.7)) ** 3, s = P(gx, gy);
+        const y = Math.round(s[1] - 6 - Math.sin(k * 0.9) * 4);
+        g.globalAlpha = on; g.fillStyle = "#d8ff7a"; g.fillRect(s[0], y, 1, 1); g.globalAlpha = 0.22 * on; g.fillRect(s[0] - 1, y - 1, 3, 3);
+      }
+      g.restore();
+    });
+    if (DR.season === "autumn" && !reduced) for (let i = 0; i < 16; i++) {  // leaves on the wind
+      const h = hash("leaf" + i), per = 9000 + (h % 5000), k = ((tt + (h >>> 7) % per) % per) / per, n = Math.floor((tt + (h >>> 7) % per) / per), h2 = hash("leaf" + i + ":" + n);
+      const x = (h2 % W) + k * 90 + Math.sin(k * 14 + i) * 5, y = TOWN() + ((h2 >>> 9) % Math.max(1, H - TOWN() - 30)) + k * 46, c = ["#d1763a", "#e9a84b", "#b4512b", "#c48f2e"][i % 4];
+      items.push({ d: 999, draw: (g) => { g.globalAlpha = Math.min(1, k * 8, (1 - k) * 8); px(g, x, y, Math.floor(t / 160 + i) % 2 ? 2 : 1, 1, c); g.globalAlpha = 1; } });
+    }
+  }
+  const CAT = rounds([[5.35, 6.75], [6.35, 6.6], [6.3, 4.4], [6.35, 6.6]].map((p) => p), 15000);
+  function catWay(t) {
+    const v = CAT(t), all = Math.floor(t / 1000);
+    v.z = v.gx < 5.75 ? 2 : 0; v.n = v.gy < 5 ? 0 : v.gx < 5.8 ? 2 : 1 + (all < 0 ? 1 : 0);
+    return v;
+  }
+  // The shadows of the clouds slide over the town and the lot while the sun is out.
+  let shadeC = null;
+  function cloudShade(g, t, Lt) {
+    const oc = (Lt.wx && Lt.wx.cloud) || 0, k = clamp01(1 - Lt.dark * 3) * (0.5 + 0.5 * smooth(oc / 0.3)) * (1 - smooth((oc - 0.55) / 0.3)) * (1 - clamp01(((Lt.wx && Lt.wx.fog) || 0) * 3));
+    if (k < 0.05 || reduced) return;
+    if (!shadeC) {
+      shadeC = [0, 1, 2].map((i) => {
+        const w = 150 + i * 34, h = 46 + i * 8, [c, q] = mk(w, h), r = rng(hash("shade" + i));
+        for (let j = 0; j < 7; j++) ellipse(q, w * (0.24 + r() * 0.52), h * (0.32 + r() * 0.36), w * (0.12 + r() * 0.12), h * (0.2 + r() * 0.12), "#1b2a44");
+        return c;
+      });
+    }
+    g.save(); g.beginPath(); g.rect(0, TOWN(), W, H - TOWN()); g.clip();
+    g.globalAlpha = 0.1 * k;
+    for (let i = 0; i < 5; i++) {
+      const c = shadeC[i % 3], sp = 0.0052 + (i % 3) * 0.0011, x = ((i * 197 + t * sp) % (W + 260)) - 200, y = TOWN() + ((i * 0.37) % 1) * (H - TOWN() - 30);
+      g.drawImage(c, Math.round(x), Math.round(y));
+    }
+    g.restore();
+  }
+  function shadow(g, x, y) {  // what keeps someone on the ground
+    const a = g.globalAlpha;
+    g.globalAlpha = 0.2 * a; px(g, x - 3, y, 7, 1, "#14110d"); px(g, x - 2, y - 1, 5, 3, "#14110d"); g.globalAlpha = a;
   }
   function drawWalker(g, t, w) {
-    const v = w.v, s = P(v.gx, v.gy), pose = reduced ? "stand" : Math.floor((t + w.ph) / 280) % 2 ? "walkA" : "walkB";
-    g.drawImage(personSprite(Object.assign({}, w.look, { pose }), v.dir === "y+" || v.dir === "x-"), s[0] - 4, s[1] - 15);
-    const wx = LIGHT && LIGHT.wx;
-    if (wx && (wx.rain > 0.25 || wx.snow > 0.45) && w.ph % 10 < 7) umbrella(g, s[0], s[1] - 16, UMB[w.ph % UMB.length]);
+    const v = w.v, s = P(v.gx, v.gy), left = v.left, wet = LIGHT && LIGHT.wx && (LIGHT.wx.rain > 0.25 || LIGHT.wx.snow > 0.45);
+    shadow(g, s[0], s[1]);
+    if (w.dog) {  // a dog on its lead, a few steps ahead
+      const q = [s[0] + (left ? -11 : 11), s[1] + (v.dir === "x+" || v.dir === "y+" ? 5 : -5)];
+      line(g, s[0] + (left ? -3 : 3), s[1] - 6, q[0] + (left ? 1 : -1), q[1] - 3, "#5a4a3a");
+      px(g, q[0] - 3, q[1], 7, 1, "rgba(20,17,13,.2)");
+      FC.dog(g, q[0], q[1], t, { dist: v.dist * 8, flip: left, coat: DOGS[w.ph % DOGS.length][0], dark: DOGS[w.ph % DOGS.length][1] });
+    }
+    FC.small(g, s[0], s[1], w.look, { act: "walk", t, seed: w.ph, dist: v.dist * 8, flip: left, prop: wet || w.dog ? undefined : w.prop });
+    if (wet && w.ph % 10 < 7) umbrella(g, s[0], s[1] - 16, UMB[w.ph % UMB.length]);
   }
+  const DOGS = [["#c8935a", "#7a5230"], ["#f1ece2", "#b9ab96"], ["#3b3430", "#1f1b18"], ["#a8693c", "#5e3a20"], ["#d9c7a4", "#8d7448"]];
   const UMB = ["#c0392b", "#2e86c1", "#27ae60", "#f1c40f", "#8e44ad", "#2b2b33", "#e67e22"];
   function umbrella(g, x, y, c) {
     px(g, x - 1, y - 3, 3, 1, c); px(g, x - 3, y - 2, 7, 1, c); px(g, x - 4, y - 1, 9, 1, shade(c, -0.15));
@@ -3799,7 +4094,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const v = c.v, ax = v.dir[0] === "x", fwd = v.dir[1] === "+" ? 1 : -1, kind = c.kind, col = c.col;
     const Ln = kind === "bus" ? 1.35 : kind === "truck" ? 0.95 : kind === "van" ? 0.7 : 0.62, Wd = kind === "bus" ? 0.42 : 0.33;
     const b = ax ? [v.gx - Ln, v.gy - Wd, v.gx + Ln, v.gy + Wd] : [v.gx - Wd, v.gy - Ln, v.gx + Wd, v.gy + Ln];
-    for (const s of [-0.62, 0.62]) { const q = ax ? P(v.gx + s * Ln, b[3], 0) : P(b[2], v.gy + s * Ln, 0); px(g, q[0] - 1, q[1] - 2, 2, 2, "#1d1c1b"); }
+    g.globalAlpha = 0.2; poly(g, [P(b[0], b[1]), P(b[2], b[1]), P(b[2], b[3]), P(b[0], b[3])].map((q) => [q[0] + 1, q[1] + 1]), "#14110d"); g.globalAlpha = 1;
+    for (const s of [-0.62, 0.62]) { const q = ax ? P(v.gx + s * Ln, b[3], 0) : P(b[2], v.gy + s * Ln, 0), n = Math.floor(v.dist * 6) % 4; px(g, q[0] - 1, q[1] - 2, 2, 2, "#1d1c1b"); px(g, q[0] - 1 + (n === 1 || n === 2 ? 1 : 0), q[1] - (n < 2 ? 2 : 1), 1, 1, "#85898f"); }
     const part = (r, z0, z1, cc) => box(g, r[0], r[1], r[2], r[3], z0, z1, shade(cc, 0.16), cc, shade(cc, -0.22));
     const cut = (at) => (ax ? [[b[0], b[1], at, b[3]], [at, b[1], b[2], b[3]]] : [[b[0], b[1], b[2], at], [b[0], at, b[2], b[3]]]);
     if (kind === "bus") {
@@ -3830,19 +4126,92 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   }
 
   // ---------------------------------------------------------------- the frame
+  let saying = false, hoverAt = 0;  // the box is typing out what someone says; since when the pointer is on someone
+  const rings = [];  // where you clicked
+  function actOf(m, p, t) {  // what someone does now: on their way, answering you, or at their work
+    if (p.walk != null) return { act: p.load ? "carry" : "walk", dist: p.walk };
+    if (p.does === "sleeper") return { act: "sleep" };
+    if (m.key === selected && saying) return { act: p.sit ? "direct" : "talk" };
+    if (m.key === hover && m.key !== selected) return { act: "wave" };
+    if (moments.length && m.group && p.does !== "sleeper" && !p.sit) {
+      if (stageMoment(m.group, "applause")) return { act: m.seed % 3 ? "cheer" : "clap" };
+      if (stageMoment(m.group, "fail")) return { act: "hips" };
+    }
+    if (p.act) return { act: p.act, dist: p.dist };
+    return FC.routine(DOES[p.does || m.does], t, m.seed);
+  }
   function drawPerson(g, t, m) {
-    const p = m._p, s = P(p.gx, p.gy, p.z || 0), pose = p.pose || "stand", seated = pose === "sit" || pose === "sleep";
-    if (m.under) m.under(g, t, s, p);
-    const spr = personSprite(Object.assign({}, m.look, { pose }), !!p.flip);
-    const bob = !reduced && pose === "stand" && (t + m.phase) % 5200 < 200 ? 1 : 0;
-    g.drawImage(spr, s[0] - 4, s[1] - 15 - bob - (seated ? 2 : 0));
-    if (m.flashlight) lights.torch = { x: s[0] + (p.flip ? -5 : 5), y: s[1] - 8, d: p.flip ? -1 : 1 };
-    return { x: s[0] - 5, y: s[1] - 18 - (seated ? 2 : 0), w: 11, h: 20 };
+    const p = m._p, s = P(p.gx, p.gy, p.z || 0), sit = !!p.sit && p.walk == null;
+    if (m.under) { const q = p.spot || p; m.under(g, t, P(q.gx, q.gy, q.z || 0), q); }  // their chair stands where it is while they come to it
+    if (!p.z) shadow(g, s[0], s[1]);
+    const a = m._a = actOf(m, p, t);
+    FC.small(g, s[0], s[1], m.look, { act: a.act, u: a.u, dist: a.dist, t, seed: m.seed, sit, flip: !!p.flip });
+    if (DR.season === "winter" && a.act !== "sleep" && !reduced) breath(g, s[0], s[1] - (sit ? 13 : 11), t + m.seed * 7, p.flip);
+    if (m.flashlight) lights.torch = { x: s[0] + (p.flip ? -5 : 5), y: s[1] - 6, d: p.flip ? -1 : 1 };
+    return { x: s[0] - 5, y: s[1] - 18 - (sit ? 2 : 0), w: 11, h: 20 };
+  }
+  function breath(g, x, y, t, flip) {  // a little cloud at each breath, in winter
+    const k = (t % 3400) / 900;
+    if (k > 1) return;
+    const a = g.globalAlpha, d = flip ? -1 : 1;
+    g.globalAlpha = 0.5 * (1 - k) * a; px(g, x + d * (4 + Math.round(k * 4)), y - Math.round(k * 3), k > 0.4 ? 2 : 1, k > 0.6 ? 2 : 1, "#ffffff"); g.globalAlpha = a;
+  }
+  // ---------------------------------------------------------------- coming and going
+  // Nobody on the lot pops up or vanishes. A new script comes up the lane in an assistant's hands and
+  // waits in line, everyone in the line steps up when the first goes in, and the crew walks out of the
+  // stage door to its places, and back in at the end. The first look at the lot, a moment held in a
+  // replay and reduced motion show everyone in their place at once.
+  const went = new Map();
+  let leavers = [], settled = false;
+  const doorOf = (st) => SG(st, 2.1, -0.1);
+  function comesBy(m) {  // the way someone new takes to their spot, but for the spot itself
+    const st = stagesNow.find((x) => x.key === m.group);
+    if (!st) return null;
+    if (!m.key.includes(":pa:")) return [doorOf(st)];
+    const far = st.edge === "R" ? [st.base + 9.5, 8.5] : [8.5, Math.max(8.5, st.base - 3)];  // up the lane, from the gate's side
+    return [far, SG(st, 4.45, 4.5)];
+  }
+  function place(m, p, t) {
+    let w = went.get(m.key);
+    if (!w || w.mark !== m.mark) {  // someone new: they come in, and whoever had the job before goes
+      const from = settled && !reduced && !p.hidden && !p.roams ? comesBy(m) : null;
+      if (w && from && !w.p.hidden) leave(w, t);
+      w = { mark: m.mark, p, at: [p.gx, p.gy], way: from ? route(from.concat([[p.gx, p.gy]])) : null, t0: t };
+      went.set(m.key, w);
+    } else if (!settled || reduced || p.roams) w.way = null;
+    else if (w.p.hidden !== p.hidden && !(w.p.hidden && p.hidden)) {  // in or out of the trailer
+      const st = stagesNow.find((x) => x.key === m.group), d = st && SG(st, 5.95, 2.85);
+      if (d && p.hidden) { w.m = m; leave(w, t, [d]); } else if (d) { w.way = route([d, [p.gx, p.gy]]); w.t0 = t; }
+    } else if (!p.hidden && !p.moves && Math.hypot(p.gx - w.at[0], p.gy - w.at[1]) > 0.05) { w.way = route([[w.p.gx, w.p.gy], [p.gx, p.gy]]); w.t0 = t; }  // to another spot
+    w.at = [p.gx, p.gy]; w.m = m;
+    let q = p;
+    if (w.way) {
+      const d = (t - w.t0) * STROLL;
+      if (d >= w.way.len || d < 0) w.way = null;
+      else { const v = w.way.at(d); q = { gx: v.gx, gy: v.gy, walk: d * 8, flip: v.left, load: p.load, spot: p }; }
+    }
+    w.p = q;
+    return q;
+  }
+  function leave(w, t, by) {  // out through the stage door (or to the trailer)
+    const st = stagesNow.find((x) => x.key === (w.m && w.m.group));
+    if (!st || !w.m.look || w.p.gx == null) return;
+    leavers.push({ look: w.m.look, seed: w.m.seed, load: w.p.load, way: route([[w.p.gx, w.p.gy]].concat(by || [doorOf(st)])), t0: t });
+  }
+  function goneBy(t) {  // whoever is not in the cast any more goes
+    for (const [key, w] of went) if (!castBy.has(key)) { if (settled && !reduced && !w.p.hidden && !w.p.roams) leave(w, t); went.delete(key); }
+    leavers = leavers.filter((l) => (t - l.t0) * STROLL < l.way.len);
+  }
+  function drawLeaver(g, t, l) {
+    const d = Math.max(0, (t - l.t0) * STROLL), v = l.way.at(d), s = P(v.gx, v.gy);
+    shadow(g, s[0], s[1]);
+    FC.small(g, s[0], s[1], l.look, { act: l.load ? "carry" : "walk", t, seed: l.seed, dist: d * 8, flip: v.left });
   }
   function drawCart(g, t, m) {
     const v = m._v, s = P(v.gx, v.gy), flip = v.dir === "x-" || v.dir === "y+";
-    vehicle(g, v.gx, v.gy, v.dir, "cart", "#f2efe6");
-    g.drawImage(personSprite(Object.assign({}, m.look, { pose: "sit" }), flip), s[0] - 4, s[1] - 21);
+    g.globalAlpha = 0.18; ellipse(g, s[0], s[1] + 1, 9, 4, "#14110d"); g.globalAlpha = 1;
+    vehicle(g, v.gx, v.gy, v.dir, "cart", "#f2efe6", (v.dist || 0) * 6);
+    FC.small(g, s[0], s[1] - 4, m.look, { act: v.moving ? "ride" : "sit", sit: true, t, seed: m.seed, flip });
     px(g, s[0] + (flip ? 3 : -5), s[1] - 8, 3, 2, "#f4f1e8");
     return { x: s[0] - 9, y: s[1] - 23, w: 18, h: 25 };
   }
@@ -3862,6 +4231,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     skyLife(ctx, t, Lt);
     beams(ctx, t, Lt);
     ctx.drawImage(litBackC, 0, 0);
+    for (const f of city.flags) flag(ctx, f[0], f[1], f[2], f[3], litCol(f[4], Lt), litCol(f[5], Lt), t);
     bulbs(ctx, city.bulbsB, t, Lt);
     beacons(ctx, t, Lt);
     veil(ctx, Lt, 0.5);
@@ -3873,7 +4243,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     g.clearRect(0, 0, W, H);
     lights.torch = null; overlayQ = [];
     for (const m of cast) {
-      if (m.pos) { const p = m.pos(t); m._p = p; if (!p.hidden) items.push({ d: p.gx + p.gy, m, kind: "person" }); }
+      if (m.pos) { const p = place(m, m.pos(t), t); m._p = p; if (!p.hidden) items.push({ d: p.gx + p.gy, m, kind: "person" }); }
       else if (m.cart) { const v = m.cart(t); m._v = v; items.push({ d: v.gx + v.gy, m, kind: "cart" }); }
       else if (m.drawObj) items.push({ d: m.at[0] + m.at[1], m, kind: "obj" });
     }
@@ -3881,12 +4251,19 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       if (pr.pos) { const v = pr.pos(t); pr._v = v; items.push({ d: v.gx + v.gy + 0.01, pr }); }
       else items.push({ d: pr.gx + pr.gy, pr });
     }
+    goneBy(t); settled = replayAt == null && cast.length > 0;
+    for (const l of leavers) { const v = l.way.at(Math.max(0, (t - l.t0) * STROLL)); items.push({ d: v.gx + v.gy, leaver: l }); }
     passersBy(t, items);
+    extras(t, items);
+    smallLife(t, items);
+    for (const q of city.palms) items.push({ d: q.d, draw: () => palm(g, q.x, q.y, q.h, q.flip, t) });
     items.sort((a, b) => a.d - b.d);
     hits = [];
     for (const it of items) {
       if (it.car) { drawCar(g, it.car, Lt, glows, cones); continue; }
       if (it.walker) { drawWalker(g, t, it.walker); continue; }
+      if (it.leaver) { drawLeaver(g, t, it.leaver); continue; }
+      if (it.draw) { it.draw(g); continue; }
       let r = null, key = null;
       if (it.pr) { r = it.pr.draw(g, t, it.pr._v); key = it.pr.key || null; }
       else if (it.kind === "person") { r = drawPerson(g, t, it.m); key = it.m.key; }
@@ -3907,6 +4284,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     ctx.drawImage(itemsC, 0, 0);
     lotGlows(ctx, t, Lt, cones);
     ctx.drawImage(litFrontC, 0, 0);
+    cloudShade(ctx, t, Lt);
     if (haloOn) { ctx.globalCompositeOperation = "lighter"; ctx.drawImage(haloC, 0, 0); ctx.globalCompositeOperation = "source-over"; }
     bulbs(ctx, city.bulbsF, t, Lt);
     for (const r of boxOfficeLive(ctx, t, Lt)) hits.push(Object.assign({ key: BOXOFFICE }, r));  // over the town in front, as it stands there
@@ -4016,11 +4394,15 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   }
   function stuff(g, t) {  // smoke from the rooftop units, fog over a stage nobody can reach, the fountain
     for (const st of stagesNow) {
-      const um = castBy.get(st.key + ":unit"), puffs = um && st.unit ? Math.min(5, Math.round(um.busy * 4 + 0.4)) : 0;
-      for (let i = 0; i < puffs; i++) {
-        const k = reduced ? i / 5 : (t / 2600 + i / puffs + (hash(st.key) % 7) / 7) % 1;
-        const x = st.unit[0] + Math.round(Math.sin(k * 6 + i) * 2 + k * 4), y = st.unit[1] - Math.round(k * 16), r = 1 + Math.round(k * 2);
-        g.globalAlpha = 0.7 * (1 - k); px(g, x - r, y - r, 2 * r, 2 * r, "#f4f6f6"); g.globalAlpha = 1;
+      const um = castBy.get(st.key + ":unit"), puffs = um && st.unit ? Math.min(8, Math.round(um.busy * 7 + 0.4)) : 0;
+      if (puffs) {
+        const turn = reduced ? 0 : Math.floor(t / (170 - 110 * um.busy)) % 2;  // its fan, faster the harder it works
+        px(g, st.unit[0] - 2, st.unit[1] + 1, 5, 2, "#3f4448"); if (turn) px(g, st.unit[0] - 2, st.unit[1] + 1, 5, 1, "#8f979c"); else px(g, st.unit[0], st.unit[1] + 1, 1, 2, "#8f979c");
+      }
+      for (let i = 0; i < puffs; i++) {  // the steam billows, drifts with the wind and thins out
+        const k = reduced ? i / 8 : (t / 3800 + i / puffs + (hash(st.key) % 7) / 7) % 1, w = wind(t, st.unit[0]);
+        const x = st.unit[0] + Math.round(Math.sin(k * 5 + i * 2) * 1.6 + k * k * (5 + 12 * w)), y = st.unit[1] - Math.round(k * 21), r = 1 + k * 3.2;
+        g.globalAlpha = 0.62 * Math.min(1, k * 7) * Math.pow(1 - k, 1.3); disc(g, x, y, Math.round(r), "#d9dee1"); disc(g, x - 1, y - 1, Math.max(1, Math.round(r) - 1), "#fbfcfc"); g.globalAlpha = 1;
       }
       if (st.ss.state === "offline") {
         const r = rng(hash(st.key + "fog"));
@@ -4031,9 +4413,6 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         }
         g.globalAlpha = 1;
       }
-    }
-    if (lights.fountain && !reduced) {
-      for (let i = 0; i < 5; i++) { const k = (t / 650 + i / 5) % 1; px(g, lights.fountain[0] - 5 + i * 2.5, lights.fountain[1] + 2 - Math.round(Math.sin(k * Math.PI) * 6), 1, 1, "#e2f4ff"); }
     }
   }
   function pool(g, x, y, rx, col, a) {  // light on the ground: three rings, brightest in the middle
@@ -4074,7 +4453,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       const p = m._p;
       if (!p || p.hidden) continue;
       const s = P(p.gx, p.gy, p.z || 0);
-      if (m.zzz) {
+      if (m.zzz && p.walk == null) {
         const kk = reduced ? 0.4 : ((t + m.phase) % 2600) / 2600;
         text(g, "Z", s[0] + 3 + Math.round(kk * 3), s[1] - 21 - Math.round(kk * 7), "#f7f4ec");
         if (kk > 0.45) text(g, "Z", s[0] + 7, s[1] - 27 - Math.round((kk - 0.45) * 8), "#cfcabd");
@@ -4091,8 +4470,84 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       if (c && !reduced && t % 900 < 450) { const p = P(c.at[0], c.at[1]); px(g, p[0] + 2, p[1] - 14, 1, 2, "#f2c12e"); }
     }
     for (const f of overlayQ) f(g, t);
+    drawMoments(g, t);
+    pointers(g, t);
     const r = selected && rectOf(selected);
-    if (r) arrow(g, r.x + r.w / 2, r.y - 2 - (reduced ? 0 : Math.floor(t / 320) % 2));
+    if (r) arrow(g, r.x + r.w / 2, r.y - 3 - (reduced ? 0 : Math.round(1.4 + 1.4 * Math.sin(t / 210))));
+  }
+  // ---------------------------------------------------------------- moments
+  // For a few seconds, over the stage where it happened: a slate that claps when a take starts, confetti
+  // for a finished video, a red CUT! when one fails, a coffee break when a stage stops for its usage
+  // limit; and rings of light round the zeppelin when it brings a new pitch.
+  const moments = [], MOMENT = { slate: 2300, applause: 4200, fail: 2900, hold: 3000, pitch: 2600 };
+  const stageMoment = (key, k) => moments.find((m) => m.no === key && m.k === k && lastT >= m.t0 && lastT < m.t0 + MOMENT[k]);
+  function shout(g, str, x, y, col, k) {  // big letters with a dark edge; k: how far they have popped up
+    const o = { big: true }, w = textW(str, o), X = Math.round(x - w / 2), Y = Math.round(y - 7 - (k < 1 ? Math.sin(k * Math.PI) * 5 : 0));
+    for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1], [-1, -1], [1, -1], [-1, 1], [0, 2], [1, 2]]) text(g, str, X + dx, Y + dy, "#1d1a22", o);
+    text(g, str, X, Y, col, o);
+  }
+  function drawMoments(g, t) {
+    for (let i = moments.length - 1; i >= 0; i--) if (t - moments[i].t0 > MOMENT[moments[i].k]) moments.splice(i, 1);
+    for (const m of moments) {
+      const u = t - m.t0, all = MOMENT[m.k];
+      if (u < 0) continue;
+      g.globalAlpha = clamp01((all - u) / 350);
+      if (m.k === "pitch") {
+        const z = zepAt(t);
+        for (let r = 0; r < 3; r++) { const k = (u - r * 380) / 1100; if (k > 0 && k < 1) { g.globalAlpha = 1 - k; for (let a = 0; a < 6.28; a += 0.16) px(g, z.x + Math.cos(a) * (16 + k * 26), z.y + Math.sin(a) * (7 + k * 13), 1, 1, r % 2 ? "#ffe39a" : "#7fe0d4"); } }
+        g.globalAlpha = 1;
+        continue;
+      }
+      const st = stagesNow.find((x) => x.key === m.no);
+      if (!st) continue;
+      const c = S(st, 2.1, 0.6, WH + 9), x = c[0], y = c[1];
+      if (m.k === "slate") {  // a clapperboard comes up, opens and claps
+        const up = clamp01(u / 260), Y = Math.round(y + (1 - smooth(up)) * 14 - (u > 1700 ? (u - 1700) / 60 : 0)), open = u < 560 ? clamp01((u - 180) / 200) : 1 - clamp01((u - 560) / 70), jolt = u > 630 && u < 760 ? 1 : 0;
+        px(g, x - 15, Y - 11 + jolt, 30, 17, "#15161b"); px(g, x - 14, Y - 10 + jolt, 28, 15, "#2a2c36"); px(g, x - 14, Y - 3 + jolt, 28, 1, "#8f95a3");
+        text(g, "TAKE " + m.take.slice(0, 2), x - 12, Y - 9 + jolt, "#ffffff"); text(g, "ACTION", x - 12, Y - 1 + jolt, "#ffd45e");
+        for (let i = 0; i < 30; i++) { const lift = Math.round(i * 0.5 * open); px(g, x - 15 + i, Y - 15 - lift + jolt, 1, 3, Math.floor((i + 1) / 4) % 2 ? "#f4f1e8" : "#15161b"); px(g, x - 15 + i, Y - 12 + jolt, 1, 1, Math.floor((i + 1) / 4) % 2 ? "#15161b" : "#f4f1e8"); }
+        if (u > 630 && u < 900) for (let i = 0; i < 7; i++) { const a = -0.25 - i * 0.45, r = 6 + (u - 630) / 14; px(g, x + 15 + Math.cos(a) * r, Y - 13 + Math.sin(a) * r, 1, 1, "#fff3b0"); }
+      } else if (m.k === "applause") {  // two cannons of confetti by the door
+        for (let i = 0; i < 90; i++) {
+          const h = hash(m.t0 + ":" + i), late = (h % 5) * 110, k = (u - late) / 1000;
+          if (k < 0) continue;
+          const side = i % 2 ? 1 : -1, a = -Math.PI / 2 - side * (0.12 + ((h >>> 5) % 100) / 210), v = 46 + ((h >>> 12) % 40), drag = (1 - Math.exp(-k * 1.5)) / 1.5;
+          const X = x + side * 17 + Math.cos(a) * v * drag + Math.sin(k * 5 + i) * 2, Y = y + 20 + Math.sin(a) * v * 1.35 * drag + 13 * k * k;
+          px(g, X, Y, Math.floor(k * 9 + i) % 3 ? 2 : 1, Math.floor(k * 9 + i) % 3 ? 1 : 2, HOLI[(h >>> 20) % HOLI.length]);
+        }
+        if (u > 160) shout(g, "WRAP!", x, y + 2, "#ffe39a", clamp01((u - 160) / 320));
+      } else if (m.k === "fail") {
+        for (let i = 0; i < 9; i++) { const k = clamp01(u / 1500), a = i * 0.7, r = 2 + k * 5; g.globalAlpha = 0.5 * (1 - k); disc(g, x + Math.round(Math.cos(a) * k * 19), y + 20 + Math.round(Math.sin(a) * k * 6 - k * 12), Math.round(r), i % 2 ? "#a9a7a4" : "#8b8986"); }
+        g.globalAlpha = clamp01((all - u) / 350);
+        shout(g, "CUT!", x + (u < 420 ? Math.round(Math.sin(u / 28) * 2) : 0), y + 2, "#ff6a55", clamp01(u / 260));
+      } else {  // a mug of coffee, steaming
+        const Y = Math.round(y - 4 + (1 - smooth(clamp01(u / 300))) * 10);
+        px(g, x - 6, Y - 2, 11, 10, "#1d1a22"); px(g, x - 5, Y - 1, 9, 8, "#f4efe4"); px(g, x - 5, Y - 1, 9, 2, "#6b4226"); px(g, x + 5, Y, 3, 6, "#1d1a22"); px(g, x + 5, Y + 1, 2, 4, "#f4efe4"); px(g, x + 5, Y + 2, 1, 2, "#1d1a22");
+        for (let i = 0; i < 3; i++) { const k = ((u / 900 + i / 3) % 1); g.globalAlpha = 0.7 * (1 - k) * clamp01((all - u) / 350); px(g, x - 3 + i * 3 + Math.round(Math.sin(k * 6 + i)), Y - 3 - Math.round(k * 9), 1, 2, "#ffffff"); }
+        g.globalAlpha = clamp01((all - u) / 350);
+        text(g, "BREAK", x - 10, Y + 10, "#1d1a22"); text(g, "BREAK", x - 10, Y + 9, "#ffd45e");
+      }
+      g.globalAlpha = 1;
+    }
+  }
+  // Round whoever the pointer is on, four corners that close in; where you click, a ring.
+  function corners(g, r, k, col) {
+    const o = Math.round((1 - k) * 5) + 1, x0 = Math.round(r.x) - o, y0 = Math.round(r.y) - o, x1 = Math.round(r.x + r.w) + o, y1 = Math.round(r.y + r.h) + o, n = Math.max(2, Math.min(5, Math.round(Math.min(r.w, r.h) / 5)));
+    for (const [cx, cy, sx, sy] of [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]]) {
+      for (const [d, c] of [[1, "rgba(20,17,13,.55)"], [0, col]]) { px(g, sx > 0 ? cx : cx - n + 1, cy + d, n, 1, c); px(g, cx, (sy > 0 ? cy : cy - n + 1) + d, 1, n, c); }
+    }
+  }
+  function pointers(g, t) {
+    if (hover && hover !== selected) { const r = rectOf(hover); if (r) corners(g, r, reduced ? 1 : smooth((t - hoverAt) / 160), "#ffffff"); }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const q = rings[i], k = (t - q.t0) / 420;
+      if (k >= 1) { rings.splice(i, 1); continue; }
+      if (k < 0) continue;
+      g.globalAlpha = 1 - k;
+      const rx = 3 + k * 11, n = 28;
+      for (let j = 0; j < n; j++) { const a = (j / n) * Math.PI * 2; px(g, q.x + Math.cos(a) * rx, q.y + Math.sin(a) * rx * 0.5, 1, 1, q.hit ? "#ffe39a" : "#ffffff"); }
+      g.globalAlpha = 1;
+    }
   }
   function lamps(g, t, Lt) {  // the lamp over every door: its colour is the stage's state
     for (const st of stagesNow) {
@@ -4135,21 +4590,56 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     if (zoom > 1 && vw0 > 0) { zoom = nearest(zoom); panX = (w * s) / 2 - cx * w * s * zoom; panY = (h * s) / 2 - cy * h * s * zoom; }
     applyZoom();
   }
+  let labelSig = "";
   function placeLabels() {
-    labelsEl.innerHTML = stagesNow.map((st) => {
+    const html = stagesNow.map((st) => {
       if (!st.top) return "";
       const mk = makesOf(st.node, 26), ch = mk.short === "no subject yet" ? "" : mk.short;
-      return '<span class="tag" style="left:' + (panX + st.top[0] * scale * zoom).toFixed(1) + "px;top:" + (panY + st.top[1] * scale * zoom).toFixed(1) + 'px"><i style="--c:' + CSSC[st.ss.state] + '"></i>' +
-        esc(st.node.name) + "<span> · " + (ch ? esc(ch) + " · " : "") + esc(st.ss.sign) + "</span></span>";
+      return '<span class="tag" data-no="' + esc(st.no) + '" data-at="' + st.top.join(" ") + '"><i style="--c:' + CSSC[st.ss.state] + '"' + (st.ss.state === "rolling" ? ' class="on"' : "") + '></i>' +
+        "<b>" + esc(st.node.name) + "</b>" + (ch ? '<span class="about"> · ' + esc(ch) + "</span>" : "") + "<span> · " + esc(st.ss.sign) + "</span></span>";
     }).join("");
+    if (html !== labelSig) { labelsEl.innerHTML = labelSig = html; tagSizes = null; }
+    moveLabels();
   }
+  // Two tags that would cover each other say less, the longer one first: no subject, then only the VPS's
+  // name. Where even the names do not fit, on a phone, every tag is the number of its stage.
+  let tagSizes = null, tagsFor = 0;
+  const LESS = ["tag", "tag tight", "tag tiny", "tag no"];
+  function fitTags() {
+    const tags = Array.from(labelsEl.children), k = scale * zoom, small = screenEl.classList.contains("small");
+    if (tagSizes && tagSizes.small === small && Math.abs(tagsFor - k) < 0.001) return;
+    if (!tagSizes || tagSizes.small !== small) {
+      tagSizes = LESS.map((c) => { for (const el of tags) el.className = c; return tags.map((el) => [el.offsetWidth, el.offsetHeight]); });
+      tagSizes.small = small;
+    }
+    tagsFor = k;
+    const at = tags.map((el) => el.dataset.at.split(" ").map((v) => v * k)), less = tags.map(() => 0), wide = (i) => tagSizes[less[i]][i][0];
+    for (let i = 0; i < tags.length; i++) for (let j = 0; j < i; j++) {
+      const near = Math.abs(at[i][1] - at[j][1]) < tagSizes[0][i][1] + 2, dx = Math.abs(at[i][0] - at[j][0]);
+      while (near && dx < (wide(i) + wide(j)) / 2 + 5 && (less[i] < 2 || less[j] < 2)) less[less[j] >= 2 || (less[i] < 2 && wide(i) >= wide(j)) ? i : j]++;
+      if (near && dx < (wide(i) + wide(j)) / 2 + 1) { less.fill(3); i = tags.length; break; }
+    }
+    tags.forEach((el, i) => { el.className = LESS[less[i]]; });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { tagSizes = null; moveLabels(); });
+  function moveLabels() {
+    fitTags();
+    for (const el of labelsEl.children) {
+      const [x, y] = el.dataset.at.split(" ");
+      el.style.left = (panX + x * scale * zoom).toFixed(1) + "px"; el.style.top = (panY + y * scale * zoom).toFixed(1) + "px";
+    }
+  }
+  let tallyWas = {};
   function tally() {
     const T = lot.T;
     if (!T) return;
+    const seen = {}, num = (k) => { seen[k] = T[k]; return "<b" + (k in tallyWas && tallyWas[k] !== T[k] ? ' class="new"' : "") + ">" + T[k] + "</b>"; };  // a number that just changed drops in
     const words = { rolling: "rolling", standby: "standing by", hold: "on hold", off: "off duty", trouble: "need a look", dark: "dark", offline: "no contact", empty: "not set up" };
-    const chips = Object.keys(words).filter((k) => T[k]).map((k) => '<li><i style="--c:' + CSSC[k] + '"></i><b>' + T[k] + "</b>" + words[k] + "</li>");
-    chips.push("<li><b>" + T.waiting + "</b>waiting</li>", "<li><b>" + T.done + "</b>done today</li>", "<li><b>" + T.collect + "</b>to collect</li>");
-    $("tally").innerHTML = chips.join("");
+    const chips = Object.keys(words).filter((k) => T[k]).map((k) => '<li><i style="--c:' + CSSC[k] + '"></i>' + num(k) + words[k] + "</li>");
+    chips.push("<li>" + num("waiting") + "waiting</li>", "<li>" + num("done") + "done today</li>", "<li>" + num("collect") + "to collect</li>");
+    tallyWas = seen;
+    const html = chips.join("");
+    if (html !== $("tally").dataset.was) { $("tally").innerHTML = html; $("tally").dataset.was = html; }
     cv.setAttribute("aria-label", "The film lot: " + Object.keys(words).filter((k) => T[k]).map((k) => T[k] + " " + words[k]).join(", ") +
       "; " + T.waiting + " waiting, " + T.done + " done today. The call sheet below lists everyone.");
   }
@@ -4183,7 +4673,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     fillDialog(m, fresh);
     const r = wholeOf(key);  // bring them into view, and keep the box clear of them
     reveal(r);
-    dialog.classList.toggle("right", !!r && panX + (r.x + r.w / 2) * scale * zoom < viewW() * 0.48);
+    const v = aimAt();
+    dialog.classList.toggle("right", !!r && v.x + (r.x + r.w / 2) * scale * v.zoom < viewW() * 0.48);
     dialog.hidden = false;
     follow();  // now that the box has a size
     markSheet();
@@ -4248,14 +4739,15 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   });
   function type(q, animate) {
     shownQuote = q; D.said.textContent = q;
-    clearInterval(typing);
+    clearInterval(typing); saying = false;
     const el = D.typed;
     if (reduced || !animate) { el.textContent = q; el.classList.add("done"); return; }
+    saying = true;
     let i = 0;
     el.textContent = ""; el.classList.remove("done");
-    typing = setInterval(() => { i += 2; el.textContent = q.slice(0, i); if (i >= q.length) { clearInterval(typing); el.classList.add("done"); } }, 28);
+    typing = setInterval(() => { i += 2; el.textContent = q.slice(0, i); if (i >= q.length) { clearInterval(typing); saying = false; el.classList.add("done"); } }, 28);
   }
-  function closeDialog() { selected = null; dialog.hidden = true; clearInterval(typing); markSheet(); }
+  function closeDialog() { selected = null; dialog.hidden = true; clearInterval(typing); saying = false; markSheet(); }
   function step(d) {
     if (!sheetKeys.length) return;
     const i = sheetKeys.indexOf(selected);
@@ -4404,13 +4896,28 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       step(e.key === "ArrowRight" ? 1 : -1); e.preventDefault();
     }
   });
-  function drawPortrait(c, m) {
+  function drawPortrait(c, m, a) {
     const g = c.getContext("2d"), w = c.width, h = c.height, big = w > 9;
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, w, h);
     if (big) { px(g, 0, 0, w, h, "#2a2c46"); disc(g, Math.floor(w / 2), h - 8, 7, "#383b5e"); px(g, 0, h - 4, w, 4, "#202238"); }
-    if (m.look) g.drawImage(personSprite(Object.assign({}, m.look, { pose: "stand" }), false), Math.floor((w - 9) / 2), h - 16 - (big ? 3 : 0));
+    if (m.look) FC.portrait(g, Math.floor((w - 9) / 2) + 4, h - 1 - (big ? 3 : 0), m.look, a);
     else icon(g, m.object, w, h);
+  }
+  let faceAt = 0;
+  function livePortrait(t) {  // whoever you picked talks while the box types what they say, then looks about
+    const m = selected && castBy.get(selected);
+    if (!m || !m.look || t - faceAt < 90) return;
+    faceAt = t;
+    const a = saying ? { act: "talk" } : FC.routine(["stand", "stand", "hips", "stand", "chat"], t, m.seed);
+    drawPortrait($("portrait"), m, { act: a.act, u: a.u, t, seed: m.seed });
+  }
+  let waver = null, waveAt = 0;  // the one you point at in the call sheet waves back
+  function wavePortrait(t) {
+    if (t - waveAt < 90) return;
+    waveAt = t;
+    const m = castBy.get(waver.dataset.key), c = waver.querySelector("canvas");
+    if (m && m.look && c && waver.isConnected) drawPortrait(c, m, { act: "wave", t, seed: m.seed }); else waver = null;
   }
   // The trend looker, small: the tail on the left. f its fins, h, b and l its envelope from the top down,
   // k its board and g the rising line on it, r its band, d the gondola.
@@ -4468,6 +4975,10 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     $("sheet").querySelectorAll("button.person").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.key === selected)));
   }
   $("sheet").addEventListener("click", (e) => { const b = e.target.closest("button.person"); if (b) select(b.dataset.key, "sheet"); });
+  if (!reduced) for (const [on, off] of [["pointerover", "pointerout"], ["focusin", "focusout"]]) {
+    $("sheet").addEventListener(on, (e) => { waver = e.target.closest("button.person"); });
+    $("sheet").addEventListener(off, (e) => { const b = e.target.closest("button.person"), m = b && castBy.get(b.dataset.key); if (m) drawPortrait(b.querySelector("canvas"), m); waver = null; });
+  }
 
   // Pointing and clicking on the lot.
   function worldAt(e) { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; }
@@ -4480,10 +4991,11 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const s = staticHits.filter((h) => castBy.has(h.key) && x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h).sort((a, b) => a.pri - b.pri)[0];
     return s ? s.key : null;
   }
+  let tagged = null;
   function showTag(key) {
     const m = key && castBy.get(key), r = key && rectOf(key);
-    if (!m || !r) { tagEl.hidden = true; return; }
-    tagEl.innerHTML = esc(m.name) + " <span>· " + esc(m.role) + "</span>";
+    if (!m || !r) { tagEl.hidden = true; tagged = null; return; }
+    if (tagged !== key + m.name + m.role) { tagged = key + m.name + m.role; tagEl.innerHTML = esc(m.name) + " <span>· " + esc(m.role) + "</span>"; }
     tagEl.style.left = (panX + (r.x + r.w / 2) * scale * zoom).toFixed(1) + "px";
     tagEl.style.top = (panY + r.y * scale * zoom).toFixed(1) + "px";
     tagEl.hidden = false;
@@ -4491,13 +5003,14 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   cv.addEventListener("pointermove", (e) => {
     if (e.pointerType === "touch") return;
     const [x, y] = worldAt(e), key = pickAt(x, y);
-    if (key !== hover) { hover = key; cv.classList.toggle("point", !!key); }
+    if (key !== hover) { hover = key; hoverAt = lastT; cv.classList.toggle("point", !!key); }
     showTag(key);
   });
   cv.addEventListener("pointerleave", () => { hover = null; showTag(null); cv.classList.remove("point"); });
   cv.addEventListener("click", (e) => {
     if (dragged) { dragged = false; return; }  // the end of a drag picks nobody
     const [x, y] = worldAt(e), key = pickAt(x, y);
+    if (!reduced) rings.push({ x: Math.round(x), y: Math.round(y), t0: lastT, hit: !!key });
     if (key) select(key); else closeDialog();
   });
 
@@ -4512,36 +5025,63 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     return out;
   }
   function nearest(z) { return levels.reduce((a, b) => (Math.abs(Math.log(b / z)) < Math.abs(Math.log(a / z)) ? b : a), 1); }
-  function applyZoom() {
-    const vw = viewW(), vh = viewH(), dpr = window.devicePixelRatio || 1;
-    if (zoom < 1.001) { zoom = 1; panX = 0; panY = 0; }
-    panX = Math.round(Math.min(0, Math.max(vw - vw * zoom, panX)) * dpr) / dpr;
-    panY = Math.round(Math.min(0, Math.max(vh - vh * zoom, panY)) * dpr) / dpr;
+  // Zooming, bringing someone into view and letting go of a drag all move the view smoothly: from where
+  // it is to where it goes, or on with the speed of the hand until it comes to rest.
+  let glide = null, fling = null;
+  const aimAt = () => glide || { zoom, x: panX, y: panY };  // where the view is going, or is
+  function within2(z, x, y) {  // the nearest place the view can be
+    const vw = viewW(), vh = viewH(), dpr = window.devicePixelRatio || 1, on = (v, lo) => Math.round(Math.min(0, Math.max(lo, v)) * dpr) / dpr;
+    return z < 1.001 ? { zoom: 1, x: 0, y: 0 } : { zoom: z, x: on(x, vw - vw * z), y: on(y, vh - vh * z) };
+  }
+  function applyZoom() { glide = fling = null; showView(within2(zoom, panX, panY)); }
+  function showView(v) {
+    zoom = v.zoom; panX = v.x; panY = v.y;
     cv.style.transform = zoom === 1 ? "" : "translate(" + panX + "px, " + panY + "px) scale(" + zoom + ")";
     viewEl.classList.toggle("zoomed", zoom > 1);
-    Z.out.disabled = zoom === 1; Z.in.disabled = zoom >= levels[levels.length - 1] - 1e-6; Z.fit.hidden = zoom === 1;
-    placeLabels(); showTag(hover);
+    const to = aimAt().zoom;
+    Z.out.disabled = to === 1; Z.in.disabled = to >= levels[levels.length - 1] - 1e-6; Z.fit.hidden = to === 1;
+    moveLabels(); showTag(hover);
+  }
+  function glideTo(z, x, y) {
+    const to = within2(z, x, y);
+    fling = null;
+    if (reduced || (Math.abs(to.zoom - zoom) < 1e-6 && Math.hypot(to.x - panX, to.y - panY) < 1)) { glide = null; showView(to); return; }
+    glide = Object.assign(to, { z0: zoom, x0: panX, y0: panY, t0: performance.now(), ms: Math.abs(to.zoom - zoom) < 1e-6 ? 420 : 300 });
+    showView({ zoom, x: panX, y: panY });
+  }
+  function moveView(now) {  // one step of a glide or of a drag let go of
+    if (glide) {
+      const g = glide, k = clamp01((now - g.t0) / g.ms), e = 1 - Math.pow(1 - k, 3);
+      if (k >= 1) { glide = null; showView({ zoom: g.zoom, x: g.x, y: g.y }); return; }
+      const z = g.z0 * Math.pow(g.zoom / g.z0, e), f = Math.abs(g.zoom - g.z0) < 1e-6 ? e : (z - g.z0) / (g.zoom - g.z0);
+      showView({ zoom: z, x: g.x0 + (g.x - g.x0) * f, y: g.y0 + (g.y - g.y0) * f });
+    } else if (fling) {
+      const f = fling, dt = Math.min(50, now - f.at), slow = Math.exp(-dt / 260);
+      f.at = now; f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= slow; f.vy *= slow;
+      const v = within2(zoom, f.x, f.y);
+      if (Math.hypot(f.vx, f.vy) < 0.02 || (Math.abs(v.x - f.x) > 1 && Math.abs(v.y - f.y) > 1)) fling = null;
+      showView(v);
+    }
   }
   function zoomTo(z, ox, oy) {  // ox, oy: the point of the view that stays put, in CSS pixels
     const vw = viewW(), vh = viewH();
     if (ox == null) { ox = vw / 2; oy = vh / 2; }
     z = Math.max(1, Math.min(levels[levels.length - 1], z));
     const wx = (ox - panX) / zoom, wy = (oy - panY) / zoom;
-    zoom = z; panX = ox - wx * z; panY = oy - wy * z;
-    applyZoom();
+    glideTo(z, ox - wx * z, oy - wy * z);
   }
   function zoomStep(d, ox, oy) {
-    const next = d > 0 ? levels.find((z) => z > zoom + 1e-6) : levels.filter((z) => z < zoom - 1e-6).pop();
+    const from = aimAt().zoom, next = d > 0 ? levels.find((z) => z > from + 1e-6) : levels.filter((z) => z < from - 1e-6).pop();
     if (next) zoomTo(next, ox, oy);
   }
   function reveal(r) {  // zoomed in, bring someone into the middle of the view when they are out of it, or mostly out
-    if (zoom === 1 || !r) return;
-    const k = scale * zoom, vw = viewW(), vh = viewH(), x = panX + (r.x + r.w / 2) * k, y = panY + (r.y + r.h / 2) * k;
-    const seen = (a, n, v) => Math.max(0, Math.min(a + n, v - 24) - Math.max(a, 24)) / Math.max(1, Math.min(n, v - 48));
-    const most = seen(panX + r.x * k, r.w * k, vw) * seen(panY + r.y * k, r.h * k, vh) >= 0.6;  // a big building cut by the edge
+    const v = aimAt();
+    if (v.zoom === 1 || !r) return;
+    const k = scale * v.zoom, vw = viewW(), vh = viewH(), x = v.x + (r.x + r.w / 2) * k, y = v.y + (r.y + r.h / 2) * k;
+    const seen = (a, n, w) => Math.max(0, Math.min(a + n, w - 24) - Math.max(a, 24)) / Math.max(1, Math.min(n, w - 48));
+    const most = seen(v.x + r.x * k, r.w * k, vw) * seen(v.y + r.y * k, r.h * k, vh) >= 0.6;  // a big building cut by the edge
     if (x > 24 && x < vw - 24 && y > 24 && y < vh - 24 && most) return;
-    panX = vw / 2 - (r.x + r.w / 2) * k; panY = vh / 2 - (r.y + r.h / 2) * k;
-    applyZoom();
+    glideTo(v.zoom, vw / 2 - (r.x + r.w / 2) * k, vh / 2 - (r.y + r.h / 2) * k);
   }
   Z.in.addEventListener("click", () => zoomStep(1));
   Z.out.addEventListener("click", () => zoomStep(-1));
@@ -4565,7 +5105,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   const pts = new Map();
   let drag = null, pinch = null;
   const local = (e) => { const r = viewEl.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const startDrag = (id) => { const q = pts.get(id); drag = zoom > 1 && q ? { id, x: q[0], y: q[1], px: panX, py: panY } : null; };
+  const startDrag = (id) => { const q = pts.get(id); glide = fling = null; drag = zoom > 1 && q ? { id, x: q[0], y: q[1], px: panX, py: panY, v: [] } : null; };
   cv.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     pts.set(e.pointerId, local(e));
@@ -4591,6 +5131,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       if (!dragged && Math.hypot(x - drag.x, y - drag.y) < 5) return;
       dragged = true; viewEl.classList.add("drag");
       panX = drag.px + x - drag.x; panY = drag.py + y - drag.y;
+      drag.v.push([performance.now(), x, y]); if (drag.v.length > 6) drag.v.shift();
       applyZoom();
     }
   });
@@ -4601,7 +5142,14 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       zoomTo(nearest(zoom), at[0], at[1]);
       if (pts.size === 1) startDrag(Array.from(pts.keys())[0]);
     }
-    if (drag && e.pointerId === drag.id) drag = null;
+    if (drag && e.pointerId === drag.id) {
+      const v = drag.v, a = v[0], b = v[v.length - 1], now = performance.now(), dt = b ? b[0] - a[0] : 0;
+      if (!reduced && dragged && dt > 15 && now - b[0] < 60) {
+        const vx = (b[1] - a[1]) / dt, vy = (b[2] - a[2]) / dt, sp = Math.hypot(vx, vy), k = Math.min(1, 3 / Math.max(sp, 1e-6));
+        if (sp > 0.12) fling = { x: panX, y: panY, vx: vx * k, vy: vy * k, at: now };
+      }
+      drag = null;
+    }
     if (!pts.size) viewEl.classList.remove("drag");
   };
   cv.addEventListener("pointerup", lift);
@@ -4621,6 +5169,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const m = Math.floor(nowMin());
     if (!force && m === shownMin) return;
     shownMin = m;
+    if (force) WX = weatherAt(nowMin());  // the first time it runs, no picture has been drawn yet
     T.auto.setAttribute("aria-pressed", String(lightMode === "auto" && !lapse));
     T.lapse.setAttribute("aria-pressed", String(!!lapse));
     if (document.activeElement !== T.slider || lapse) T.slider.value = String((Math.round(m / 5) * 5) % 1440);
@@ -4717,13 +5266,20 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     }
   }
   // About 24 frames a second, one a second when motion is reduced, none while the page is hidden.
-  let lastT = 0;
+  let drawn = 0;
+  const DAY0 = Date.now() % 86400000;  // so the lot is not the same at each visit
   function loop(now) {
     requestAnimationFrame(loop);
     const step = reduced ? 1000 : 1000 / 24;
-    if (document.hidden || inLab || !snap || now - lastT < step - 2) return;
-    lastT = now - lastT > 4 * step ? now : lastT + step;
-    frame(now);
+    if (document.hidden || inLab || !snap) return;
+    if (glide || fling) moveView(now);
+    if (now - drawn < step - 2) return;
+    drawn = now - drawn > 4 * step ? now : drawn + step;
+    lastT = now + DAY0;
+    frame(lastT);
+    if (hover) showTag(hover);
+    if (!dialog.hidden && !reduced) livePortrait(lastT);
+    if (waver) wavePortrait(lastT);
     syncTime(false);
   }
 
@@ -4922,22 +5478,31 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const pitches = new Set(which === "live" ? trendsState().waiting.map((x) => String(x.n)) : []);
     const before = heard[which];
     heard[which] = { jobs, stages, pitches };
-    if (!before || !SND.on || !SND.ac || SND.ac.state !== "running") return;
+    if (!before) return;
     const was = before.jobs, wasSt = before.stages;
     const plays = [];
-    if ([...pitches].some((n) => !before.pitches.has(n))) plays.push(["pitch", 0]);
+    if ([...pitches].some((n) => !before.pitches.has(n))) plays.push(["pitch", 0, null]);
     for (const st of stagesNow) {
       const pan = st.edge === "L" ? -0.55 : 0.55;
       for (const j of jobsOf(st.node)) {
         const before = was.get(st.key + "/" + j.id);
         if (before === j.state) continue;
-        if (j.state === "running") plays.push(["slate", pan]);
-        else if (j.state === "done" && before) plays.push(["applause", pan]);
-        else if (j.state === "failed" && before) plays.push(["fail", pan]);
+        if (j.state === "running") plays.push(["slate", pan, st, j]);
+        else if (j.state === "done" && before) plays.push(["applause", pan, st, j]);
+        else if (j.state === "failed" && before) plays.push(["fail", pan, st, j]);
       }
       const b = wasSt.get(st.key);
-      if (st.ss.state === "hold" && b && b !== "hold") plays.push(["hold", pan]);
+      if (st.ss.state === "hold" && b && b !== "hold") plays.push(["hold", pan, st]);
     }
+    if (!reduced && !inLab && !document.hidden) {  // seen one after the other on the same stage: a wrap first, then the next take
+      const order = { applause: 0, fail: 0, hold: 1, slate: 2, pitch: 0 }, free = {};
+      for (const [k, , st, j] of plays.slice(0, 12).sort((a, b) => order[a[0]] - order[b[0]])) {
+        const no = st ? st.key : "", t0 = Math.max(lastT + 50 + 350 * Object.keys(free).length, free[no] || 0);
+        moments.push({ k, no, take: j ? String(j.attempts || 1) : "", t0 });
+        free[no] = t0 + MOMENT[k] - 300;
+      }
+    }
+    if (!SND.on || !SND.ac || SND.ac.state !== "running") return;
     const ac = SND.ac;
     plays.slice(0, 4).forEach(([k, pan], i) => SFX[k](ac, ac.currentTime + 0.05 + i * 1.1, pan));
   }

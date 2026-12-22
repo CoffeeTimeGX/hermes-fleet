@@ -131,13 +131,35 @@ fleet cancel NODE JOB_ID
 Removes a waiting job from the queue (also one that is `outgoing`), or stops a running
 one. Either way it is filed as `failed` with the reason `cancelled`.
 
+### fleet fix
+
+```
+fleet fix NODE JOB_ID ["WHAT TO CHANGE"] [--anyway] [--dry-run] [--json]
+```
+
+Changes a finished video, or finishes a failed one, in a new job. The VPS copies the job's
+project, and a new session changes only what you ask. The job it starts from stays as it is.
+The new job's id ends in `-f1` (then `-f2`), it records `fix`, and it goes first in the queue of
+the same VPS. See [Change a video](../operations/changes.md).
+
+| Option | Meaning |
+| --- | --- |
+| `"WHAT TO CHANGE"` | In your own words, 2000 characters at most. Without it, the session fixes what the video check found, or finishes the failed job. A finished video without problems needs it. |
+| `--anyway` | Ask for a second change while another one on the same video waits or runs. |
+| `--dry-run` | Print the job and what its session would be told. Queues nothing. |
+| `--json` | Print the queued job as JSON: node, id and channel. |
+
+It needs the project on the VPS, which is deleted 7 days after the job was pulled.
+
 ### fleet retry
 
 ```
 fleet retry NODE JOB_ID [--to TARGET]
 ```
 
-Queues a fresh copy of a finished or failed job, from the `job.json` in its workspace.
+Queues a fresh copy of a finished or failed job, from the `job.json` in its workspace. It starts
+from nothing: to build on what the job made, use `fleet fix`. A retry of a change (`-f1`) stays on
+its VPS.
 The copy's id ends in `-r1` (`-r2` for a retry of a retry), and it records `retry_of`.
 It goes to the same VPS unless `--to` says otherwise (`--to auto` sends it to the VPS
 that makes its channel). The workspace must still be on the VPS: it is deleted 7 days
@@ -399,7 +421,7 @@ news: a niche that comes into the top three, or rises fast. `add` adds a niche, 
 what one on the list searches for: `--words` are what it searches for, any of them (the
 niche's name if you leave it out), `--region` a two-letter country code, `--language` a
 language code, and `--length` the videos it compares (`short`, under 4 minutes, unless you
-pick another). An empty value, like `--region ""`, searches everywhere again. `remove`
+pick another). `--region any` and `--language any` search everywhere again. `remove`
 takes a niche off the list. `starter` adds 24 well-known niches for videos without a face
 on screen. The list holds 60 niches at most. Hermes adds with `--by hermes --why TEXT`, 12
 niches in all at most. With `--by hermes`, a niche of yours is refused: Hermes leaves yours
@@ -552,7 +574,7 @@ sessions, subject, channels and whether it is enabled. It does not contact the V
 
 ```
 fleet subject [--json]
-fleet subject VPS ["SUBJECT"] [--channel NAME] [--clear] [--json]
+fleet subject VPS ["SUBJECT"] [--language LANGUAGE] [--channel NAME] [--clear] [--json]
 ```
 
 What each VPS's videos are about, in your own words. Alone, it lists every VPS; with a VPS, it
@@ -562,6 +584,7 @@ the VPSs. See [Subjects](../operations/subjects.md).
 
 | Option | Meaning |
 | --- | --- |
+| `--language LANGUAGE` | The language of the VPS's videos, such as `French`. `--language any`: what each job asks for. |
 | `--channel NAME` | Name the VPS's channel: the account its videos go to. The default is the VPS's own name. |
 | `--clear` | Forget the subject. |
 | `--json` | Print it as JSON. |

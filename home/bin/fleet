@@ -15,7 +15,9 @@ Everyday
   fleet jobs [TARGETS] [--state S] [--json]
   fleet logs NODE JOB_ID [-f]              a job's provider log
   fleet cancel NODE JOB_ID                 cancel a queued or running job
-  fleet retry NODE JOB_ID [--to T]         queue a copy of a finished or failed job
+  fleet fix NODE JOB_ID ["what to change"] change a finished video, or finish a failed one, from a
+                                           copy of its project: quicker than making it again
+  fleet retry NODE JOB_ID [--to T]         make a finished or failed job again from the start
   fleet handover FROM TO [JOB_ID ...]      move queued jobs to another VPS (only when you ask)
   fleet relay [WHAT to TARGETS | end WHAT] move a VPS's or a channel's work to other VPSs from its
                                            next video on, through this computer (only when you ask)
@@ -98,12 +100,13 @@ import sys
 import tarfile
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.16.0"
+VERSION = "1.17.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -120,6 +123,7 @@ TOKEN_WARN_DAYS = 330  # `claude setup-token` tokens last one year
 HERMES_PROFILE = "director"  # the Hermes profile that directs the fleet: `hermes -p director`
 LIMIT_ALERT_HOURS = 6  # usage-limit holds longer than this (weekly limits) are health problems
 SUBJECT_MAX = 200
+LANGUAGE_MAX = 60
 
 
 class FleetError(Exception):
@@ -140,6 +144,7 @@ class Node:
     sessions: int = 1
     channels: str = "all"
     subject: str = ""  # what its videos are about, in the owner's own words (`fleet subject`)
+    language: str = ""  # the language its videos are in (`fleet subject --language`); empty: what each job says
     enabled: bool = True
 
 
@@ -201,6 +206,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
                 sessions=max(1, int(s.get("sessions", "1"))),
                 channels=s.get("channels", "all").strip(),
                 subject=" ".join(s.get("subject", "").split()),
+                language=" ".join(s.get("language", "").split()),
                 enabled=s.getboolean("enabled", True),
             )
         except ValueError as e:
@@ -344,18 +350,66 @@ def dedicated_channels(n: Node) -> list:
     return [c for c in channel_names(n) if channel_key(c) != "all"]
 
 
-def channel_subject(cfg: Config, channel: str, node=None) -> str:
-    """What a channel's videos are about: the "subject" in its own file (channels/<channel>.json),
-    else the `subject` of its VPS in fleet.ini. Several VPSs may share a channel, and a channel may
-    have none of its own: then it is the subject of the VPS that makes the video (node)."""
+def channel_own(cfg: Config, channel: str, what: str, longest: int, node=None) -> str:
+    """A channel's `subject` or `language`: the one in its own file (channels/<channel>.json), else
+    the one of its VPS in fleet.ini. Several VPSs may share a channel, and a channel may have none
+    of its own: then it is the one of the VPS that makes the video (node)."""
     with contextlib.suppress(FleetError):  # who needs the channel's file says what is wrong with it
-        own = (channel_file(cfg, channel) or {}).get("subject")
+        own = (channel_file(cfg, channel) or {}).get(what)
         if isinstance(own, str) and own.strip():
-            return " ".join(own.split())[:SUBJECT_MAX]
+            return " ".join(own.split())[:longest]
     home, dedicated = channel_home([n for n in cfg.nodes.values() if n.enabled], channel)
-    if node is not None and (not dedicated or (node in home and node.subject)):
-        return node.subject
-    return next((n.subject for n in home if n.subject), "") if dedicated else ""
+    if node is not None and (not dedicated or (node in home and getattr(node, what))):
+        return getattr(node, what)
+    return next((getattr(n, what) for n in home if getattr(n, what)), "") if dedicated else ""
+
+
+def channel_subject(cfg: Config, channel: str, node=None) -> str:
+    """What a channel's videos are about."""
+    return channel_own(cfg, channel, "subject", SUBJECT_MAX, node)
+
+
+def channel_language(cfg: Config, channel: str, node=None) -> str:
+    """The language a channel's videos are in, in the owner's words. Empty: each job says it."""
+    return channel_own(cfg, channel, "language", LANGUAGE_MAX, node)
+
+
+# YouTube takes a language as a code. The owner writes it as they like: in English, in French, in
+# the language itself or as its code, with other words around it ("Moroccan Arabic").
+LANGUAGE_WORDS = {
+    "ar": "arabic arabe darija \u0627\u0644\u0639\u0631\u0628\u064a\u0629 \u0627\u0644\u062f\u0627\u0631\u062c\u0629",
+    "bn": "bengali bangla", "cs": "czech tcheque cestina", "da": "danish danois dansk", "de": "german allemand deutsch",
+    "el": "greek grec \u03b5\u03bb\u03bb\u03b7\u03bd\u03b9\u03ba\u03b1", "en": "english anglais",
+    "es": "spanish espagnol espanol castellano", "fa": "persian persan farsi \u0641\u0627\u0631\u0633\u06cc",
+    "fi": "finnish finnois suomi", "fr": "french francais", "he": "hebrew hebreu \u05e2\u05d1\u05e8\u05d9\u05ea",
+    "hi": "hindi \u0939\u093f\u0928\u094d\u0926\u0940", "hu": "hungarian hongrois magyar", "id": "indonesian indonesien indonesia",
+    "it": "italian italien italiano", "ja": "japanese japonais nihongo \u65e5\u672c\u8a9e",
+    "ko": "korean coreen \ud55c\uad6d\uc5b4", "ms": "malay malais melayu", "nl": "dutch neerlandais nederlands flemish",
+    "no": "norwegian norvegien norsk", "pl": "polish polonais polski", "pt": "portuguese portugais portugues",
+    "ro": "romanian roumain romana", "ru": "russian russe \u0440\u0443\u0441\u0441\u043a\u0438\u0438",
+    "sv": "swedish suedois svenska", "sw": "swahili kiswahili", "ta": "tamil", "te": "telugu", "th": "thai thailandais",
+    "tr": "turkish turc turkce", "uk": "ukrainian ukrainien \u0443\u043a\u0440\u0430\u0456\u043d\u0441\u044c\u043a\u0430",
+    "ur": "urdu ourdou \u0627\u0631\u062f\u0648", "vi": "vietnamese vietnamien", "zh-Hans": "chinese chinois mandarin \u4e2d\u6587",
+}
+
+
+def bare_words(s: str) -> set:
+    """The words of a text, to compare them: without capitals, accents and punctuation."""
+    s = "".join(c for c in unicodedata.normalize("NFKD", s).casefold() if not unicodedata.combining(c))
+    return set("".join(c if c.isalnum() or unicodedata.category(c)[0] == "M" else " " for c in s).split())
+
+
+def language_code(words) -> str:
+    """The code of the one language these words name, for YouTube; empty when it is unclear."""
+    m = re.fullmatch(r"([a-z]{2})(?:[-_]([a-z]{2}|[a-z]{4}))?", str(words or "").strip().lower())
+    if m and (m.group(1) in LANGUAGE_WORDS or m.group(1) == "zh"):
+        where = m.group(2) or ""
+        return m.group(1) + (f"-{where.upper() if len(where) == 2 else where.title()}" if where else "")
+    said = bare_words(str(words or ""))
+    known = [code for code, names in LANGUAGE_WORDS.items() if said & bare_words(names)]
+    if known == ["zh-Hans"] and said & {"traditional", "traditionnel"}:
+        return "zh-Hant"
+    return known[0] if len(known) == 1 else ""
 
 
 def makes_words(n: Node) -> str:
@@ -757,6 +811,8 @@ def validate_job(job: dict, where: str = "job") -> dict:
     for key in ("title", "channel", "subject"):
         if key in job and (not isinstance(job[key], str) or len(job[key]) > 200):
             bad(f"\"{key}\" must be text of at most 200 characters")
+    if "language" in job and (not isinstance(job["language"], str) or len(job["language"]) > LANGUAGE_MAX):
+        bad(f"\"language\" must be text of at most {LANGUAGE_MAX} characters, like \"French\"")
     if "template" in job and not NAME_RE.match(str(job["template"])):
         bad(f"invalid template {job['template']!r}")
     tools = job.get("allowed_tools")
@@ -764,6 +820,9 @@ def validate_job(job: dict, where: str = "job") -> dict:
         bad("\"allowed_tools\" must be a string or a list of strings")
     if "checks" in job and job["checks"] is not False and not isinstance(job["checks"], dict):
         bad("\"checks\" must be false or an object like {\"min_seconds\": 45, \"vertical\": true}")
+    fix = job.get("fix")
+    if fix is not None and not (isinstance(fix, dict) and ID_RE.match(str(fix.get("of", "")))):
+        bad("\"fix\" must be an object that names the job it changes, like {\"of\": \"<job id>\"}")
     files = job.get("files", [])
     if not isinstance(files, list):
         bad("\"files\" must be a list")
@@ -948,7 +1007,7 @@ def route_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool,
     every VPS. A node list: the least busy ready node in the list (or, if none is
     ready, it still queues there and warns, because you asked for those nodes). first: each
     job starts before the others in its VPS's queue. Each job first gets what the lab has
-    for its channel (lab_stamp), and the subject of its channel (channel_subject). A job that
+    for its channel (lab_stamp), and the channel's subject and language (channel_own). A job that
     names no channel but is sent to VPSs by name is for each VPS's own channel."""
     explicit = spec not in ("auto", "all")
     pool = enabled_nodes(cfg) if spec == "auto" else resolve_targets(cfg, spec, note=True)
@@ -1035,9 +1094,11 @@ def route_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool,
                 jid = jid if bare.get("id") else make_job_id(mine["channel"])
             j, ch = dict(mine, id=jid, node=n.name, submitted_at=now_iso()), mine["channel"]
             j.pop("relay", None)
-            about = j.get("subject") or channel_subject(cfg, ch, n)
-            if about:
-                j["subject"] = about
+            if not j.get("fix"):  # a change keeps what its video was made with
+                for what, own in (("subject", channel_subject), ("language", channel_language)):
+                    value = j.get(what) or own(cfg, ch, n)
+                    if value:
+                        j[what] = value
             stamp = relay_field(relays, ch, n.name)
             if stamp:
                 j["relay"] = stamp  # a relayed channel's job works in the relay's folder there, with its keys
@@ -1099,7 +1160,8 @@ def cmd_jobs(cfg: Config, a) -> int:
         return rc
     rows = [("NODE", "STATE", "ID", "CHANNEL", "STARTED", "FINISHED", "NOTE")]
     for j in all_jobs:
-        note = " ".join(x for x in (j.get("reason") or "", check_line(j.get("check")),
+        note = " ".join(x for x in (f"[change: {' '.join(str(j.get('fix_say') or '').split())[:60]}]" if j.get("fix_of") else "",
+                                    j.get("reason") or "", check_line(j.get("check")),
                                     "(pulled)" if j.get("pulled") else "") if x)
         rows.append((j["node"], j["state"], j["id"], j.get("channel") or "-", j.get("started_at") or "-",
                      j.get("finished_at") or "-", note))
@@ -1113,7 +1175,7 @@ def cmd_jobs(cfg: Config, a) -> int:
 def one_node(cfg: Config, name: str) -> Node:
     nodes = resolve_targets(cfg, name, include_disabled=True)
     if len(nodes) != 1:
-        raise FleetError("name exactly one node")
+        raise FleetError("name exactly one VPS, like vps1")
     return nodes[0]
 
 
@@ -1145,6 +1207,8 @@ def cmd_retry(cfg: Config, a) -> int:
         job = json.loads(text(r.stdout))
     except ValueError:
         raise FleetError(f"{n.name}: job {a.job_id} has an unreadable job.json") from None
+    if job.get("fix") and a.to and a.to != n.name:
+        raise FleetError(f"{a.job_id} changes a video whose files are on {n.name}, so it can only run there")
     for k in ("node", "submitted_at", "id"):
         job.pop(k, None)
     m = re.match(r"^(.*)-r(\d+)$", a.job_id)
@@ -1154,6 +1218,156 @@ def cmd_retry(cfg: Config, a) -> int:
     for key in ("handed_over_from", "handed_over_at", "handover"):
         job.pop(key, None)
     return dispatch_jobs(cfg, [validate_job(job, a.job_id)], a.to or n.name, False, False)
+
+
+# A change to a finished video. It is a job of its own, on the same VPS: its worker copies the
+# project the video was made in (copy_project), and a new session changes only what is asked. The
+# first video stays as it is, so a change that goes wrong loses nothing. The files a session works
+# with are never pulled, so a change can only be made where the video was made, while its VPS
+# still has them (a week after the pull).
+FIX_SAY_MAX = 2000          # characters for what to change
+FIX_EARLIER_MAX = 12        # the changes asked for before that a new one still names
+FIX_BRIEF = "before/brief.md"
+FIX_HOW = """How to work:
+- Look around first: how was this video put together? ./before/brief.md is the brief it was made from, ./before/SUMMARY.txt \
+is what the session that made it said at its end, and ./before/transcript.jsonl is that session's full log. The log is long: \
+search it for what you need (a voice, a model, a seed, a setting, a command) instead of reading it whole.
+- {scope}
+- Use again what is here. Do not generate new pictures, clips, voice or music for the parts that stay: that costs money, and \
+it comes out different.
+- Put each changed file in ./output/ under the name it has now, in place of the old one, and leave no second version beside \
+it. Update metadata.json, the thumbnail and the script there when they no longer fit the video.
+- Before you end, check the result against what was asked: look at still pictures from the parts you changed, and check the \
+length and the sound. Everything else in the brief still holds.
+Nobody can answer questions during the run: when a wish can be read in two ways, take the likelier one. In your final summary, \
+say what you changed and what you left as it was."""
+
+
+def fix_prompt(state: str, reason: str, say: str, problems: list, earlier: list, change: bool = False) -> str:
+    """What the session that changes a video (or finishes one) is asked to do. change: what an
+    earlier session did not finish was a change itself."""
+    here = ("This folder is a copy of its project, as the session that worked on it left it: scripts, pictures, sound, and "
+            "what is in ./output/.")
+    listed = lambda xs: "\n".join(f"- {x}" for x in xs)  # noqa: E731
+    if state == "done":
+        out = [f"This job changes a video that is already made. {here} The first video stays safe in its own folder, so work "
+               "freely in this one."]
+        scope = ("Change only what is asked. The rest stays as it is: script, voice, music, pictures, length and style, unless "
+                 "the change needs it.")
+    else:
+        out = [f"This job finishes a {'change to a video' if change else 'video'} that an earlier session did not finish: "
+               f"{reason or 'it failed'}. {here}"]
+        scope = ("Read the brief, see what is done and what is missing, keep what is good, and carry on from there until "
+                 "everything the brief asks for is in ./output/. If the same thing would go wrong again, go about it another way.")
+    if say:
+        out.append(f"What the owner asks for:\n{say}")
+    if problems:
+        out.append(("The check that looks at every finished video also found this. Fix it too:\n" if say else
+                    "Fix what the check that looks at every finished video found:\n") + listed(problems))
+    if earlier:
+        out.append("The owner asked for these changes before, and they are in this copy already. Keep them:\n" + listed(earlier))
+    return "\n\n".join(out + [FIX_HOW.replace("{scope}", scope)])
+
+
+def fix_base(jid: str) -> str:
+    """The id of the video a change or a retry goes back to: x for x-f2, x-r1 and x-r1-f1."""
+    return re.sub(r"(-[fr]\d{1,4})+$", "", jid)[:120]
+
+
+def fix_name(cfg: Config, node: str, jid: str, used: list) -> str:
+    """The id of the next change to this video: <the first job's id>-f1, then -f2. An id that this
+    VPS, this computer or its bin has is never used again."""
+    base = fix_base(jid)
+    names = {str(x) for x in used}
+    for d in (cfg.results_dir / node, bin_root(cfg) / node):
+        with contextlib.suppress(OSError):
+            names |= {p.name for p in d.iterdir()}
+    taken = [int(m.group(1)) for m in (re.match(rf"^{re.escape(base)}-f(\d{{1,4}})$", x) for x in names) if m]
+    return f"{base}-f{max(taken, default=0) + 1}"
+
+
+def fix_job(cfg: Config, n: Node, jid: str, say: str, anyway: bool = False) -> tuple:
+    """(the job that changes this finished video, or finishes this failed one; what to tell the owner)."""
+    if not ID_RE.match(jid or ""):
+        raise FleetError("invalid job id")
+    say = "\n".join(" ".join(line.split()) for line in str(say or "").strip().splitlines()).strip()
+    if len(say) > FIX_SAY_MAX:
+        raise FleetError(f"say what to change in {FIX_SAY_MAX} characters at most (it is {len(say)})")
+    r = remote(cfg, n, f"{worker(cfg, n)} project {jid}", timeout=120)
+    d = said_json(r.stdout) if r.returncode == 0 else None
+    if not isinstance(d, dict) or not isinstance(d.get("job"), dict):
+        why = text(r.stderr)[-300:] or f"exit {r.returncode}"
+        if "unknown command" in why:
+            why = f"its worker is older than this fleet command: run fleet sync {n.name}"
+        elif r.returncode == 4 and (cfg.results_dir / n.name / jid).is_dir():
+            why += (". This computer has the finished files, but not what they were made from, so the video can only be "
+                    "made again as a new job")
+        raise FleetError(f"{n.name}: {why}")
+    old, state = d["job"], str(d.get("state"))
+    chk = d["check"] if isinstance(d.get("check"), dict) else {}
+    problems = [" ".join(str(p).split())[:200] for p in chk.get("problems") or []] if chk.get("ok") is False else []
+    if state == "done" and not say and not problems:
+        raise FleetError(f"say what to change, for example: fleet fix {n.name} {jid} \"make the captions bigger\"")
+    changes = [c for c in d.get("changes") or [] if isinstance(c, dict)]
+    going = [c for c in changes if c.get("state") in ("inbox", "running")]
+    if going and not anyway:
+        c = going[0]
+        raise FleetError(f"{c['id']} is changing this video already ({c.get('say') or 'what the check found'}). Wait until it is "
+                         f"done and ask for the next change on {c['id']}, so that one video gets both. Or cancel it (fleet "
+                         f"cancel {n.name} {c['id']}) and ask for both at once. With --anyway, this one is made next to it")
+    was = old["fix"] if isinstance(old.get("fix"), dict) else {}
+    earlier = [str(x) for x in was.get("earlier") or [] if str(x).strip()]
+    if state == "done" and was.get("say"):
+        earlier.append(" ".join(str(was["say"]).split()))
+    elif was.get("say") and not say:
+        say = str(was["say"])  # a change that failed, asked again without words: the same change, from where it stopped
+    asked = " ".join(say.split()) or ("fix what the video check found: " + "; ".join(problems) if problems else "finish it")
+    job = {k: v for k, v in old.items() if k not in ("id", "node", "submitted_at", "retry_of", "relay", "template", "fix", "files",
+                                                     "handed_over_from", "handed_over_at", "handover")}
+    # The files that came with the first job are in the project already, as its session left them. The
+    # lab's come again as they are today (lab_stamp), merged with the job's own settings.
+    files = [f for f in old.get("files") or [] if isinstance(f, dict)]
+    labs = {f.get("path") for f in files if f.get("lab")} | {LAB_SETTINGS, LAB_MCP}
+    brief = next((f.get("content") for f in files if f.get("path") == FIX_BRIEF), None) if was else old.get("prompt")
+    job["files"] = [f for f in files if not f.get("lab") and f.get("path") in labs]
+    job["files"].append({"path": FIX_BRIEF, "content": str(brief or old.get("prompt") or "")})
+    job["id"] = fix_name(cfg, n.name, jid, d.get("ids") or [])
+    job["fix"] = {"of": jid, "say": (say or asked)[:FIX_SAY_MAX]}
+    if earlier:
+        job["fix"]["earlier"] = earlier[-FIX_EARLIER_MAX:]
+    job["prompt"] = fix_prompt(state, str(d.get("reason") or ""), say, problems, earlier[-FIX_EARLIER_MAX:], bool(was))
+    if not job.get("title") and isinstance(d.get("title"), str) and d["title"].strip():
+        job["title"] = d["title"].strip()[:200]  # the one the video got, so that its change is known by it
+    told = [f"it {'changes' if state == 'done' else 'finishes'} {job_label(dict(job, id=jid))}: {asked[:300]}",
+            "the video it starts from stays as it is" if state == "done" else "what the first try made stays as it is"]
+    for c in changes:
+        if c.get("state") == "done":
+            told.append(f"note: {c['id']} is a newer version of this video ({c.get('say') or 'what the check found'}). This change "
+                        f"starts from {jid}, without it. To build on the newer one: fleet cancel {n.name} {job['id']}, then "
+                        f"fleet fix {n.name} {c['id']} \"...\"")
+    return validate_job(job, jid), told
+
+
+def cmd_fix(cfg: Config, a) -> int:
+    """Change a finished video without making it all again, or finish one that failed."""
+    n = one_node(cfg, a.node)
+    job, told = fix_job(cfg, n, a.job_id, " ".join(a.words), anyway=a.anyway)
+    if a.dry_run:
+        return dispatch_jobs(cfg, [job], n.name, True, a.json, first=True)
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        dispatch_jobs(cfg, [job], n.name, False, True, first=True)
+    queued = last_json(out.getvalue().encode("utf-8"), [])
+    said = [re.sub(r"^(fleet|warning): ", "", x.strip()) for x in err.getvalue().splitlines()
+            if x.strip() and not x.startswith("note: ")]
+    if not queued:
+        raise FleetError("the change was not queued: " + ("; ".join(said) or f"{n.name} did not take it"))
+    if a.json:
+        print(json.dumps(queued))
+        return 0
+    print(f"queued {job['id']} on {n.name}, first in its queue" + (f" ({'; '.join(said)})" if said else ""))
+    print("\n".join("  " + line for line in told))
+    return 0
 
 
 def receive_handover(cfg: Config, n: Node, job: dict, first: bool = False) -> str:
@@ -1255,6 +1469,11 @@ def cmd_handover(cfg: Config, a) -> int:
         j = jobs.get(jid)
         state = (j or {}).get("state")
         if state in ("inbox", "outgoing"):
+            if j.get("fix_of"):
+                print(f"{'fleet' if a.job_ids else 'note'}: {jid} stays on {frm.name}: it changes a video whose files are "
+                      f"there", file=sys.stderr)
+                rc = rc or (1 if a.job_ids else 0)
+                continue
             if (j.get("provider") or "claude") in to.providers:
                 movable.append(j)
                 continue
@@ -1668,8 +1887,10 @@ def cmd_pull(cfg: Config, a) -> int:
                 verdict = "CHECK: " + "; ".join(str(x) for x in chk.get("problems") or [])[:400]
             else:
                 verdict = check_line(chk)
+            changed = (f"\n    a change to {j['fix_of']}: {' '.join(str(j.get('fix_say') or '').split())[:200]}"
+                       if j.get("fix_of") else "")
             lines.append(f"[{status}] {name}/{j['id']}  channel: {j.get('channel')}{reason}{err}\n"
-                         f"    {j['path']}" + (f"\n    {summary}" if summary else "")
+                         f"    {j['path']}{changed}" + (f"\n    {summary}" if summary else "")
                          + (f"\n    {verdict}" if verdict else ""))
     if lines:
         print(f"Pulled {len(lines)} finished job(s) into {cfg.results_dir}:")
@@ -1724,6 +1945,8 @@ def describe_check(v: dict) -> list:
     for key in ("thumbnail", "title"):
         if facts.get(key):
             lines.append(f"  {key}: {facts[key]}")
+    if isinstance(facts.get("changed"), list) and facts["changed"]:
+        lines.append(f"  changed: {', '.join(str(x) for x in facts['changed'])}")
     return lines
 
 
@@ -1763,13 +1986,41 @@ def job_label(j: dict) -> str:
     return f"\"{t}\" ({j['id']})" if t else j["id"]
 
 
+def put_right(j: dict) -> str:
+    """The command that puts a finished job right: fix it from what it made, or, when it made
+    nothing (it never started, no credentials, a job file that cannot run), run it again."""
+    if j.get("being_fixed"):
+        return f"Being fixed: {j['being_fixed']}"
+    if j.get("state") == "failed" and (not j.get("started_at") or j.get("exit_code") in (64, 65, 78, 127)):
+        return f"Again: fleet retry {j['node']} {j['id']}"
+    return f"{'Finish' if j.get('state') == 'failed' else 'Fix'} it: fleet fix {j['node']} {j['id']}"
+
+
+def not_put_right(jobs: list, all_jobs: list) -> list:
+    """These finished jobs without the ones that a later change (fleet fix) put right: that one
+    counts now, with what the check says about it. One whose change is queued or running says so."""
+    changes = {}
+    for j in all_jobs:
+        if j.get("fix_of"):
+            changes.setdefault((j["node"], j["fix_of"]), []).append(j)
+    out = []
+    for j in jobs:
+        mine = changes.get((j["node"], j["id"]), [])
+        if any(c["state"] == "done" for c in mine):
+            continue
+        going = next((c["id"] for c in mine if c["state"] in ("inbox", "running")), None)
+        out.append(dict(j, being_fixed=going) if going else j)
+    return out
+
+
 def report_data(cfg: Config, hours: float) -> dict:
     """What the daily report says, as data."""
     nodes, waiting = split_set_up(cfg, enabled_nodes(cfg))
     since = time.time() - hours * 3600
     statuses = parallel(nodes, lambda n: fetch_status(cfg, n))
     jobs, silent = fetch_jobs(cfg, nodes)
-    recent = [j for j in jobs if (parse_stamp(j.get("finished_at")) or 0) >= since]
+    recent = sorted((j for j in jobs if (parse_stamp(j.get("finished_at")) or 0) >= since),  # the newest first: it names 8
+                    key=lambda j: (parse_stamp(j["finished_at"]), j["id"]), reverse=True)
     per_node = []
     for n in nodes:
         st = statuses.get(n.name)
@@ -1781,7 +2032,8 @@ def report_data(cfg: Config, hours: float) -> dict:
             "channels": own or (["any channel"] if "all" in {channel_key(c) for c in channel_names(n)} else []),
             "makes": makes_words(n),
             "reachable": isinstance(st, dict) and bool(st.get("reachable")) and n.name not in silent,
-            "made": len(done),
+            "made": sum(1 for j in done if not j.get("fix_of")),
+            "changed": sum(1 for j in done if j.get("fix_of")),
             "made_ok": sum(1 for j in done if (j.get("check") or {}).get("ok") is True),
             "failed": sum(1 for j in recent if j["node"] == n.name and j["state"] == "failed"),
             "running": sum(1 for j in mine if j["state"] == "running"),
@@ -1789,8 +2041,9 @@ def report_data(cfg: Config, hours: float) -> dict:
             "limit_until": active_limit(st).get("until") if isinstance(st, dict) else None,
             "off_duty": schedule_hold(st).get("reason") or None,
         })
-    with_problems = [j for j in recent if j["state"] == "done" and (j.get("check") or {}).get("ok") is False]
-    failed = [j for j in recent if j["state"] == "failed"]
+    with_problems = not_put_right([j for j in recent if j["state"] == "done"
+                                   and (j.get("check") or {}).get("ok") is False], jobs)
+    failed = not_put_right([j for j in recent if j["state"] == "failed"], jobs)
     needs = list(health_problems(cfg, HEALTH_DEFAULTS, statuses).values())
     plan = plan_summary(cfg, since)
     if plan.get("error"):
@@ -1845,6 +2098,7 @@ def report_text(d: dict) -> str:
             lines.append(f"{n['node']} ({chans}): did not answer")
             continue
         parts = [f"{n['made']} video(s) made"]
+        parts += [f"{n['changed']} changed or finished"] if n.get("changed") else []
         parts += [f"{n['failed']} failed"] if n["failed"] else []
         parts += [f"{n['running']} running"] if n["running"] else []
         parts += [f"{n['queued']} queued"] if n["queued"] else []
@@ -1857,14 +2111,13 @@ def report_text(d: dict) -> str:
         lines.append("Videos with problems:")
         for j in d["problems"][:8]:
             probs = "; ".join(str(p) for p in (j.get("check") or {}).get("problems") or [])
-            lines.append(f"- {j['node']} {job_label(j)}: {probs[:240]}. Again: fleet retry {j['node']} {j['id']}")
+            lines.append(f"- {j['node']} {job_label(j)}: {probs[:240]}. {put_right(j)}")
         if len(d["problems"]) > 8:
             lines.append(f"- and {len(d['problems']) - 8} more (fleet jobs)")
     if d["failed"]:
         lines.append("Failed:")
         for j in d["failed"][:8]:
-            lines.append(f"- {j['node']} {job_label(j)}: {j.get('reason') or 'failed'}. "
-                         f"Again: fleet retry {j['node']} {j['id']}")
+            lines.append(f"- {j['node']} {job_label(j)}: {j.get('reason') or 'failed'}. {put_right(j)}")
         if len(d["failed"]) > 8:
             lines.append(f"- and {len(d['failed']) - 8} more (fleet jobs --state failed)")
     plan = d.get("plan") or {}
@@ -2244,12 +2497,12 @@ def plan_slots(cfg: Config, a) -> int:
         if a.channel and channel_key(ch) != channel_key(a.channel):
             continue
         days, t, ideas = channel_schedule(cfg, ch)
-        about, d = channel_subject(cfg, ch), lo
+        about, speaks, d = channel_subject(cfg, ch), channel_language(cfg, ch), lo
         while d <= hi:
             when = datetime.strptime(f"{d.isoformat()} {t}", "%Y-%m-%d %H:%M")
             if d.weekday() in days and (channel_key(ch), d.isoformat()) not in taken and when > now:
                 slots.append({"channel": ch, "day": d.isoformat(), "weekday": d.strftime("%a"), "time": t,
-                              "subject": about, "ideas": ideas})
+                              "subject": about, "language": speaks, "ideas": ideas})
             d += timedelta(days=1)
     if a.json:
         print(json.dumps(slots, indent=2, ensure_ascii=False))
@@ -2261,6 +2514,7 @@ def plan_slots(cfg: Config, a) -> int:
     for s in slots:
         print(f"{s['weekday']} {s['day']} {s['time']}  {s['channel']}"
               + (f"  (about: {s['subject'][:100]})" if s["subject"] else "")
+              + (f"  (in {s['language']})" if s["language"] else "")
               + (f"  (ideas: {s['ideas'][:100]})" if s["ideas"] else ""))
     print("\nFill them with: fleet plan import FILE.json (a JSON list of {\"channel\", \"day\", \"title\", \"brief\"})")
     return 0
@@ -3802,7 +4056,9 @@ def sort_out(jobs: list) -> tuple:
     move, stay = [], []
     for j in jobs:
         state = j.get("state")
-        if state == "inbox" and not (j.get("started_at") or j.get("attempts") or j.get("limit_waits")):
+        if state == "inbox" and j.get("fix_of"):
+            stay.append(dict(j, why="it changes a video whose files are there"))
+        elif state == "inbox" and not (j.get("started_at") or j.get("attempts") or j.get("limit_waits")):
             move.append(j)
         elif state == "inbox":
             stay.append(dict(j, why="it had started there, so it finishes there"))
@@ -4600,7 +4856,8 @@ def pulled_video(cfg: Config, node: str, jid: str) -> dict:
                          "description and tags there)")
     return {"node": node, "id": jid, "dir": d, "video": video, "thumbnail": thumb, "meta": meta,
             "check": check if isinstance(check, dict) else None,
-            "channel": job.get("channel") if isinstance(job, dict) else None}
+            "channel": job.get("channel") if isinstance(job, dict) else None,
+            "language": job.get("language") if isinstance(job, dict) else None}
 
 
 def caption(meta: dict, limit: int = 2200) -> str:
@@ -4652,6 +4909,9 @@ def publish_youtube(cfg: Config, path: Path, acct: dict, v: dict, a, at) -> dict
         snippet["tags"] = [str(t) for t in meta["tags"]]
     if meta.get("category_id"):
         snippet["categoryId"] = str(meta["category_id"])
+    code = language_code(meta.get("language") or v.get("language"))
+    if code:  # what is spoken, and what the title and description are written in
+        snippet.update(defaultAudioLanguage=code, defaultLanguage=code)
     status = {"privacyStatus": "private", "selfDeclaredMadeForKids": kids,
               "containsSyntheticMedia": bool(meta.get("synthetic_media", acct.get("synthetic_media", True)))}
     if at:
@@ -4876,6 +5136,39 @@ def publish_login(cfg: Config, a) -> int:
     return 0
 
 
+def publish_sent(d: Path, platform: str) -> str:
+    """When and where this video went to a platform, from its publish.json. "" when it did not."""
+    rec = read_json(d / "publish.json", {})
+    r = rec.get(platform) if isinstance(rec, dict) else None
+    if not isinstance(r, dict) or r.get("error"):
+        return ""
+    at = parse_stamp(r.get("at"))
+    return " ".join(x for x in ("on " + short_time(at) if at else "before", f"({r['studio_url']})" if r.get("studio_url") else "") if x)
+
+
+def publish_versions(cfg: Config, node: str, jid: str, wanted: list) -> list:
+    """What to know about the other versions of this video on this computer (fleet fix) before it goes out."""
+    form, found = re.compile(rf"^{re.escape(fix_base(jid))}(?:-f(\d{{1,4}}))?$"), []
+    with contextlib.suppress(OSError):
+        for d in (cfg.results_dir / node).iterdir():
+            m = form.match(d.name)
+            if m and d.is_dir():
+                found.append((int(m.group(1) or 0), d))
+    mine, notes = next((k for k, d in found if d.name == jid), 0), []
+    for k, d in sorted(found, reverse=True):
+        st, job = read_json(d / "status.json", {}), read_json(d / "job.json", {})
+        if k > mine and isinstance(st, dict) and st.get("state") == "done":
+            fix = job.get("fix") if isinstance(job, dict) else None
+            say = " ".join(str(fix.get("say") or "").split())[:120] if isinstance(fix, dict) else ""
+            notes.append(f"{d.name} is a newer version of this video{f' ({say})' if say else ''}. This sends {jid}, as you named it")
+            break
+    for _, d in sorted(found):
+        gone = [f"to {p} {publish_sent(d, p)}" for p in wanted if d.name != jid and publish_sent(d, p)]
+        if gone:
+            notes.append(f"{d.name}, another version of this video, went {' and '.join(gone)}. Delete it there if this one takes its place")
+    return notes
+
+
 def cmd_publish(cfg: Config, a) -> int:
     if a.accounts:
         return publish_accounts(cfg)
@@ -4899,7 +5192,7 @@ def cmd_publish(cfg: Config, a) -> int:
     chk = v["check"]
     if chk and chk.get("ok") is False and not a.anyway:
         raise FleetError("the video check found problems: " + "; ".join(map(str, chk.get("problems") or [])) +
-                         f". Make it again (fleet retry {a.node} {a.job_id}), or add --anyway")
+                         f". Fix it (fleet fix {a.node} {a.job_id}), or add --anyway")
     accounts = {}
     for p in wanted:
         path = account_file(cfg, p, channel)
@@ -4907,6 +5200,13 @@ def cmd_publish(cfg: Config, a) -> int:
         if not isinstance(acct, dict):
             raise FleetError(f"no {p} account for {channel} yet: fleet publish --login {p} --channel \"{channel}\"")
         accounts[p] = (path, acct)
+    again = [p for p in wanted if publish_sent(v["dir"], p)]
+    if again and not a.anyway:
+        left = [p for p in wanted if p not in again]
+        raise FleetError(f"this video went {' and '.join(f'to {p} ' + publish_sent(v['dir'], p) for p in again)} already. "
+                         + (f"For the rest: --to {','.join(left)}. " if left else "") + "To send it there again, add --anyway")
+    for note in publish_versions(cfg, a.node, a.job_id, wanted):
+        print(f"note: {note}", file=sys.stderr)
     if a.dry_run:
         print(f"would send {v['video']} ({v['video'].stat().st_size / 1e6:.1f} MB) for {channel}:")
         print(f"  title: {v['meta']['title']}")
@@ -5082,7 +5382,7 @@ def subject_words(about: str) -> list:
 def trend_watch(cfg: Config, d: dict, channel: str) -> dict:
     """What the looker searches for one channel: the words the owner gave it for its subject, or else
     the subject itself, the first sentence of the channel's ideas for the week plan, or its name."""
-    w, about = d["watch"].get(channel_key(channel)) or {}, channel_subject(cfg, channel)
+    w, about, speaks = d["watch"].get(channel_key(channel)) or {}, channel_subject(cfg, channel), channel_language(cfg, channel)
     words = [" ".join(str(x).split()) for x in w.get("words") or [] if str(x).strip()][:TREND_WORDS_MAX]
     if isinstance(w.get("for"), str) and not same_subject(w["for"], about):
         words = []  # they were for the subject before this one; they count again if it comes back
@@ -5098,7 +5398,7 @@ def trend_watch(cfg: Config, d: dict, channel: str) -> dict:
         words = [x.strip(" -'\"") for x in re.split(r",|;|/|&|\band\b|\bor\b", first, flags=re.I)]
         words = [x for x in words if 2 <= len(x) <= 40][:5] or [channel]
     return {"channel": channel, "subject": about, "words": words, "own_words": own, "region": str(w.get("region") or ""),
-            "language": str(w.get("language") or ""), "min_vph": int(number(w.get("min_vph"), TRENDS_MIN_VPH)),
+            "language": str(language_code(speaks) if w.get("language") is None else w["language"]), "speaks": speaks, "min_vph": int(number(w.get("min_vph"), TRENDS_MIN_VPH)),
             "off": bool(w.get("off"))}
 
 
@@ -5206,7 +5506,7 @@ def find_line(f: dict) -> str:
 def watch_line(cfg: Config, w: dict) -> str:
     where = [f"in {w['region']}"] if w["region"] else []
     where += [f"in the language {w['language']}"] if w["language"] else []
-    about = f"about {w['subject']}, " if w["subject"] else ""
+    about = (f"about {w['subject']}, " if w["subject"] else "") + (f"in {w['speaks']}, " if w["speaks"] else "")
     return (f"{w['channel']} ({about}made on {made_on(cfg, w['channel'])}): " + ("OFF, " if w["off"] else "")
             + "looking for " + " | ".join(w["words"])
             + ("" if w["own_words"] else " (from its subject)" if w["subject"] else " (from its week plan ideas)")
@@ -5610,6 +5910,27 @@ def trends_drop(cfg: Config, a) -> int:
     return 0
 
 
+def region_code(raw: str) -> str:
+    """--region of a search: a country's code, or empty for anywhere."""
+    r = raw.strip().upper()
+    if r in ("", "ANY", "ALL", "NONE", "ANYWHERE"):
+        return ""
+    if not re.fullmatch(r"[A-Z]{2}", r):
+        raise FleetError("--region is a two-letter country code, like US or FR (any: anywhere)")
+    return r
+
+
+def search_language(raw: str) -> str:
+    """--language of a search: a language or its code, or empty for any."""
+    s = raw.strip().lower()
+    if s in ANY_LANGUAGE:
+        return ""
+    code = language_code(s) or (s if re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})?", s) else "")
+    if not code:
+        raise FleetError("--language is a language or its code, like French or fr (any: any language)")
+    return code
+
+
 def trends_watch(cfg: Config, a) -> int:
     if len(a.args) != 1:
         raise FleetError("fleet trends watch \"<channel>\" [--words \"a, b\"] [--region US] [--language en] "
@@ -5634,15 +5955,9 @@ def trends_watch(cfg: Config, a) -> int:
             else:
                 w.pop("words", None)
         if a.region is not None:
-            r = a.region.strip().upper()
-            if r and not re.fullmatch(r"[A-Z]{2}", r):
-                raise FleetError("--region is a two-letter country code, like US or FR (\"\" for anywhere)")
-            w["region"] = r
+            w["region"] = region_code(a.region)
         if a.language is not None:
-            lang = a.language.strip().lower()
-            if lang and not re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})?", lang):
-                raise FleetError("--language is a language code, like en or fr (\"\" for any)")
-            w["language"] = lang
+            w["language"] = search_language(a.language)
         if a.min is not None:
             if a.min < 1:
                 raise FleetError("--min is the views an hour that count as rising: 1 or more")
@@ -7114,6 +7429,8 @@ def niches_text(cfg: Config, d: dict, limit: int = 0) -> str:
     if last and last.get("errors"):
         lines.append("The last look had problems:")
         lines += [f"  {e}" for e in last["errors"][:5]]
+    if ranked:
+        lines.append(f"To make videos about one: fleet subject vps1 \"{ranked[0][1]['niche']}\"")
     return "\n".join(lines)
 
 
@@ -7304,15 +7621,9 @@ def niche_set(cfg: Config, name: str, words=None, region=None, language=None, le
         elif new:
             n["words"] = [name[:40]]
         if region is not None:
-            r = region.strip().upper()
-            if r and not re.fullmatch(r"[A-Z]{2}", r):
-                raise FleetError("--region is a two-letter country code, like US or FR (\"\" for anywhere)")
-            n["region"] = r
+            n["region"] = region_code(region)
         if language is not None:
-            lang = language.strip().lower()
-            if lang and not re.fullmatch(r"[a-z]{2,3}(-[a-z0-9]{2,8})?", lang):
-                raise FleetError("--language is a language code, like en or fr (\"\" for any)")
-            n["language"] = lang
+            n["language"] = search_language(language)
         if length is not None:
             if length not in NICHE_LENGTHS:
                 raise FleetError("--length is short, medium, long or any")
@@ -7422,7 +7733,8 @@ def niches_snapshot(cfg: Config, writable: bool) -> dict:
            "days": NICHE_DAYS, "small": NICHE_SMALL, "every_hours": NICHE_EVERY_HOURS, "at_hour": NICHE_AT,
            "most": NICHE_MAX, "by_hermes_most": NICHE_BY_HERMES_MAX, "rise": NICHE_RISE, "lengths": NICHE_LENGTHS,
            "starter": [name for name, _ in NICHE_STARTER], "tiktok_trends": TIKTOK_TRENDS_URL,
-           "channels": [{"channel": c, "subject": channel_subject(cfg, c), "on": made_on(cfg, c)} for c in plan_channels(cfg)]}
+           "channels": [{"channel": c, "subject": channel_subject(cfg, c), "on": made_on(cfg, c)} for c in plan_channels(cfg)],
+           "nodes": [{"name": n.name, "subject": n.subject, "language": n.language} for n in cfg.nodes.values() if n.enabled]}
     try:
         d = load_niches(cfg)
     except FleetError as e:
@@ -7452,6 +7764,23 @@ def niches_report(cfg: Config, since: float) -> dict:
             "problems": [str(e) for e in looks[-1].get("errors") or []][:2] if looks else []}
 
 
+def niche_subject(cfg: Config, name, vps: str) -> list:
+    """The owner gives a niche to a VPS: its next videos are about it (subject_set). The trend looker
+    then looks for the niche's words, unless the owner gave that channel words of their own."""
+    k = channel_key(niche_name(name))
+    n, node = load_niches(cfg)["niches"].get(k), one_node(cfg, vps)
+    if n is None:
+        raise FleetError(f"the scout does not look at {name!r} (fleet niches lists what it looks at)")
+    for ch in dedicated_channels(node) or [node.name]:
+        with contextlib.suppress(FleetError), trends_locked(cfg):
+            d = load_trends(cfg)
+            w = d["watch"].setdefault(channel_key(ch), {})
+            if not w.get("words"):  # they are for this subject: with another one, they rest
+                w.update({"channel": ch, "words": list(n["words"]), "for": n["niche"]})
+                save_trends(cfg, d)
+    return subject_set(cfg, node.name, n["niche"])
+
+
 def niches_post(cfg: Config, body: dict) -> dict:
     """One change from the scout's cabin: a look now, or a niche added, changed or removed. The
     owner's own, from its own page, with the lab's key."""
@@ -7472,7 +7801,9 @@ def niches_post(cfg: Config, body: dict) -> dict:
         return {"ok": True, "said": niche_remove(cfg, s("niche") or "")}
     if op == "starter":
         return {"ok": True, "said": niche_starter(cfg)}
-    raise FleetError("which change? look, add, remove or starter")
+    if op == "subject":
+        return {"ok": True, "said": "\n".join(niche_subject(cfg, s("niche") or "", s("vps") or ""))}
+    raise FleetError("which change? look, add, remove, starter or subject")
 
 
 # --------------------------------------------------------------------------- subjects
@@ -7482,16 +7813,36 @@ def niches_post(cfg: Config, body: dict) -> dict:
 # changed whenever the owner likes. It goes with each job (route_jobs), to the week plan's slots,
 # the trend looker's search and the studio. It is not the channel: that is the account the videos
 # go to, whose sign-ins, plans and numbers stay together while the subject changes.
+#
+# The `language` line next to it says which language the videos are in. It goes with each job too, to
+# the plan's slots, the trend looker's search and YouTube's own language fields.
 ANY_SUBJECT = ("any", "anything", "none")
+ANY_LANGUAGE = ("", "any", "none", "all")
 
 
-def subject_text(raw) -> str:
-    """A subject as fleet.ini can hold it, on one line. There, a # or ; after a space starts a comment."""
+def ini_words(raw) -> str:
+    """The owner's words as fleet.ini can hold them, on one line. There, a # or ; after a space starts a comment."""
     v = " ".join(str(raw or "").split())
     if len(v) >= 2 and v[0] + v[-1] in ('""', "''", "\u201c\u201d", "\u00ab\u00bb") and not set(v[1:-1]) & {v[0], v[-1]}:
         v = v[1:-1].strip()
     v = re.sub(r"\s+;+\s*", ", ", re.sub(r"(^|\s)[#;]+(?=\S)", r"\1", v))
-    v = " ".join(re.sub(r"(^|\s)[#;]+(?=\s|$)", " ", v).split()).strip(" ,")
+    return " ".join(re.sub(r"(^|\s)[#;]+(?=\s|$)", " ", v).split()).strip(" ,")
+
+
+def language_text(raw) -> str:
+    """The language of a VPS's videos, in the owner's words; empty for none."""
+    v = ini_words(raw)
+    if v.casefold() in ANY_LANGUAGE:
+        return ""
+    if len(v) > LANGUAGE_MAX or not re.search(r"[^\W\d_]", v):
+        raise FleetError(f"{v[:80]!r} is not a language: write its name, like French or Moroccan Arabic "
+                         f"({LANGUAGE_MAX} characters at most)")
+    return v
+
+
+def subject_text(raw) -> str:
+    """What a VPS's videos are about, in the owner's words; empty for nothing in particular."""
+    v = ini_words(raw)
     if len(v) > SUBJECT_MAX:
         raise FleetError(f"the subject has {len(v)} characters; {SUBJECT_MAX} at most. Put the details in a week plan "
                          "topic or in the lab")
@@ -7529,18 +7880,20 @@ def ini_set(path: Path, section: str, values: dict) -> None:
     replace_file(tmp, path)
 
 
-def subject_set(cfg: Config, name: str, subject=None, channel=None) -> list:
-    """Give a VPS a subject ("" for none) or name its channel, in fleet.ini: what to tell the owner."""
+def subject_set(cfg: Config, name: str, subject=None, channel=None, language=None) -> list:
+    """Give a VPS a subject or a language ("" for none) or name its channel, in fleet.ini: what to tell the owner."""
     n = one_node(cfg, name)
     want = {}
     if subject is not None:
         want["subject"] = subject_text(subject)
+    if language is not None:
+        want["language"] = language_text(language)
     if channel is not None:
         chans = [subject_text(c) for c in str(channel).split(",") if c.strip()]
         if any(len(c) > 80 for c in chans):
             raise FleetError("a channel's name has 80 characters at most")
         want["channels"] = ", ".join(chans)
-    old, old_chans = n.subject, dedicated_channels(n)
+    old, old_chans, spoke = n.subject, dedicated_channels(n), n.language
     with file_lock(cfg.path.with_name("fleet.lock"), "fleet.ini"):
         ini_set(cfg.path, name, want)
     fresh = load_config(cfg.path).nodes
@@ -7548,16 +7901,20 @@ def subject_set(cfg: Config, name: str, subject=None, channel=None) -> list:
         raise FleetError(f"{cfg.path} did not keep that; look at [{name}] in it (the file as it was: "
                          f"{cfg.path.name}.bak)")
     cfg.nodes = fresh
-    return subject_said(cfg, fresh[name], old, old_chans, want)
+    return subject_said(cfg, fresh[name], old, old_chans, want, spoke)
 
 
-def subject_said(cfg: Config, n: Node, old: str, old_chans: list, want: dict) -> list:
-    """What a change of a VPS's subject or channel means, in lines: only what applies."""
+def subject_said(cfg: Config, n: Node, old: str, old_chans: list, want: dict, spoke: str = "") -> list:
+    """What a change of a VPS's subject, language or channel means, in lines: only what applies."""
     out, chans, changed = [], dedicated_channels(n), "subject" in want and n.subject != old
-    if "subject" in want:
+    if "subject" in want and (changed or n.language == spoke):
         out.append((f"{n.name} makes videos about: {n.subject}" if n.subject else
                     f"{n.name} has no subject of its own now: its videos are about what each job says")
                    + ("" if changed or not old else " (as before)"))
+    if "language" in want and (n.language != spoke or "subject" not in want):
+        out.append((f"{n.name}'s videos are in {n.language}: what is said, the words on screen, the title and the description"
+                    if n.language else f"{n.name} has no language of its own now: its videos are in the one each job asks for")
+                   + ("" if n.language != spoke or not spoke else " (as before)"))
     named = [c for c in chans if c != n.name]
     if n.subject and not named:
         out.append(f"Its channel goes by the VPS's name, {n.name}, so its plans, numbers and sign-ins stay together when "
@@ -7571,11 +7928,11 @@ def subject_said(cfg: Config, n: Node, old: str, old_chans: list, want: dict) ->
             out.append(f"Under its old name, {c}, stay: {', '.join(things)}")
     if not n.enabled:
         out.append(f"{n.name} is switched off in fleet.ini (enabled = false): switch it on to use it")
-    if not changed:
-        return out
-    if old:
+    if old if changed else spoke != n.language:
         out.append(f"It counts from the next video sent there. A video already in its queue stays as it is: "
                    f"fleet jobs {n.name} --state inbox shows them")
+    if not changed:
+        return out
     keys = {channel_key(c) for c in chans + old_chans}
     with contextlib.suppress(FleetError):
         left = [i for i in load_plan(cfg)["items"] if i.get("status") in ("draft", "approved") and plan_keys(i) & keys
@@ -7626,15 +7983,15 @@ def channel_things(cfg: Config, channel: str) -> list:
 def cmd_subject(cfg: Config, a) -> int:
     words = [w for w in a.args if w.strip()]
     if not words:
-        if a.clear or a.channel is not None:
+        if a.clear or a.channel is not None or a.language is not None:
             raise FleetError("name the VPS, like: fleet subject vps1 \"Deep sea creatures\"")
-        rows = [{"node": n.name, "subject": n.subject, "channels": channel_names(n), "enabled": n.enabled}
+        rows = [{"node": n.name, "subject": n.subject, "language": n.language, "channels": channel_names(n), "enabled": n.enabled}
                 for n in cfg.nodes.values()]
         if a.json:
             print(json.dumps(rows, indent=2, ensure_ascii=False))
             return 0
-        print_table([("NODE", "SUBJECT", "CHANNEL")] + [
-            (r["node"] + ("" if r["enabled"] else " (off)"), r["subject"] or "not set: what each job says",
+        print_table([("NODE", "SUBJECT", "LANGUAGE", "CHANNEL")] + [
+            (r["node"] + ("" if r["enabled"] else " (off)"), r["subject"] or "not set: what each job says", r["language"] or "-",
              ", ".join("any channel" if channel_key(c) == "all" else c for c in r["channels"]) or "none yet")
             for r in rows])
         print("\nSet or change one:  fleet subject vps1 \"Deep sea creatures\"")
@@ -7644,16 +8001,19 @@ def cmd_subject(cfg: Config, a) -> int:
         a.clear, about = True, ""
     if a.clear and about:
         raise FleetError("--clear forgets the subject, so give no other one with it")
-    if not about and not a.clear and a.channel is None:
+    if not about and not a.clear and a.channel is None and a.language is None:
         if a.json:
-            print(json.dumps({"node": n.name, "subject": n.subject, "channels": channel_names(n)}, ensure_ascii=False))
+            print(json.dumps({"node": n.name, "subject": n.subject, "language": n.language, "channels": channel_names(n)},
+                             ensure_ascii=False))
         else:
-            print(f"{n.name}: {n.subject or 'no subject of its own (its videos are about what each job says)'}")
+            print(f"{n.name}: {n.subject or 'no subject of its own (its videos are about what each job says)'}"
+                  + (f", in {n.language}" if n.language else ""))
         return 0
-    said = subject_set(cfg, n.name, about if about or a.clear else None, a.channel)
+    said = subject_set(cfg, n.name, about if about or a.clear else None, a.channel, a.language)
     if a.json:
         m = cfg.nodes[n.name]
-        print(json.dumps({"node": m.name, "subject": m.subject, "channels": channel_names(m), "said": said}, ensure_ascii=False))
+        print(json.dumps({"node": m.name, "subject": m.subject, "language": m.language, "channels": channel_names(m),
+                          "said": said}, ensure_ascii=False))
     else:
         print("\n".join(said))
     return 0
@@ -7870,9 +8230,11 @@ def cmd_bootstrap(cfg: Config, a) -> int:
 
 def cmd_lockdown(cfg: Config, a) -> int:
     n = one_node(cfg, a.node)
-    flag = " --undo" if a.undo else ""
-    return remote(cfg, n, f"bash {shlex.quote(root_of(cfg, n))}/app/lockdown.sh{flag}", user="root",
-                  capture=False).returncode
+    # As root, so it runs this computer's own copy, sent along with the command: never the one in
+    # the fleet user's folder, that a job could have changed.
+    script = (REPO_ROOT / "vps" / "lockdown.sh").read_bytes().replace(b"\r\n", b"\n")
+    return remote(cfg, n, 'bash -c "$(cat)" lockdown.sh' + (" --undo" if a.undo else ""), stdin=script,
+                  user="root", capture=False).returncode
 
 
 def push_first(cfg: Config, nodes: list) -> tuple:
@@ -7977,14 +8339,16 @@ def cmd_forget_host(cfg: Config, a) -> int:
 # --------------------------------------------------------------------------- home setup
 
 def find_hermes():
+    """The hermes command: on the PATH, or where its installer puts it, for a window opened before
+    the install. On Windows it is hermes.exe, or hermes.cmd where Hermes could not make one."""
     exe = shutil.which("hermes")
-    if not exe and IS_WINDOWS:
-        cand = Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe"
-        exe = str(cand) if cand.exists() else None
-    if not exe:
-        cand = HOME / ".local" / "bin" / "hermes"
-        exe = str(cand) if cand.exists() else None
-    return exe
+    if exe:
+        return exe
+    cands = [HOME / ".local" / "bin" / "hermes"]
+    if IS_WINDOWS:
+        folder = Path(os.environ.get("LOCALAPPDATA", str(HOME / "AppData" / "Local"))) / "hermes" / "bin"
+        cands = [folder / "hermes.exe", folder / "hermes.cmd"] + cands
+    return next((str(c) for c in cands if c.exists()), None)
 
 
 def hermes_home() -> Path:
@@ -8060,7 +8424,7 @@ CRON_SCRIPTS = {  # the no-agent scripts in the director profile's scripts/ fold
 WEEK_PLAN_PROMPT = (
     "Plan next week's videos for the owner to approve. Follow \"Plan a week ahead\" in the fleet-ops skill: run "
     "`fleet plan slots --week next --json`, give each open slot a new topic within its `subject`, which is what the "
-    "owner wants that channel to be about now (a title and a "
+    "owner wants that channel to be about now, with the title in its `language` when it has one (a title and a "
     "brief of two or three sentences; `fleet plan show --week all --json` lists the topics already planned, so none "
     "repeats; `fleet boxoffice` says what works on each channel, so lean toward it), write them as a JSON list to ~/fleet-plan-next.json and run `fleet plan import ~/fleet-plan-next.json`. "
     "Then send the owner the plan as `fleet plan show --week next` prints it, and say how to answer: \"approve all\", "
@@ -8489,7 +8853,7 @@ def parse_studio(out: bytes):
 
 
 def studio_base(n: Node) -> dict:
-    return {"name": n.name, "subject": n.subject, "channels": channel_names(n), "sessions": n.sessions}
+    return {"name": n.name, "subject": n.subject, "language": n.language, "channels": channel_names(n), "sessions": n.sessions}
 
 
 def studio_node(cfg: Config, n: Node) -> dict:
@@ -8711,8 +9075,10 @@ def pc_video(name: str, d: Path) -> dict:
                and any(w in r.stem.lower() for w in ("thumb", "cover", "poster"))]
     chk = st.get("check") if isinstance(st.get("check"), dict) else {}
     relay = job.get("relay") if isinstance(job.get("relay"), dict) else {}
+    fix = job["fix"] if isinstance(job.get("fix"), dict) else {}
     row = {"id": d.name, "title": job_title(job, d), "channel": job.get("channel") or st.get("channel"),
            "state": st.get("state") or "done", "finished_at": st.get("finished_at"), "relay_from": relay.get("from"),
+           "fix_of": fix.get("of"), "fix_say": " ".join(str(fix.get("say") or "").split())[:300] or None,
            "videos": len(videos), "video": media_url(name, d.name, best[0]) if best else None,
            "video_bytes": best[1] if best else 0, "poster": media_url(name, d.name, posters[0]) if posters else None,
            "problems": [str(x)[:200] for x in chk.get("problems") or []][:6] if chk.get("ok") is False else []}
@@ -8741,7 +9107,9 @@ def stage_videos(cfg: Config, name: str, space) -> list:
         jid = j["id"]
         row = dict(pc.get(jid) or {"id": jid, "title": " ".join(str(j.get("title") or "").split())[:160],
                                    "channel": j.get("channel"), "state": j.get("state"), "finished_at": j.get("finished_at"),
-                                   "relay_from": j.get("relay_from"), "videos": len(j.get("videos") or []), "video": None,
+                                   "relay_from": j.get("relay_from"), "fix_of": j.get("fix_of"),
+                                   "fix_say": " ".join(str(j.get("fix_say") or "").split())[:300] or None,
+                                   "videos": len(j.get("videos") or []), "video": None,
                                    "video_bytes": max([number(v.get("bytes"), 0) for v in j.get("videos") or [] if isinstance(v, dict)] or [0]),
                                    "poster": None, "pc_bytes": 0,
                                    "problems": [str(x)[:200] for x in ((j.get("check") or {}).get("problems") or [])][:6]
@@ -9015,10 +9383,16 @@ def stage_snapshot(cfg: Config, name: str, studio: dict, looks, writable: bool) 
     except FleetError:
         relays = []
     live = next((x for x in (studio or {}).get("nodes") or [] if isinstance(x, dict) and x.get("name") == name), None)
+    if look["space"] and time.time() - look["at"] > 10:  # a video finished since that look: look again now, not in a minute
+        known = {j.get("id") for j in look["space"].get("jobs") or [] if isinstance(j, dict)}
+        if any(j.get("state") in ("done", "failed") and j.get("id") not in known for j in (live or {}).get("jobs") or []
+               if isinstance(j, dict)):
+            look = looks.get(name, now=True)
     videos = stage_videos(cfg, name, look["space"])
     binned = bin_items(cfg, name)
     return {"generated_at": now_iso(), "fleet_version": VERSION, "writable": writable, "name": name, "no": stage_number(cfg, name),
-            "enabled": n.enabled, "subject": n.subject, "subject_max": SUBJECT_MAX, "channels": channel_names(n),
+            "enabled": n.enabled, "subject": n.subject, "subject_max": SUBJECT_MAX, "language": n.language,
+            "language_max": LANGUAGE_MAX, "say_max": FIX_SAY_MAX, "channels": channel_names(n),
             "makes": relayed_channels(cfg, name, relays), "sessions": n.sessions, "live": live,
             "relays": {"in": [r for r in relays if name in r["to"]], "out": [r for r in relays if name in r["from"]]},
             "space": look["space"], "space_at": stamp_at(look["at"]) if look["at"] else None, "space_error": look["error"],
@@ -9038,7 +9412,8 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
     elif op == "subject":  # any subject the owner types; "" for none
         if not isinstance(body.get("subject"), str):
             raise FleetError("which subject?")
-        return {"ok": True, "said": "\n".join(subject_set(cfg, name, body["subject"]))}
+        lang = body["language"] if isinstance(body.get("language"), str) else None
+        return {"ok": True, "said": "\n".join(subject_set(cfg, name, body["subject"], language=lang))}
     elif op == "pull":
         if not n.enabled:
             raise FleetError(f"{name} is not enabled")
@@ -9049,6 +9424,13 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
             (f"; {len(bad)} could not come: {bad[0]['pull_error'][:160]}" if bad else "")
     elif op in ("delete", "free"):
         said = video_delete(cfg, name, jid, by="the stage", keep_here=op == "free")
+    elif op == "fix":  # "make the captions bigger": a change to a finished video
+        if not isinstance(body.get("say"), str):
+            raise FleetError("what should change?")
+        if not n.enabled:
+            raise FleetError(f"{name} is not enabled")
+        said = said_by(cmd_fix, cfg, argparse.Namespace(node=name, job_id=jid, words=[body["say"]], anyway=False,
+                                                        dry_run=False, json=False))
     elif op == "restore":
         said = video_restore(cfg, name, jid)
     elif op == "purge":
@@ -9109,13 +9491,13 @@ def zeppelin_post(cfg: Config, body: dict) -> dict:
 
 def studio_page_html() -> bytes:
     """The board (a page fragment) in a full HTML document."""
-    page = STUDIO_PAGE.read_text(encoding="utf-8")
+    top, style, rest = STUDIO_PAGE.read_text(encoding="utf-8").partition("<style>")  # its title, icon and fonts go in the head
     head = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             '<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);'
             'padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}'
-            'img{max-width:100%}[hidden]{display:none!important}</style>\n</head>\n<body>\n')
-    return (head + page + "\n</body>\n</html>\n").encode("utf-8")
+            'img{max-width:100%}[hidden]{display:none!important}</style>\n')
+    return (head + top + "</head>\n<body>\n" + style + rest + "\n</body>\n</html>\n").encode("utf-8")
 
 
 def studio_files() -> dict:
@@ -9133,7 +9515,8 @@ def studio_files() -> dict:
              "/zeppelin.html": ((STUDIO_DIR / "zeppelin.html").read_bytes(), html),
              "/boxoffice.html": ((STUDIO_DIR / "boxoffice.html").read_bytes(), html),
              "/biplane.html": ((STUDIO_DIR / "biplane.html").read_bytes(), html),
-             "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js)}
+             "/airlock.js": ((STUDIO_DIR / "airlock.js").read_bytes(), js),
+             "/cast.js": ((STUDIO_DIR / "cast.js").read_bytes(), js)}
     for place in ("lot", "lab", "stage"):
         for f in sorted((STUDIO_DIR / "sounds").glob(f"{place}-*.mp3")):
             files[f"/sounds/{f.name}"] = (f.read_bytes(), "audio/mpeg")
@@ -9157,11 +9540,18 @@ LAB_POST_MAX = 1_000_000  # bytes: a skill's text and more
 def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None, desk=None, cfg=None, looks=None,
                    signins=None):
     """The studio's answers. It reads for the board and the lot. Only the lab and the insides of
-    the stages, the zeppelin and the box office write: the lab's changes, the line to Hermes, a
-    stage's video deletes, the answers to pitches, and the box office's look and the keys and
-    sign-ins of its safe come as JSON posts from their own pages, with the key they got from this
+    the stages, the zeppelin, the box office and the biplane write: the lab's changes, the line to
+    Hermes, a stage's subject, changes and video deletes, the answers to pitches, the scout's list,
+    and the box office's look and the keys and sign-ins of its safe come as JSON posts from their own pages, with the key they got from this
     computer (studio_post_ok). What goes into the safe never comes out of it."""
     from http.server import BaseHTTPRequestHandler
+
+    def subjects_again() -> None:
+        """A new subject shows on the board and the lot at once, not with the next look."""
+        with lock:
+            state["snapshot"] = dict(state["snapshot"], nodes=[
+                dict(x, **studio_base(cfg.nodes[x["name"]])) if x.get("name") in cfg.nodes else x
+                for x in state["snapshot"].get("nodes") or []])
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "fleet-studio"
@@ -9279,18 +9669,18 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                     return self.json(200, lab_post(cfg, desk, body))
                 if path == "/api/stage":
                     out = stage_post(cfg, looks, body)
-                    if body.get("op") == "subject":  # the board and the lot show it at once
-                        with lock:
-                            state["snapshot"] = dict(state["snapshot"], nodes=[
-                                dict(x, **studio_base(cfg.nodes[x["name"]])) if x.get("name") in cfg.nodes else x
-                                for x in state["snapshot"].get("nodes") or []])
+                    if body.get("op") == "subject":
+                        subjects_again()
                     return self.json(200, out)
                 if path == "/api/zeppelin":
                     return self.json(200, zeppelin_post(cfg, body))
                 if path == "/api/boxoffice":
                     return self.json(200, boxoffice_post(cfg, body, self.local(), signins))
                 if path == "/api/niches":
-                    return self.json(200, niches_post(cfg, body))
+                    out = niches_post(cfg, body)
+                    if body.get("op") == "subject":
+                        subjects_again()
+                    return self.json(200, out)
                 link = desk.link
                 if path.startswith("/api/hermes/") and link is None:
                     return self.json(409, {"error": "Hermes is not installed on this computer"})
@@ -10156,16 +10546,17 @@ def cmd_studio(cfg: Config, a) -> int:
     print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
           f"It looks at the VPSs every {a.every} seconds. Only five places change anything, and only\n"
           "from this computer: the lab (what the next jobs get), the inside of a stage, where you\n"
-          "say what its videos are about and can delete one (its VPS lets it go once this computer\n"
-          f"has it, and this computer keeps its copy in a bin for {BIN_DAYS} days), the zeppelin, where you\n"
-          "answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads\n"
-          "your videos' numbers with, and the biplane, where you keep the niche scout's list.", flush=True)
+          "say what its videos are about, ask for a change to one, and can delete one (its VPS lets\n"
+          f"it go once this computer has it, and this computer keeps its copy in a bin for {BIN_DAYS} days),\n"
+          "the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys\n"
+          "and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche\n"
+          "scout's list and can give a niche to a VPS.", flush=True)
     if a.tailnet:
         print("To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another\n"
               f"of your devices, open {url}lab.html#key={desk.key}\n"
               "and go on from there. Keep that address to yourself: it lets the device change the lab\n"
-              "and the subjects, delete videos, answer pitches, fill the box office's safe, change the\n"
-              "niche scout's list and talk to Hermes (it works until the studio stops).", flush=True)
+              "and the subjects, change and delete videos, answer pitches, fill the box office's safe,\n"
+              "change the niche scout's list and talk to Hermes (it works until the studio stops).", flush=True)
     print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser
@@ -10193,8 +10584,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp.add_parser("list", help="show the inventory")
     s = sp.add_parser("subject", help="what each VPS's videos are about: any subject you like, changed whenever you like",
-                      usage="fleet subject [VPS [\"SUBJECT\"] [--channel NAME] [--clear]] [--json]")
+                      usage="fleet subject [VPS [\"SUBJECT\"] [--language LANGUAGE] [--channel NAME] [--clear]] [--json]")
     s.add_argument("args", nargs="*", metavar="VPS SUBJECT", help="nothing: every VPS's subject; a VPS and a subject: set it")
+    s.add_argument("--language", nargs="?", const="", help="the language of the VPS's videos, like French (any: what each job asks for)")
     s.add_argument("--channel", help="name the VPS's channel: the account its videos go to (default: the VPS's name)")
     s.add_argument("--clear", action="store_true", help="forget the VPS's subject")
     s.add_argument("--json", action="store_true")
@@ -10229,7 +10621,16 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("cancel", help="cancel a job")
     s.add_argument("node")
     s.add_argument("job_id")
-    s = sp.add_parser("retry", help="queue a copy of a finished or failed job")
+    s = sp.add_parser("fix", help="change a finished video, or finish a failed one, without making it all again")
+    s.add_argument("node")
+    s.add_argument("job_id")
+    s.add_argument("words", nargs="*", metavar="WHAT TO CHANGE",
+                   help="in your own words, between quotes. Without words: fix what the video check found, or finish a job "
+                        "that failed")
+    s.add_argument("--anyway", action="store_true", help="also when another change to the same video is not finished yet")
+    s.add_argument("--dry-run", action="store_true", help="print the job, queue nothing")
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("retry", help="make a finished or failed job again from the start")
     s.add_argument("node")
     s.add_argument("job_id")
     s.add_argument("--to", help="where to run the copy (default: the same node)")
@@ -10350,9 +10751,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--swap", nargs=3, action="append", metavar=("NUMBER", "TITLE", "BRIEF"),
                    help="pitch: a new topic on its subject for one of today's planned videos, for \"shift\" "
                         "(once for each)")
-    s.add_argument("--words", help="watch: what to search for, separated by commas (\"\" for its subject)")
-    s.add_argument("--region", help="watch: a two-letter country code, like US (\"\" for anywhere)")
-    s.add_argument("--language", help="watch: a language code, like en (\"\" for any)")
+    # Windows PowerShell drops an empty value ("") on its way here, so an option without one means the same.
+    s.add_argument("--words", nargs="?", const="", help="watch: what to search for, separated by commas (nothing: its subject)")
+    s.add_argument("--region", nargs="?", const="", help="watch: a two-letter country code, like US (any: anywhere)")
+    s.add_argument("--language", nargs="?", const="", help="watch: a language or its code, like en (any: any language)")
     s.add_argument("--min", type=int, help="watch: the views an hour that count as rising (default 1000)")
     s.add_argument("--off", action="store_true", help="watch: stop looking for this channel")
     s.add_argument("--on", action="store_true", help="watch: look for this channel again")
@@ -10367,7 +10769,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--now", action="store_true", help="needed for Instagram, which makes the Reel public at once")
     s.add_argument("--video-url", help="Instagram: a public https link to the same video (else Tailscale Funnel shares it)")
     s.add_argument("--channel", help="whose accounts to use (default: the job's channel)")
-    s.add_argument("--anyway", action="store_true", help="publish even when the video check found problems")
+    s.add_argument("--anyway", action="store_true", help="publish even when the video check found problems, or when it went there before")
     s.add_argument("--dry-run", action="store_true", help="say what would be sent, send nothing")
     s.add_argument("--json", action="store_true")
     s.add_argument("--login", metavar="PLATFORM", help="sign a channel in to youtube, tiktok or instagram")
@@ -10394,9 +10796,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="show (the default): the niches, the best first; look: look at the niches that are due; "
                         "add NICHE: add a niche or change one; remove NICHE; starter: add a list of well-known niches")
     s.add_argument("args", nargs="*", metavar="NICHE")
-    s.add_argument("--words", help="add: what to search for, separated by commas (default: the niche's name)")
-    s.add_argument("--region", help="add: a two-letter country code, like US (\"\" for anywhere)")
-    s.add_argument("--language", help="add: a language code, like en (\"\" for any)")
+    s.add_argument("--words", nargs="?", const="", help="add: what to search for, separated by commas (default: the niche's name)")
+    s.add_argument("--region", nargs="?", const="", help="add: a two-letter country code, like US (any: anywhere)")
+    s.add_argument("--language", nargs="?", const="", help="add: a language or its code, like en (any: any language)")
     s.add_argument("--length", choices=list(NICHE_LENGTHS),
                    help="add: the videos to judge it by: short (under 4 minutes, the default), medium, long or any")
     s.add_argument("--by", choices=["owner", "hermes"], help="add: who adds it (Hermes adds with --by hermes)")
@@ -10462,7 +10864,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS = {
     "list": cmd_list, "subject": cmd_subject, "ping": cmd_ping, "status": cmd_status, "health": cmd_health, "dispatch": cmd_dispatch,
-    "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "retry": cmd_retry, "handover": cmd_handover,
+    "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "fix": cmd_fix, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
     "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio,
@@ -10544,6 +10946,9 @@ def parse_cli(argv: list) -> argparse.Namespace:
     if (i is not None and argv[i] == "skills" and len(argv) > i + 1 and not argv[i + 1].startswith("-")
             and argv[i + 1] not in ("list", "check", "install")):
         argv = argv[:i + 1] + ["check"] + argv[i + 1:]  # `fleet skills vps1` checks vps1's skills
+    if i is not None and argv[i] == "fix" and "--" not in argv:  # "-20% volume" is what to change, not an option
+        opts = [x for x in argv[i + 1:] if x in ("--anyway", "--dry-run", "--json", "-h", "--help")]
+        argv = argv[:i + 1] + opts + ["--"] + [x for x in argv[i + 1:] if x not in opts]
     parser = build_parser()
     subs = next(x for x in parser._actions if isinstance(x, argparse._SubParsersAction)).choices
     if i is not None and argv[i] in subs:

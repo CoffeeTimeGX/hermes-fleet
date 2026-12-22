@@ -16,7 +16,8 @@ office and a biplane, with links at the top of each page:
   harness that every job gets, and talk with Hermes at its hologram. See
   [The lab](lab.md).
 - **Inside a stage**: the room where one VPS makes its videos. You say what they are about,
-  you see every video it made, its memory and its disk, and you can delete videos. See
+  you see every video it made, its memory and its disk, and you can ask for a change to a video
+  or delete it. See
   [Inside a stage](#inside-a-stage).
 - **The zeppelin**: the trend looker's gondola, over the lot. You see what rises on
   YouTube in each channel's niche and what works on your own channels, and you answer
@@ -26,7 +27,7 @@ office and a biplane, with links at the top of each page:
   reads with. See [Inside the box office](#inside-the-box-office).
 - **The biplane**: the niche scout's cockpit, over the town. You see which niches work on
   YouTube beyond your own channels, with their numbers and example videos, and you keep
-  its list of niches. See [Inside the biplane](#inside-the-biplane).
+  its list of niches or give one to a VPS. See [Inside the biplane](#inside-the-biplane).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
@@ -36,10 +37,11 @@ can play back the last 24 hours.
 The board and the lot only watch: nothing on them changes the fleet. To act, ask the
 director, use the `fleet` commands, go into the lab, go inside a stage, board the
 zeppelin, go to the box office, or board the biplane. The lab changes what the next jobs
-get. Inside a stage you give that VPS its subject, and you can pull and delete its videos.
+get. Inside a stage you give that VPS its subject, and you can ask for a change to its videos,
+pull them and delete them.
 Inside the zeppelin you answer Hermes' pitches. In the box office you fill its safe, and count now. In the biplane
-you keep the niche scout's list, and look now. All five work only from your PC, or with
-the lab's key.
+you keep the niche scout's list, look now, and give a niche to a VPS. All five work only from
+your PC, or with the lab's key.
 
 ## Open it
 
@@ -53,10 +55,11 @@ fleet studio
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-say what its videos are about and can delete one (its VPS lets it go once this computer
-has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
-answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
-your videos' numbers with, and the biplane, where you keep the niche scout's list.
+say what its videos are about, ask for a change to one, and can delete one (its VPS lets
+it go once this computer has it, and this computer keeps its copy in a bin for 30 days),
+the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys
+and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche
+scout's list and can give a niche to a VPS.
 Press Ctrl+C to stop it.
 ```
 
@@ -148,9 +151,26 @@ Everyone on the lot stands for something real:
 - The **call sheet** under the picture lists everyone, stage by stage. Pick a name there
   to find that person in the picture. It works with the keyboard and a screen reader too.
 
-![A card on the pixel lot: an editor on stage 1 stands for a running job, with its take, its latest step and the fleet logs command](../assets/studio-pixel-card.png){ width="480" }
+![A card on the pixel lot: the director of photography of stage 1 stands for a running job, with its take, its latest step and the fleet logs command](../assets/studio-pixel-card.png){ width="480" }
 
 **Board** at the top takes you back.
+
+### What you see happen
+
+The people on the lot walk, work and talk, each at their own job. When something happens on a
+VPS, you see it over its stage for a few seconds:
+
+| You see | It means |
+| --- | --- |
+| A production assistant walks up the lane and joins the line | A job came into the queue. |
+| The crew comes out of the stage door, and a slate claps | A job starts. |
+| Confetti by the door | A video is done. |
+| A red **CUT!** | A job failed. |
+| A coffee break | The stage stops for its usage limit. |
+| A building site with a crane | A VPS that is not set up yet. |
+
+The rest is scenery: palms and flags in the wind, the fountain, birds, passing clouds, cats, and
+extras in costume who stroll to the red carpet.
 
 ### Who is who
 
@@ -416,8 +436,9 @@ pick a name on the call sheet, the picture moves to show that person.
 ## Inside a stage
 
 Each stage has an inside: the room where its VPS makes the videos. Go in to say what its
-videos are about, to see every video that VPS made, watch it, pull it or delete it, and to
-see what the VPS is doing, how full its memory and its disk are, and what takes the disk.
+videos are about, to see every video that VPS made, watch it, ask for a change, pull it or
+delete it, and to see what the VPS is doing, how full its memory and its disk are, and what
+takes the disk.
 
 ![Inside stage 2: the room on the left, and its videos on the right](../assets/stage.png)
 
@@ -436,7 +457,7 @@ in big letters. It claps (**Action!**), and the circle opens on the room. To lea
 with **Cut!**, then **That's a wrap**, and you are back where you came from, on the lot or
 on the board. Any key or click skips it.
 
-![The way into stage 2: its clapperboard, before it claps](../assets/way-in-stage.png){ width="560" }
+![The way into stage 2: an assistant holds its clapperboard, before it claps](../assets/way-in-stage.png){ width="560" }
 
 Every stage has the same room, with everything in the same place. Only its colour and
 its number differ, so what you learn in one works in all of them. Point at a part of the
@@ -456,12 +477,19 @@ room to see what it stands for, and click it to open its tab on the right:
 | The bin, by the desk | The videos you deleted, kept on your PC for 30 days. | **Bin** |
 | The stage door | The way out. Its red light flashes while a video is made. | |
 
+While a video is made, the lights are on, a presenter in sunglasses works on the set, and the
+camera rides along its track. At the desk, someone does what Claude does right now, such as
+writing, searching or cutting the video, with the name of the tool over them. When you pull, free
+or delete a video, its reel flies to where it goes. Ask for a change, and it flies to the editing
+desk.
+
 ### The Subject box
 
-At the top, over the tabs, the **Subject** box says what this VPS makes videos about. Type any
-subject you like, in your own words, and press **Save**. It counts from the next video, and
-nothing is deleted: see [Subjects](subjects.md). The studio looks at your inventory again by
-itself, so a subject you set with `fleet subject` shows here within a minute too.
+At the top, over the tabs, the **Subject** box says what this VPS makes videos about, and the box
+beside it in which language. Type any subject you like, in your own words, a language if you want
+one, and press **Save**. It counts from the next video, and nothing is deleted: see
+[Subjects](subjects.md). The studio looks at your inventory again by itself, so a subject you set
+with `fleet subject` shows here within a minute too.
 
 ### Videos
 
@@ -473,6 +501,9 @@ itself, so a subject you set with `fleet subject` shows here within a minute too
   them now** at the top brings all of them, as `fleet pull vps2` does.
 - **Relayed from vps1**: the VPS made it for another VPS's channel, through a relay.
 
+A line under it links a video and its [changes](changes.md): **A new version**, with what you
+asked for, or **It has a newer version** on the one it started from.
+
 The buttons at the top show only some of them: **Not pulled yet**, **On the VPS**,
 **Only here** (your PC has it, the VPS no longer does) and **Failed**.
 
@@ -481,6 +512,7 @@ Each video has these buttons:
 | Button | What it does |
 | --- | --- |
 | **Watch** | Plays it over the page. It plays once your PC has it. |
+| **Ask for a change** | Opens a box under the video. Write what should change, such as *"Make the captions bigger"*, and press **Send** (or Ctrl and Enter). The VPS changes a copy, first in its queue, and this video stays as it is. On a failed video the button is **Finish it**. Only while the VPS still has the video: see [Change a video](changes.md). |
 | **Pull** | Brings it to your PC now. |
 | **Free vps2** | Deletes it from the VPS only, to free its disk. Your PC keeps its copy, and takes one first if it has none. |
 | **Delete** | Deletes it from the VPS, and moves your PC's copy into the bin for 30 days. |
@@ -570,7 +602,7 @@ zeppelin's name plate, the altimeter climbs, a bell rings (**All aboard!**), and
 porthole opens on the gondola. Coming out, it goes the other way down to the lot
 (**Landed**). Any key or click skips it.
 
-![Boarding the zeppelin: the porthole, its name plate and the altimeter](../assets/way-in-zeppelin.png){ width="560" }
+![Boarding the zeppelin: the navigator salutes in the porthole, over the name plate, with the altimeter at 1200 feet](../assets/way-in-zeppelin.png){ width="560" }
 
 Point at a part of the gondola to see what it stands for, and click it to open its tab:
 
@@ -587,6 +619,10 @@ Point at a part of the gondola to see what it stands for, and click it to open i
 | The clock | The time, and the hour of the next look. | **Looker** |
 | The radio | The YouTube key: its lamp is green with a key, red without. | **Looker** |
 | The hatch | The way out. | |
+
+A navigator, a lookout, a helmsman and a dog are aboard, and the navigator walks to the part you
+click. Hills, birds and clouds go by in the windows. When you say **Go**, the pitch flies down to
+the lot as a paper plane. When you shift the day, flyers rain on it.
 
 ### Pitches
 
@@ -664,7 +700,7 @@ till rings. Then the curtains part on the lobby (**Enjoy the show!**). Coming ou
 curtains close on **The end**, then part on the lot (**Thanks for coming**). Any key or
 click skips it.
 
-![The way into the box office: the red curtains, and a ticket that says ADMIT ONE](../assets/way-in-boxoffice.png){ width="560" }
+![The way into the box office: the red curtains, and a ticket that says ADMIT ONE, with an usher's glove on its stub](../assets/way-in-boxoffice.png){ width="560" }
 
 Point at a part of the lobby to see what it stands for, and click it to open its tab:
 
@@ -682,6 +718,10 @@ Point at a part of the lobby to see what it stands for, and click it to open its
 | The clock | When the next count is. | **Counts** |
 | The quota dial | How much of today's YouTube quota the box office spent. | **Counts** |
 | The exit | The way out. | |
+
+Guests come in off the street, buy their ticket, take popcorn and go in to the film, and the usher
+walks to the part you click. The letters of the now showing board turn over when a new count comes
+in. The safe swings open when you click it, with a key inside for each platform that is set up.
 
 ### Now showing
 
@@ -755,7 +795,7 @@ down with the scout's name plate, the altimeter climbs and the propeller catches
 goggles close (**Coming in to land**) and the altimeter winds down to the lot
 (**Landed**). Any key or click skips it.
 
-![The way into the biplane: flying goggles, the scout's name plate and the altimeter](../assets/way-in-biplane.png){ width="560" }
+![The way into the biplane: two gloved hands pull the flying goggles down, and the propeller starts](../assets/way-in-biplane.png){ width="560" }
 
 Point at a part of the cockpit to see what it stands for, and click it to open its tab:
 
@@ -771,8 +811,11 @@ Point at a part of the cockpit to see what it stands for, and click it to open i
 | The throttle | Look now. | **Scout** |
 | The parachute, under the EXIT sign | The way out. | |
 
-The view outside follows your clock: the sky turns orange at dusk and dark at night, when
-the town below lights up. While the scout looks, the propeller spins faster.
+The biplane flies round the town in a figure of eight, over fields, woods, a lake and roads. It
+banks in its turns, goes through clouds, and passes the zeppelin and hot air balloons. The view
+follows your clock: the sky turns orange at dusk and dark at night, when the town below lights up.
+Your gloved hand reaches for the part you click. While the scout looks, the throttle goes forward
+and the propeller spins faster.
 
 ### Niches
 
@@ -789,6 +832,10 @@ Every niche on the scout's list, the best first. Each one shows:
   over the days;
 - example videos, each with a link that opens it on YouTube, and the phrases its top
   videos also talk about.
+
+**Make videos about it** gives the niche to one of your VPSs: press it, then the VPS. The list
+shows what each one makes now. Its next videos are about the niche, as with
+[`fleet subject`](subjects.md), and the card says which VPS makes videos about it.
 
 **Change** puts a niche in the form under the list, to change what it searches for: its
 numbers then start afresh at the next look. **Remove** takes it off the list. It asks
@@ -841,15 +888,16 @@ fleet studio --tailnet
 Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-say what its videos are about and can delete one (its VPS lets it go once this computer
-has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
-answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
-your videos' numbers with, and the biplane, where you keep the niche scout's list.
+say what its videos are about, ask for a change to one, and can delete one (its VPS lets
+it go once this computer has it, and this computer keeps its copy in a bin for 30 days),
+the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys
+and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche
+scout's list and can give a niche to a VPS.
 To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another
 of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
 and go on from there. Keep that address to yourself: it lets the device change the lab
-and the subjects, delete videos, answer pitches, fill the box office's safe, change the
-niche scout's list and talk to Hermes (it works until the studio stops).
+and the subjects, change and delete videos, answer pitches, fill the box office's safe,
+change the niche scout's list and talk to Hermes (it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
@@ -903,7 +951,8 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   its platform, saves it in the `publish` folder of your secrets, and never sends it back:
   the page only hears whether it is set. **Count now** runs `fleet boxoffice look` on your
   PC. The box office reads the platforms from your PC, never from a VPS.
-- In the biplane, a change runs `fleet niches add`, `remove` or `starter` on your PC, and
+- In the biplane, a change runs `fleet niches add`, `remove` or `starter` on your PC, **Make
+  videos about it** runs `fleet subject`, and
   **Look now** runs `fleet niches look`. The niche scout reads YouTube from your PC, never
   from a VPS.
 - Inside a stage, your PC asks the VPS once a minute for its disk (`fleet-worker space`),

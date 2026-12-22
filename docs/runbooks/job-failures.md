@@ -33,8 +33,9 @@ job's folder in `fleet-results` has more:
 | `provider exited 127` | Claude Code is not installed on that VPS. | `fleet provider install claude vps3` |
 | `provider claude not available on vps3` | The VPS has no Claude adapter: its fleet code is missing or old. | `fleet sync vps3` |
 | `bad job: ...` | The job could not be set up: a missing template, an unsafe file path, or broken base64. | Fix the job; for a missing template, `fleet sync` |
-| `cancelled` or `cancelled before it started` | Someone ran `fleet cancel`. | Nothing, or `fleet retry` |
-| `lost its process (reboot or crash) and has no retries left` | The VPS rebooted or the job's process died, more often than `max_retries` allows. | `fleet retry`, and check why the VPS rebooted |
+| `cancelled` or `cancelled before it started` | Someone ran `fleet cancel`. | Nothing, or `fleet fix` to finish it, or `fleet retry` when it never started |
+| `lost its process (reboot or crash) and has no retries left` | The job's process died, or the VPS went down without warning, more often than `max_retries` allows. | `fleet fix`, which finishes it, and check why |
+| `the change could not start: ...` | A [change](../operations/changes.md) found no room on the disk, or the files of its video are gone. | [Disk full](disk-full.md), or make the video again |
 | `stopped by a usage limit 50 times; giving up` | The Claude account kept hitting its usage limit. | Check the account's plan; see [Usage limits](../operations/usage-limits.md) |
 
 ## Timed out
@@ -42,7 +43,9 @@ job's folder in `fleet-results` has more:
 The job was stopped at its `timeout_minutes` (180 by default, 1440 at most), and filed as
 failed. What it made so far is still in its `output/` folder.
 
-- If the work was nearly done, give the job more time: `"timeout_minutes": 300`.
+- **Finish it:** `fleet fix vps3 <job-id>` carries on from what it had made, in a new job with the
+  same time. See [Change a video](../operations/changes.md#finish-a-video-that-failed).
+- When such videos always need longer, give the next ones more time: `"timeout_minutes": 300`.
 - If it was stuck, read the end of `logs/transcript.jsonl` to see on what. A command that
   waits for input or a download that hangs are typical. Say in the prompt how to avoid
   it.
@@ -86,14 +89,20 @@ is in the job's log (`claude: the session ended with an error: ...`) and in
 ## The job finished, but the result is wrong
 
 The worker files a job as `done` when the session ends without error, whatever it made.
-If the video is not what you wanted:
+If the video is not what you wanted, say what should be different:
+
+```
+fleet fix vps3 20261118-093010-history-p02xs "The map shows the wrong country, it is Peru"
+```
+
+When it is wrong from the start:
 
 1. Read `output/SUMMARY.txt`: the session lists the choices it made.
 2. Read the transcript to see where it went another way.
 3. Make the prompt more precise, or put the channel's standing rules in a
-   [template](../operations/job-format.md#templates), and run it again.
+   [template](../operations/job-format.md#templates), and send a new job.
 
-## Run it again
+## Run it again from the start
 
 ```
 fleet retry vps3 20261118-093010-history-p02xs            # on the same VPS

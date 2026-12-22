@@ -55,8 +55,8 @@ under `ACCOUNT`) and open the VPS.
   of an unpaid invoice, settle it in that account first.
 - **It runs but does not respond:** look at the CPU and memory graphs. A VPS that ran
   out of memory can freeze for minutes. Wait five minutes, then press **Reboot** on the
-  Overview page. After the reboot, jobs that were running start again by themselves
-  (once, by default).
+  Overview page. After the reboot, jobs that were running go on by themselves (once, by
+  default, when the VPS went down without warning).
 
 If you set up the [Hostinger API](../home/hostinger-api.md), Hermes can do this check
 and the reboot for you; it asks before rebooting.
@@ -107,7 +107,7 @@ auth keys expire after at most 90 days: if yours has, make a new one first
 1. If the VPS is locked down, open public SSH again from the Web Console:
 
     ```bash
-    bash /home/fleet/fleet/app/lockdown.sh --undo
+    bash /root/fleet-bootstrap/lockdown.sh --undo
     ```
 
 2. In the Tailscale admin console, remove the old `vps3` machine, so the VPS gets its

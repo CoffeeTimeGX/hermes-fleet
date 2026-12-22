@@ -18,6 +18,9 @@
 #                        keeps what it made, for the home machine to pull
 #   work/<id>/           workspace: job.json, output/, logs/, result.json, status.json
 #                        (logs/check.json: what fleet-check found in the video)
+#                        A change to a finished video (`fleet fix` on the home machine) is a
+#                        job of its own, with .fix.of: it starts from a copy of that job's
+#                        workspace, and before/ says how the first video was made
 #   relay/<slug>/        a channel whose work another VPS relayed here (`fleet relay` on
 #                        the home machine): its jobs work in relay/<slug>/<id>/ (work/<id>
 #                        is a link there), and keys.env holds the keys its MCP servers
@@ -39,6 +42,7 @@
 #   logs <id> [-f] [-n LINES]
 #   check <id>           look at a finished job's video again (fleet-check) and print
 #                        the verdict; the worker checks every job that ends well
+#   project <id>         what a change to a finished job starts from (`fleet fix`), as JSON
 #   cancel <id>          cancel a queued or running job
 #   finished [--json]    finished jobs the home machine has not pulled yet
 #   mark-pulled <id>     mark a finished job as pulled
@@ -64,7 +68,7 @@
 #   version
 set -euo pipefail
 
-WORKER_VERSION="1.16.0"
+WORKER_VERSION="1.17.0"
 
 for _env in /etc/fleet/worker.env /etc/fleet/worker.local.env; do
   if [[ -r "$_env" && -z "${FLEET_IGNORE_ENV_FILES:-}" ]]; then
@@ -100,7 +104,7 @@ SCHEDULE_CACHE="$FLEET_ROOT/.schedule-gate"  # "<until>\t<reason>": the last ans
 STARTS_FILE="$FLEET_ROOT/.starts"            # "<epoch> <id>" for each job start
 LAST_END_FILE="$FLEET_ROOT/.last-end"        # the epoch the last running job ended
 RELAY_DIR="$FLEET_ROOT/relay"                # relayed channels: relay/<slug>/<id>/ and keys.env
-FEATURES='["relay","space","delete"]'        # what the home machine may ask of this worker
+FEATURES='["relay","space","delete","fix"]'  # what the home machine may ask of this worker
 ID_PATTERN='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
 NAME_PATTERN='^[a-z0-9][a-z0-9-]{0,62}$'
 [[ "$MAX_PARALLEL" -ge 1 ]] || MAX_PARALLEL=1
@@ -195,6 +199,10 @@ json_merge() {
   jq "$@" "$file" >"$tmp" && mv -f "$tmp" "$file"
 }
 
+# stamp <file>: write the time now (epoch seconds), atomically: a file that is empty for a moment
+# would tell whoever reads it then that the worker never ran, or that no job ever ended.
+stamp() { date +%s >"$1.tmp.$$" && mv -f "$1.tmp.$$" "$1"; }
+
 free_gb_int() { df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "%d", $4/1048576}'; }
 
 # pid_alive_for <pid> <job-id>: the pid is alive AND it is that job's runner.
@@ -240,9 +248,11 @@ finish_job() {
      | .duration_s=(if .started_epoch then ($e - .started_epoch) else null end)
      | .log_tail=(if $lt == "" then null else $lt end)'
   if [[ -f "$JOBS/running/$id.json" ]]; then
-    mv -f "$JOBS/running/$id.json" "$JOBS/$state/$id.json" 2>/dev/null || true
-    date +%s >"$LAST_END_FILE"   # a schedule's pause after each video counts from here
+    # A schedule's pause after each video counts from here, so this comes before the job leaves
+    # running/: the loop may start the next one the moment it does.
+    stamp "$LAST_END_FILE" || true   # a full disk must not keep the job in running/
     rm -f "$SCHEDULE_CACHE"
+    mv -f "$JOBS/running/$id.json" "$JOBS/$state/$id.json" 2>/dev/null || true
   fi
   rm -f "$wd/pid"
   log "job $id -> $state (exit $code${reason:+, $reason})"
@@ -250,7 +260,7 @@ finish_job() {
 
 # check_job <id>: look at the video a job made (app/worker/fleet-check) and keep the
 # verdict in logs/check.json and, shortened, in status.json. It never fails the job:
-# problems go in the reports, and the owner decides (fleet retry).
+# problems go in the reports, and the owner decides (fleet fix).
 check_job() {
   local id="$1" wd="$WORK/$1" out="" why="the check could not run (see logs/check.log)"
   mkdir -p "$wd/logs"
@@ -277,10 +287,73 @@ safe_rel_path() {
   return 0
 }
 
-# prepare_workspace <job.json> <workspace>: copy the job's template (from the
-# repo's vps/templates/) and write the files shipped inside the job.
+# fix_of <job-file>...: the finished jobs that these jobs change (`fleet fix`), one a line.
+fix_of() {
+  local f of
+  for f in "$@"; do
+    [[ -e "$f" ]] || continue
+    of="$(jq -r '.fix.of? // empty' "$f" 2>/dev/null || true)"
+    if valid_id "$of"; then printf '%s\n' "$of"; fi
+  done
+}
+
+# fix_waiting <id>: a job that changes this one is queued or running here, so its files must stay.
+fix_waiting() {
+  grep -qxF -- "$1" < <(fix_of "$JOBS"/inbox/*.json "$JOBS"/running/*.json)
+}
+
+# copy_project <job-id> <workspace>: a change to a finished video starts from a copy of that job's
+# workspace, so the video it made stays as it is whatever happens to the copy. What the fleet itself
+# keeps in a workspace stays out: the logs, the state and the lab's files (the new job brings the
+# lab's of today). Scripts and links that name the old folder name the new one in the copy.
+# before/ holds how the first video was made: its session's transcript, its summary, its check,
+# and what each file in output/ was.
+copy_project() {
+  local of="$1" wd="$2" src="$WORK/$1" need free old here find put p l
+  valid_id "$of" || { echo "the job names no video to change"; return 1; }
+  [[ -d "$src" ]] || { echo "the files of $of are no longer on this VPS"; return 1; }
+  need="$(kb "$src/")"
+  free="$(df -Pk "$FLEET_ROOT" | awk 'NR==2{print $4+0}')"
+  if (( free - need < MIN_FREE_GB * 1048576 )); then
+    echo "not enough disk for a copy of $of ($((need / 1024)) MB): free some videos first"
+    return 1
+  fi
+  find "$src/" -mindepth 1 -maxdepth 1 ! -name logs ! -name before ! -name job.json ! -name status.json \
+    ! -name result.json ! -name pid ! -name .tmp ! -name .prepared ! -name .pulled ! -name .cancelled ! -name .stopped \
+    ! -name '.claude-running' ! -name '.claude-session' ! -name '.resume-session' \
+    -exec cp -a --reflink=auto -t "$wd" -- {} + || { echo "could not copy the files of $of"; return 1; }
+  while IFS= read -r p; do
+    if safe_rel_path "$p"; then rm -f -- "$wd/$p"; fi
+  done < <(jq -r '.files[]? | select(type == "object" and .lab == true) | .path // empty' "$src/job.json" 2>/dev/null || true)
+  here="$(realpath -- "$wd")"
+  put="$(printf '%s' "$here" | sed 's/[\\&#]/\\&/g')"
+  for old in "$(realpath -- "$src")" "$src"; do
+    # not when more of a name follows: this job is often called like the old one, with -f1 after it
+    find="$(printf '%s' "$old" | sed 's/[][\\.*^$+?(){}|#]/\\&/g')"
+    while IFS= read -r -d '' p; do
+      LC_ALL=C sed -E -i "s#$find([^A-Za-z0-9_-]|\$)#$put\\1#g" "$p" || true
+    done < <(grep -rlIZF --exclude-dir=node_modules --exclude-dir=.git -- "$old" "$here" 2>/dev/null || true)
+    while IFS= read -r -d '' l; do
+      p="$(readlink -- "$l")"
+      ln -sfn -- "$here${p#"$old"}" "$l" || true
+    done < <(find "$here" -type l -lname "$old/*" -print0 2>/dev/null || true)
+  done
+  mkdir -p "$wd/before"
+  if [[ -s "$src/logs/transcript.jsonl" ]]; then cp -f -- "$src/logs/transcript.jsonl" "$wd/before/"; fi
+  if [[ -s "$src/output/SUMMARY.txt" ]]; then cp -f -- "$src/output/SUMMARY.txt" "$wd/before/"; fi
+  if [[ -s "$src/logs/check.json" ]]; then cp -f -- "$src/logs/check.json" "$wd/before/"; fi
+  rm -f -- "$wd/output/SUMMARY.txt"
+  # fleet-check compares: a change that left every file in output/ as it was did not happen.
+  (cd "$wd/output" && find . -type f -print0 | sort -z | xargs -0r sha256sum --) >"$wd/before/output.sha256" || true
+}
+
+# prepare_workspace <job.json> <workspace>: copy the video a change starts from, or the job's
+# template (from the repo's vps/templates/), and write the files shipped inside the job.
 prepare_workspace() {
   local job="$1" wd="$2" tpl n i rel enc dest base
+  if jq -e '.fix | type == "object"' "$job" >/dev/null 2>&1; then
+    copy_project "$(jq -r '.fix.of // empty' "$job")" "$wd" || return 1
+  fi
   tpl="$(jq -r '.template // empty' "$job")"
   if [[ -n "$tpl" ]]; then
     [[ "$tpl" =~ $NAME_PATTERN ]] || { echo "invalid template name '$tpl'"; return 1; }
@@ -405,6 +478,7 @@ cmd__run() {
   cp -f "$job" "$wd/job.json"
   echo "$$" >"$wd/pid"
   export FLEET_JOB_ID="$id" FLEET_WORKDIR="$wd" FLEET_OUTPUT_DIR="$wd/output" TMPDIR="$wd/.tmp"
+  rm -f "$wd/.stopped"
   local slug
   slug="$(job_slug "$job")"
   if [[ -n "$slug" ]]; then
@@ -414,12 +488,13 @@ cmd__run() {
     unset FLEET_RELAY_ENV
   fi
 
-  local provider timeout_min adapter err started
+  local provider timeout_min adapter err started what="bad job: "
   provider="$(jq -r '.provider // "claude"' "$job")"
   timeout_min="$(jq -r '.timeout_minutes // empty' "$job")"
   if ! [[ "$timeout_min" =~ ^[1-9][0-9]{0,3}$ ]] || (( timeout_min > 1440 )); then
     timeout_min="$DEFAULT_TIMEOUT_MINUTES"
   fi
+  export FLEET_TIMEOUT_MINUTES="$timeout_min"
   started="$(date +%s)"
   json_merge "$wd/status.json" --arg t "$(now)" --arg p "$provider" --argjson pid "$$" --argjson e "$started" \
     '.state="running" | .started_at=$t | .started_epoch=$e | .provider=$p | .pid=$pid
@@ -440,16 +515,17 @@ cmd__run() {
   if [[ ! -f "$wd/.prepared" ]]; then
     if ! err="$(prepare_workspace "$job" "$wd" 2>&1)"; then
       echo "workspace preparation failed: $err" >>"$wd/logs/provider.log"
-      finish_job "$id" failed 65 "bad job: $err"
+      [[ -z "$(fix_of "$job")" ]] || what="the change could not start: "
+      finish_job "$id" failed 65 "$what$err"
       return 0
     fi
     touch "$wd/.prepared"
   fi
 
   log "job $id started (provider $provider, timeout ${timeout_min}m)"
-  # A cancel sends SIGTERM to this whole session. Record it, let the provider
-  # exit, and file the job as cancelled rather than lost.
-  trap 'touch "$wd/.cancelled"' TERM
+  # `cancel` marks the job (.cancelled), then sends SIGTERM to this whole session. A VPS that
+  # shuts down sends it too, without the mark. Either way, let the provider exit first.
+  trap 'touch "$wd/.stopped"' TERM
   local code=0
   timeout --kill-after=60 "${timeout_min}m" bash "$adapter" "$wd/job.json" "$wd" \
     >>"$wd/logs/provider.log" 2>&1 </dev/null || code=$?
@@ -458,6 +534,14 @@ cmd__run() {
   local elapsed=$(( $(date +%s) - started ))
   if [[ -f "$wd/.cancelled" ]]; then
     finish_job "$id" failed "$code" "cancelled"
+  elif [[ -f "$wd/.stopped" && ! "$code" =~ ^(0|75|78)$ ]]; then
+    # Not the job's fault, so it does not use up a retry (five times at most). It stays in
+    # running/: `recover` puts it back in the queue when the worker is up again.
+    json_merge "$wd/status.json" --arg r "stopped when the VPS restarted; it goes on when the worker is back" \
+      '.stops=((.stops // 0) + 1) | .reason=$r
+       | if .stops <= 5 then .attempts=([((.attempts // 1) - 1), 0] | max) else . end'
+    rm -f "$wd/pid"
+    log "job $id was stopped from outside (is the VPS restarting?); it goes back in the queue afterwards"
   elif [[ "$code" -eq 0 ]]; then
     check_job "$id" || true   # before the job counts as done, so a pull brings the verdict home
     if [[ -f "$wd/.cancelled" ]]; then finish_job "$id" failed 130 "cancelled"; else finish_job "$id" "done" 0 ""; fi
@@ -545,7 +629,7 @@ cmd_loop() {
   local id ticks=0 blocked="" reason
   trap 'log "worker stopping"; exit 0' TERM INT
   while true; do
-    date +%s >"$HEARTBEAT"
+    stamp "$HEARTBEAT"
     reason="$(hold_reason)"
     if [[ "$reason" != "$blocked" ]]; then
       if [[ -n "$reason" ]]; then
@@ -573,10 +657,10 @@ cmd_loop() {
 }
 
 job_json_line() {
-  # job_json_line <state> <file>
+  # job_json_line <state> <file>: one job as JSON, or nothing when it went elsewhere meanwhile
   local state="$1" f="$2" id status="{}" pulled=false
   id="$(basename "$f" .json)"
-  [[ -s "$WORK/$id/status.json" ]] && status="$(cat "$WORK/$id/status.json")"
+  [[ -s "$WORK/$id/status.json" ]] && status="$(cat "$WORK/$id/status.json" 2>/dev/null || echo '{}')"
   [[ -f "$WORK/$id/.pulled" ]] && pulled=true
   jq -c --arg st "$state" --arg id "$id" --argjson s "$status" --argjson pulled "$pulled" \
      '{id:$id, state:$st, channel:(.channel // null), title:(.title // null), provider:(.provider // "claude"),
@@ -584,8 +668,9 @@ job_json_line() {
        duration_s:$s.duration_s, exit_code:$s.exit_code, log_tail:$s.log_tail,
        reason:(if $st == "outgoing" then "being handed over to \(.handover.to // "another VPS")" else $s.reason end),
        attempts:$s.attempts, limit_waits:$s.limit_waits, check:($s.check // null), pulled:$pulled,
-       relay:(.relay.slug? // null), relay_from:(.relay.from? // null)}' "$f" 2>/dev/null \
-     || jq -nc --arg st "$state" --arg id "$id" '{id:$id, state:$st, invalid:true}'
+       relay:(.relay.slug? // null), relay_from:(.relay.from? // null),
+       fix_of:(.fix.of? // null), fix_say:((.fix.say? // null) | if type == "string" then .[0:300] else null end)}' "$f" 2>/dev/null \
+     || { [[ ! -e "$f" ]] || jq -nc --arg st "$state" --arg id "$id" '{id:$id, state:$st, invalid:true}'; }
 }
 
 cmd_jobs() {
@@ -602,6 +687,10 @@ cmd_jobs() {
   done
   if [[ -n "$only" ]]; then
     case "$only" in inbox|outgoing|running|"done"|failed|moved) states=("$only") ;; *) die "unknown state $only" ;; esac
+  else
+    # Jobs move while this looks. A second look at the ones on their way finds what went back to
+    # the queue, and each job counts once: where it was seen last.
+    states+=(inbox outgoing running)
   fi
   {
     for s in "${states[@]}"; do
@@ -610,10 +699,11 @@ cmd_jobs() {
         job_json_line "$s" "$f"
       done
     done
-  } | if [[ $json -eq 1 ]]; then jq -cs .; else
-      jq -r '[.state, .id, (.channel // "-"), (.reason // "")] | @tsv' \
-        | if command -v column >/dev/null 2>&1; then column -t -s $'\t'; else cat; fi
-    fi
+  } | jq -cs 'to_entries | group_by(.value.id) | map({at: .[0].key, job: .[-1].value}) | sort_by(.at) | map(.job)' \
+    | if [[ $json -eq 1 ]]; then cat; else
+        jq -r '.[] | [.state, .id, (.channel // "-"), (.reason // "")] | @tsv' \
+          | if command -v column >/dev/null 2>&1; then column -t -s $'\t'; else cat; fi
+      fi
 }
 
 provider_report() {
@@ -651,7 +741,9 @@ cmd_status() {
   running=$(running_count)
   ndone=$(find "$JOBS/done" -maxdepth 1 -name '*.json' -type f | wc -l)
   nfailed=$(find "$JOBS/failed" -maxdepth 1 -name '*.json' -type f | wc -l)
-  stuck=$(find "$JOBS/outgoing" -maxdepth 1 -name '*.json' -type f -mmin +10 | wc -l)   # handovers that stopped halfway
+  # Handovers that stopped halfway. A file may go while find looks at it, here and in the heads
+  # below: a status that ended there would read as a VPS nobody can reach.
+  stuck=$({ find "$JOBS/outgoing" -maxdepth 1 -name '*.json' -type f -mmin +10 2>/dev/null || true; } | wc -l)
   unpulled=$(cmd_finished | jq 'length')
   dfree=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "%.1f", $4/1048576}')
   dpct=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{gsub("%","",$5); print 100-$5}')
@@ -669,9 +761,9 @@ cmd_status() {
   hb_age=-1
   [[ -s "$HEARTBEAT" ]] && hb="$(head -c 20 "$HEARTBEAT")"
   if [[ "$hb" =~ ^[0-9]+$ ]]; then hb_age=$(( $(date +%s) - hb )); fi
-  if [[ -f "$PAUSE_FILE" ]]; then paused=true; preason="$(head -c 200 "$PAUSE_FILE" | tr -d '\n')"; fi
+  if [[ -f "$PAUSE_FILE" ]]; then paused=true; preason="$({ head -c 200 "$PAUSE_FILE" 2>/dev/null || true; } | tr -d '\n')"; fi
   [[ -f /var/run/reboot-required ]] && reboot=true
-  [[ -s "$HOLD_FILE" ]] && hold="$(head -c 200 "$HOLD_FILE" | tr -d '\n')"
+  [[ -s "$HOLD_FILE" ]] && hold="$({ head -c 200 "$HOLD_FILE" 2>/dev/null || true; } | tr -d '\n')"
   local schedule="null"
   if [[ -e "$SCHEDULE_FILE" ]]; then
     schedule="$(timeout 60 python3 "$APP_DIR/worker/fleet-schedule" status "$FLEET_ROOT" 2>>"$LOGDIR/schedule.log" | tail -n 1 || true)"
@@ -726,6 +818,36 @@ cmd_logs() {
   local f="$WORK/$id/logs/provider.log"
   [[ -f "$f" ]] || die "no log for $id yet (queued jobs have none)"
   if [[ $follow -eq 1 ]]; then tail -n "$lines" -f "$f"; else tail -n "$lines" "$f"; fi
+}
+
+# project <id>: what a change to a finished job starts from (`fleet fix` on the home machine asks
+# before it queues one): how the job ended, what the check found, its job file, the changes to it
+# so far, and every job id in use here. Exit 3 when it is not finished here, 4 when its files are
+# gone.
+cmd_project() {
+  local id="${1:-}" s p f="" state="" status="{}" ids changes title
+  valid_id "$id" || die "usage: fleet-worker project <id>"
+  ensure_dirs
+  for s in inbox outgoing running "done" failed moved; do
+    if [[ -f "$JOBS/$s/$id.json" ]]; then state="$s" f="$JOBS/$s/$id.json"; break; fi
+  done
+  case "$state" in
+    inbox|outgoing) echo "job $id is still queued here" >&2; exit 3 ;;
+    running) echo "job $id is being made here now" >&2; exit 3 ;;
+    moved) echo "job $id was handed over: $(jq -r '.reason // "it is made on another VPS"' "$WORK/$id/status.json" 2>/dev/null || true)" >&2; exit 3 ;;
+    "") echo "there is no job $id here (a finished job's files are removed a week after they were pulled)" >&2; exit 4 ;;
+  esac
+  [[ -d "$WORK/$id" ]] || { echo "the files of $id are no longer here" >&2; exit 4; }
+  [[ -d "$WORK/$id/output" ]] || { echo "job $id never started, so it made nothing to go on from: fleet retry $FLEET_NODE $id runs it" >&2; exit 5; }
+  if [[ -s "$WORK/$id/status.json" ]]; then status="$(cat "$WORK/$id/status.json")"; fi
+  ids="$(find "$JOBS" -mindepth 2 -maxdepth 2 -name '*.json' -printf '%f\n' | sed 's/\.json$//' | jq -R . | jq -cs .)"
+  changes="$(while IFS= read -r p; do
+      jq -c --arg of "$id" --arg id "$(basename "$p" .json)" --arg st "$(basename "$(dirname "$p")")" \
+        'select((.fix.of? // "") == $of) | {id:$id, state:$st, say:((.fix.say? // "") | tostring | .[0:200])}' "$p" 2>/dev/null || true
+    done < <(grep -rlF --include='*.json' -- "\"$id\"" "$JOBS" 2>/dev/null | sort || true) | jq -cs .)"
+  title="$(jq -r '.title | strings | gsub("\\s+"; " ") | .[0:150]' "$WORK/$id/output/metadata.json" 2>/dev/null || true)"
+  jq -c --arg st "$state" --arg t "$title" --argjson s "$status" --argjson ids "${ids:-[]}" --argjson ch "${changes:-[]}" --argjson k "$(kb "$WORK/$id/")" \
+    '{state:$st, title:(if $t == "" then null else $t end), reason:($s.reason // null), check:($s.check // null), kb:$k, ids:$ids, changes:$ch, job:.}' "$f"
 }
 
 # check <id>: look at a finished job's video again, for example after fixing a file
@@ -786,7 +908,10 @@ cmd_release() {
   local inf="$JOBS/inbox/$id.json" outf="$JOBS/outgoing/$id.json" prev started=false
   exec 9>"$LOCK"
   flock -w 30 9 || die "could not lock the queue"
-  if [[ -f "$inf" ]]; then
+  if [[ -f "$inf" && -n "$(fix_of "$inf")" ]]; then
+    echo "it changes a video whose files are on $FLEET_NODE" >&2
+    exit 6
+  elif [[ -f "$inf" ]]; then
     [[ -d "$WORK/$id" ]] && started=true
     jq -c --arg to "$to" --arg t "$(now)" --argjson q "$(stat -c %Y "$inf")" --argjson s "$started" \
       '.handover = {to: $to, at: $t, queued: $q, started: $s}' "$inf" >"$outf.tmp" \
@@ -933,7 +1058,7 @@ cmd_gc() {
     id="$(basename "$d")"
     valid_id "$id" || continue
     [[ -f "$d/.pulled" ]] || continue
-    if [[ -n "$(find "$d/.pulled" -mtime +"$days" 2>/dev/null)" ]]; then
+    if [[ -n "$(find "$d/.pulled" -mtime +"$days" 2>/dev/null)" ]] && ! fix_waiting "$id"; then
       remove_workspace "$id"
       rm -f -- "$JOBS/done/$id.json" "$JOBS/failed/$id.json" "$JOBS/moved/$id.json"
       n=$((n + 1))
@@ -1039,7 +1164,7 @@ cmd_space() {
       fi
       total="$(kb "$wd/")"
       rows+=("$(job_json_line "$s" "$f" | jq -c --argjson k "$total" --argjson v "${vids:-[]}" \
-        '{id, state, channel, title, finished_at, pulled, relay, relay_from, check, kb:$k, videos:$v}')")
+        '{id, state, channel, title, finished_at, pulled, relay, relay_from, fix_of, fix_say, check, kb:$k, videos:$v}')")
     done
   done
   local jobs="[]"
@@ -1065,7 +1190,8 @@ cmd_space() {
 }
 
 # delete <id>: delete a finished job's workspace and its entry, as gc would after a week.
-# Only a job the home machine has pulled: nothing unpulled is ever deleted.
+# Only a job the home machine has pulled: nothing unpulled is ever deleted. Nor is one that a
+# queued or running change (`fleet fix`) starts from.
 cmd_delete() {
   local id="${1:-}" s found="" k
   valid_id "$id" || die "usage: fleet-worker delete <id>"
@@ -1089,6 +1215,10 @@ cmd_delete() {
     echo "job $id has not been pulled to the home machine, so it stays (fleet pull first)" >&2
     exit 4
   fi
+  if fix_waiting "$id"; then
+    echo "a change to it is queued or being made, and needs its files" >&2
+    exit 5
+  fi
   k="$(kb "$WORK/$id/")"
   remove_workspace "$id"
   rm -f -- "$JOBS/done/$id.json" "$JOBS/failed/$id.json" "$JOBS/moved/$id.json"
@@ -1109,6 +1239,7 @@ main() {
     jobs) cmd_jobs "$@" ;;
     logs) cmd_logs "$@" ;;
     check) cmd_check "$@" ;;
+    project) cmd_project "$@" ;;
     cancel) cmd_cancel "$@" ;;
     finished) cmd_finished ;;
     mark-pulled) cmd_mark_pulled "$@" ;;

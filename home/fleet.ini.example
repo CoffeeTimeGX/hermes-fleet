@@ -6,6 +6,8 @@
 ; subject   what this VPS's videos are about: anything you like, in your own words, such as
 ;           Deep sea creatures. Change it whenever you like. `fleet subject vps1 "..."` or
 ;           the box on its stage in `fleet studio` writes it here for you.
+; language  the language of its videos, such as French. Leave it out, and each video is in
+;           the language its job asks for. `fleet subject vps1 --language French` writes it.
 ; host      the name your PC uses to reach the VPS. With Tailscale this is just the
 ;           node name (vps1, ...). A 100.x.y.z Tailscale IP works too.
 ; public_ip only used by `fleet bootstrap <node> --public`, before Tailscale is up.

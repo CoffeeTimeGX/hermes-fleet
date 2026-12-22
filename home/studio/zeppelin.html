@@ -6,9 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>Hermes Fleet Zeppelin</title>
 <meta name="description" content="Inside the zeppelin over your video fleet's lot: what rises on YouTube in your channels' niches, what works on your own channels, and Hermes' pitches on it, to answer go, shift or drop.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233f51b5'%3E%3Crect x='4' y='6' width='56' height='14' rx='3'/%3E%3Crect x='4' y='25' width='56' height='14' rx='3'/%3E%3Crect x='4' y='44' width='56' height='14' rx='3'/%3E%3C/g%3E%3Cg fill='%23ff7043'%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3Ccircle cx='13' cy='32' r='3'/%3E%3Ccircle cx='13' cy='51' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+25&text=0123456789&display=swap">
 <style>
 /* Inside the zeppelin: the trend looker's gondola. It runs on your PC beside Hermes, never on a
    VPS. What it found rising on YouTube in each channel's niche, the videos Hermes pitches on it,
@@ -19,7 +21,7 @@
   --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
   --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
   --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --zep: #2f7f7a;
-  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-pixel: "Jersey 25", "Pixelify Sans", "Courier New", monospace;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -31,6 +33,7 @@
 }
 * { box-sizing: border-box; }
 * { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+* { font-synthesis: none; }  /* its 2 and 5 read as 8, so the digits are Jersey 25, which has one weight: no false bold */
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
@@ -186,12 +189,13 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
+<script src="cast.js"></script>
 <script>
 (function () {
   "use strict";
   const FS = window.FleetStudio || {};
   const LIVE = FS.LIVE === true;
-  const AL = window.FleetAirlock || null;
+  const AL = window.FleetAirlock || null, FC = window.FleetCast;
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -265,7 +269,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       [29 * 60, 303, 1, ["Mysteries: YouTube said HTTP 503: the service is busy, try again later"]], [34 * 60, 404, 2, []]]
       .map(([back, units, rising, errors]) => ({ at: new Date(last - back * 60000).toISOString(), units, rising, errors }));
     const analysis = FS.exampleBox && FS.boxZeppelin ? FS.boxZeppelin(FS.exampleBox(lot)) : { last_look: null, every_hours: 3, channels: [] };
-    return { example: true, generated_at: iso(0), fleet_version: "1.16.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
+    return { example: true, generated_at: iso(0), fleet_version: "1.17.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
       search_hours: 48, pitch_hours: 48, quiet_hours: 20, analysis };
   }
   function exampleOp(d, b) {  // what fleet studio would do, on the example's own data
@@ -378,8 +382,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   // ---------------------------------------------------------------- the pixel gondola
   // One tile is 16 x 8 pixels, as on the lot, in the lab and in the stages. A long cabin under the
   // envelope: windows on the sky along one wall, the trend board, the quota gauge and the hatch on
-  // the other, the pitch table in the middle under its lamp, and a glass panel in the deck over
-  // the lot below. Each part of it opens a tab.
+  // the other, the pitch table in the middle under its lamp, a glass panel in the deck over the lot
+  // below, and the wheel at the bow. Each part of it opens a tab.
   const RW = 18, RD = 12, WALL = 76, W = 288, H = 236, OX = 16 + 8 + RD * 8, OY = 14 + WALL;
   const P = (gx, gy, z) => [Math.round(OX + (gx - gy) * 8), Math.round(OY + (gx + gy) * 4 - (z || 0))];
   const cv = $("room"), ctx = cv.getContext("2d");
@@ -489,18 +493,20 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     clock: { tab: "looker", name: "The clock", sec: "schedule" },
     radio: { tab: "looker", name: "The radio", sec: "key" },
     hatch: { tab: null, name: "The hatch" },
+    helm: { tab: null, name: "The helm" },
   };
-  let bgC = null, objs = [], hits = [], spots = {}, wins = [], board = null, gauge = null, clockAt = null, nextAt = null, radioLamp = null, lensAt = null, chuteAt = null, below = null;
-  let tape = [], tickerLamp = null, tickerWheel = null;
-  function obj(key, d, f) { const [c, g] = mk(W, H); f(g); objs.push({ key, d, c }); }
+  let bgC = null, objs = [], hits = [], blocks = [], spots = {}, wins = [], board = null, gauge = null, clockAt = null, nextAt = null, radioLamp = null, radioTip = null, chuteAt = null, below = null;
+  let tape = [], tickerLamp = null, tickerWheel = null, hatchAt = null, basketAt = null, pins = new Map(), yaw = 0;
+  // A thing on the deck: its parts in turn, one that keeps still and is drawn once, then one that moves, drawn at each frame.
+  function obj(key, d, ...parts) { objs.push({ key, d, parts: parts.map((f, i) => { if (i % 2) return { live: f }; const [c, g] = mk(W, H); f(g); return { c }; }) }); }
   function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
   const WINS = [[3.6, 7.0], [8.0, 11.4], [12.4, 15.8]], WZ0 = 26, WZ1 = 62;
-  const TABLE = { x0: 6.3, x1: 10.5, y0: 4.4, y1: 6.8 }, FW = { x0: 11.6, x1: 15.6, y0: 7.6, y1: 10.4 }, TICK = { x: 4.85, y: 7.05 };
+  const TABLE = { x0: 6.3, x1: 10.5, y0: 4.4, y1: 6.8 }, FW = { x0: 11.6, x1: 15.6, y0: 7.6, y1: 10.4 }, TICK = { x: 4.85, y: 7.05 }, HELM = { x: 16.5, y: 3.1 }, GLASS = { x: 13.3, y: 2.7 };
 
   function buildRoom() {
     let g;
     [bgC, g] = mk(W, H);
-    objs = []; hits = []; spots = {}; wins = [];
+    objs = []; hits = []; blocks = []; spots = {}; wins = []; pins = new Map();
     // the deck: its edge where the cabin is cut away, then the planks, with brass along the edges
     poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], C.slab);
     poly(g, [P(RW, 0, 0), P(RW, RD, 0), P(RW, RD, -7), P(RW, 0, -7)], C.slab2);
@@ -528,8 +534,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const s0 = P(4.6, 0.02, 75);  // its name along the top, in brass
     text(g, "THE TREND LOOKER", s0[0], s0[1], C.brassL, 1);
     wallWindows(g); wallClock(g); wallBoard(g); wallGauge(g); wallHatch(g); floorWindow(g);
-    floorRadio(); floorTable(); floorSpyglass(); floorChute(); floorTicker();
-    objs.sort((a, b) => a.d - b.d);
+    floorRadio(); floorTable(); floorSpyglass(); floorChute(); floorTicker(); floorHelm();
+    nav.room = lookout.room = dog.room = FC.paths(RW, RD, blocks);  // nobody walks through the furniture
   }
 
   function wallWindows(g) {  // the right wall: three windows on the sky, a sill under each
@@ -542,20 +548,20 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       box(g, x0 - 0.15, 0, x1 + 0.15, 0.45, WZ0 - 6, WZ0 - 3, C.wood3, C.wood, C.wood2);
       hit("windows", wallR(x0 - 0.2, x1 + 0.2, WZ0 - 4, WZ1 + 3, 0.01), 6);
     }
-    spots.windows = [9.6, 2.3];
+    spots.windows = [9.6, 1.7, "-y"];
   }
   function wallClock(g) {  // the right wall, in the corner: a clock, and the hour of the next look
     const x0 = 0.55, x1 = 2.95, y = 0.02;
-    poly(g, wallR(x0, x1, 27, 65, y), "#22302f");
-    const c = P((x0 + x1) / 2, y, 56);
+    poly(g, wallR(x0, x1, 30, 67, y), "#22302f");
+    const c = P((x0 + x1) / 2, y, 58);
     clockAt = { x: c[0], y: c[1], r: 7 };
     disc(g, c[0], c[1], 8, C.brassD); disc(g, c[0], c[1], 7, C.cream);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(g, Math.round(c[0] + Math.cos(a) * 6), Math.round(c[1] + Math.sin(a) * 6), 1, 1, i % 3 ? "#8a7b5c" : C.ink); }
-    const q = P(x0 + 0.3, y, 45);
+    const q = P(x0 + 0.3, y, 48);
     text(g, "NEXT", q[0], q[1], "#9fc3bb", 1);
-    nextAt = P(x0 + 0.55, y, 37);
-    hit("clock", wallR(x0, x1, 27, 65, y), 5);
-    spots.clock = [1.9, 1.9];
+    nextAt = P(x0 + 0.55, y, 40);
+    hit("clock", wallR(x0, x1, 30, 67, y), 5);
+    spots.clock = [2.0, 2.1, "-y"];
   }
   function wallBoard(g) {  // the left wall: the trend board, a line for each channel's niche
     const y0 = 0.8, y1 = 6.4, z0 = 16, z1 = 62;
@@ -565,7 +571,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     board = { gy1: y1, z: z1, w, h, c, g: sg };
     box(g, 0, y0 + 0.4, 0.45, y1 - 0.4, z0 - 5, z0 - 3, "#3a3f48", "#2a2e35", "#202329");
     hit("board", wallL(y0, y1, z0, z1, 0.03), 4);
-    spots.board = [1.7, 3.6];
+    spots.board = [1.2, 4.1, "-x"];
   }
   const dialAngle = (f) => Math.PI * (0.75 + 1.5 * clamp01(f));  // from down-left (none), round over the top, to down-right (all)
   function wallGauge(g) {  // the left wall: the quota gauge, how much of today's YouTube quota the looker spent
@@ -578,7 +584,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     for (let i = 0; i <= 8; i++) { const a = dialAngle(i / 8); px(g, Math.round(gauge.x + Math.cos(a) * 5), Math.round(gauge.y + Math.sin(a) * 5), 1, 1, i >= 7 ? "#c0392b" : "#3a3f48"); }
     text(g, "YT", gauge.x - 3, gauge.y + 9, "#cfd6dd");
     hit("gauge", wallL(y0, y1, z0, z1, 0.03), 5);
-    spots.gauge = [1.5, mid];
+    spots.gauge = [1.2, mid, "-x"];
   }
   function wallHatch(g) {  // the left wall, at the front: the hatch back down to the lot
     const y0 = 9.4, y1 = 11.6, z1 = 44, mid = (y0 + y1) / 2;
@@ -593,14 +599,16 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const e = P(0.03, mid + 0.8, z1 + 12);
     px(g, e[0] - 1, e[1] - 2, 19, 9, "#0d3b22"); text(g, "EXIT", e[0] + 1, e[1] - 4, C.green, -1);
     hit("hatch", [P(0.02, y0 - 0.3, 0), P(0.02, y1 + 0.3, 0), P(0.02, y1 + 0.3, z1 + 16), P(0.02, y0 - 0.3, z1 + 16)], 4);
-    spots.hatch = [1.4, mid];
+    spots.hatch = [1.3, mid, "-x"];
+    hatchAt = { y0, y1, z1 };
   }
   function floorWindow(g) {  // a glass panel in the deck, over the lot below
     flat(g, FW.x0 - 0.25, FW.y0 - 0.25, FW.x1 + 0.25, FW.y1 + 0.25, C.brassD);
     flat(g, FW.x0 - 0.12, FW.y0 - 0.12, FW.x1 + 0.12, FW.y1 + 0.12, C.brass);
     for (const [x, y] of [[FW.x0 - 0.18, FW.y0 - 0.18], [FW.x1 + 0.1, FW.y0 - 0.18], [FW.x1 + 0.1, FW.y1 + 0.1], [FW.x0 - 0.18, FW.y1 + 0.1]]) { const q = P(x, y, 0); px(g, q[0], q[1], 1, 1, C.brassL); }
     hit("floorwin", [P(FW.x0, FW.y0, 0), P(FW.x1, FW.y0, 0), P(FW.x1, FW.y1, 0), P(FW.x0, FW.y1, 0)], 7);
-    spots.floorwin = [13.6, 11.3];
+    spots.floorwin = [13.4, 11.4, "-y"];
+    blocks.push([FW.x0 - 0.25, FW.y0 - 0.25, FW.x1 + 0.25, FW.y1 + 0.25]);
     if (!below) below = lotBelow();
   }
   function lotBelow() {  // the lot from far above: fields, roads, roofs and trees, in a strip that repeats
@@ -618,7 +626,6 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       g.fillStyle = "rgba(0,0,0,.28)"; g.fillRect(x, y + bh - 1, bw, 1); g.fillRect(x + bw - 1, y, 1, bh);
     }
     for (let i = 0; i < 30; i++) { const k = hash("tree" + i); g.fillStyle = "#2f5a2a"; g.fillRect(k % w, (k >>> 8) % h, 2, 2); }
-    for (let i = 0; i < 8; i++) { const k = hash("car" + i); g.fillStyle = ["#d6402f", "#f2f2f2", "#3b82d6", "#e8b04a"][k % 4]; g.fillRect(k % w, 11 + ((k >>> 8) % 2) * 2, 2, 1); }
     return c;
   }
   function floorRadio() {  // in the corner: the radio, its lamp green while the looker has its YouTube key
@@ -628,13 +635,20 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       poly(g, wallR(x0 + 0.25, x0 + 1.3, 5, 15, y1 + 0.01), "#3b2a1a");
       for (let z = 6; z < 15; z += 2) seg(g, P(x0 + 0.3, y1 + 0.02, z), P(x0 + 1.25, y1 + 0.02, z), "#6b5038");
       for (const dx of [1.6, 1.95]) { const q = P(x0 + dx, y1 + 0.02, 13); px(g, q[0] - 1, q[1] - 1, 2, 2, C.brassL); }
-      seg(g, P(x1 - 0.3, y0 + 0.25, 20), P(x1 - 0.3, y0 + 0.25, 35), "#8d9ba2");
-      const tip = P(x1 - 0.3, y0 + 0.25, 35); px(g, tip[0] - 1, tip[1] - 1, 2, 2, "#c9d4d8");
+      seg(g, P(x1 - 0.3, y0 + 0.25, 20), P(x1 - 0.3, y0 + 0.25, 28), "#8d9ba2");
+      const tip = P(x1 - 0.3, y0 + 0.25, 28); px(g, tip[0] - 1, tip[1] - 1, 2, 2, "#c9d4d8");
     });
-    radioLamp = P(x0 + 1.78, y1 + 0.02, 7);
+    radioLamp = P(x0 + 1.78, y1 + 0.02, 7); radioTip = P(x1 - 0.3, y0 + 0.25, 28);
+    blocks.push([x0, y0, x1, y1]);
     hit("radio", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 22), P(x0, y0, 22)], 5);
-    spots.radio = [1.6, 2.5];
+    spots.radio = [1.7, 2.2, "-y"];
   }
+  const pinSpot = (i) => [TABLE.x0 + 0.55 + i * 0.8, TABLE.y0 + 0.55 + (i % 2) * 0.6];
+  const ROUTE = (() => {  // the zeppelin's round over the lot, on the map
+    const out = [], c = P((TABLE.x0 + TABLE.x1) / 2 + 0.2, (TABLE.y0 + TABLE.y1) / 2 + 0.25, 12);
+    for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2, q = [c[0] + Math.round(Math.cos(a) * 15 + Math.sin(a * 2) * 2), c[1] + Math.round(Math.sin(a) * 5 + Math.cos(a) * 3)]; if (!out.length || q[0] !== out[out.length - 1][0] || q[1] !== out[out.length - 1][1]) out.push(q); }
+    return out;
+  })();
   function floorTable() {  // the pitch table: a map, the pitches that wait pinned on it, the ones that went at its side
     const T = TABLE, z = 12, zz = zep();
     obj("table", T.x1 + T.y1, (g) => {
@@ -643,31 +657,44 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       flat(g, T.x0 + 0.3, T.y0 + 0.25, T.x1 - 0.3, T.y1 - 0.25, "#e9dcb8", z);
       seg(g, P(T.x0 + 0.5, T.y0 + 1.6, z), P(T.x1 - 1.4, T.y0 + 0.4, z), "#b9a77a");
       seg(g, P(T.x0 + 1.5, T.y1 - 0.3, z), P(T.x1 - 0.6, T.y0 + 1.0, z), "#9fb8c9");
+      disc(g, P(T.x0 + 1.1, T.y1 - 0.75, z)[0], P(T.x0 + 1.1, T.y1 - 0.75, z)[1], 2, "#cfc096");  // the compass rose
+      zz.answered.filter((x) => x.status === "go").slice(0, 3).forEach((x, i) => flat(g, T.x1 - 1.0, T.y1 - 0.85, T.x1 - 0.4, T.y1 - 0.4, i % 2 ? "#cfe9d4" : "#dff3e2", z + i));
+    }, (g, t) => {
+      const run = reduced ? 0 : t / 260, n = ROUTE.length;  // her way over the map, in dashes that run on, and herself on it
+      for (let i = 0; i < n; i += 1) if ((i + Math.floor(run)) % 4 < 2) px(g, ROUTE[i][0], ROUTE[i][1], 1, 1, "#c0392b");
+      const at = ROUTE[reduced ? n >> 1 : Math.floor((t / 420) % n)]; px(g, at[0] - 2, at[1] - 3, 5, 2, "#4a5a63"); px(g, at[0] - 1, at[1] - 4, 3, 1, "#8d9ba2"); px(g, at[0], at[1] - 1, 1, 1, "#2b1d0e");
       zz.waiting.slice(0, 4).forEach((x, i) => {
-        const cx = T.x0 + 0.55 + i * 0.8, cy = T.y0 + 0.55 + (i % 2) * 0.6;
-        flat(g, cx, cy, cx + 0.62, cy + 0.48, "#fffaf0", z);
+        if (t < (sheets.get(x.n) || 0)) return;  // it is still on its way to the table
+        const [cx, cy] = pinSpot(i), lift = reduced ? 0 : Math.max(0, Math.sin(t / 310 + i * 2.1) * 1.6 + sway(t) * 0.8);  // pinned at the top, its foot lifts in the draught
+        poly(g, [P(cx, cy, z), P(cx + 0.62, cy, z), P(cx + 0.62, cy + 0.48, z + lift), P(cx, cy + 0.48, z + lift * 0.5)], "#fffaf0");
+        if (lift > 0.8) seg(g, P(cx + 0.1, cy + 0.5, z), P(cx + 0.62, cy + 0.5, z), "#b9a77a");
         const q = P(cx + 0.31, cy + 0.12, z); px(g, q[0], q[1] - 2, 1, 2, "#7a2a1f"); px(g, q[0] - 1, q[1] - 3, 2, 1, "#d6402f");
       });
-      zz.answered.filter((x) => x.status === "go").slice(0, 3).forEach((x, i) => flat(g, T.x1 - 1.0, T.y1 - 0.85, T.x1 - 0.4, T.y1 - 0.4, i % 2 ? "#cfe9d4" : "#dff3e2", z + i));
     });
+    zz.waiting.slice(0, 4).forEach((x, i) => { const [cx, cy] = pinSpot(i); pins.set(x.n, P(cx + 0.31, cy + 0.24, z)); });
+    blocks.push([T.x0, T.y0, T.x1, T.y1]);
     hit("table", [P(T.x0, T.y1, 0), P(T.x1, T.y1, 0), P(T.x1, T.y0, z), P(T.x0, T.y0, z)], 5);
-    spots.table = [8.4, 7.9];
+    spots.table = [7.9, 7.45, "-y"];
   }
-  function floorSpyglass() {  // a brass spyglass on its tripod, at the windows: the looker's
-    const gx = 13.3, gy = 2.7;
-    obj("spyglass", gx + gy, (g) => {
-      const top = P(gx, gy, 16);
-      for (const [dx, dy] of [[-0.5, 0.45], [0.55, 0.3], [0.05, -0.55]]) seg(g, top, P(gx + dx, gy + dy, 0), "#5b4320");
-      const a = P(gx + 0.15, gy + 0.55, 15), b = P(gx - 0.1, gy - 1.3, 23);
+  function floorSpyglass() {  // a brass spyglass on its tripod, at the windows: the looker's. It sweeps the sky
+    const { x, y } = GLASS;
+    obj("spyglass", x + y, (g) => {
+      const top = P(x, y, 16);
+      for (const [dx, dy] of [[-0.5, 0.45], [0.55, 0.3], [0.05, -0.55]]) seg(g, top, P(x + dx, y + dy, 0), "#5b4320");
+      px(g, top[0] - 1, top[1] - 1, 3, 2, C.brassD);
+    }, (g) => {
+      const [a, b] = tube();
       for (let k = 0; k < 3; k++) line(g, a[0], a[1] + k - 1, b[0], b[1] + k - 1, k === 2 ? C.brassD : C.brass);
       line(g, a[0], a[1] - 2, b[0], b[1] - 2, C.brassL);
+      const m = [Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)]; px(g, m[0], m[1] - 2, 1, 4, C.brassD);  // where one tube slides into the next
       px(g, a[0] - 1, a[1] - 1, 2, 3, "#2a2520");
       px(g, b[0] - 1, b[1] - 2, 3, 4, C.brassL);
     });
-    lensAt = P(gx - 0.1, gy - 1.3, 23);
-    hit("spyglass", [P(gx - 0.6, gy + 0.7, 0), P(gx + 0.6, gy - 0.6, 0), P(gx - 0.6, gy - 1.5, 27), P(gx + 0.6, gy + 0.7, 27)], 5);
-    spots.spyglass = [14.0, 4.1];
+    hit("spyglass", [P(x - 0.6, y + 0.7, 0), P(x + 0.6, y - 0.6, 0), P(x - 0.6, y - 1.5, 27), P(x + 0.6, y + 0.7, 27)], 5);
+    blocks.push([x - 0.4, y - 1.2, x + 0.45, y + 0.55]);
+    spots.spyglass = [x + 0.25, y + 1.2, "-y"];
   }
+  const tube = () => [P(GLASS.x - Math.sin(yaw) * 0.6, GLASS.y + Math.cos(yaw) * 0.6, 15), P(GLASS.x + Math.sin(yaw) * 1.35, GLASS.y - Math.cos(yaw) * 1.35, 23)];  // from the eye to the lens
   function floorChute() {  // the flyer chute: "shift" drops flyers through it onto the stages of the videos it turns
     const x0 = 2.4, x1 = 4.0, y0 = 9.0, y1 = 10.2;
     obj("chute", x1 + y1, (g) => {
@@ -678,7 +705,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     });
     chuteAt = P((x0 + x1) / 2, (y0 + y1) / 2, 12);
     hit("chute", [P(x0, y1, 0), P(x1 + 0.8, y1, 0), P(x1 + 0.8, y0, 14), P(x0, y0, 14)], 5);
-    spots.chute = [4.7, 11.0];
+    blocks.push([x0, y0, x1 + 0.8, y1]);
+    spots.chute = [3.1, 11.0, "-y"];
   }
   function floorTicker() {  // the ticker under its glass dome: the box office's numbers come in on its paper tape
     const cx = TICK.x, cy = TICK.y, bx0 = cx - 0.45, bx1 = cx + 0.1, by0 = cy + 0.62, by1 = cy + 1.12;
@@ -712,57 +740,125 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     tickerLamp = P(cx + 0.29, cy - 0.05, 17);
     tickerWheel = P(cx + 0.05, cy - 0.05, 22);
     hit("ticker", [P(bx0, by1, 0), P(cx + 0.45, cy - 0.45, 0), P(cx - 0.45, cy - 0.45, 29), P(cx + 0.45, by1, 29)], 5);
-    spots.ticker = [cx + 1.0, cy - 0.2];
+    blocks.push([bx0, cy - 0.42, cx + 0.42, by1]); basketAt = P((bx0 + bx1) / 2, (by0 + by1) / 2, 7);
+    spots.ticker = [cx + 0.1, by1 + 0.6, "-y"];
+  }
+  function floorHelm() {  // at the bow: the wheel, which turns against the sway under the helmsman's hands, and the compass
+    const { x, y } = HELM;
+    obj("helm", x + y + 0.3, () => {}, (g, t) => {
+      const r = 7, a0 = -sway(t) * 1.1, at = (a, k) => [P(x - 0.15, y, 15)[0] - Math.cos(a) * k * 0.9, P(x - 0.15, y, 15)[1] + Math.cos(a) * k * 0.45 - Math.sin(a) * k];
+      for (let i = 0; i < 6; i++) { const a = a0 + (i / 6) * Math.PI * 2, o = at(a, r + 2.6), c0 = at(a, 1); line(g, c0[0], c0[1], o[0], o[1], "#4a2f1b"); px(g, o[0], o[1], 1, 1, i ? "#8a5a34" : C.brassL); }
+      for (let i = 0; i < 44; i++) { const p = at((i / 44) * Math.PI * 2, r); px(g, p[0], p[1], 1, 1, i < 22 ? "#6b4226" : "#3f2716"); const q = at((i / 44) * Math.PI * 2, r - 1); px(g, q[0], q[1], 1, 1, "#8a5a34"); }
+      const h = at(0, 0); px(g, h[0] - 1, h[1] - 1, 2, 2, C.brassL);
+    }, (g) => {
+      box(g, x, y - 0.26, x + 0.5, y + 0.26, 0, 11, C.wood3, C.wood, C.wood2);
+      box(g, x - 0.06, y - 0.32, x + 0.56, y + 0.32, 11, 13, C.brassL, C.brass, C.brassD);
+      const q = P(x + 0.25, y, 15); disc(g, q[0], q[1], 2, C.brassD); disc(g, q[0], q[1], 1, "#e6f6ff");
+    }, (g, t) => { const q = P(x + 0.25, y, 15), a = sway(t) * 0.8 - 1; px(g, q[0] + Math.round(Math.cos(a)), q[1] + Math.round(Math.sin(a)), 1, 1, "#d6402f"); });
+    hit("helm", [P(x - 1.4, y, 0), P(x + 0.5, y - 0.6, 0), P(x + 0.5, y + 0.6, 0), P(x - 0.2, y, 24)], 7);
+    blocks.push([x - 1.5, y - 0.5, x + 0.6, y + 0.5]);
+    spots.helm = [x - 1.7, y + 1.2, "+x"];
   }
 
   // ---------------------------------------------------------------- what moves
-  // The sky in the windows follows this device's clock, with clouds drifting past and the engine's
-  // propeller turning. The trend board shows each channel's fastest find, bright while it rises.
-  // The gauge points at the quota spent, the clock at the time, the radio's lamp is green with a
-  // key, red without. The lot drifts by under the glass, and flyers flutter in the chute while a
-  // shift waits for your answer.
+  // The airship sways, and what is aboard sways with it: the lamp over the table, the wheel, the
+  // horizon in the windows. The sky follows this device's clock, with the sun or the moon, clouds,
+  // birds, the hills going by and, now and then, the niche scout's biplane. The trend board shows
+  // each channel's fastest find, bright while it rises. The gauge points at the quota spent, the
+  // clock at the time, the radio's lamp is green with a key, red without. The lot drifts by under
+  // the glass, and flyers flutter in the chute while a shift waits for your answer. Say go, and the
+  // pitch flies down to the lot as a paper plane; shift, and flyers rain on it.
+  const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
+  const sway = (t) => (reduced ? 0 : Math.sin(t / 1900) * 0.7 + Math.sin(t / 3100 + 1) * 0.3);  // from -1 to 1
+  let wokeAt = null, boardAt = 0, hatchK = 0, hover = "", cheerTill = 0;
+  const awake = (t, wait, ms) => (reduced ? 1 : wokeAt == null ? 0 : smooth((t - Math.max(wokeAt, boardAt) - wait) / ms));
   const SKYKEYS = [[0, "#050919", "#151d46", 0], [330, "#0f1640", "#53467c", 0.1], [390, "#4b73b9", "#f7b779", 0.6], [480, "#4c97e3", "#cfe8f8", 1],
     [1020, "#4c97e3", "#cfe8f8", 1], [1110, "#5a6fb5", "#f2a873", 0.7], [1170, "#26387a", "#e0866f", 0.35], [1230, "#0f1640", "#2a2552", 0.05], [1440, "#050919", "#151d46", 0]];
   let skyMemo = { at: -1 };
-  function skyNow() {
+  function skyNow() {  // the sky's colours at this minute, and what the windows show of it that lasts the minute
     const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
     if (skyMemo.at === m) return skyMemo;
     let i = 0;
     while (i < SKYKEYS.length - 2 && SKYKEYS[i + 1][0] <= m) i++;
-    const a = SKYKEYS[i], b = SKYKEYS[i + 1], k = clamp01((m - a[0]) / Math.max(1, b[0] - a[0]));
-    skyMemo = { at: m, top: mix(a[1], b[1], k), low: mix(a[2], b[2], k), day: a[3] + (b[3] - a[3]) * k };
+    const a = SKYKEYS[i], b = SKYKEYS[i + 1], k = clamp01((m - a[0]) / Math.max(1, b[0] - a[0])), top = mix(a[1], b[1], k), low = mix(a[2], b[2], k), day = a[3] + (b[3] - a[3]) * k;
+    const h = WZ1 - WZ0, [c, g] = mk(1, h);
+    for (let y = 0; y < h; y++) px(g, 0, y, 1, 1, mix(top, low, Math.floor((y / h) * 8) / 8));
+    const night = (col) => mix(col, "#070b1c", 0.78 * (1 - day)), far = night(mix("#4a6d96", low, 0.4)), near = night(mix("#4f8248", low, 0.16));
+    skyMemo = { at: m, top, low, day, c, far: hills("far", 9, 3.4, far, null), near: hills("near", 4, 2.6, near, day), sun: m > 350 && m < 1150 ? (m - 350) / 800 : -1, moon: m >= 1180 || m < 320 ? ((m - 1180 + 1440) % 1440) / 580 : -1 };
     return skyMemo;
+  }
+  function hills(seed, lo, amp, col, town) {  // a line of hills that repeats every 256 pixels; near ones have trees and roofs, their windows lit at night
+    const [c, g] = mk(256, 28), s0 = hash(seed) % 100, up = (x) => Math.round(lo + amp * (Math.sin((x / 128) * Math.PI * 2 + s0) * 0.6 + Math.sin((x / 256) * Math.PI * 10 + s0) * 0.35 + Math.sin((x / 256) * Math.PI * 22) * 0.2));
+    for (let x = 0; x < 256; x++) { px(g, x, 20 - up(x), 1, 28, col); px(g, x, 20 - up(x), 1, 1, shade(col, 0.16)); }
+    if (town != null) for (let i = 0; i < 34; i++) {
+      const k = hash("home" + i), x = 3 + (k % 246), y = 20 - up(x);
+      if (k % 3 === 0) { const w = 2 + ((k >>> 9) % 3), h = 2 + ((k >>> 12) % 3), wall = mix(["#d9c7a0", "#b5564a", "#8aa0b8", "#c98f55"][(k >>> 5) % 4], "#070b1c", 0.7 * (1 - town)); px(g, x, y - h, w, h + 1, wall); px(g, x, y - h, w, 1, shade(wall, -0.35)); if (town < 0.5) px(g, x + (k >>> 15) % w, y - h + 1, 1, 1, "#ffd98a"); }
+      else { const h = 2 + ((k >>> 9) % 2); px(g, x, y - h, 2, h + 1, shade(col, -0.22)); px(g, x, y - h, 1, 1, shade(col, 0.05)); }
+    }
+    return c;
   }
   const winClouds = [];
   for (let i = 0; i < 9; i++) {
     const k = hash("wcloud" + i), w = 12 + (k % 14), h = 5 + ((k >>> 8) % 4), [c, g] = mk(w, h + 2);
     for (let j = 0; j < 3; j++) { const r = Math.max(2, Math.round(h / 2 + (j === 1 ? 1 : 0))); disc(g, Math.round(w * (0.25 + j * 0.25)), h - r + 1, r, "#ffffff"); }
     g.fillStyle = "rgba(170,195,220,.55)"; g.fillRect(1, h, w - 2, 2);
-    winClouds.push({ c, w, x: (k >>> 4) % 220, y: 2 + ((k >>> 12) % 20), v: 0.5 + ((k >>> 16) % 10) / 10 });
+    winClouds.push({ c, w, x: (k >>> 4) % 220, y: 2 + ((k >>> 12) % 17), v: 0.5 + ((k >>> 16) % 10) / 10 });
   }
+  const bank = (() => {  // a bank of cloud, close by, that she goes through now and then
+    const [c, g] = mk(96, 44);
+    for (let i = 0; i < 26; i++) { const k = hash("bank" + i), x = 12 + (k % 72), y = 12 + ((k >>> 8) % 22), r = 5 + ((k >>> 14) % 7); disc(g, x, y + 1, r, "#dbe6f0"); }
+    for (let i = 0; i < 26; i++) { const k = hash("bank" + i), x = 12 + (k % 72), y = 12 + ((k >>> 8) % 22), r = 5 + ((k >>> 14) % 7); disc(g, x, y - 1, r - 1, "#ffffff"); }
+    return c;
+  })();
+  // What goes by outside: every so often each one, and where it is then, from the clock alone. It
+  // gives how far along it is (0 to 1), or -1 while it is nowhere near.
+  const passing = (t, every, takes, seed) => { const at = (t + seed) % every; return reduced || at > takes ? -1 : at / takes; };
+  const bankX = (t) => { const k = passing(t, 27000, 5200, 9000); return k < 0 ? null : 160 - k * 270; };
+  const shaded = (t) => { const x = bankX(t); return x == null ? 0 : smooth(1.2 - Math.abs(x + 48 - 77) / 80); };  // how much of the sun it takes away
+  const PLANE = [["...WWWWWW....", "....K..K.....", "RR.RRRRRRRRK.", ".RRRRRRRRRRKP", "....K..K....P", "..WWWWWWW....", ".....K.K....."], ["...WWWWWW....", "....K..K....P", "RR.RRRRRRRRKP", ".RRRRRRRRRRK.", "....K..K.....", "..WWWWWWW....", ".....K.K....."]];
+  const PLANE_C = { W: "#f3ead2", K: "#3a2f28", R: "#d6402f", P: "#c9d0d8" };
+  function strip(s, c, off, y, w) { const o = Math.round((((off % c.width) + c.width) % c.width)); s.drawImage(c, -o, y); if (c.width - o < w) s.drawImage(c, c.width - o, y); }
   function drawWindows(g, t) {
-    const sky = skyNow(), drift = reduced ? 0 : t * 0.004;
+    const sky = skyNow(), drift = reduced ? 0 : t * 0.004, roll = sway(t), bx = bankX(t), flock = passing(t, 21000, 9000, 4000), plane = passing(t, 46000, 7400, 30000);
     wins.forEach((wn, i) => {
-      const s = wn.g, w = wn.w, h = wn.h;
-      for (let y = 0; y < h; y++) { s.fillStyle = mix(sky.top, sky.low, Math.floor((y / h) * 8) / 8); s.fillRect(0, y, w, 1); }
-      if (sky.day < 0.3) for (let k = 0; k < 6; k++) { const q = hash("star" + i + ":" + k); s.fillStyle = "rgba(255,255,255," + (0.5 * (1 - sky.day / 0.3)).toFixed(2) + ")"; s.fillRect(q % w, (q >>> 8) % (h - 10), 1, 1); }
-      s.fillStyle = mix(sky.low, "#2c3a52", 0.5); for (let x = 0; x < w; x++) { const hh2 = 3 + Math.round(2 * Math.sin((x + wn.x0 * 8) / 7) + Math.sin((x + wn.x0 * 8) / 3)); s.fillRect(x, h - hh2, 1, hh2); }
-      s.globalAlpha = 0.35 + 0.65 * sky.day;
+      const s = wn.g, w = wn.w, h = wn.h, x0 = Math.round(wn.x0 * 8), tilt = Math.round(roll * (1.3 + (i - 1) * 0.8));  // the horizon tilts as she sways
+      s.globalAlpha = 1; s.drawImage(sky.c, 0, 0, 1, h, 0, 0, w, h);
+      if (sky.day < 0.3) for (let k = 0; k < 9; k++) { const q = hash("star" + i + ":" + k), on = reduced ? 1 : 0.55 + 0.45 * Math.sin(t / (500 + (q % 700)) + q); s.fillStyle = "rgba(255,255,255," + (0.75 * on * (1 - sky.day / 0.3)).toFixed(2) + ")"; s.fillRect(q % w, (q >>> 8) % (h - 12), 1, 1); }
+      if (sky.sun >= 0) { const sx = Math.round(12 + sky.sun * 130 - x0), sy = Math.round(24 - Math.sin(sky.sun * Math.PI) * 19) + tilt; s.globalAlpha = 0.3; disc(s, sx, sy, 6, "#fff3c4"); s.globalAlpha = 1; disc(s, sx, sy, 3, mix("#ff9d5c", "#fff6d0", clamp01(Math.sin(sky.sun * Math.PI) * 2.2))); }
+      if (sky.moon >= 0) { const sx = Math.round(12 + sky.moon * 130 - x0), sy = Math.round(22 - Math.sin(sky.moon * Math.PI) * 16) + tilt; s.globalAlpha = 0.18; disc(s, sx, sy, 6, "#cdd8ff"); s.globalAlpha = 1; disc(s, sx, sy, 3, "#f2efe0"); px(s, sx - 1, sy - 1, 1, 1, "#cfcbb8"); px(s, sx + 1, sy + 1, 2, 1, "#cfcbb8"); }
+      strip(s, sky.far, x0 + drift * 0.4, h - 23 + tilt, w);
+      s.globalAlpha = 0.3 + 0.7 * sky.day;
       const span = RW * 8 + 60;
-      for (const c of winClouds) { const wx = (((c.x - drift * c.v) % span) + span) % span - 30, lx = wx - wn.x0 * 8; if (lx > -c.w && lx < w) s.drawImage(c.c, Math.round(lx), c.y); }
+      for (const c of winClouds) { const wx = (((c.x - drift * c.v) % span) + span) % span - 30, lx = wx - x0; if (lx > -c.w && lx < w) s.drawImage(c.c, Math.round(lx), c.y + (tilt >> 1)); }
       s.globalAlpha = 1;
-      if (i === wins.length - 1) {  // an engine car on its strut down from the hull, and its propeller
-        const ex = w - 14, ey = h - 17;
+      if (flock >= 0) for (let k = 0; k < 7; k++) {  // birds on their way, in a V
+        const r = (k + 1) >> 1, bxx = Math.round(-14 + flock * 180 - r * 4 - x0), by = Math.round(13 + Math.sin(flock * 9) * 3 + (k % 2 ? r : -r) * 1.6) + tilt, f = Math.floor(t / 130 + k * 1.7) % 3;
+        px(s, bxx, by, 1, 1, "#26303c"); px(s, bxx - 1, by + (f === 0 ? -1 : f === 1 ? 0 : 1), 1, 1, "#26303c"); px(s, bxx + 1, by + (f === 0 ? -1 : f === 1 ? 0 : 1), 1, 1, "#26303c");
+      }
+      if (plane >= 0) {  // the niche scout's biplane goes by with its banner
+        const ax = Math.round(-34 + plane * 200 - x0), ay = Math.round(15 + Math.sin(plane * 7) * 4) + tilt, art = PLANE[Math.floor(t / 50) % 2];
+        if (ax > -20 && ax < w + 30) {
+          for (let k = 0; k < 13; k++) px(s, ax - 17 + k, ay + 2 + Math.round(Math.sin(t / 110 - k * 0.7)), 1, 3, k % 4 === 3 ? "#d6402f" : "#fff6dc");
+          px(s, ax - 4, ay + 3, 4, 1, "#3a2f28");
+          art.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (PLANE_C[row[c]]) px(s, ax + c, ay + r, 1, 1, PLANE_C[row[c]]); });
+        }
+      }
+      strip(s, sky.near, x0 + drift * 1.5, h - 21 + tilt, w);
+      if (bx != null) { s.globalAlpha = 0.35 + 0.6 * sky.day; s.drawImage(bank, Math.round(bx - x0), -5); s.globalAlpha = 1; }
+      if (i === wins.length - 1) {  // an engine car on its strut down from the hull, its propeller, and its breath
+        const ex = w - 14, ey = h - 17, k = reduced ? 0 : Math.floor(t / 45) % 3;
+        if (!reduced) for (let q = 0; q < 4; q++) { const f = ((t / 900) + q / 4) % 1; s.globalAlpha = 0.45 * (1 - f); disc(s, Math.round(ex - 4 - f * 15), Math.round(ey + 1 - f * 3 + Math.sin(f * 7 + q)), f > 0.5 ? 1 : 0, "#e8eef4"); s.globalAlpha = 1; }
         s.fillStyle = "#30363e"; s.fillRect(ex + 7, 0, 2, ey);
         s.fillStyle = "#4a515c"; s.fillRect(ex + 1, ey, 10, 6); s.fillRect(ex, ey + 1, 12, 4);
         s.fillStyle = "#6b7480"; s.fillRect(ex + 1, ey, 10, 1); s.fillRect(ex, ey + 1, 2, 1);
         s.fillStyle = "#2a2f36"; s.fillRect(ex + 1, ey + 5, 10, 1); s.fillRect(ex + 4, ey + 2, 5, 1);
         s.fillStyle = "#9aa3ad"; s.fillRect(ex - 1, ey + 2, 1, 2);
-        const k = reduced ? 0 : Math.floor(t / 45) % 3;
         s.fillStyle = "rgba(210,220,230,.3)"; s.fillRect(ex - 3, ey - 5, 2, 16);
         s.fillStyle = "#1d2228";
         if (k === 0) s.fillRect(ex - 2, ey - 5, 1, 16); else if (k === 1) { s.fillRect(ex - 3, ey - 4, 1, 7); s.fillRect(ex - 2, ey + 3, 1, 7); } else { s.fillRect(ex - 2, ey - 4, 1, 7); s.fillRect(ex - 3, ey + 3, 1, 7); }
       }
+      const shine = passing(t, 9000, 900, i * 160);  // the light catches the glass
+      if (shine >= 0) { s.globalAlpha = 0.3 * Math.sin(shine * Math.PI) * (0.3 + 0.7 * sky.day); for (let y = 0; y < h; y++) { const x = Math.round(-14 + shine * (w + 40) - y * 0.4); px(s, x, y, 4, 1, "#ffffff"); px(s, x + 6, y, 1, 1, "#ffffff"); } s.globalAlpha = 1; }
       s.fillStyle = C.brassD; s.fillRect(Math.round(w / 2), 0, 1, h); s.fillRect(0, Math.round(h * 0.45), w, 1);
       slant(g, wn.c, wn.x0, 0.016, WZ1);
     });
@@ -778,73 +874,110 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     else {
       const top = Math.max(1000, ...z.chans.map((c) => Number(((c.finds || [])[0] || {}).vph) || 0));
       z.chans.slice(0, 5).forEach((c, i) => {
-        const y = 11 + i * 6, f = (c.finds || [])[0], up = !c.off && f && Number(f.vph) >= Number(c.min_vph || 1000);
+        const y = 11 + i * 6, f = (c.finds || [])[0], up = !c.off && f && Number(f.vph) >= Number(c.min_vph || 1000), k = awake(t, 300 + i * 170, 800);
         s.fillStyle = hueOf(c.channel); s.fillRect(2, y, 3, 3);
         if (c.off) { words.push(["OFF", 8, y - 1, "#4a5a52"]); return; }
-        const len = f ? Math.max(1, Math.round((Math.log10(Number(f.vph) + 1) / Math.log10(top + 1)) * (w - 17))) : 0;
+        const len = f ? Math.max(1, Math.round((Math.log10(Number(f.vph) + 1) / Math.log10(top + 1)) * (w - 17) * k)) : 0;
         s.fillStyle = up ? "#4ff08a" : "#2f6a4b"; s.fillRect(7, y, len, 3);
-        if (up && on) { s.fillStyle = "#d8ffe6"; s.fillRect(w - 7, y + 2, 5, 1); s.fillRect(w - 6, y + 1, 3, 1); s.fillRect(w - 5, y, 1, 1); }
+        if (up && k > 0.95) {  // it rises: light runs along its bar, and its arrow goes up and up
+          const run = reduced ? 0.5 : ((t / 1300) + i * 0.23) % 1, x = Math.round(run * (len + 6)) - 3;
+          s.fillStyle = "#d8ffe6"; for (let q = 0; q < 3; q++) if (x + q >= 0 && x + q < len) s.fillRect(7 + x + q, y, 1, 3);
+          const lift = reduced ? 0 : Math.floor(t / 220 + i) % 4; s.globalAlpha = lift === 3 ? 0.35 : 1;
+          s.fillRect(w - 7, y + 3 - lift, 5, 1); s.fillRect(w - 6, y + 2 - lift, 3, 1); s.fillRect(w - 5, y + 1 - lift, 1, 1); s.globalAlpha = 1;
+        }
       });
       const n = z.rising.length;
       words.push([n + " UP", 2, h - 7, n ? C.green : "#3f7f63"]);
+      if (on && !reduced) { s.fillStyle = C.green; s.fillRect(w - 5, h - 4, 3, 1); }
+      if (!reduced) { s.globalAlpha = 0.1; s.fillStyle = "#c8ffe0"; s.fillRect(0, Math.floor((t / 38) % (h + 16)) - 8, w, 3); s.globalAlpha = 1; }
     }
     slantL(g, board.c, board.gy1, 0.03, board.z);
     // The words go on after the slant, upright, each letter a step higher, so that they stay readable.
     const X0 = Math.round(OX + (0.03 - board.gy1) * 8), Y0 = OY + (0.03 + board.gy1) * 4 - board.z;
     for (const [str, bx, by, col] of words) text(g, str, X0 + bx, Math.round(Y0 - bx / 2) + by, col, -1);
   }
-  function drawGauge(g, dt) {
+  function drawGauge(g, t, dt) {
     if (!gauge) return;
     const q = zep().tr.quota || {}, f = Number(q.budget) > 0 ? clamp01(Number(q.used || 0) / Number(q.budget)) : 0, k = reduced ? 1 : Math.min(1, dt / 400);
     gauge.v += (f - gauge.v) * k;
-    const a = dialAngle(gauge.v);
-    line(g, gauge.x, gauge.y, gauge.x + Math.cos(a) * 4, gauge.y + Math.sin(a) * 4, f >= 0.9 ? "#c0392b" : "#1d2428");
+    const a = dialAngle(gauge.v) + (reduced ? 0 : Math.sin(t / 90) * 0.03 + sway(t) * 0.09);  // the needle trembles with the engines
+    line(g, gauge.x, gauge.y, gauge.x + Math.cos(a) * 5, gauge.y + Math.sin(a) * 5, f >= 0.9 ? "#c0392b" : "#1d2428");
     px(g, gauge.x, gauge.y, 1, 1, "#c0392b");
   }
   function drawClock(g) {
     if (!clockAt) return;
-    const d = new Date(), hA = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2 - Math.PI / 2, mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
+    const d = new Date(), turn = (k) => k * Math.PI * 2 - Math.PI / 2, hA = turn(((d.getHours() % 12) + d.getMinutes() / 60) / 12), mA = turn(d.getMinutes() / 60), sA = turn(d.getSeconds() / 60);
     line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(mA) * 5, clockAt.y + Math.sin(mA) * 5, C.ink);
-    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(hA) * 3, clockAt.y + Math.sin(hA) * 3, "#c0392b");
+    line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(hA) * 3, clockAt.y + Math.sin(hA) * 3, C.ink);
+    if (!reduced) line(g, clockAt.x, clockAt.y, clockAt.x + Math.cos(sA) * 5, clockAt.y + Math.sin(sA) * 5, "#c0392b");
     const nx = nextLook();
     if (nx && nextAt) text(g, String(nx.getHours()).padStart(2, "0") + "H", nextAt[0], nextAt[1], C.amber, 1);
   }
-  function drawBelow(g, t) {  // the lot far below, through the glass, drifting by as the zeppelin does
+  function drawHatch(g, t, k) {  // the hatch stands open into the cabin: the sky rushes by, over the top of the ladder
+    const { y0, y1, z1 } = hatchAt, sky = skyNow(), a = k * 1.3, w = y1 - y0, at = (f, z) => P(0.04 + Math.sin(a) * w * f, y0 + Math.cos(a) * w * f, z);
+    const quad = (f0, f1, za, zb, col) => poly(g, [at(f0, za), at(f1, za), at(f1, zb), at(f0, zb)], col);
+    poly(g, wallL(y0, y1, 0, z1, 0.04), mix(sky.top, sky.low, 0.35)); poly(g, wallL(y0, y1, 0, 22, 0.04), mix(sky.top, sky.low, 0.8)); poly(g, wallL(y0, y1, 0, 8, 0.04), mix("#5f8f45", "#070b1c", 0.7 * (1 - sky.day)));
+    for (let i = 0; i < 4; i++) { const f = reduced ? 0.4 : ((t / (520 + i * 130)) + i * 0.27) % 1, y = y1 - f * w, e = Math.max(y0, y - 0.7), q = P(0.04, y, 12 + i * 8), r = P(0.04, e, 12 + i * 8); g.globalAlpha = 0.75 * Math.sin(f * Math.PI); seg(g, q, r, "#ffffff"); g.globalAlpha = 1; }
+    for (const y of [y0 + 0.65, y1 - 0.55]) { seg(g, P(0.06, y, 0), P(0.06, y, 9), "#3a3f48"); const q = P(0.06, y, 10); px(g, q[0], q[1], 2, 1, "#8d9ba2"); }
+    seg(g, P(0.06, y0 + 0.65, 4), P(0.06, y1 - 0.55, 4), "#8d9ba2");
+    quad(0, 1, 0, z1, C.tealD); quad(0.07, 0.93, 2, z1 - 2, C.teal);
+    const c = at(0.5, 30), rx = Math.max(1, Math.round(4 * Math.abs(Math.cos(a - 0.5)))); for (let dy = -4; dy <= 4; dy++) { const q = Math.round(rx * Math.sqrt(1 - (dy * dy) / 20)); px(g, c[0] - q, c[1] + dy, 2 * q + 1, 1, Math.abs(dy) > 3 ? C.brassD : "#9fd3ff"); }
+    seg(g, at(1, 0), at(1, z1), C.brass);
+    const h = at(0.88, 17); px(g, h[0] - 1, h[1], 2, 2, C.brassL);
+  }
+  // On the lot below: cars on the road, the zeppelin's own shadow, and what comes down from up here.
+  let falling = [];
+  function drawBelow(g, t) {
     if (!below) return;
-    const q = [P(FW.x0, FW.y0, 0), P(FW.x1, FW.y0, 0), P(FW.x1, FW.y1, 0), P(FW.x0, FW.y1, 0)], o = q[0], sky = skyNow();
+    const q = [P(FW.x0, FW.y0, 0), P(FW.x1, FW.y0, 0), P(FW.x1, FW.y1, 0), P(FW.x0, FW.y1, 0)], o = q[0], sky = skyNow(), w = below.width, night = 1 - sky.day;
     g.save();
     g.beginPath(); g.moveTo(q[0][0], q[0][1]); for (const p of q.slice(1)) g.lineTo(p[0], p[1]); g.closePath(); g.clip();
-    const off = reduced ? 0 : (t * 0.006) % below.width;
+    const off = reduced ? 0 : (t * 0.006) % w, near = (x) => ((((x - off) % w) + w) % w);
     g.setTransform(1, 0.5, -1, 0.5, o[0], o[1]);
-    g.drawImage(below, -off, 0); g.drawImage(below, below.width - off, 0);
+    g.drawImage(below, -off, 0); g.drawImage(below, w - off, 0);
+    for (let i = 0; i < 12; i++) {  // the cars, one way on each side of the road
+      const k = hash("car" + i), way = k % 2 ? 1 : -1, x = near((k >>> 4) % w + way * (reduced ? 0 : t * (0.009 + ((k >>> 12) % 9) / 1000)));
+      px(g, x, way > 0 ? 13 : 11, 2, 1, ["#d6402f", "#f2f2f2", "#3b82d6", "#e8b04a"][(k >>> 8) % 4]);
+      if (night > 0.5) px(g, x + (way > 0 ? 2 : -1), way > 0 ? 13 : 11, 1, 1, "#fff3b0");
+    }
+    if (sky.day > 0.3) { g.globalAlpha = 0.16 * sky.day; ellipse(g, 15, 15 + sway(t), 10, 3.4, "#10180c"); px(g, 4, 13 + sway(t), 3, 4, "#10180c"); g.globalAlpha = 1; }
     if (!reduced) {  // a cloud now and then, between the gondola and the lot
       const cx = ((t * 0.016) % 260) - 40;
       g.globalAlpha = 0.55; g.fillStyle = "#ffffff";
       g.fillRect(Math.round(cx), 5, 14, 5); g.fillRect(Math.round(cx) + 3, 3, 8, 9);
       g.globalAlpha = 1;
     }
+    if (night > 0.1) { g.globalAlpha = 0.65 * night; g.fillStyle = "#060a1d"; g.fillRect(-4, -4, 60, 60); g.globalAlpha = night; for (let i = 0; i < 40; i++) { const k = hash("lit" + i), x = near(k % w); if (x < 40 && hash(i + ":" + Math.floor((t + k % 9000) / 9000)) % 4) px(g, x, (k >>> 8) % 2 ? 3 + ((k >>> 12) % 5) : 17 + ((k >>> 12) % 5), 1, 1, "#ffd98a"); } g.globalAlpha = 1; }
+    falling = falling.filter((f) => t - f.t0 < f.ms + (f.land ? 700 : 0));
+    for (const f of falling) {  // smaller and smaller, down to the roofs; where a pitch lands, a light comes on
+      const k = (t - f.t0) / f.ms;
+      if (k < 0) continue;
+      if (k > 1) { const r = (t - f.t0 - f.ms) / 700; g.globalAlpha = 1 - r; for (let a = 0; a < 16; a++) px(g, f.u + f.du + Math.cos(a * 0.393) * r * 7, f.v + f.dv + Math.sin(a * 0.393) * r * 7, 1, 1, "#fff3b0"); px(g, f.u + f.du - 1, f.v + f.dv - 1, 2, 2, "#ffffff"); g.globalAlpha = 1; continue; }
+      const e = k * (2 - k), n = Math.max(1, Math.round(f.size * (1 - e))), flip = Math.floor((t + f.u * 90) / 140) % 2;
+      g.globalAlpha = Math.min(1, 1.6 - k); px(g, f.u + f.du * e + Math.sin(t / 160 + f.u) * (1 - k) * 1.5, f.v + f.dv * e, flip ? n : Math.max(1, n - 1), n, f.col); g.globalAlpha = 1;
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (sky.day < 0.9) { g.globalAlpha = 0.65 * (1 - sky.day); poly(g, q, "#060a1d"); g.globalAlpha = 1; }
     g.globalAlpha = 0.16; poly(g, q, "#9fd3ff"); g.globalAlpha = 1;
     g.restore();
-    const a = P(FW.x0 + 0.5, FW.y0 + 0.4, 0), b = P(FW.x0 + 1.6, FW.y0 + 0.4, 0);
+    const shine = passing(t, 11000, 1500, 2000), a = P(FW.x0 + 0.5, FW.y0 + 0.4, 0), b = P(FW.x0 + 1.6, FW.y0 + 0.4, 0);
     g.globalAlpha = 0.5; line(g, a[0], a[1], b[0], b[1], "#e6f6ff"); g.globalAlpha = 1;
+    if (shine >= 0) { const x = FW.x0 + shine * (FW.x1 - FW.x0 - 0.9), w2 = 0.3; g.globalAlpha = 0.4 * Math.sin(shine * Math.PI); poly(g, [P(x + 0.5, FW.y0, 0), P(x + 0.5 + w2, FW.y0, 0), P(x + w2, FW.y1, 0), P(x, FW.y1, 0)], "#ffffff"); g.globalAlpha = 1; }
   }
-  function drawLamp(g, t) {  // the lamp over the pitch table, swaying a little with the airship
-    const cx = (TABLE.x0 + TABLE.x1) / 2, cy = (TABLE.y0 + TABLE.y1) / 2, sw = reduced ? 0 : Math.round(Math.sin(t / 1700) * 1.4);
-    const at = P(cx, cy, 42);
+  const lampX = (t) => sway(t) * 4;
+  function drawLamp(g, t) {  // the lamp over the pitch table swings with the airship, and its light over the map with it
+    const at = P((TABLE.x0 + TABLE.x1) / 2, (TABLE.y0 + TABLE.y1) / 2, 42), sw = Math.round(lampX(t)), lean = Math.round(sway(t));
     line(g, at[0], 0, at[0] + sw, at[1] - 5, "#5d4b2e");
-    px(g, at[0] + sw - 3, at[1] - 6, 7, 2, C.brassL); px(g, at[0] + sw - 4, at[1] - 4, 9, 2, C.brass); px(g, at[0] + sw - 5, at[1] - 2, 11, 1, C.brassD);
-    px(g, at[0] + sw - 1, at[1] - 1, 3, 1, "#fff3c4");
+    px(g, at[0] + sw - 3 - lean, at[1] - 6, 7, 2, C.brassL); px(g, at[0] + sw - 4, at[1] - 4, 9, 2, C.brass); px(g, at[0] + sw - 5 + lean, at[1] - 2, 11, 1, C.brassD);
+    px(g, at[0] + sw - 1 + lean, at[1] - 1, 3, 1, "#fff3c4");
   }
   const FLY_PAPER = ["#ffd84a", "#ff9fb0", "#8ce8d8", "#fff4d6"];
   function drawFlyers(g, t) {  // while a shift waits: flyers flutter up out of the chute
     const z = zep();
     if (!chuteAt || !z.shift || !z.key || reduced) return;
-    for (let i = 0; i < 3; i++) {
-      const age = (t + i * 470) % 1400, k = age / 1400, x = chuteAt[0] + Math.round(Math.sin(age / 130 + i) * 3), y = chuteAt[1] - Math.round(18 * Math.sin(Math.PI * k));
+    for (let i = 0; i < 4; i++) {
+      const age = (t + i * 470) % 1880, k = age / 1400, x = chuteAt[0] + Math.round(Math.sin(age / 130 + i) * 4), y = chuteAt[1] - Math.round(20 * Math.sin(Math.PI * k));
       if (k > 0.95) continue;
-      px(g, x - 1, y, Math.floor(age / 160) % 2 ? 3 : 1, 2, FLY_PAPER[(i + Math.floor((t + i * 470) / 1400)) % 4]);
+      px(g, x - 1, y, Math.floor(age / 160) % 2 ? 3 : 1, 2, FLY_PAPER[(i + Math.floor((t + i * 470) / 1880)) % 4]);
     }
   }
   function drawTicker(g, t) {  // while the box office's numbers are fresh, the tape runs and the type wheel turns
@@ -853,40 +986,105 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const run = !reduced && !w.error && w.known.length > 0 && w.last > 0 && Date.now() - w.last < 2 * every * 3600000, k = run ? Math.floor(t / 110) : 0;
     for (let i = k % 3; i < tape.length - 2; i += 3) px(g, tape[i][0] + ((i >> 1) % 2), tape[i][1], 1, 1, "#5b4a33");
     if (tickerWheel) { const a = run ? t / 160 : 0.6; px(g, Math.round(tickerWheel[0] + Math.cos(a) * 2), Math.round(tickerWheel[1] + Math.sin(a)), 1, 1, C.brassL); }
+    if (run && basketAt) {  // the tape piles up in its basket, loop on loop, and starts again
+      const n = 1 + Math.floor((t / 2600) % 5); for (let i = 0; i < n; i++) px(g, basketAt[0] - 3 + (i * 3) % 5, basketAt[1] + 1 - (i >> 1), 3, 1, i % 2 ? "#e8dfc2" : "#f6efd8");
+    }
   }
-  const crew = { gx: 9.0, gy: 9.4, to: null, flip: true };
-  function goTo(key) { const s = spots[key]; if (s) crew.to = s.slice(); }
-  function drawCrew(g, t) {  // the navigator: a teal coat, brass buttons and a captain's cap
-    const p = P(crew.gx, crew.gy, 0), x = p[0], y = p[1], step = crew.to && !reduced ? Math.floor(t / 160) % 2 : 0, f = crew.flip ? -1 : 1;
-    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
-    px(g, x - 2, y - 4, 2, 4 - step, "#2a2622"); px(g, x + 1, y - 4, 2, 3 + step, "#2a2622");
-    px(g, x - 3, y - 12, 7, 9, C.teal); px(g, x - 3, y - 12, 1, 9, C.tealD);
-    px(g, x, y - 11, 1, 1, C.brassL); px(g, x, y - 8, 1, 1, C.brassL);
-    px(g, x - 2, y - 17, 5, 5, "#e0b48f");
-    px(g, x - 3, y - 19, 7, 2, "#1d2a33"); px(g, x - 2, y - 20, 5, 1, "#1d2a33"); px(g, x, y - 20, 1, 1, C.brassL);
-    px(g, x + (f > 0 ? 2 : -2), y - 15, 1, 1, "#1d1a15");
-    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 3, "#e0b48f");
+  // Who is aboard: the navigator (a teal coat, brass buttons and a captain's cap) goes where you click,
+  // and round the stations by themselves; the lookout has the spyglass and the windows; the helmsman
+  // holds the wheel; and the ship's dog, in flying goggles, trots after whoever it likes.
+  const WORK = {
+    table: ["point", "write:clipboard", "peer"], ticker: ["hold:script", "peer", "write:clipboard"], chute: ["press", "peer"], floorwin: ["peer", "point"], board: ["chalk", "peer", "chalk"], windows: ["look", "point", "look"],
+    spyglass: ["peer"], gauge: ["peer", "press"], clock: ["peer", "write:clipboard"], radio: ["press", "phone"], hatch: ["press"], helm: ["talk", "point"],
+  };
+  const nav = FC.walker({ gx: 9.4, gy: 8.2, seed: 23, speed: 2.9, acts: ["stand"], look: { skin: "#e0b48f", hair: "#4a3526", shirt: C.teal, coat: true, buttons: C.brassL, pants: "#2a2622", hat: "captain", hatC: "#1d2a33" },
+    tour: () => (zep().waiting.length ? ["table", "board", "table", "helm", "ticker", "table", "radio"] : ["board", "windows", "gauge", "helm", "ticker", "radio", "clock", "floorwin"]).map((k) => [spots[k], WORK[k]]) });
+  const LOOKOUTS = [["spyglass", ["peer"]], ["port", ["look", "point"]], ["bow", ["look", "wave"]], ["glass", ["peer", "point"]], ["spyglass", ["peer"]]];
+  const lookSpot = (k) => ({ port: [5.3, 1.5, "-y"], bow: [10.9, 1.5, "-y"], glass: [11.2, 11.3, "+x"] }[k] || spots[k]);
+  const lookout = FC.walker({ gx: 13.55, gy: 3.9, seed: 61, speed: 3.4, back: true, acts: ["peer"], pause: [9000, 9000], look: { skin: "#f0c9a4", hair: "#b9562a", style: "bun", shirt: "#d8cfae", vest: C.teal, scarf: "#d6402f", pants: "#4a3b2c" },
+    tour: () => LOOKOUTS.map(([k, acts]) => [lookSpot(k), acts]).filter(([p]) => p && Math.hypot(p[0] - nav.gx, p[1] - nav.gy) > 1.3) });
+  const pilot = FC.walker({ gx: HELM.x - 1.15, gy: HELM.y, seed: 5, acts: ["steer"], look: { skin: "#8d5a3a", hair: "#241812", shirt: "#6b4a2e", trim: "#e9dcc0", scarf: "#f3ead2", pants: "#3b3a36", hat: "hood", hatC: "#4a3020", goggles: "#9fd3ff", gloves: "#3a2818" } });
+  const dog = FC.walker({ gx: 12.6, gy: 5.6, seed: 77, speed: 2.5, stay: 5200, pause: [3000, 9000], walks: "run",
+    tour: () => [[nav.gx + 1.1, nav.gy + 0.9], [lookout.gx - 1.1, lookout.gy + 0.6], [HELM.x - 2.4, HELM.y + 0.7], [3.4, 2.3], [10.6, 9.2]].map((p) => [p, null]) });
+  function drawDog(g, t) {
+    const p = P(dog.gx, dog.gy, 0), wag = !dog.to;
+    g.globalAlpha = 0.3; ellipse(g, p[0], p[1], 5, 2, "#0b0c0e"); g.globalAlpha = 1;
+    FC.dog(g, p[0], p[1], t, { dist: dog.dist, flip: dog.flip, sit: wag, coat: "#d8b078", dark: "#6e4526", collar: C.teal });
   }
-  function moveCrew(dt) {
-    if (!crew.to) return;
-    const dx = crew.to[0] - crew.gx, dy = crew.to[1] - crew.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
-    if (d <= v || reduced) { crew.gx = crew.to[0]; crew.gy = crew.to[1]; crew.to = null; return; }
-    crew.gx += dx / d * v; crew.gy += dy / d * v;
-    crew.flip = (dx - dy) < 0;
+  function goTo(key) {
+    if (!spots[key]) return;
+    nav.go(spots[key], WORK[key], 45000);
+    if (Math.hypot(lookout.gx - spots[key][0], lookout.gy - spots[key][1]) < 1.3) lookout.go(lookSpot(key === "windows" ? "spyglass" : "bow"), ["look", "point"], 12000);  // they make room
+  }
+  // The table is wide: whoever stands in front of it is drawn over it, whoever stands behind it under it.
+  const depth = (w) => { const d = w.gx + w.gy, T = TABLE; return w.gx > T.x0 - 1.4 && w.gx < T.x1 + 1 && w.gy > T.y1 ? Math.max(d, T.x1 + T.y1 + 0.3) : w.gy < T.y0 && w.gx < T.x1 ? Math.min(d, T.x1 + T.y1 - 0.1) : d; };
+  // In flight in the cabin: a new pitch, from the radio to the table; one you said go to, folded into a
+  // paper plane, down through the glass to the lot; one you dropped, crumpled up into the basket.
+  let flights = [];
+  const sheets = new Map();
+  function fly(kind, from, to, ms, wait) { if (!reduced && from && to) flights.push({ kind, from, to, ms, t0: performance.now() + (wait || 0) }); }
+  function drawFlights(g, t) {
+    flights = flights.filter((f) => t - f.t0 < f.ms);
+    for (const f of flights) {
+      const k = (t - f.t0) / f.ms;
+      if (k < 0) continue;
+      const q = smooth(k), arc = Math.sin(q * Math.PI), loop = f.kind === "plane" ? Math.sin(q * Math.PI * 2) * 26 : f.kind === "sheet" ? Math.sin(k * 11) * 5 : 0;
+      const x = Math.round(f.from[0] + (f.to[0] - f.from[0]) * q + loop), y = Math.round(f.from[1] + (f.to[1] - f.from[1]) * q - arc * (f.kind === "plane" ? 46 : 26));
+      if (f.kind === "ball") { const r = Math.floor(t / 60) % 2; px(g, x - 1, y - 1, 3, 3, "#efe7d2"); px(g, x - 1 + r, y - r, 2, 1, "#b9a77a"); px(g, x + 1, y + 1, 1, 1, "#cdbf98"); continue; }
+      if (f.kind === "sheet") { const w = [5, 3, 1, 3][Math.floor(t / 110) % 4]; px(g, x - (w >> 1), y - 2, w, 4, w === 1 ? "#d9d2bd" : "#fffaf0"); if (w > 3) px(g, x - 1, y - 1, 3, 1, "#b9a77a"); continue; }
+      const left = f.px != null && x < f.px, n = left ? -1 : 1; if (f.px == null || Math.abs(x - f.px) > 0) f.px = x;
+      if (k > 0.9) { px(g, x - 1, y, 3, 1, "#fffaf0"); continue; }
+      px(g, x - 3 * n, y - 2, 1, 1, "#fffaf0"); px(g, x - (n > 0 ? 3 : 0), y - 1, 4, 1, "#fffaf0"); px(g, x - (n > 0 ? 2 : 2), y, 5, 1, "#ffffff"); px(g, x - (n > 0 ? 2 : 0), y + 1, 3, 1, "#cdbf98");
+      for (let i = 1; i < 5; i++) { g.globalAlpha = 0.35 - i * 0.07; px(g, x - (3 + i * 3) * n, y + (i % 2), 2, 1, "#ffffff"); } g.globalAlpha = 1;
+    }
+  }
+  function answered(op, from, wasShown) {  // your answer, seen aboard
+    if (reduced) return;
+    const now = performance.now(), glass = P((FW.x0 + FW.x1) / 2, (FW.y0 + FW.y1) / 2, 0);
+    if (op === "drop") { fly("ball", from, basketAt, 800); return; }
+    if (from && wasShown) { fly("plane", from, glass, 1900); falling.push({ u: 16, v: 11, du: 6, dv: 6, t0: now + 1850, ms: 900, col: "#fffaf0", size: 4, land: true }); }
+    if (op === "shift") for (let i = 0; i < 34; i++) { const k = hash("fly" + i + Math.floor(now)), wait = (k % 1300); flyers.push({ t0: now + wait, x: (k >>> 5) % 9 - 4, v: 1.5 + ((k >>> 9) % 10) / 10, col: FLY_PAPER[i % 4], s: k }); falling.push({ u: 2 + ((k >>> 7) % 28), v: 1 + ((k >>> 13) % 14), du: ((k >>> 17) % 7) - 3, dv: 4, t0: now + 600 + wait, ms: 2200, col: FLY_PAPER[i % 4], size: 4 }); }
+    cheerTill = now + 2200;
+  }
+  let flyers = [];
+  function drawBurst(g, t) {  // the day shifts: the chute throws its flyers up, and they go down through it
+    flyers = flyers.filter((f) => t - f.t0 < 1100);
+    for (const f of flyers) { const k = (t - f.t0) / 1100; if (k < 0 || !chuteAt) continue; const x = chuteAt[0] + f.x * Math.sin(k * Math.PI) * 3 + Math.sin(t / 90 + f.s) * 1.5, y = chuteAt[1] - Math.sin(k * Math.PI) * 26 * f.v; px(g, x, y, Math.floor((t + f.s) / 120) % 2 ? 3 : 1, 2, f.col); }
+  }
+  function news(z, before) {  // what the looker and Hermes brought since the last time
+    if (reduced || !before) return;
+    const now = performance.now();
+    z.waiting.filter((x) => !before.waiting.has(x.n)).forEach((x, i) => { fly("sheet", radioTip && [radioTip[0], radioTip[1] + 14], pins.get(x.n), 1700, i * 260); sheets.set(x.n, now + 1700 + i * 260); goTo("table"); });
+    if (z.last > before.last) { boardAt = now; lookout.go(spots.spyglass, ["peer"], 14000); }
   }
   function glows(g, t) {
-    const sky = skyNow(), z = zep();
+    const sky = skyNow(), z = zep(), sun = 1 - 0.75 * shaded(t), night = 1 - sky.day, lit = sky.day > 0.4 ? "#fff3d6" : "#8fa6ff";
     g.save(); g.globalCompositeOperation = "lighter";
-    for (const [x0, x1] of WINS) { g.globalAlpha = 0.03 + 0.07 * sky.day; poly(g, [P(x0, 0.1, 0), P(x1, 0.1, 0), P(x1 + 1.2, 3.2, 0), P(x0 + 1.2, 3.2, 0)], sky.day > 0.4 ? "#fff3d6" : "#8fa6ff"); }
-    const c = P((TABLE.x0 + TABLE.x1) / 2, (TABLE.y0 + TABLE.y1) / 2, 12);
-    g.globalAlpha = 0.16; ellipse(g, c[0], c[1], 22, 11, "#ffe7a8");
-    g.globalAlpha = 0.07; ellipse(g, c[0], c[1] + 6, 40, 18, "#ffe7a8");
-    if (radioLamp) {
-      const ok = z.key && !z.broken, on = ok || reduced || Math.floor(t / 600) % 2 === 0;
-      g.globalAlpha = 1; px(g, radioLamp[0] - 1, radioLamp[1] - 1, 2, 2, ok ? "#4ff08a" : on ? "#ff4b3e" : "#5a1a14");
-      if (on) { g.globalAlpha = 0.25; disc(g, radioLamp[0], radioLamp[1], 3, ok ? "#4ff08a" : "#ff4b3e"); }
+    for (const [x0, x1] of WINS) {  // the light falls in through the windows, and a cloud takes it away
+      g.globalAlpha = (0.03 + 0.07 * sky.day) * sun; poly(g, [P(x0, 0.1, 0), P(x1, 0.1, 0), P(x1 + 1.2, 3.2, 0), P(x0 + 1.2, 3.2, 0)], lit);
+      g.globalAlpha = 0.045 * sky.day * sun; poly(g, [P(x0, 0.05, WZ1), P(x1, 0.05, WZ1), P(x1 + 1.2, 3.2, 0), P(x0 + 1.2, 3.2, 0)], lit);
     }
-    if (lensAt && z.last && Date.now() - z.last < 3600000 && (reduced || Math.floor(t / 900) % 3 === 0)) { g.globalAlpha = 0.9; px(g, lensAt[0], lensAt[1] - 1, 1, 1, "#ffffff"); }
+    g.globalAlpha = 0.75 * (0.25 + 0.75 * sky.day) * sun; FC.dust(g, t, 16, 130, 84, 120, 66, "#fff3d6", "gondola");
+    const c = P((TABLE.x0 + TABLE.x1) / 2, (TABLE.y0 + TABLE.y1) / 2, 12), sw = lampX(t);
+    g.globalAlpha = 0.16 + 0.12 * night; ellipse(g, c[0] + sw * 1.4, c[1], 22, 11, "#ffe7a8");
+    g.globalAlpha = 0.07 + 0.1 * night; ellipse(g, c[0] + sw * 2, c[1] + 6, 40, 18, "#ffe7a8");
+    if (night > 0.2) {  // at night the lamps do the work
+      const l = P((TABLE.x0 + TABLE.x1) / 2, (TABLE.y0 + TABLE.y1) / 2, 42); g.globalAlpha = night; FC.glow(g, l[0] + sw, l[1], 26, "#ffd98a", 0.34);
+      if (board) { const b = P(1.2, 3.6, 24); g.globalAlpha = night; FC.glow(g, b[0], b[1], 34, "#4ff08a", 0.13); }
+      const h = P(HELM.x + 0.25, HELM.y, 15); g.globalAlpha = night; FC.glow(g, h[0], h[1], 13, "#ffd98a", 0.3);
+      if (hatchAt) { const e = P(0.03, 11.3, 58); g.globalAlpha = night; FC.glow(g, e[0] + 9, e[1], 16, "#7dffb0", 0.22); }
+    }
+    if (radioLamp) {
+      const ok = z.key && !z.broken, on = ok ? reduced || hash("morse" + Math.floor(t / 130)) % 3 > 0 : reduced || Math.floor(t / 600) % 2 === 0;
+      g.globalAlpha = 1; px(g, radioLamp[0] - 1, radioLamp[1] - 1, 2, 2, ok ? (on ? "#4ff08a" : "#2b8a50") : on ? "#ff4b3e" : "#5a1a14");
+      if (on) FC.glow(g, radioLamp[0], radioLamp[1], 5, ok ? "#4ff08a" : "#ff4b3e", 0.4);
+      if (ok && !reduced && radioTip) for (let i = 0; i < 2; i++) {  // it is on the air: waves go out from its mast
+        const k = ((t / 2300) + i * 0.5) % 1, r = 2 + k * 8; g.globalAlpha = 0.6 * (1 - k);
+        for (let a = -0.7; a <= 0.7; a += 0.2) for (const sd of [-1, 1]) px(g, radioTip[0] + sd * Math.cos(a) * r, radioTip[1] - 1 + Math.sin(a) * r, 1, 1, "#9ff7c8");
+      }
+    }
+    const [, lens] = tube();
+    if (z.last && Date.now() - z.last < 3600000 && (reduced || Math.floor(t / 900) % 3 === 0)) { g.globalAlpha = 1; px(g, lens[0], lens[1] - 1, 1, 1, "#ffffff"); FC.glow(g, lens[0], lens[1] - 1, 6, "#ffffff", 0.4); }
     if (tickerLamp && snap) {  // the ticker's lamp: green with numbers, amber with none yet, red when the box office can't be read
       const w = works(), col = w.error ? "#ff4b3e" : w.known.length ? "#4ff08a" : "#ffcf4a", on = !w.error || reduced || Math.floor(t / 600) % 2 === 0;
       g.globalAlpha = 1; px(g, tickerLamp[0], tickerLamp[1] - 1, 1, 2, on ? col : "#5a1a14");
@@ -908,20 +1106,32 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: cols ? cols[i % cols.length] : i % 3 ? C.teal : "#ffffff" });
   }
   let last = 0, picked = null;
+  const pointer = FC.pointer("#ffe39a");
   function frame(t) {
-    const dt = last ? Math.min(100, t - last) : 16;
+    const dt = last ? Math.min(100, t - last) : 16, sky = skyNow();
     last = t;
-    moveCrew(dt);
+    if (snap && wokeAt == null) wokeAt = t;
+    if (wokeAt != null) for (const w of [nav, lookout, dog]) w.move(dt);
+    const near = spots.hatch && nav.to && Math.hypot(nav.gx - spots.hatch[0], nav.gy - spots.hatch[1]) < 1.5;
+    hatchK += Math.max(-dt / 460, Math.min(dt / 460, (hover === "hatch" || near ? 1 : 0) - hatchK));
+    yaw += ((reduced ? 0 : Math.sin(t / 3700) * 0.42 + Math.sin(t / 1500) * 0.08) - yaw) * Math.min(1, dt / 300);
     ctx.clearRect(0, 0, W, H);
     if (bgC) ctx.drawImage(bgC, 0, 0);
-    drawWindows(ctx, t); drawBelow(ctx, t); drawBoard(ctx, t); drawGauge(ctx, dt); drawClock(ctx);
-    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
+    drawWindows(ctx, t); drawBelow(ctx, t); drawBoard(ctx, t); drawGauge(ctx, t, dt); drawClock(ctx);
+    if (hatchK > 0.02 && hatchAt) drawHatch(ctx, t, hatchK);
+    const things = objs.map((o) => ({ d: o.d, f: () => { for (const p of o.parts) { if (p.c) ctx.drawImage(p.c, 0, 0); else p.live(ctx, t); } } })), glad = t < cheerTill;
     things.push({ d: TABLE.x1 + TABLE.y1 + 0.2, f: () => drawLamp(ctx, t) });
-    things.push({ d: 14.3, f: () => drawFlyers(ctx, t) });
+    things.push({ d: 14.3, f: () => { drawFlyers(ctx, t); drawBurst(ctx, t); } });
     things.push({ d: TICK.x + TICK.y + 0.95, f: () => drawTicker(ctx, t) });
-    things.push({ d: crew.gx + crew.gy, f: () => drawCrew(ctx, t) });
+    things.push({ d: depth(nav), f: () => nav.draw(ctx, P, t, null, glad && !nav.to ? { act: "salute", back: false, prop: null } : {}) });
+    things.push({ d: depth(lookout), f: () => lookout.draw(ctx, P, t, null, glad && !lookout.to ? { act: "cheer", back: false, prop: null } : {}) });
+    things.push({ d: pilot.gx + pilot.gy, f: () => pilot.draw(ctx, P, t) });
+    things.push({ d: depth(dog), f: () => drawDog(ctx, t) });
     things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
+    if (sky.day < 1) { ctx.save(); ctx.globalCompositeOperation = "source-atop"; ctx.globalAlpha = 0.38 * (1 - sky.day); ctx.fillStyle = "#060a1f"; ctx.fillRect(0, 0, W, H); ctx.restore(); }  // evening falls in the cabin too
     glows(ctx, t);
+    drawFlights(ctx, t);
+    pointer.draw(ctx, t, picked);
     const sel = picked && hits.find((h) => h.key === picked);
     if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
     sparks = sparks.filter((s) => (s.t += dt) < 900);
@@ -951,6 +1161,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   function tagFor(h) {
     if (!h) return null;
     if (h.key === "hatch") return { name: "The hatch", role: "back down, to where you came from" };
+    if (h.key === "helm") return { name: "The helm", role: "keeps her over the lot" };
     const st = STATIONS[h.key];
     if (!st || !snap) return null;
     const z = zep(), q = z.tr.quota || {}, nx = nextLook();
@@ -973,16 +1184,18 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   }
   cv.addEventListener("pointermove", (e) => {
     const h = pickAt(e), t = tagFor(h);
-    cv.classList.toggle("point", !!t);
+    hover = h && h.key; pointer.over(t ? h : null);
+    cv.classList.toggle("point", !!t && h.key !== "helm");
     if (!t) { tagEl.hidden = true; return; }
     tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
     tagEl.style.left = (h.x + h.w / 2) * scale + "px";
     tagEl.style.top = h.y * scale + "px";
     tagEl.hidden = false;
   });
-  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); hover = null; pointer.over(null); });
   cv.addEventListener("click", (e) => {
-    const h = pickAt(e);
+    const h = pickAt(e), r = cv.getBoundingClientRect();
+    pointer.click(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H, !!h);
     if (!h) return;
     if (h.key === "hatch") return leave("back");
     if (!snap) return;
@@ -1188,11 +1401,13 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     armed.delete(k);
     busy.set(k, BUSY[a]);
     renderConsole();
+    const from = pins.get(n) || pins.values().next().value || null, waited = pins.has(n);  // where it lies on the table, before it goes
     try {
       const said = await post({ op: a, n });
       busy.delete(k);
       toast(said, true);
       zap(OP_PART[a], a === "shift" ? FLY_PAPER : null);
+      answered(a, from, waited);
       sfx(a);
     } catch (err) {
       busy.delete(k);
@@ -1385,15 +1600,18 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
         ", " + z.rising.length + " rising on the trend board. The console lists everything in it.");
     }
   }
-  let built = "", seenWaiting = null;
+  let built = "", seenWaiting = null, seenLook = 0;
   function draw() {
+    let before = null;
     if (snap) {  // a new pitch since the last look: a chime
       const z = zep(), now = new Set(z.waiting.map((x) => x.n));
       if (seenWaiting && Array.from(now).some((n) => !seenWaiting.has(n))) sfx("pitch");
-      seenWaiting = now;
+      before = seenWaiting && { waiting: seenWaiting, last: seenLook };
+      seenWaiting = now; seenLook = z.last;
     }
     const z = zep(), sig = JSON.stringify([z.waiting.map((x) => x.n), z.answered.filter((x) => x.status === "go").length]);
     if (sig !== built || !bgC) { built = sig; buildRoom(); }
+    news(z, before);
     chrome();
     renderConsole();
   }

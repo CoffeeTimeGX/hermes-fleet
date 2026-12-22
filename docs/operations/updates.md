@@ -42,6 +42,33 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.16 to 1.17
+
+With version 1.17 you can ask for a [change to a finished video](changes.md) without making it all
+again, give each VPS a [language](subjects.md#choose-the-language), and give a niche the scout
+found to a VPS. The studio's people and places move better. After `git pull`:
+
+```powershell
+fleet sync
+fleet init
+fleet hermes-cron
+```
+
+- `fleet sync` brings the new worker and the new session settings to the VPSs. `fleet fix` needs it.
+- `fleet init` gives Hermes its new instructions, so it changes a video when you ask. It keeps your
+  inventory and everything else.
+- `fleet hermes-cron` gives the week plan job its new instructions, so titles come in each VPS's
+  language.
+
+What also changed on the VPSs:
+
+- At a usage limit, a job goes back in the queue at once. With the newest Claude Code it could wait
+  inside the session until its time ran out.
+- A render may run for 30 minutes, or for the whole job when Claude asks for it.
+- A job that runs while its VPS restarts goes on afterwards. It was filed as `cancelled` before.
+
+Restart `fleet studio` if it is running, to get its new pages.
+
 ### From version 1.15 to 1.16
 
 With version 1.16, each VPS makes videos about any [subject](subjects.md) you like, a fleet of
@@ -288,7 +315,7 @@ its folder hold what it had before.
     ```
 
     It refuses while jobs are running. With `--force`, the running jobs are stopped and
-    start again after the reboot (once, by default). A VPS is usually back in about a
+    go on after the reboot, with the same Claude session. A VPS is usually back in about a
     minute.
 
 - **Everything else** updates when you re-run the bootstrap without `--skip-upgrade`,

@@ -22,7 +22,7 @@ flowchart TB
   phone["Telegram on your phone"] <--> hermes
 ```
 
-**Hermes, the director.** [Hermes Agent](https://hermes-agent.nousresearch.com/) by Nous
+**Hermes, the director.** [Hermes Agent](https://hermesagent.com/) by Nous
 Research runs on your home PC, in its own Hermes profile named `director`. It is the one
 you talk to. It runs on a model you choose from another provider, not on Claude. It has a
 personality file (`home/hermes/SOUL.md`) that tells it it directs a video fleet, and two
@@ -106,7 +106,8 @@ sequenceDiagram
 | --- | --- |
 | Your PC is off or asleep | The VPSs keep working through their queues. When the PC is back, the next pull collects everything. |
 | A Claude account hits its usage limit | That VPS puts the job back at the front of its queue and starts nothing until the limit resets, then resumes the same Claude session. New jobs for its channel wait there too, unless you move them with `fleet handover`. See [Usage limits](operations/usage-limits.md). |
-| A VPS reboots or the worker crashes | On restart the worker finds jobs whose process is gone and puts them back in the queue (once, by default), or files them as failed. |
+| A VPS reboots | A job that was running goes back in the queue and goes on with the same Claude session. A normal reboot does not count as a retry. |
+| A VPS goes down without warning, or a job's process dies | The worker finds jobs whose process is gone and puts them back in the queue (once, by default), or files them as failed. |
 | A job runs too long | It is stopped at its `timeout_minutes` (180 by default) and filed as failed. |
 | The disk gets low (under 3 GB free) | The VPS stops starting new jobs; running jobs continue. `fleet health` tells you. See [Disk full](runbooks/disk-full.md). |
 | A VPS is unreachable | `fleet health` reports it, and `fleet dispatch` refuses new jobs for its channel until it is back. See [VPS unreachable](runbooks/vps-unreachable.md). |

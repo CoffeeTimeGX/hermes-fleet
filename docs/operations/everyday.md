@@ -44,6 +44,7 @@ and Hermes tells you when one climbs into the top three or rises fast.
 | *"What is running?"* | `fleet jobs --state running` |
 | *"Show me what vps3 is doing."* | `fleet logs vps3 <job-id>` |
 | *"Collect the finished videos."* | `fleet pull` |
+| *"Make the captions bigger in that one."* | `fleet fix vps1 <job-id> "Make the captions bigger"` |
 | *"Stop that job."* | `fleet cancel vps3 <job-id>` |
 | *"Try that one again on vps4."* | `fleet retry vps3 <job-id> --to vps4` |
 | *"Move vps2's waiting jobs to vps4."* | `fleet handover vps2 vps4` |
@@ -208,11 +209,14 @@ Pulled 2 finished job(s) into /home/you/fleet-results:
 Hermes runs this every 30 minutes by itself. The videos and everything else a job made
 are in `output/` inside each job's folder. See [Results](results.md).
 
-## Fix a job
+## Fix a video or a job
 
+- **Change a finished video:** `fleet fix vps1 <job-id> "Make the captions bigger"` changes only
+  that, in a copy, and leaves the first video as it is. It also finishes a job that failed
+  halfway. See [Change a video](changes.md).
 - **Stop it:** `fleet cancel vps1 <job-id>`. A waiting job is removed from the queue; a
   running one is stopped and filed as `failed` with the note `cancelled`.
-- **Run it again:** `fleet retry vps3 <job-id>` queues a fresh copy on the same VPS,
+- **Run it again from the start:** `fleet retry vps3 <job-id>` queues a fresh copy on the same VPS,
   with `-r1` added to the id (then `-r2` and so on). Add `--to vps4` to run it on vps4
   instead.
 - **Find out why it failed:** the `NOTE` column of `fleet jobs` and the pull message
@@ -237,6 +241,7 @@ note: only these jobs moved. New Space Facts jobs still go to the VPS that fleet
 
 - The jobs keep their ids and wait in vps4's queue. If vps4 already has a job with the
   same id, the moved one gets `-h1` at the end.
+- A [change to a video](changes.md) stays too: only its own VPS has the files it works on.
 - Running jobs stay where they are. To move one anyway, stop it and run it again on the
   other VPS: `fleet cancel vps2 <job-id>`, then `fleet retry vps2 <job-id> --to vps4`.
 - A job that had already started on vps2, for example one that hit the usage limit

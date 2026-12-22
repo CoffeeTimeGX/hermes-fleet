@@ -28,10 +28,11 @@ fleet studio
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-say what its videos are about and can delete one (its VPS lets it go once this computer
-has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
-answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
-your videos' numbers with, and the biplane, where you keep the niche scout's list.
+say what its videos are about, ask for a change to one, and can delete one (its VPS lets
+it go once this computer has it, and this computer keeps its copy in a bin for 30 days),
+the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys
+and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche
+scout's list and can give a niche to a VPS.
 Press Ctrl+C to stop it.
 ```
 
@@ -68,6 +69,12 @@ lab, and its sounds pause.
 - A link you open in a new tab goes straight in, without the airlock.
 - Where a page cannot hold the lab, the lab opens as a page of its own after the doors
   shut. Full screen ends then.
+
+### Who is there
+
+Hermes, in the hologram, looks at your pointer. The lab assistant comes in behind you and walks to
+the station you open. Drones fly out from their bay, look something over and come back, and a cat
+rides the cleaning robot. If your device is set to reduce motion, they all stay still.
 
 ### Full screen
 
@@ -314,7 +321,7 @@ hermes -p director acp --check
 ```
 
 It prints `OK` when the support is there. Hermes' Windows installer includes it. If it is
-missing, add it as [Hermes' ACP guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/acp)
+missing, add it as [Hermes' ACP guide](https://hermesagent.com/docs/user-guide/features/acp)
 says. On Linux and macOS:
 
 ```
@@ -352,9 +359,9 @@ key. The studio prints an address with the key in it:
 ```
 To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another
 of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
-and go on from there. Keep that address to yourself: it lets the device change the lab,
-delete videos, answer pitches, fill the box office's safe, change the niche scout's list
-and talk to Hermes (it works until the studio stops).
+and go on from there. Keep that address to yourself: it lets the device change the lab
+and the subjects, change and delete videos, answer pitches, fill the box office's safe,
+change the niche scout's list and talk to Hermes (it works until the studio stops).
 ```
 
 Open that address on the device. The lab keeps the key for that browser tab only, and

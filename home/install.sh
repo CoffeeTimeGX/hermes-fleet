@@ -45,10 +45,10 @@ step "Hermes Agent"
 if command -v hermes >/dev/null 2>&1 || [[ -x "$HOME/.local/bin/hermes" ]]; then
   echo "found $(command -v hermes || echo "$HOME/.local/bin/hermes")"
 elif [[ $INSTALL_HERMES -eq 1 ]]; then
-  curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
+  curl -fsSL https://hermesagent.com/install.sh | bash
   export PATH="$HOME/.local/bin:$PATH"
 else
-  warn "Hermes is not installed (--no-hermes). Install: curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"
+  warn "Hermes is not installed (--no-hermes). Install: curl -fsSL https://hermesagent.com/install.sh | bash"
 fi
 
 step "fleet init"

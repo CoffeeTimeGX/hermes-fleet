@@ -31,7 +31,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $RepoUrl = 'https://github.com/CoffeeTimeGX/hermes-fleet.git'
-$HermesInstaller = 'https://hermes-agent.nousresearch.com/install.ps1'
+$HermesInstaller = 'https://hermesagent.com/install.ps1'
 
 function Write-Step([string]$Text) { Write-Host ""; Write-Host "==> $Text" -ForegroundColor Cyan }
 function Write-Note([string]$Text) { Write-Host "    $Text" }
@@ -82,8 +82,10 @@ function Find-Python {
 function Find-Hermes {
   $cmd = Get-Command 'hermes' -ErrorAction SilentlyContinue
   if ($cmd) { return $cmd.Source }
-  $local = Join-Path $env:LOCALAPPDATA 'hermes\bin\hermes.exe'
-  if (Test-Path $local) { return $local }
+  foreach ($name in 'hermes.exe', 'hermes.cmd') {  # hermes.cmd where Hermes could not make an .exe
+    $local = Join-Path $env:LOCALAPPDATA "hermes\bin\$name"
+    if (Test-Path $local) { return $local }
+  }
   return $null
 }
 

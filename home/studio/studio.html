@@ -1,6 +1,7 @@
 <title>Hermes Fleet Studio</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="Your video fleet seen from above: one sound stage per VPS, live from your PC.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233f51b5'%3E%3Crect x='4' y='6' width='56' height='14' rx='3'/%3E%3Crect x='4' y='25' width='56' height='14' rx='3'/%3E%3Crect x='4' y='44' width='56' height='14' rx='3'/%3E%3C/g%3E%3Cg fill='%23ff7043'%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3Ccircle cx='13' cy='32' r='3'/%3E%3Ccircle cx='13' cy='51' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Saira+Stencil+One&display=swap">
@@ -298,6 +299,7 @@ h1, h2, p, dl, dd, ol { margin: 0; }
 }
 .slate-body { padding: 10px 12px 12px; display: grid; gap: 8px; min-width: 0; }
 .slate .k { color: var(--slate-soft); display: block; }
+.fixing { font-size: 13px; line-height: 1.35; color: var(--slate-soft); overflow-wrap: anywhere; margin-top: 2px; }
 .scene {
   font-weight: 600;
   font-size: 17px;
@@ -754,7 +756,7 @@ body.replaying .lot { filter: sepia(0.22); }
         const ol = el("ol");
         for (const j of waiting.slice(0, 3)) {
           const moving = j.state === "outgoing" ? el("span", { class: "moving", text: localTimes(j.reason) || "being handed over" }) : null;
-          ol.append(el("li", {}, el("span", { text: j.title || j.id }), moving));
+          ol.append(el("li", {}, el("span", { text: sceneOf(j) }), moving));
         }
         if (waiting.length > 3) ol.append(el("li", { class: "more" }, el("span", { text: "and " + (waiting.length - 3) + " more" })));
         qbox.append(ol);
@@ -786,6 +788,8 @@ body.replaying .lot { filter: sepia(0.22); }
     return el("div", {}, el("dt", { class: "k", text: label }), el("dd", { text: String(value) }));
   }
 
+  const saysOf = (j) => { const s = String(j.fix_say || "what the check found"); return s.length > 140 ? s.slice(0, 139).trimEnd() + "…" : s; };
+  const sceneOf = (j) => (j.title || j.id) + (j.fix_of ? " (a change: " + saysOf(j) + ")" : "");  // fleet fix
   function renderSlate(n, j) {
     const started = when(j.started_at);
     const act = n.activity && n.activity[j.id];
@@ -798,7 +802,7 @@ body.replaying .lot { filter: sepia(0.22); }
     return el("div", { class: "slate" },
       el("div", { class: "clapper", "aria-hidden": "true" }),
       el("div", { class: "slate-body" },
-        el("div", {}, el("span", { class: "k", text: "Scene" }), el("p", { class: "scene", text: j.title || j.id })),
+        el("div", {}, el("span", { class: "k", text: "Scene" }), el("p", { class: "scene", text: j.title || j.id }), j.fix_of ? el("p", { class: "fixing", text: "A change: " + saysOf(j) }) : null),
         el("div", { class: "slate-grid" },
           el("div", {}, el("span", { class: "k", text: "Channel" }), el("span", { class: "v", text: j.channel || "-" })),
           el("div", {}, el("span", { class: "k", text: "Take" }), el("span", { class: "v", text: String(take) + (waits ? " · after " + plural(waits, "limit wait", "limit waits") : "") })),
@@ -883,7 +887,7 @@ body.replaying .lot { filter: sepia(0.22); }
       if (rank === 2 && j.state !== "failed") note = (note ? note + " · " : "") + (j.pulled ? "collected" : "waiting to be collected");
       return el("tr", {},
         el("td", { text: "Stage " + stageNo(n.name, i) + " · " + n.name }),
-        el("td", {}, j.title ? j.title : null, el("span", { class: "id", text: j.id })),
+        el("td", {}, j.title || j.fix_of ? sceneOf(j) : null, el("span", { class: "id", text: j.id })),
         el("td", { text: j.channel || "-" }),
         el("td", {}, el("span", { class: "chip", "data-s": j.state }, lamp(), label[j.state] || j.state)),
         el("td", Object.assign({ class: "when", text: whenText }, data)),

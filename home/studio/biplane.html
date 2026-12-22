@@ -6,9 +6,11 @@
 <meta name="color-scheme" content="light dark">
 <title>Hermes Fleet Biplane</title>
 <meta name="description" content="Inside the banner biplane over your video fleet's lot: the niche scout, which finds the niches that work on YouTube beyond your own channels, with their numbers, example videos and nearby niches to try.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233f51b5'%3E%3Crect x='4' y='6' width='56' height='14' rx='3'/%3E%3Crect x='4' y='25' width='56' height='14' rx='3'/%3E%3Crect x='4' y='44' width='56' height='14' rx='3'/%3E%3C/g%3E%3Cg fill='%23ff7043'%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3Ccircle cx='13' cy='32' r='3'/%3E%3Ccircle cx='13' cy='51' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+25&text=0123456789&display=swap">
 <style>
 /* Inside the biplane: the niche scout's cockpit. It runs on your PC beside Hermes, never on a VPS.
    Each morning it scores a list of niches on YouTube, beyond your own channels: how many views a
@@ -20,7 +22,7 @@
   --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
   --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
   --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --plane: #2b5d9e;
-  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-pixel: "Jersey 25", "Pixelify Sans", "Courier New", monospace;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -32,6 +34,7 @@
 }
 * { box-sizing: border-box; }
 * { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+* { font-synthesis: none; }  /* its 2 and 5 read as 8, so the digits are Jersey 25, which has one weight: no false bold */
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
@@ -106,6 +109,9 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
 .card .about { font-size: 13px; overflow-wrap: anywhere; }
 .card .meta, p.meta { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
 .card .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.card .give { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; padding-top: 8px; border-top: 2px dashed var(--edge); }
+.card .give .about, .card .give .row { grid-column: 1 / -1; }
+.card .give .meta { overflow-wrap: anywhere; }
 .rank { font: 700 14px/1 var(--font-pixel); min-width: 24px; text-align: center; padding: 4px 5px 3px; background: var(--ink); color: var(--page); }
 .score { margin-left: auto; font: 700 22px/1 var(--font-pixel); color: var(--plane); white-space: nowrap; }
 .score small { font: 500 11px/1 var(--font-mono); color: var(--ink-soft); margin-left: 2px; }
@@ -204,12 +210,13 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
+<script src="cast.js"></script>
 <script>
 (function () {
   "use strict";
   const FS = window.FleetStudio || {};
   const LIVE = FS.LIVE === true;
-  const AL = window.FleetAirlock || null;
+  const AL = window.FleetAirlock || null, FC = window.FleetCast;
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -335,6 +342,12 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       exampleRank(d);
       return "removed " + n.niche + " from the scout's list";
     }
+    if (b.op === "subject") {
+      const n = find(b.niche), v = (d.nodes || []).find((x) => x.name === b.vps);
+      if (!n || !v) throw new Error(n ? "there is no VPS " + b.vps : "the scout does not look at '" + b.niche + "' (fleet niches lists what it looks at)");
+      v.subject = n.niche;
+      return v.name + " makes videos about: " + n.niche + "\nIt counts from the next video sent there. A video already in its queue stays as it is.";
+    }
     if (b.op === "starter") {
       const added = [];
       let had = 0;
@@ -361,7 +374,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if (!take.length) return (waits ? "nothing was looked at; " + wait : "nothing was due: each niche is looked at once in " + (d.every_hours || 20) + " hours");
       return "looked at " + plural(take.length, "niche", "niches") + (wait ? "; " + wait : "");
     }
-    throw new Error("which change? look, add, remove or starter");
+    throw new Error("which change? look, add, remove, starter or subject");
   }
 
   // ---------------------------------------------------------------- talking to fleet studio
@@ -538,16 +551,16 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   const BOARD = { x: 110, y: 171, w: 68, h: 56 };
   const FUEL = { x: 90, y: 189, r: 10 }, CLOCK = { x: 198, y: 189, r: 10 }, COMPASS = { x: 198, y: 226, r: 7 }, ALT = { x: 30, y: 183, r: 8 };
   const RADIO = { x: 218, y: 175, w: 34, h: 23 }, LOG = { x: 79, y: 215, w: 21, h: 21 }, THR = { x: 56, y: 178, w: 14, h: 46 };
-  const BINO = { x: 258, y: 180, w: 24, h: 44 }, CHUTE = { x: 6, y: 207, w: 40, h: 29 };
+  const BINO = { x: 258, y: 180, w: 24, h: 44 }, CHUTE = { x: 6, y: 207, w: 40, h: 29 }, MIRROR = { x: 128, y: 3, w: 32, h: 12 };
   const coamTop = (x) => 162 + Math.round(8 * ((x - 144) / 144) ** 2);  // the leather rim of the cockpit
   const lead = (x) => 22 - Math.round(6 * ((x - 144) / 144) ** 2);     // the upper wing's leading edge, higher out at its tips
-  let front = null, hits = [], radioLamp = null, exitSign = null, nextAt = null;
+  let front = null, bino = null, hits = [], radioLamp = null, exitSign = null, nextAt = null;
   function hit(key, x, y, w, h, pri) { hits.push({ key, x, y, w, h, pri: pri || 5 }); }
 
   function buildFront() {
     const [c, g] = mk(W, H);
     hits = [];
-    lowerWings(g); wires(g); struts(g); wing(g); deck(g);
+    lowerWings(g); struts(g); wing(g); deck(g);
     disc(g, PROP.x, PROP.y + 1, 6, "#5c6670"); disc(g, PROP.x, PROP.y, 5, C.redD); disc(g, PROP.x, PROP.y - 1, 4, C.red); px(g, PROP.x - 2, PROP.y - 4, 2, 2, C.redL); px(g, PROP.x, PROP.y - 5, 1, 1, "#ffd0c8");  // the spinner
     cowling(g); windscreen(g); panel(g);
     board(g); dial(g, FUEL); dial(g, CLOCK); dial(g, ALT); compass(g); radio(g); logbook(g); throttle(g); binoculars(g); parachute(g);
@@ -563,14 +576,11 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       for (const x of [14, 32, 50]) line(g, X(x), 145 + Math.round(x * 6 / 66), X(x), 153 + Math.round(x * 4 / 66), C.wingD);
     }
   }
-  function wires(g) {  // the flying wires, crossed between the struts
-    for (const s of [1, -1]) {
-      const X = (x) => (s > 0 ? x : W - x);
-      g.globalAlpha = 0.55;
-      line(g, X(30), lead(30) + 1, X(104), 150, C.wire);
-      line(g, X(35), 149, X(114), lead(114) + 2, C.wire);
-      g.globalAlpha = 1;
-    }
+  function wires(g, t) {  // the flying wires, crossed between the struts: they hum with the engine
+    const hum = (x0, y0, x1, y1, i) => { const k = reduced ? 0 : Math.sin(t / 23 + i * 2) * 0.9 + fly.bank * 6, mx = (x0 + x1) / 2 + k, my = (y0 + y1) / 2 + k; line(g, x0, y0, mx, my, C.wire); line(g, mx, my, x1, y1, C.wire); };
+    g.globalAlpha = 0.18 + 0.37 * skyNow().day;
+    [1, -1].forEach((s, i) => { const X = (x) => (s > 0 ? x : W - x); hum(X(30), lead(30) + 1, X(104), 150, i); hum(X(35), 149, X(114), lead(114) + 2, i + 2); });
+    g.globalAlpha = 1;
   }
   function strut(g, x0, y0, x1, y1, w) {  // a streamlined strut: dark, lit along one edge
     poly(g, [[x0, y0], [x0 + w, y0], [x1 + w, y1], [x1, y1]], C.strut);
@@ -590,8 +600,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     }
     for (let xb = 8; xb < W; xb += 16) line(g, xb + (xb - 144) * 0.18, 0, xb, lead(xb) - 5, C.rib);
     for (let x = 0; x < W; x += 2) px(g, x, 2, 1, 1, C.rib);  // stitching along the spar
-    px(g, 132, 3, 24, 9, C.wingDD); px(g, 133, 4, 22, 7, "#d7dde0"); px(g, 133, 4, 22, 1, "#f4f7f8");  // the mirror over the cockpit, the sky in it
-    px(g, 136, 6, 16, 3, "#a9c9e6");
+    px(g, MIRROR.x - 1, MIRROR.y - 1, MIRROR.w + 2, MIRROR.h + 2, C.wingDD); px(g, MIRROR.x + 4, 0, 2, MIRROR.y, "#4a515c"); px(g, MIRROR.x + MIRROR.w - 6, 0, 2, MIRROR.y, "#4a515c");  // the mirror over the cockpit, on its two arms
   }
   function deck(g) {  // the top of the fuselage, from the cockpit's rim to the engine
     poly(g, [[98, 156], [190, 156], [W, 168], [W, 178], [0, 178], [0, 168]], C.yellowD);
@@ -699,6 +708,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   function binoculars(g) {  // binoculars on a hook, for the nearby niches
     const b = BINO, x = b.x + 3, y = b.y + 12;
     px(g, b.x + 10, b.y - 2, 3, 3, C.brassD);  // the hook
+    hit("binoculars", b.x - 1, b.y - 3, b.w + 2, b.h + 6, 5);
+    [bino, g] = mk(W, H);  // they swing on it, so they are kept apart
     line(g, b.x + 11, b.y, x + 2, y, C.leather); line(g, b.x + 11, b.y, x + 16, y, C.leather);  // the strap
     for (const dx of [0, 10]) {
       px(g, x + dx, y, 8, 22, "#1b1c1e"); px(g, x + dx + 1, y, 2, 22, "#3a3c40");
@@ -707,14 +718,12 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       px(g, x + dx, y + 3, 8, 2, C.brass);
     }
     px(g, x + 8, y + 5, 2, 6, "#2e3033"); disc(g, x + 9, y + 2, 2, C.brassD);
-    hit("binoculars", b.x - 1, b.y - 3, b.w + 2, b.h + 6, 5);
   }
   function parachute(g) {  // the parachute: back down to where you came from, its EXIT lit over it
     const c = CHUTE;
     px(g, c.x + 1, c.y, c.w - 2, c.h, C.khakiD); px(g, c.x, c.y + 1, c.w, c.h - 1, C.khaki); px(g, c.x + 2, c.y + 1, c.w - 4, 1, C.khakiL);
     for (const dx of [7, c.w - 10]) { px(g, c.x + dx, c.y, 3, c.h, "#4b4630"); px(g, c.x + dx + 1, c.y + 9, 1, 3, C.brassL); }
     line(g, c.x + 4, c.y + 18, c.x + c.w - 4, c.y + 18, "#4b4630");
-    px(g, c.x + c.w - 15, c.y + 12, 8, 6, "#8e2219"); px(g, c.x + c.w - 14, c.y + 13, 6, 4, C.red); px(g, c.x + c.w - 13, c.y + 14, 4, 2, "#5a1610");  // the ripcord's D-ring
     exitSign = [c.x + 5, c.y - 10];
     px(g, exitSign[0] - 1, exitSign[1] - 1, 21, 9, "#0b2c1a"); px(g, exitSign[0], exitSign[1], 19, 7, "#0d3b22"); text(g, "EXIT", exitSign[0] + 2, exitSign[1] + 1, C.green);
     hit("chute", c.x - 1, c.y - 12, c.w + 2, c.h + 12, 4);
@@ -728,11 +737,13 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   }
 
   // ---------------------------------------------------------------- what moves
-  // The sky follows this device's clock, as on the lot, with clouds drifting by as the biplane
-  // turns, and the fields and the town sliding past far below. The propeller spins, faster while the
-  // scout looks; smoke puffs from the exhausts. The board shows the best niches, a rising one
-  // bright; the fuel gauge shows the day's searches left, the clock the time and the next look's
-  // hour, the radio's lamp is green with a key, red without; the compass card turns.
+  // The biplane really flies: in a figure of eight over the town, banking as it turns. The ground is
+  // a map, laid flat out to the horizon under this device's sky; the clouds, the zeppelin and the hot
+  // air balloons have their own places over it and come toward you, and now and then you go through a
+  // cloud. It goes faster while the scout looks. The board shows the best niches, a rising one bright;
+  // the fuel gauge shows the day's searches left, the clock the time and the next look's hour, the
+  // radio's lamp is green with a key, red without; the compass turns with you. Click a part, and your
+  // own gloved hand reaches for it.
   const SKYKEYS = [[0, "#050919", "#151d46", 0], [330, "#0f1640", "#53467c", 0.1], [390, "#4b73b9", "#f7b779", 0.6], [480, "#4c97e3", "#cfe8f8", 1],
     [1020, "#4c97e3", "#cfe8f8", 1], [1110, "#5a6fb5", "#f2a873", 0.7], [1170, "#26387a", "#e0866f", 0.35], [1230, "#0f1640", "#2a2552", 0.05], [1440, "#050919", "#151d46", 0]];
   let skyMemo = { at: -1 };
@@ -742,80 +753,185 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     let i = 0;
     while (i < SKYKEYS.length - 2 && SKYKEYS[i + 1][0] <= m) i++;
     const a = SKYKEYS[i], b = SKYKEYS[i + 1], k = clamp01((m - a[0]) / Math.max(1, b[0] - a[0]));
-    skyMemo = { at: m, top: mix(a[1], b[1], k), low: mix(a[2], b[2], k), day: a[3] + (b[3] - a[3]) * k };
+    skyMemo = { at: m, top: mix(a[1], b[1], k), low: mix(a[2], b[2], k), day: a[3] + (b[3] - a[3]) * k, sun: m > 350 && m < 1150 ? Math.sin(((m - 350) / 800) * Math.PI) : -1, moon: m >= 1180 || m < 320 ? Math.sin((((m - 1180 + 1440) % 1440) / 580) * Math.PI) : -1 };
     return skyMemo;
   }
-  const clouds = [];
-  for (let i = 0; i < 12; i++) {  // far ones small and low, near ones big and higher up, faster
-    const k = hash("bcloud" + i), near = i >= 6, w = near ? 30 + (k % 26) : 14 + (k % 12), h = Math.round(w * 0.38), [c, g] = mk(w, h + 3);
-    const n = 3 + (k % 3);
-    for (let j = 0; j < n; j++) { const r = Math.max(2, Math.round(h / 2 + ((k >>> (j * 3)) % 3) - 1)); disc(g, Math.round(w * (0.18 + j * (0.64 / (n - 1)))), h - r + 1, r, "#ffffff"); }
-    g.fillStyle = "rgba(170,195,220,.6)"; g.fillRect(2, h, w - 4, 2);
-    clouds.push({ c, w, x: (k >>> 4) % 400, y: near ? 26 + ((k >>> 12) % 48) : 76 + ((k >>> 12) % 26), v: near ? 0.007 + ((k >>> 16) % 5) / 1000 : 0.0025 });
-  }
-  clouds.sort((a, b) => a.v - b.v);
-  // The ground far below, in three bands, the nearest the widest and the fastest; the town is in the middle one.
-  const GW = 384, TOWN = [];
-  function band(h, scale, seed, town) {
-    const [c, g] = mk(GW, h), FIELDS = ["#5f8f45", "#6a9a4d", "#557f3e", "#8fa24a", "#b5a55a", "#7c8f3e", "#4f7a3a", "#9aa85a"];
-    let x = 0, i = 0;
-    while (x < GW) {
-      const k = hash(seed + ":" + i++), w = Math.min(GW - x, (5 + (k % 9)) * scale);
-      let y = 0, j = 0;
-      while (y < h) { const q = hash(seed + ":" + i + ":" + j++), fh = Math.max(1, Math.round((1 + (q % 3)) * scale * 0.8)); g.fillStyle = FIELDS[q % FIELDS.length]; g.fillRect(x, y, w, fh); y += fh; }
-      g.fillStyle = "rgba(40,60,30,.35)"; g.fillRect(x, 0, 1, h);  // a hedge between the fields
+  const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
+  // The map under the wings, 512 steps wide and deep, that repeats: fields, woods, a lake and its
+  // river, roads and a railway, and the town round the lot in the middle, its stages in their colours.
+  const GW = 512, MID = GW / 2, ROOFS = ["#c0392b", "#d9c7a0", "#8aa0b8", "#e8b04a", "#9b6b4b", "#e0533d", "#c98f55", "#b5564a"], TOWN = [];
+  const river = (x) => 372 + Math.sin((x / GW) * Math.PI * 2) * 38 + Math.sin((x / GW) * Math.PI * 6) * 11;
+  function groundMap() {
+    const [c, g] = mk(GW, GW), FIELDS = ["#5f8f45", "#6a9a4d", "#557f3e", "#8fa24a", "#b5a55a", "#7c8f3e", "#4f7a3a", "#9aa85a", "#c2b066"];
+    for (let x = 0, i = 0; x < GW; i++) {
+      const k = hash("strip" + i), w = Math.min(GW - x, 16 + (k % 22));
+      for (let y = 0, j = 0; y < GW; j++) {
+        const q = hash("field" + i + ":" + j), h = Math.min(GW - y, 12 + (q % 26)), col = FIELDS[q % FIELDS.length];
+        px(g, x, y, w, h, col);
+        if (q % 3) for (let r = 2; r < (q % 2 ? h : w); r += 3) px(g, x + (q % 2 ? 0 : r), y + (q % 2 ? r : 0), q % 2 ? w : 1, q % 2 ? 1 : h, shade(col, -0.07));  // furrows
+        px(g, x, y, w, 1, "#46683a"); px(g, x, y, 1, h, "#46683a");  // hedges
+        if (q % 5 === 0) { px(g, x + w - 6, y + h - 6, 4, 3, "#b5564a"); px(g, x + w - 6, y + h - 3, 4, 1, "#7a3a32"); }  // a farm
+        y += h;
+      }
       x += w;
     }
-    g.fillStyle = "#6d6a63"; g.fillRect(0, Math.round(h * 0.55), GW, Math.max(1, scale - 1));  // a road
-    for (let t = 0; t < 26 * scale; t++) { const q = hash(seed + "tree" + t); g.fillStyle = "#2f5a2a"; g.fillRect(q % GW, (q >>> 9) % h, scale, Math.max(1, scale - 1)); }
-    if (scale === 3) {  // a river, winding through the near fields
-      for (let xx = 0; xx < GW; xx++) { const yy = Math.round(h * 0.25 + Math.sin(xx / 31) * 4 + Math.sin(xx / 11) * 1.5); g.fillStyle = "#4f86b8"; g.fillRect(xx, yy, 1, 3); g.fillStyle = "#86b7de"; g.fillRect(xx, yy, 1, 1); }
+    for (let i = 0; i < 8; i++) { const k = hash("wood" + i), wx = k % GW, wy = (k >>> 9) % GW; if (Math.hypot(wx - MID, wy - MID) < 64) continue; for (let t = 0; t < 70; t++) { const q = hash("tree" + i + ":" + t), tx = wx + (q % 38) - 19, ty = wy + ((q >>> 8) % 28) - 14; disc(g, tx, ty, 2, "#2c5228"); px(g, tx - 1, ty - 1, 2, 1, "#4a7a3e"); } }
+    for (let x = 0; x < GW; x++) { const y = Math.round(river(x)); px(g, x, y - 3, 1, 7, "#6f9a5a"); px(g, x, y - 2, 1, 5, "#4f86b8"); px(g, x, y - 1, 1, 1, "#7fb2dc"); }
+    for (let dy = -22; dy <= 22; dy++) { const w = Math.round(34 * Math.sqrt(1 - (dy / 23) ** 2) + Math.sin(dy / 3) * 2); px(g, 128 - w - 1, river(128) + dy, 2 * w + 2, 1, "#6f9a5a"); px(g, 128 - w, river(128) + dy, 2 * w, 1, dy % 5 ? "#4f86b8" : "#6fa4d0"); }  // the lake
+    for (const [x, y, w, h] of [[0, MID - 1, GW, 3], [MID - 1, 0, 3, GW], [0, 100, GW, 2], [420, 0, 2, GW]]) { px(g, x, y, w, h, "#77746c"); for (let k = 0; k < GW; k += 6) if (w > h) px(g, x + k, y + (h >> 1), 3, 1, "#cfc9ba"); else px(g, x + (w >> 1), y + k, 1, 3, "#cfc9ba"); }
+    for (let x = 0; x < GW; x++) { px(g, x, 168, 1, 1, "#6d655a"); if (x % 3 === 0) px(g, x, 167, 1, 3, "#5a4a3a"); }  // the railway
+    disc(g, MID, MID, 37, "#8a9474");  // the town: streets, houses with their gardens, and the lot in the middle of it
+    for (let k = -36; k <= 36; k += 9) { const w = Math.round(Math.sqrt(Math.max(0, 37 * 37 - k * k))); px(g, MID - w, MID + k, 2 * w, 2, "#8d8d86"); px(g, MID + k, MID - w, 2, 2 * w, "#8d8d86"); }
+    for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) for (let n = 0; n < 4; n++) {
+      const x = MID + i * 9 + 3 + (n % 2) * 3, y = MID + j * 9 + 3 + (n >> 1) * 3, q = hash("house" + i + ":" + j + ":" + n);
+      if (Math.hypot(x - MID, y - MID) > 34 || (Math.abs(x - MID) < 17 && Math.abs(y - MID) < 11)) continue;
+      if (q % 6 === 0) { px(g, x, y, 2, 2, "#4a7a3e"); continue; }
+      px(g, x, y, 3, 2, ROOFS[q % ROOFS.length]); px(g, x, y + 2, 3, 1, shade(ROOFS[q % ROOFS.length], -0.35)); if (q % 2) TOWN.push([x + 1, y + 1]);
     }
-    if (town) {  // the town round the lot: roofs in rows, streets between, the stages' colours among them
-      const ROOFS = ["#c0392b", "#d9c7a0", "#8aa0b8", "#e8b04a", "#9b6b4b", "#e0533d", "#3b82d6", "#2e9a5e", "#7a4fd0"];
-      g.fillStyle = "#7f8a6a"; g.fillRect(126, 2, 98, h - 4);  // gardens and yards
-      g.fillStyle = "#8d8d86";
-      for (const sx of [140, 168, 196]) g.fillRect(sx, 0, 2, h);
-      g.fillRect(122, Math.round(h / 2), 106, 2);
-      for (let r = 0; r < 36; r++) {
-        const q = hash("roof" + r), x0 = 127 + (q % 94), y0 = 2 + ((q >>> 8) % (h - 6)), bw = 3 + ((q >>> 13) % 4), bh = 2 + ((q >>> 17) % 2);
-        g.fillStyle = ROOFS[q % ROOFS.length]; g.fillRect(x0, y0, bw, bh);
-        g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(x0, y0 + bh - 1, bw, 1);
-        if (r % 2) TOWN.push([x0 + 1, y0 + 1]);
-      }
+    px(g, MID - 17, MID - 11, 34, 22, "#b9b2a0"); px(g, MID - 17, MID - 11, 34, 1, "#e4dcc6"); px(g, MID - 17, MID + 10, 34, 1, "#e4dcc6");
+    ["#e0533d", "#3b82d6", "#2fae66", "#e89a2c", "#9b59d0"].forEach((col, i) => { px(g, MID - 16 + i * 6.4, MID - 8, 5, 7, col); px(g, MID - 16 + i * 6.4, MID - 1, 5, 2, shade(col, -0.4)); px(g, MID - 15 + i * 6.4, MID - 7, 1, 5, shade(col, 0.35)); TOWN.push([MID - 14 + i * 6.4, MID - 4]); });
+    px(g, MID - 15, MID + 3, 9, 5, "#e6ecef"); px(g, MID - 15, MID + 8, 9, 1, "#8d99a1"); px(g, MID + 4, MID + 3, 10, 5, "#8e1b2a"); px(g, MID + 4, MID + 8, 10, 1, "#4a0d15");
+    for (let k = -200; k <= 200; k += 14) if (Math.abs(k) > 38) TOWN.push([MID + k, MID + 2], [MID + 2, MID + k]);  // the lamps along the roads
+    return c;
+  }
+  const maps = [];  // the map, and smaller and smaller copies of it for what is far away
+  function readMaps() {
+    let c = groundMap();
+    for (let n = GW; n >= 16; n >>= 1) {
+      maps.push({ n, d: new Uint32Array(c.getContext("2d").getImageData(0, 0, n, n).data.buffer.slice(0)) });
+      const [c2, g2] = mk(n >> 1, n >> 1); g2.imageSmoothingEnabled = true; g2.drawImage(c, 0, 0, n >> 1, n >> 1); c = c2;
+    }
+  }
+  // Where you are over the map, and which way you head. F is how strongly things grow as they come near.
+  const F = 150, UP = 24, TOP = 34, WH = TOP + 196, GH = WH - TOP - HZ;
+  const fly = { a: 0.62, x: 0, z: 0, h: 0, bank: 0, pitch: 0, v: 13, mist: 0, wet: -1e9, alt: 0 };
+  const at8 = (a) => [MID + 150 * Math.sin(a), MID + 104 * Math.sin(2 * a)];
+  function moveFly(t, dt) {
+    const pace = looking ? 27 : 13;
+    fly.v += (pace - fly.v) * Math.min(1, dt / 1400);
+    const dx = 150 * Math.cos(fly.a), dz = 208 * Math.cos(2 * fly.a), was = fly.h;
+    if (!reduced) fly.a += (fly.v * dt) / 1000 / Math.max(40, Math.hypot(dx, dz));
+    [fly.x, fly.z] = at8(fly.a); fly.h = Math.atan2(dx, dz);
+    let turn = fly.h - was; if (turn > Math.PI) turn -= 2 * Math.PI; if (turn < -Math.PI) turn += 2 * Math.PI;
+    const lean = reduced || dt <= 0 ? 0 : Math.max(-0.15, Math.min(0.15, (-turn / dt) * 1000 * 0.62)) + Math.sin(t / 2700) * 0.012;
+    fly.bank += (lean - fly.bank) * Math.min(1, dt / 900);
+    fly.pitch = reduced ? 0 : Math.sin(t / 3100) * 2.6 + Math.sin(t / 1270) * 0.9 + (fly.mist > 0.3 ? Math.sin(t / 90) * 0.8 : 0);
+    fly.alt = reduced ? 0 : Math.sin(t / 3100) * 0.03 + Math.sin(t / 9000) * 0.06;
+  }
+  const wrap = (d) => ((((d + MID) % GW) + GW) % GW) - MID;
+  function seen(x, z) {  // a place on the map: how far to the right of you it is, and how far ahead
+    const dx = wrap(x - fly.x), dz = wrap(z - fly.z), s = Math.sin(fly.h), c = Math.cos(fly.h);
+    return [dx * c - dz * s, dx * s + dz * c];
+  }
+  const [world, wg] = mk(W, WH), [groundC, gg] = mk(W, GH);
+  let groundI = null, groundD = null;
+  function drawGround(g, t) {
+    const sky = skyNow(), s = Math.sin(fly.h), c = Math.cos(fly.h), y0 = TOP + HZ;
+    if (!groundI) { readMaps(); groundI = gg.createImageData(W, GH); groundD = new Uint32Array(groundI.data.buffer); }
+    for (let i = 0; i < GH; i++) {
+      const z = (UP * F) / (i + 0.7), step = z / F, m = maps[Math.max(0, Math.min(maps.length - 1, Math.floor(Math.log2(Math.sqrt(step * step * (z / UP))) + 0.25)))], n = m.n, k = n / GW, mask = n - 1, d = m.d;
+      const l0 = -144 * step; let u = (fly.x + s * z + c * l0) * k, v = (fly.z + c * z - s * l0) * k;
+      const du = c * step * k, dv = -s * step * k;
+      for (let x = 0, o = i * W; x < W; x++, o++, u += du, v += dv) groundD[o] = d[(Math.floor(v) & mask) * n + (Math.floor(u) & mask)];
+    }
+    gg.putImageData(groundI, 0, 0); g.drawImage(groundC, 0, y0);
+    for (const cl of CLOUDS) {  // the clouds' shadows, going over the fields
+      const [rx, rz] = seen(cl.x - 14, cl.z - 14); if (rz < 52 || rz > 330) continue;
+      g.globalAlpha = 0.13 * sky.day * clamp01((330 - rz) / 90); flatDisc(g, 144 + (F * rx) / rz, y0 + (F * UP) / rz, (F * cl.s * 0.42) / rz, (F * UP * cl.s * 0.3) / (rz * rz), "#0d1a10");
+    }
+    g.globalAlpha = 1;
+    for (let i = 0; i < 26; i++) {  // cars on the roads
+      const k = hash("bcar" + i), way = k % 2 ? 1 : -1, p = ((k >>> 3) % GW) + (reduced ? 0 : way * t * (0.004 + (k % 5) / 1500)), along = (k >>> 14) % 2, [rx, rz] = along ? seen(p, MID + way) : seen(MID + way, p);
+      if (rz < 48 || rz > 190) continue;
+      px(g, 144 + (F * rx) / rz, y0 + (F * UP) / rz, rz < 90 ? 2 : 1, 1, sky.day < 0.4 ? "#fff3b0" : ["#d6402f", "#f2f2f2", "#3b82d6", "#e8b04a"][(k >>> 8) % 4]);
+    }
+    for (let i = 0; i < GH; i++) { const z = (UP * F) / (i + 0.7), a = 1 - Math.exp(-z / 560); if (a < 0.04) break; g.globalAlpha = a; px(g, 0, y0 + i, W, 1, sky.low); }  // haze, thicker toward the horizon
+    if (sky.day < 0.9) { g.globalAlpha = 0.74 * (1 - sky.day); px(g, 0, y0, W, GH, "#060a1d"); }
+    g.globalAlpha = 1;
+    if (sky.day < 0.45) for (const [i, [x, z]] of TOWN.entries()) {  // the town's windows at night, and the lamps along its roads
+      const [rx, rz] = seen(x, z); if (rz < 48 || rz > 420 || hash("lit" + i) % 4 === 0) continue;
+      g.globalAlpha = clamp01((420 - rz) / 200) * (reduced || hash(i + ":" + Math.floor(t / 700)) % 9 ? 1 : 0.4); px(g, 144 + (F * rx) / rz, y0 + (F * UP) / rz, 1, 1, "#ffd76a");
+    }
+    g.globalAlpha = 1;
+  }
+  function flatDisc(g, cx, cy, rx, ry, col) { g.fillStyle = col; ry = Math.max(0.6, ry); for (let dy = -Math.ceil(ry); dy <= ry; dy++) { const w = rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.4)) ** 2)); if (w > 0.4) g.fillRect(Math.round(cx - w), Math.round(cy + dy), Math.round(2 * w) || 1, 1); } }
+  // What floats in the sky, each at its place over the map: y is how much higher than you it is, s how wide.
+  const CLOUDS = Array.from({ length: 30 }, (_, i) => { const k = hash("bsky" + i); const on = i < 2 ? at8([1.25, 4.3][i]) : [k % GW, (k >>> 9) % GW]; return { x: on[0], z: on[1], y: i < 2 ? 1 : 5 + ((k >>> 18) % 24), s: i < 2 ? 46 : 24 + ((k >>> 23) % 34), k: i % 6 }; });
+  const BALLOONS = [[196, 330, 4, ["#d6402f", "#fff4d6"]], [338, 172, 7, ["#2f7f7a", "#f2c230"]], [150, 150, 9, ["#3b82d6", "#ffffff"]]];
+  const kept = new Map(); let keptAt = -1;
+  // A drawing kept at each size it is asked for: as things come near they are drawn anew, a little bigger, so their pixels stay as small as the rest.
+  function sized(name, w, draw) {
+    const n = Math.round(Math.log(w) / Math.log(1.07)), W2 = Math.max(3, Math.round(1.07 ** n)), key = name + ":" + n;
+    if (keptAt !== skyMemo.at || kept.size > 700) { kept.clear(); keptAt = skyMemo.at; }
+    if (!kept.has(key)) kept.set(key, draw(W2));
+    return kept.get(key);
+  }
+  function cloudArt(kind, w) {
+    const sky = skyNow(), dark = smooth((0.5 - sky.day) / 0.45), h = Math.max(3, Math.round(w * 0.42)), [c, g] = mk(w, h), n = 5 + (kind % 3), dusk = Math.min(1, (1 - sky.day) * 2) * 0.35, hi = mix(mix("#ffffff", sky.low, dusk), "#4a5784", dark), lo = mix(mix("#c3d4e6", sky.low, 0.25 + dusk), "#1c2450", dark);
+    for (const [col, up, k] of [[lo, 0, 1], [mix(lo, hi, 0.6), 0.06, 0.96], [hi, 0.13, 0.86]]) for (let i = 0; i < n; i++) {
+      const q = hash("lobe" + kind + ":" + i), f = i / (n - 1), r = w * (0.1 + 0.1 * Math.sin(f * Math.PI) + (q % 5) / 100) * k, x = w * (0.17 + 0.66 * f), y = h - w * 0.1 - w * up * 0.8 - (w * (q >>> 8 & 7)) / 90 - w * 0.05 * Math.sin(f * Math.PI);
+      if (r >= 0.8) disc(g, Math.round(x), Math.round(Math.max(r, y - r * 0.2)), Math.round(r), col); else px(g, x, y, 1, 1, col);
     }
     return c;
   }
-  const BANDS = [{ y: HZ, h: 8, v: 0.0015, haze: 0.5, c: band(8, 1, "far") }, { y: HZ + 8, h: 14, v: 0.0036, haze: 0.22, c: band(14, 2, "mid", true) },
-    { y: HZ + 22, h: 34, v: 0.0085, haze: 0.06, c: band(34, 3, "near") }];
+  function zepArt(w) {  // the trend looker's zeppelin, seen from the side
+    const h = Math.max(4, Math.round(w * 0.42)), [c, g] = mk(w, h), rx = w * 0.46, ry = Math.max(1, w * 0.13), cx = w * 0.52, cy = h * 0.42, night = 1 - skyNow().day, L = (col) => mix(col, "#0a1030", 0.6 * night);
+    poly(g, [[0, cy - ry * 1.5], [w * 0.1, cy - ry * 1.2], [w * 0.2, cy], [w * 0.1, cy + ry * 1.2], [0, cy + ry * 1.5]], L("#2f7f7a"));
+    for (let dy = -Math.round(ry); dy <= Math.round(ry); dy++) { const q = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy / (ry + 0.5)) ** 2))); px(g, cx - q, cy + dy, 2 * q, 1, L(dy < -ry * 0.45 ? "#f1f4f7" : dy > ry * 0.5 ? "#9ba4b1" : Math.abs(dy - ry * 0.25) < Math.max(0.5, ry * 0.12) ? "#c0392b" : "#d3d9e0")); }
+    if (w > 16) { px(g, cx - w * 0.12, cy + ry + 1, w * 0.26, Math.max(1, w * 0.06), L("#4a515c")); for (let i = 0; i < 3; i++) px(g, cx - w * 0.09 + i * w * 0.08, cy + ry + 1 + w * 0.015, Math.max(1, w * 0.035), Math.max(1, w * 0.025), night > 0.5 ? "#ffd98a" : "#9fd3ff"); }
+    return c;
+  }
+  function balloonArt(w, cols) {
+    const h = Math.round(w * 1.55), [c, g] = mk(w, h), r = w / 2, night = 1 - skyNow().day, L = (col) => mix(col, "#0a1030", 0.55 * night);
+    for (let y = 0; y < w * 1.12; y++) { const f = y / (w * 1.12), q = f < 0.5 ? Math.sqrt(Math.max(0, 1 - ((f - 0.45) / 0.45) ** 2)) : Math.max(0.22, Math.cos((f - 0.45) * 2.35)); for (let x = -Math.round(r * q); x < Math.round(r * q); x++) px(g, r + x, y, 1, 1, L(shade(cols[Math.abs(Math.floor(((x / (r * q || 1)) * 0.5 + 0.5) * 6)) % 2], x < -r * q * 0.4 ? 0.2 : x > r * q * 0.5 ? -0.22 : 0))); }
+    const by = Math.round(w * 1.3), bw = Math.max(1, Math.round(w * 0.2)); if (w > 7) { line(g, r - r * 0.24, w * 1.1, r - bw / 2, by, "#5d4b2e"); line(g, r + r * 0.2, w * 1.1, r + bw / 2 - 1, by, "#5d4b2e"); }
+    px(g, r - bw / 2, by, bw, Math.max(1, Math.round(w * 0.16)), L("#8b5a33")); if (night > 0.4) px(g, r - 1, w * 1.05, Math.max(1, w * 0.12), Math.max(1, w * 0.1), "#ffb347");
+    return c;
+  }
   function drawSky(g, t) {
-    const sky = skyNow();
-    for (let y = 0; y < HZ; y++) { g.fillStyle = mix(sky.top, sky.low, Math.floor((y / HZ) * 10) / 10); g.fillRect(0, y, W, 1); }
-    if (sky.day < 0.3) for (let k = 0; k < 46; k++) { const q = hash("star" + k); g.fillStyle = "rgba(255,255,255," + (0.6 * (1 - sky.day / 0.3)).toFixed(2) + ")"; g.fillRect(q % W, 24 + ((q >>> 8) % (HZ - 40)), 1, 1); }
-    // far hills along the horizon, in the haze
-    g.fillStyle = mix(sky.low, "#3d5a5a", 0.35 + 0.35 * (1 - sky.day));
-    for (let x = 0; x < W; x++) { const hh2 = 2 + Math.round(2 * Math.sin(x / 19) + Math.sin(x / 7 + 1)); g.fillRect(x, HZ - hh2, 1, hh2); }
-    g.globalAlpha = 0.3 + 0.7 * sky.day;
-    const drift = reduced ? 0 : t;
-    for (const c of clouds) { const span = W + c.w + 40, x = ((((c.x - drift * c.v) % span) + span) % span) - c.w; g.drawImage(c.c, Math.round(x), c.y); }
+    const sky = skyNow(), y0 = TOP + HZ, turn = fly.h * F;
+    for (let y = 0; y < y0; y++) px(g, 0, y, W, 1, mix(sky.top, sky.low, Math.max(0, Math.floor(((y - TOP) / HZ) * 12) / 12)));
+    if (sky.day < 0.3) for (let k = 0; k < 150; k++) { const q = hash("star" + k), x = ((((q % 942) - turn) % 942) + 942) % 942; if (x < W) { g.globalAlpha = 0.75 * (1 - sky.day / 0.3) * (reduced ? 1 : 0.55 + 0.45 * Math.sin(t / (400 + (q % 600)) + q)); px(g, x, (q >>> 10) % (y0 - 14), 1, 1, "#ffffff"); } }
     g.globalAlpha = 1;
-  }
-  function drawGround(g, t) {
-    const sky = skyNow();
-    for (const b of BANDS) {
-      const off = reduced ? 0 : Math.floor((t * b.v) % GW);
-      for (let x = -off; x < W; x += GW) g.drawImage(b.c, x, b.y);
-      g.globalAlpha = b.haze; g.fillStyle = sky.low; g.fillRect(0, b.y, W, b.h); g.globalAlpha = 1;
+    const face = (az) => { let d = az - fly.h; d = Math.atan2(Math.sin(d), Math.cos(d)); return Math.abs(d) < 1.1 ? 144 + F * Math.tan(d) : null; };  // where something at that heading stands in the view
+    const sx = sky.sun >= 0 ? face(0.9) : null, mx = sky.moon >= 0 ? face(2.6) : null;
+    if (sx != null) { const y = y0 - 12 - sky.sun * 62; g.globalAlpha = 0.22; disc(g, Math.round(sx), Math.round(y), 15, "#fff3c4"); g.globalAlpha = 0.35; disc(g, Math.round(sx), Math.round(y), 10, "#fff3c4"); g.globalAlpha = 1; disc(g, Math.round(sx), Math.round(y), 6, mix("#ff9d5c", "#fff6d0", clamp01(sky.sun * 2.2))); }
+    if (mx != null) { const y = y0 - 16 - sky.moon * 52; g.globalAlpha = 0.15; disc(g, Math.round(mx), Math.round(y), 11, "#cdd8ff"); g.globalAlpha = 1; disc(g, Math.round(mx), Math.round(y), 6, "#f2efe0"); for (const [dx, dy, r] of [[-2, -2, 1], [2, 1, 1], [-1, 3, 0]]) disc(g, Math.round(mx + dx), Math.round(y + dy), r, "#d6d2bf"); }
+    g.fillStyle = mix(mix(sky.low, "#3d5a5a", 0.35), "#090d24", smooth((0.6 - sky.day) / 0.55));  // hills along the horizon, in the haze: they turn with you
+    for (let x = 0; x < W; x++) { const a = (x - 144) / F + fly.h, up = Math.round(3 + Math.sin(a * 7) * 2.4 + Math.sin(a * 17 + 1) * 1.3 + Math.sin(a * 41) * 0.7); if (up > 0) g.fillRect(x, y0 - up, 1, up); }
+    const things = CLOUDS.map((c) => ({ c, at: seen(c.x, c.z) }));
+    const za = reduced ? 1 : t / 52000, zp = [MID + Math.cos(za) * 74, MID + Math.sin(za) * 74]; things.push({ zep: true, at: seen(zp[0], zp[1]) });
+    BALLOONS.forEach((b, i) => things.push({ b, i, at: seen(b[0], b[1]) }));
+    things.sort((p, q) => q.at[1] - p.at[1]);
+    let mist = 0;
+    for (const { c, zep, b, i, at: [rx, rz] } of things) {
+      if (rz < 9 || rz > 300) continue;
+      const x = 144 + (F * rx) / rz, far = clamp01((300 - rz) / 80);
+      if (c) {
+        const w = (F * c.s) / rz; if (Math.abs(x - 144) > 144 + w / 2) continue;
+        const near = clamp01((rz - 9) / 22); if (c.y < 2 && rz < 40 && Math.abs(rx) < c.s * 0.6) mist = Math.max(mist, 1 - near * 0.8);
+        const art = sized("cloud" + c.k, Math.min(300, w), (n) => cloudArt(c.k, n)); g.globalAlpha = (0.75 + 0.2 * sky.day) * far * near; g.drawImage(art, Math.round(x - art.width / 2), Math.round(y0 - (F * c.y) / rz - art.height * 0.7));
+      } else if (zep) {
+        const w = Math.min(150, (F * 26) / rz), art = sized("zep", w, zepArt), y = Math.round(y0 - (F * 13) / rz - art.height / 2 + (reduced ? 0 : Math.sin(t / 1700) * w * 0.02)); g.globalAlpha = far * clamp01((rz - 14) / 12); g.drawImage(art, Math.round(x - art.width / 2), y);
+        if (reduced || Math.floor(t / 700) % 2) px(g, x, y + art.height * 0.42 - w * 0.13 - 1, w > 40 ? 2 : 1, 1, "#ff4b3e");
+      } else {
+        const w = Math.min(120, (F * 9) / rz), art = sized("balloon" + i, w, (n) => balloonArt(n, b[3])), y = Math.round(y0 - (F * (b[2] + (reduced ? 0 : Math.sin(t / 4200 + i * 2) * 0.8))) / rz - art.height / 2); g.globalAlpha = far * clamp01((rz - 12) / 10); g.drawImage(art, Math.round(x - art.width / 2), y);
+        if (!reduced && w > 10 && (t + i * 2300) % 5200 < 420) { g.globalAlpha = 0.9; px(g, x - 1, y + w * 1.12, Math.max(1, w * 0.1), Math.max(1, w * 0.13), "#ffd34a"); }  // its burner
+      }
     }
-    if (sky.day < 0.9) { g.globalAlpha = 0.72 * (1 - sky.day); g.fillStyle = "#060a1d"; g.fillRect(0, HZ, W, H - HZ); g.globalAlpha = 1; }
-    if (sky.day < 0.4) {  // the town's windows at night
-      const b = BANDS[1], off = reduced ? 0 : Math.floor((t * b.v) % GW);
-      for (const [x, y] of TOWN) for (let k = -off; k < W; k += GW) if (x + k >= 0 && x + k < W && hash("lit" + x + y) % 3) px(g, x + k, b.y + y, 1, 1, "#ffd76a");
-    }
+    g.globalAlpha = 1;
+    fly.mist += (mist - fly.mist) * 0.06; if (mist > 0.5) fly.wet = t;
+    const flock = reduced ? -1 : ((t + 5000) % 26000) / 9000;  // birds, on their way across
+    if (flock <= 1 && flock >= 0) for (let k = 0; k < 9; k++) { const r = (k + 1) >> 1, bx = Math.round(-20 + flock * 340 - r * 7), by = Math.round(TOP + 62 + Math.sin(flock * 8) * 9 + (k % 2 ? r : -r) * 3), f = Math.floor(t / 120 + k * 1.7) % 4, e = [-1, 0, 1, 0][f]; px(g, bx, by, 1, 1, "#26303c"); for (const d of [-1, 1]) { px(g, bx + d, by + (e < 0 ? -1 : 0), 1, 1, "#26303c"); px(g, bx + d * 2, by + e, 1, 1, "#26303c"); } }
   }
-  let propA = 0, looking = false;
+  function drawWorld(g, t) {  // the sky and the ground, tilted as you bank: each column a little higher or lower than the last
+    drawSky(wg, t); drawGround(wg, t);
+    const lean = Math.tan(fly.bank); let x0 = 0, o0 = null;
+    for (let x = 0; x <= W; x++) { const o = x < W ? Math.round((x - 144) * lean + fly.pitch) : null; if (o !== o0) { if (o0 !== null) g.drawImage(world, x0, 0, x - x0, WH, x0, o0 - TOP, x - x0, WH); x0 = x; o0 = o; } }
+  }
+  let propA = 0, looking = false, lever = 0;
   function drawProp(g, dt) {  // the propeller: a blur at speed, with its blades caught now and then
-    const p = PROP, v = looking ? 0.075 : 0.045;
+    const p = PROP, v = 0.03 + fly.v * 0.0016;
     propA = reduced ? 0.7 : (propA + v * dt) % (Math.PI * 2);
     g.globalAlpha = 0.12; disc(g, p.x, p.y, p.r, "#e8eef2"); g.globalAlpha = 0.22; ring(g, p.x, p.y, p.r - 1, "#f2c230"); g.globalAlpha = 1;
     for (let k = 0; k < 3; k++) {
@@ -826,49 +942,101 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
         line(g, p.x + 1, p.y, p.x + 1 + Math.cos(a) * p.r * s, p.y + Math.sin(a) * p.r * s, "#3a2a1a");
       }
     }
+    if (!reduced) { g.globalAlpha = 0.16; for (let i = 0; i < 26; i++) { const a = propA * 0.31 + i * 0.05; px(g, p.x + Math.cos(a) * (p.r - 6), p.y + Math.sin(a) * (p.r - 6), 2, 1, "#ffffff"); px(g, p.x - Math.cos(a) * (p.r - 6), p.y - Math.sin(a) * (p.r - 6), 2, 1, "#ffffff"); } }  // the light runs round its disc
     g.globalAlpha = 1;
   }
   function drawSmoke(g, t) {  // puffs from the exhausts, blown back past you
     if (reduced) return;
-    const night = skyNow().day < 0.4;
-    for (const s of [1, -1]) for (let i = 0; i < 5; i++) {
-      const age = (t + i * 280 + (s > 0 ? 0 : 140)) % 1400, k = age / 1400, x = 144 + s * (51 + k * 30), y = 148 - 2 + k * 9;
+    const night = skyNow().day < 0.4, n = looking ? 8 : 5, life = looking ? 900 : 1400;
+    for (const s of [1, -1]) for (let i = 0; i < n; i++) {
+      const age = (t + i * (life / n) + (s > 0 ? 0 : life / 10)) % life, k = age / life, x = 144 + s * (51 + k * 34), y = 148 - 2 + k * 9 + s * fly.bank * k * 60;
       g.globalAlpha = 0.45 * (1 - k); disc(g, Math.round(x), Math.round(y), 1 + Math.round(k * 3), night ? "#5a5e66" : "#c9ccd1");
     }
     g.globalAlpha = 1;
     if (night && Math.floor(t / 90) % 3) for (const s of [1, -1]) px(g, s > 0 ? 194 : 92, 148, 2, 1, "#ff9a3c");
   }
+  let gaze = null, hand = null, hover = "", boardAt = -1e9, wokeAt = null;
+  function drawMirror(g, t) {  // in the mirror: you, in your helmet and goggles, and behind you the banner in the wind
+    const m = MIRROR, sky = skyNow(), look = gaze ? Math.max(-3, Math.min(3, Math.round((gaze[0] - 144) / 40))) : reduced ? 0 : Math.round(Math.sin(t / 1900) * 2), nod = gaze && gaze[1] > 160 ? 1 : 0, bob = reduced ? 0 : Math.round(Math.sin(t / 310) * 0.6);
+    g.save(); g.beginPath(); g.rect(m.x, m.y, m.w, m.h); g.clip();
+    px(g, m.x, m.y, m.w, m.h, sky.low); px(g, m.x, m.y, m.w, 4, mix(sky.top, sky.low, 0.5)); px(g, m.x, m.y + m.h - 3 + Math.round(fly.bank * 10), m.w, 6, mix("#6a9a4d", "#060a1d", 0.7 * (1 - sky.day)));
+    for (let i = 0; i < 3; i++) { const x = m.x + ((((hash("mir" + i) % 60) + (reduced ? 0 : t / 160)) % 60) - 10); g.globalAlpha = 0.8 * (0.3 + 0.7 * sky.day); px(g, x, m.y + 2 + i, 7, 2, "#ffffff"); px(g, x + 2, m.y + 1 + i, 3, 1, "#ffffff"); g.globalAlpha = 1; }
+    for (let i = 0; i < 10; i++) px(g, m.x + 1 + i, m.y + 6 + Math.round(Math.sin(t / 95 + i * 0.8) * (reduced ? 0 : 1)), 1, 3, i % 3 === 1 ? "#d6402f" : "#fff6dc");  // the banner
+    const x = m.x + 16, y = m.y + 3 + nod + bob;
+    px(g, x - 4, y, 10, 10, "#4a3020"); px(g, x - 3, y - 1, 8, 1, "#5d3f2a"); px(g, x - 3 + look * 0.5, y + 3, 8, 6, "#8d5a3a");
+    for (const dx of [0, 5]) { px(g, x - 4 + dx + look, y + 2, 4, 4, C.brassD); px(g, x - 3 + dx + look, y + 3, 3, 2, "#9fd3ff"); px(g, x - 3 + dx + look, y + 3, 1, 1, "#ffffff"); }
+    px(g, x - 5, y + 7, 12, 4, C.cream); if (!reduced) px(g, x + 6 + Math.floor(t / 130) % 2, y + 6 + (Math.floor(t / 170) % 2), 5, 2, C.cream);  // your scarf
+    g.restore();
+    g.globalAlpha = 0.35; line(g, m.x + 3, m.y + m.h - 2, m.x + 9, m.y + 1, "#ffffff"); g.globalAlpha = 1;
+  }
+  function drawBino(g, t) {  // the binoculars swing on their hook as you bank
+    if (!bino) return;
+    const k = (reduced ? 0 : -fly.bank * 26 + Math.sin(t / 610) * 0.7) / BINO.h;
+    for (let y = 0; y <= BINO.h; y++) g.drawImage(bino, BINO.x - 4, BINO.y + y, BINO.w + 8, 1, BINO.x - 4 + Math.round(k * y), BINO.y + y, BINO.w + 8, 1);
+  }
+  function drawChute(g, t) {  // the ripcord's ring hangs ready; it is pulled a little when you point at it
+    const c = CHUTE, dy = (hover === "chute" ? 2 : 0) + (reduced ? 0 : Math.round(Math.sin(t / 540) * 0.6)), x = c.x + c.w - 15, y = c.y + 12 + dy;
+    px(g, x + 3, c.y + 8, 1, 5 + dy, "#d9d4c8"); px(g, x, y, 8, 6, "#8e2219"); px(g, x + 1, y + 1, 6, 4, C.red); px(g, x + 2, y + 2, 4, 2, "#5a1610");
+  }
+  function drawDuck(g, t) {  // your mascot, on the cockpit's rim: a rubber duck in sunglasses
+    const x = 216 + Math.round(fly.bank * 14), y = coamTop(216) - 1 + (reduced ? 0 : Math.round(Math.sin(t / 150) * (fly.mist > 0.3 || looking ? 0.9 : 0.55))), dark = 1 - skyNow().day, L = (c) => mix(c, "#0a1030", 0.5 * dark);
+    px(g, x - 5, y - 4, 10, 4, L("#ffd93a")); px(g, x - 4, y, 8, 1, L("#c99a17")); px(g, x + 4, y - 5, 2, 2, L("#ffd93a")); px(g, x - 2, y - 3, 5, 2, L("#e8b820"));
+    px(g, x - 5, y - 9, 6, 5, L("#ffd93a")); px(g, x - 4, y - 10, 4, 1, L("#ffe27a")); px(g, x - 8, y - 6, 3, 2, L("#f08a24")); px(g, x - 6, y - 8, 6, 2, "#0d0d10"); if (reduced || t % 3900 < 200) px(g, x - 5, y - 8, 1, 1, "#ffffff");
+  }
+  function drawWet(g, t) {  // out of a cloud: drops run up the windscreen, and dry
+    const k = (t - fly.wet) / 2600;
+    if (reduced || k > 1) return;
+    for (let i = 0; i < 22; i++) { const q = hash("drop" + i), run = ((t / (500 + (q % 400))) + (q % 97) / 97) % 1, x = 117 + (q >>> 7) % 54, y = 163 - run * 16; g.globalAlpha = 0.75 * (1 - k) * (1 - run); px(g, x + (x - 144) * run * 0.15, y, 1, 2, "#ffffff"); }
+    g.globalAlpha = 1;
+  }
+  // Your gloved hand: it comes up from below, taps what you clicked, and goes back.
+  function reachFor(key) { const r = hits.find((h) => h.key === key); if (r && !reduced) hand = { x: key === "throttle" ? THR.x + 4 : r.x + r.w / 2, y: key === "throttle" ? THR.y + 34 : key === "board" ? r.y + 34 : r.y + r.h * 0.62, t0: performance.now(), hold: key === "throttle" ? 900 : 520 }; }
+  function drawHand(g, t) {
+    if (!hand) return;
+    const e = t - hand.t0, inn = 340, k = e < inn ? smooth(e / inn) : e < inn + hand.hold ? 1 : 1 - smooth((e - inn - hand.hold) / 420);
+    if (e > inn + hand.hold + 420) { hand = null; return; }
+    const tap = e > inn && e < inn + hand.hold ? Math.round(Math.max(0, Math.sin(((e - inn) / 170) * Math.PI)) * 2) : 0, side = hand.x < 144 ? -1 : 1, bx = hand.x + side * 26, by = H + 30, x = Math.round(bx + (hand.x - bx) * k), y = Math.round(by + (hand.y - by) * k) + 2 - tap, dark = 1 - skyNow().day, L = (c) => mix(c, "#0a1030", 0.35 * dark);
+    // a tan leather glove with one finger out, in a dark line so that it stands off the wood, and a sleeve with a sheepskin cuff
+    poly(g, [[x - 7, y + 13], [x + 9, y + 13], [bx + 13, H + 40], [bx - 11, H + 40]], L("#24140a")); poly(g, [[x - 6, y + 13], [x + 8, y + 13], [bx + 12, H + 40], [bx - 10, H + 40]], L("#5b3a22")); poly(g, [[x - 6, y + 13], [x - 4, y + 13], [bx - 7, H + 40], [bx - 10, H + 40]], L("#7a5232"));
+    px(g, x - 2, y - 5, 5, 10, L("#24140a")); px(g, x - 7, y + 3, 15, 9, L("#24140a")); px(g, x - 8, y + 10, 18, 7, L("#24140a"));
+    px(g, x - 7, y + 11, 16, 5, L("#f3e7cb")); px(g, x - 7, y + 15, 16, 1, L("#c2b184")); for (let i = 0; i < 5; i++) px(g, x - 6 + i * 3, y + 12 + (i % 2), 1, 1, L("#d8c79c"));
+    px(g, x - 4, y + 4, 11, 7, L("#c98a45")); px(g, x - 6, y + 6, 2, 4, L("#d99a52")); px(g, x - 1, y - 4, 3, 9, L("#d99a52")); px(g, x - 1, y - 4, 1, 9, L("#efb873")); px(g, x - 4, y + 10, 11, 1, L("#9a632c"));
+    for (let i = 0; i < 2; i++) px(g, x + 3 + i * 2, y + 4, 1, 4, L("#8a5626"));
+  }
   const dialAngle = (f) => Math.PI * (0.75 + 1.5 * clamp01(f));  // from down-left (none), round over the top, to down-right (all)
   let fuelV = 1;
   function drawDials(g, t, dt) {
-    const s = scout(), f = s.most > 0 ? searchesLeft(s) / s.most : 0, k = reduced ? 1 : Math.min(1, dt / 400);
+    const s = scout(), f = s.most > 0 ? searchesLeft(s) / s.most : 0, k = reduced ? 1 : Math.min(1, dt / 400), slosh = reduced ? 0 : fly.bank * 0.7 + Math.sin(t / 60) * 0.02;
     fuelV += (f - fuelV) * k;
-    const a = dialAngle(fuelV);
+    const a = dialAngle(fuelV) + slosh;
     line(g, FUEL.x, FUEL.y, FUEL.x + Math.cos(a) * 7, FUEL.y + Math.sin(a) * 7, f <= 0.1 ? "#c0392b" : "#1d2428");
     px(g, FUEL.x, FUEL.y, 1, 1, "#c0392b");
-    const d = new Date(), hA = ((d.getHours() % 12) + d.getMinutes() / 60) / 12 * Math.PI * 2 - Math.PI / 2, mA = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
-    line(g, CLOCK.x, CLOCK.y, CLOCK.x + Math.cos(mA) * 7, CLOCK.y + Math.sin(mA) * 7, C.ink);
-    line(g, CLOCK.x, CLOCK.y, CLOCK.x + Math.cos(hA) * 4, CLOCK.y + Math.sin(hA) * 4, "#c0392b");
+    const d = new Date(), turn = (k2) => k2 * Math.PI * 2 - Math.PI / 2, hand2 = (k2, r, col) => line(g, CLOCK.x, CLOCK.y, CLOCK.x + Math.cos(turn(k2)) * r, CLOCK.y + Math.sin(turn(k2)) * r, col);
+    hand2(d.getMinutes() / 60, 7, C.ink); hand2(((d.getHours() % 12) + d.getMinutes() / 60) / 12, 4, C.ink);
+    if (!reduced) hand2(d.getSeconds() / 60, 7, "#c0392b");
     const nx = nextLook();
     if (nx && nextAt) {
       const str = "NEXT " + String(nx.getHours()).padStart(2, "0") + "H", w = textW(str) + 4;
       px(g, nextAt[0] - Math.round(w / 2) - 1, nextAt[1] - 1, w + 2, 9, C.brassD); px(g, nextAt[0] - Math.round(w / 2), nextAt[1], w, 7, "#1d1a15");
       text(g, str, nextAt[0] - Math.round(w / 2) + 2, nextAt[1] + 1, C.amber);
     }
-    const alt = reduced ? 0.4 : 0.4 + Math.sin(t / 2300) * 0.03, aa = dialAngle(alt);  // the altimeter, near 1,200 feet, rising and falling a little
+    const aa = dialAngle(0.4 + fly.alt);  // the altimeter, near 1,200 feet, rising and falling a little
     line(g, ALT.x, ALT.y, ALT.x + Math.cos(aa) * 6, ALT.y + Math.sin(aa) * 6, "#ffffff");
-    const head = reduced ? -Math.PI / 2 : -Math.PI / 2 - (t / 84000) * Math.PI * 2, cxn = COMPASS.x + Math.cos(head) * 5, cyn = COMPASS.y + Math.sin(head) * 5;
+    const head = -Math.PI / 2 - fly.h, cxn = COMPASS.x + Math.cos(head) * 5, cyn = COMPASS.y + Math.sin(head) * 5;
     line(g, COMPASS.x, COMPASS.y, cxn, cyn, "#c0392b");
     line(g, COMPASS.x, COMPASS.y, COMPASS.x - Math.cos(head) * 5, COMPASS.y - Math.sin(head) * 5, "#5a6068");
     px(g, COMPASS.x, COMPASS.y, 1, 1, "#1d1a15");
   }
-  function drawLever(g) {  // the throttle lever: forward while the scout looks
-    const x = THR.x + 7, y = THR.y + (looking ? 8 : 26);
+  function drawLever(g, dt) {  // the throttle lever: forward while the scout looks
+    lever += Math.max(-dt / 420, Math.min(dt / 420, (looking ? 1 : hover === "throttle" ? 0.2 : 0) - lever));
+    const x = THR.x + 7, y = THR.y + Math.round(26 - 18 * smooth(lever));
     line(g, x, y, x - 4, y + 6, "#9aa3ad");
     disc(g, x - 5, y + 7, 3, "#111214"); px(g, x - 6, y + 5, 2, 1, "#5d646d");
   }
+  const FLAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const flaps = (str, row, age, t) => (age > 1700 ? str : String(str).split("").map((c, j) => (c === " " || age > 200 + row * 160 + j * 45 ? c : FLAPS[(hash(Math.floor(t / 50) + ":" + row + ":" + j) >>> 9) % 36])).join(""));
   function drawBoard(g, t) {
-    const b = BOARD, s = scout(), on = reduced || Math.floor(t / 500) % 2 === 0, x0 = b.x + 3, y0 = b.y + 3, w = b.w - 6;
+    const b = BOARD, s = scout(), on = reduced || Math.floor(t / 500) % 2 === 0, x0 = b.x + 3, y0 = b.y + 3, w = b.w - 6, age = reduced || wokeAt == null ? 1e9 : t - Math.max(wokeAt, boardAt);
     text(g, "TOP NICHES", x0, y0, C.green);
     px(g, x0, y0 + 7, w, 1, "#1e3a2c");
     const say = (lines, col) => lines.forEach((l, i) => text(g, l, x0, y0 + 12 + i * 8, col));
@@ -879,19 +1047,26 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     else if (!s.top.length) say(["FIRST LOOK", "SOON"], C.amber);
     else s.top.slice(0, 5).forEach((n, i) => {
       const y = y0 + 11 + i * 8, sc = Math.round(Number(n.stats.score) || 0), str = String(sc), up = !!n.rising;
+      const k = reduced ? 1 : smooth((age - 300 - i * 160) / 900), len = Math.max(1, Math.round((w - 5) * sc / 100 * k));
       text(g, String(i + 1), x0, y, "#3f7f63");
-      text(g, fitText(n.niche, w - 6 - textW(str) - 3), x0 + 5, y, up && on ? "#e6fff0" : "#9fe8bd");
-      text(g, str, x0 + w - textW(str), y, up ? C.green : "#4ff08a");
-      px(g, x0 + 5, y + 6, Math.max(1, Math.round((w - 5) * sc / 100)), 1, up ? "#4ff08a" : "#2f6a4b");
+      text(g, flaps(fitText(n.niche, w - 6 - textW(str) - 3), i, age, t), x0 + 5, y, up && on ? "#e6fff0" : "#9fe8bd");
+      text(g, String(Math.round(sc * k)).padStart(str.length, " "), x0 + w - textW(str), y, up ? C.green : "#4ff08a");
+      px(g, x0 + 5, y + 6, len, 1, up ? "#4ff08a" : "#2f6a4b");
+      if (up && !reduced && k > 0.95) { const x = Math.round((((t / 1500) + i * 0.2) % 1) * (len + 4)) - 2; for (let q = 0; q < 3; q++) if (x + q >= 0 && x + q < len) px(g, x0 + 5 + x + q, y + 6, 1, 1, "#e6fff0"); }  // light runs along what rises
     });
+    if (!reduced) { const y = Math.floor((t / 45) % (b.h + 26)) - 4; if (y > 0 && y < b.h - 3) { g.globalAlpha = 0.09; px(g, b.x, b.y + y, b.w, 3, "#c8ffe0"); g.globalAlpha = 1; } }
   }
   function glows(g, t) {
     const sky = skyNow(), s = scout();
     g.save(); g.globalCompositeOperation = "lighter";
     if (radioLamp && snap) {
-      const ok = s.key && !s.broken, on = ok || reduced || Math.floor(t / 600) % 2 === 0;
-      g.globalAlpha = 1; px(g, radioLamp[0] - 1, radioLamp[1] - 1, 2, 2, ok ? "#4ff08a" : on ? "#ff4b3e" : "#5a1a14");
+      const ok = s.key && !s.broken, on = ok ? reduced || hash("morse" + Math.floor(t / 130)) % 3 > 0 : reduced || Math.floor(t / 600) % 2 === 0;
+      g.globalAlpha = 1; px(g, radioLamp[0] - 1, radioLamp[1] - 1, 2, 2, ok ? (on ? "#4ff08a" : "#2b8a50") : on ? "#ff4b3e" : "#5a1a14");
       if (on) { g.globalAlpha = 0.25; disc(g, radioLamp[0], radioLamp[1], 3, ok ? "#4ff08a" : "#ff4b3e"); }
+    }
+    if (!reduced) {  // the light slides over the glass of the dials as you turn
+      const f = Math.cos(0.9 - fly.h); g.globalAlpha = 0.35 * sky.day * Math.max(0, f); for (const d of [FUEL, CLOCK, ALT]) { const a = -2.3 + fly.bank * 5; for (let i = 0; i < 6; i++) px(g, d.x + Math.cos(a + i * 0.13) * (d.r - 2), d.y + Math.sin(a + i * 0.13) * (d.r - 2), 1, 1, "#ffffff"); }
+      g.globalAlpha = 0.07 * sky.day * Math.max(0, f); px(g, 0, 164, W, H - 164, "#fff3d6");  // warmer while you fly toward the sun
     }
     if (exitSign) { g.globalAlpha = 0.12 + 0.12 * (1 - sky.day); px(g, exitSign[0] - 3, exitSign[1] - 3, 25, 13, "#2bff7a"); }
     if (sky.day < 0.6) {  // the panel's lamps, at dusk and at night
@@ -930,15 +1105,22 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     return tinted.c;
   }
   let last = 0, picked = null;
+  const pointer = FC.pointer("#ffe39a");
   function frame(t) {
     const dt = last ? Math.min(100, t - last) : 16;
     last = t;
+    if (snap && wokeAt == null) wokeAt = t;
+    moveFly(t, dt);
     ctx.clearRect(0, 0, W, H);
-    drawSky(ctx, t); drawGround(ctx, t); drawProp(ctx, dt); drawSmoke(ctx, t);
+    drawWorld(ctx, t); wires(ctx, t); drawProp(ctx, dt); drawSmoke(ctx, t);
+    if (fly.mist > 0.02) { ctx.globalAlpha = 0.62 * Math.min(1, fly.mist) * (0.4 + 0.6 * skyNow().day); px(ctx, 0, 0, W, 180, "#f4f8fb"); ctx.globalAlpha = 1; }  // inside a cloud
     const fr = frontNow();
     if (fr) ctx.drawImage(fr, 0, 0);
-    drawBoard(ctx, t); drawDials(ctx, t, dt); drawLever(ctx);
+    drawMirror(ctx, t); drawWet(ctx, t); drawDuck(ctx, t);
+    drawBoard(ctx, t); drawDials(ctx, t, dt); drawLever(ctx, dt); drawBino(ctx, t); drawChute(ctx, t);
     glows(ctx, t);
+    drawHand(ctx, t);
+    pointer.draw(ctx, t, picked);
     const sel = picked && hits.find((h) => h.key === picked);
     if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 2, t);
     sparks = sparks.filter((s) => (s.t += dt) < 900);
@@ -985,7 +1167,8 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     return { name: st.name, role };
   }
   cv.addEventListener("pointermove", (e) => {
-    const h = pickAt(e), t = tagFor(h);
+    const h = pickAt(e), t = tagFor(h), r = cv.getBoundingClientRect();
+    hover = h && h.key; pointer.over(t ? h : null); gaze = [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
     cv.classList.toggle("point", !!t);
     if (!t) { tagEl.hidden = true; return; }
     tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
@@ -993,9 +1176,10 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     tagEl.style.top = h.y * scale + "px";
     tagEl.hidden = false;
   });
-  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); hover = ""; gaze = null; pointer.over(null); });
   cv.addEventListener("click", (e) => {
-    const h = pickAt(e);
+    const h = pickAt(e), r = cv.getBoundingClientRect();
+    pointer.click(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H, !!h);
     if (!h) return;
     if (h.key === "chute") return leave("back");
     if (!snap) return;
@@ -1020,6 +1204,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   function openTab(k, sec, station) {
     tab = k; section = sec || null;
     picked = station || TAB_STATION[k];
+    if (wokeAt != null) reachFor(picked);
     renderConsole(true);
     if (sec) { const el = paneEl.querySelector('[data-sec="' + sec + '"]'); if (el) el.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" }); }
     if (window.innerWidth < 1120 && !isFull()) tabsEl.scrollIntoView({ block: "nearest", behavior: reduced ? "auto" : "smooth" });
@@ -1085,8 +1270,21 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if ((n.examples || []).length) h += '<ul class="ex">' + n.examples.map(exampleLine).join("") + "</ul>";
       if ((n.nearby || []).length) h += '<p class="meta">' + esc("Its top videos also talk about: " + n.nearby.join(", ") + ".") + ' <a href="#" data-go="nearby">Try them</a></p>';
     }
-    h += '<div class="row"><span class="acts">' + act("edit", n.niche, "Change", "", "Change what it looks for, in the form under the list") + act("remove", n.niche, "Remove", "warn", "Take it off the scout's list") + "</span></div>";
+    const on = makers(n);
+    if (on.length) h += '<p class="about">' + esc(on.map((v) => v.name).join(" and ") + (on.length > 1 ? " make" : " makes") + " videos about it.") + "</p>";
+    h += '<div class="row"><span class="acts">' + (nodesOf().length ? act("give", n.niche, giving === keyOf(n.niche) ? "Not now" : "Make videos about it", "", "Choose the VPS whose next videos are about it") : "") + act("edit", n.niche, "Change", "", "Change what it looks for, in the form under the list") + act("remove", n.niche, "Remove", "warn", "Take it off the scout's list") + "</span></div>";
+    if (giving === keyOf(n.niche)) h += giveRow(n);
     return h + "</article>";
+  }
+  // "Make videos about it": the owner gives the niche to a VPS, as fleet subject does.
+  let giving = "";
+  const nodesOf = () => ((snap && snap.nodes) || []).filter((v) => v && v.name);
+  const makers = (n) => nodesOf().filter((v) => keyOf(v.subject) === keyOf(n.niche));
+  function giveRow(n) {
+    const now = (v) => (v.subject ? "now: " + v.subject : "no subject yet") + (v.language ? ", in " + v.language : "");
+    return '<div class="give"><p class="about">Which VPS makes videos about it from its next video on?</p>' + nodesOf().map((v) =>
+      (keyOf(v.subject) === keyOf(n.niche) ? '<span class="name">' + esc(v.name) + "</span>" : act("give-to", v.name + "|" + n.niche, v.name, "", "The next videos of " + v.name + " are about " + n.niche)) +
+      '<span class="meta">' + esc(now(v)) + "</span>").join("") + '<p class="about hint">Its finished videos and its channel stay as they are. You can change it again whenever you like.</p></div>';
   }
   let form = null;  // what the add form holds, as you type: a niche to change, or a new one
   const formHas = () => !!(form && form.niche && scout().rows.some((n) => keyOf(n.niche) === keyOf(form.niche)));
@@ -1280,6 +1478,12 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if (i) i.focus({ preventScroll: true });
       return;
     }
+    if (a === "give") { giving = giving === keyOf(arg) ? "" : keyOf(arg); renderConsole(true); return; }
+    if (a === "give-to") {
+      const at = arg.indexOf("|");
+      if (await change("give-to:" + arg, { op: "subject", vps: arg.slice(0, at), niche: arg.slice(at + 1) }, "board")) { giving = ""; renderConsole(true); }
+      return;
+    }
     if (a === "look") { await change("look:", { op: "look" }, "throttle"); return; }
     if (a === "starter") { await change("starter:", { op: "starter" }, "board"); return; }
     if (a === "add-near") { await change("add-near:" + arg, { op: "add", niche: cap(arg), words: arg }, "binoculars"); return; }
@@ -1299,10 +1503,11 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   function toast(msg, ok) {  // a short note at the foot of the console after a change
     let el = $("toast");
     if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere;white-space:pre-line"; bodyEl.appendChild(el); }
-    el.textContent = cap(String(msg || "")) + (LIVE ? "" : "\n(The example: nothing really changed.)");
+    const said = String(msg || "");  // a VPS's name keeps its small letter
+    el.textContent = (nodesOf().some((v) => said.startsWith(v.name)) ? said : cap(said)) + (LIVE ? "" : "\n(The example: nothing really changed.)");
     el.style.background = ok ? "var(--ink)" : "var(--bad)";
     el.hidden = false;
-    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 6000 : 9000);
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, Math.max(ok ? 6000 : 9000, said.length * 45));
   }
 
   // ---------------------------------------------------------------- sound
@@ -1479,8 +1684,10 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
         ". The console lists everything in it.");
     }
   }
+  let seenLook = null;
   function draw() {
     if (!front) buildFront();
+    if (snap) { const now = scout().last; if (seenLook != null && now && now !== seenLook) { boardAt = performance.now(); reachFor("logbook"); } seenLook = now; }  // a new look came in: the board turns over, and you write it down
     chrome();
     renderConsole(false);
   }
