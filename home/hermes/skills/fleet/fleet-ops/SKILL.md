@@ -93,8 +93,10 @@ for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change v
    own words>" --wait`. It prints the answer of that VPS's Claude: tell the owner. No video is
    made, checked or counted, and the work schedule does not count it.
    - Exit code 3 and "Read the answer later": it is not ready after 15 minutes (the VPS is busy,
-     paused, at its limit or off duty). Say so, and read it later with
+     paused, at its limit, off duty, done for the day or waiting for its next start time: the
+     `note:` line says which). Say so, and read it later with
      `fleet answer <vps> <question-id>`. `fleet answer <vps>` lists the questions asked there.
+     Do not open the schedule for it yourself: that is the owner's to do.
    - When you cannot tell whether the owner wants a video or an answer, ask them. Do not
      send a question as a video job, and do not make a video when they only asked something.
    - `fleet jobs` marks questions `[question]`, and `fleet pull` prints their answers under

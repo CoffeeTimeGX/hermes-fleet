@@ -53,6 +53,10 @@ home under `[answer]`.
 - A question goes first in the VPS's queue, but it waits like any job while that VPS is
   paused, at its [usage limit](usage-limits.md), outside its work schedule, or while every
   session there is busy with a video. `fleet queue vps1` lists it with the note `[question]`.
+- The [work schedule](schedule.md) holds a question as it holds a video: off duty, done for
+  the day, in the pause after a video, or before the next random start time. `fleet ask`
+  says why it waits. With `--wait` it stops looking after 15 minutes, and the answer comes
+  later (`fleet answer vps1`). To let it start now: `fleet schedule open vps1 --for 1h`.
 - While its Claude answers, a question takes one of the VPS's sessions. On a VPS that makes
   one video at a time, the next video starts after the answer.
 - It uses the VPS's Claude account, so it uses a little of its usage limit.

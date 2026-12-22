@@ -1814,7 +1814,8 @@ def cmd_handover(cfg: Config, a) -> int:
             print(f"note: running jobs stay on {frm.name}: {', '.join(running)}", file=sys.stderr)
     if not movable:
         if not a.job_ids:
-            print(f"nothing to hand over: {frm.name} has no queued jobs")
+            print(f"nothing to hand over: {frm.name} has no queued jobs" if not queued else
+                  f"nothing to hand over: what waits on {frm.name} stays there")
         return rc
     if a.dry_run:
         for j in movable:

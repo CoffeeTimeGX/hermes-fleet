@@ -1231,6 +1231,9 @@ class HandoverTest(TempDirTest):
         rc, moved, _, err = self.handover(listing, ids=["ask1"])
         self.assertEqual((rc, moved), (1, []))  # named: it says no
         self.assertIn('fleet: ask1 stays on vps1: it is a question for that VPS. To ask vps2 too: fleet ask vps2 "..."', err)
+        rc, moved, out, _ = self.handover(listing[1:])
+        self.assertEqual((rc, moved), (0, []))
+        self.assertIn("nothing to hand over: what waits on vps1 stays there", out)
 
     def test_named_jobs(self):
         rc, moved, _, err = self.handover(self.listing, ids=["q2", "r1", "d1", "zz"])
@@ -7201,7 +7204,8 @@ class GatewayTest(TempDirTest):
         self.assertIs(fleet.gateway_at_login({"installed": True, "enabled": True}), True)
         self.assertIsNone(fleet.gateway_at_login({"installed": True}))
         self.beat(20)
-        with mock.patch.object(fleet, "gateway_service", lambda exe: {"installed": True, "backend": "stub"}):
+        with mock.patch.object(fleet, "gateway_service", lambda exe: {"installed": True, "backend": "stub"}), \
+                mock.patch.object(fleet, "gateway_watch_on", lambda: None):   # the watch is Windows' own: not asked here
             rc, out, _ = self.run_gateway()
         self.assertEqual(rc, 0, out)
         self.assertRegex(out, r"starts when you log in: +cannot tell")
