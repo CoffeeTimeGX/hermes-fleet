@@ -568,6 +568,11 @@ A video is never lost by mistake:
 queue, the channels it makes, the relays to or from it, its work schedule and its usage
 limit.
 
+Under **Ask Claude on vps1** you can ask that VPS's Claude a question: write it and press
+**Ask** (or Ctrl+Enter). The answer shows under the box when it is ready, with your earlier
+questions. A question is not a video: the stage does not light up for it, and it is not in
+the list or the count of videos. See [Ask a VPS a question](questions.md).
+
 ### Machine
 
 ![Inside stage 1, on the Machine tab: memory, swap, disk and processor, and what takes its disk](../assets/stage-machine.png)

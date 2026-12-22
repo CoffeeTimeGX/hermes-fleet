@@ -1,7 +1,7 @@
 ---
 name: fleet-ops
 description: Run the video fleet (up to 5 VPSs) from the home machine with the `fleet` CLI. Check health, set what each VPS's videos are about (its subject), queue Claude jobs on each channel's VPS, follow logs, change a finished video (bigger captions, another ending), cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
-version: 1.19.0
+version: 1.20.0
 metadata:
   hermes:
     tags: [fleet, vps, ssh, video, claude]
@@ -75,7 +75,9 @@ for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change v
      (see Triage). Send the job to another VPS with `--to` only if the owner says so.
    - `--to vps2` only when the owner names a VPS. `--to all` sends a copy to every VPS
      (for tests).
-   - Quick one-off: `fleet dispatch --prompt "..." --channel "<channel>"`.
+   - Quick one-off video: `fleet dispatch --prompt "..." --channel "<channel>"`.
+   - `fleet dispatch` is for videos only. A question for a VPS's Claude goes with `fleet ask`
+     (see "Ask a VPS a question").
    - When building many jobs, check them first with `--dry-run`.
 3. **Follow progress.** `fleet jobs` lists everything. `fleet jobs vps2 --state running`
    narrows it. `fleet logs vps2 <job-id>` shows the last 200 log lines. When the owner
@@ -86,6 +88,17 @@ for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change v
 4. **Collect.** `fleet pull` downloads every finished job not pulled yet and prints each
    summary. Report done and FAILED jobs separately, with the folder path. `MOVED` lines
    are the partial work of jobs that were handed over; the job itself runs elsewhere.
+   **Ask a VPS a question.** "Ask vps2 which voices it has", "why did the last video on vps1
+   take so long?", "does vps3 have that font?": `fleet ask <vps> "<the question, in the owner's
+   own words>" --wait`. It prints the answer of that VPS's Claude: tell the owner. No video is
+   made, checked or counted, and the work schedule does not count it.
+   - Exit code 3 and "Read the answer later": it is not ready after 15 minutes (the VPS is busy,
+     paused, at its limit or off duty). Say so, and read it later with
+     `fleet answer <vps> <question-id>`. `fleet answer <vps>` lists the questions asked there.
+   - When you cannot tell whether the owner wants a video or an answer, ask them. Do not
+     send a question as a video job, and do not make a video when they only asked something.
+   - `fleet jobs` marks questions `[question]`, and `fleet pull` prints their answers under
+     `[answer]`. Leave them out when you report videos.
 5. **Change or fix.** "Make the captions bigger in the Saturn video", "the voice is too
    fast", "finish that one": `fleet fix <vps> <job-id> "<what to change, in the owner's own
    words>"`. A new session changes only that, in a copy on the VPS that made the video, first

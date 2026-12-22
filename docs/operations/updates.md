@@ -42,6 +42,12 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.19 to 1.20
+
+With version 1.20 you can [ask a VPS a question](questions.md) without it counting as a video.
+After `git pull`, run `fleet sync`: each VPS needs the new worker to tell a question from a
+video. Then run `fleet init` once, so that Hermes learns to send questions as questions.
+
 ### From version 1.18 to 1.19
 
 Version 1.19 keeps the Hermes gateway running. After `git pull`, run this once on your PC:

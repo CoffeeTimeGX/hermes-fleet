@@ -38,6 +38,9 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
 - A change to a video (`fleet fix`) is a new job in a copy of the video's project, on the VPS
   that made it: it never touches the first video, and never moves to another VPS. Only the owner
   asks for one, in a stage or through Hermes.
+- A question for a VPS's Claude (`fleet ask`, `"kind": "question"`) is a job but never a video: no
+  video check, no place among the videos or in their counts, nothing for the schedule to count,
+  and no relay moves it. Anything that counts or lists videos leaves questions out.
 - Provider adapters follow `vps/providers/README.md`: exit 0, 75 (usage limit, with
   `logs/limit.json`), 78 (no credentials), anything else is a failure.
 - Hermes runs on a model the owner picks with `hermes -p director model`, never on Claude:

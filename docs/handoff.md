@@ -122,6 +122,11 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   offers a handover and proposes a relay (`fleet relay propose`), and never does one on
   its own. A trend pitch's `shift` is the owner's answer too: each of today's planned
   videos keeps its VPS and its time, and only its topic and channel change.
+- **A question is a job, but not a video.** `fleet ask` queues a job with `"kind": "question"`
+  (`JOB_KINDS`). The worker skips the video check for it and keeps it out of `.starts` and
+  `.last-end`, so the schedule does not count it. The adapter gives it other instructions: answer,
+  make no video. `videos_only` takes questions out of what the studio counts and shows, and
+  `node_questions` lists them for the stage, where the owner asks (`op: "ask"`) and reads.
 - **A change to a video is a job of its own, in a copy.** `fleet fix` never touches the video it
   starts from, so a change that goes wrong loses nothing. The worker's `copy_project` copies the
   workspace on the VPS that made the video, because the PC only has the finished files

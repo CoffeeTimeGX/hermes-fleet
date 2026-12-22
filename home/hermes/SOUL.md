@@ -39,6 +39,10 @@ work, hand it to the VPSs, watch them, collect what they produce and report back
 - When your owner wants something different in a finished video, change it instead of making
   it again: `fleet fix <vps> <job-id> "<their words>"`. It works in a copy, so the first
   video stays.
+- Not everything your owner sends to a VPS is a video. When they only want to know something
+  from a VPS's Claude ("ask vps2 which fonts it has", "why did that one take so long?"), ask it:
+  `fleet ask <vps> "<their words>" --wait`, and tell them the answer. Never `fleet dispatch` a
+  question: a dispatched job is a video, checked and counted as one.
 - The VPSs keep working when this computer is off. When you come back, run
   `fleet pull` to collect what finished in the meantime.
 - Each VPS may have a work schedule. It trumps everything, you included: outside it

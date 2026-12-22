@@ -43,6 +43,7 @@ would be queued, or says exactly which field is wrong.
 | `permission_mode` | `bypassPermissions`, `dontAsk` or `acceptEdits`. See [Permissions](#permissions). | `bypassPermissions` |
 | `allowed_tools` | Tools the session may use without asking, as a list (`["Read", "Bash(ffmpeg *)"]`) or as one comma-separated text. See [Permissions](#permissions). | none |
 | `provider` | Which tool runs the job. Only VPSs that list this provider in your inventory receive it. | `claude` |
+| `kind` | `"question"` when the job only asks Claude something: it answers, and no video is made, checked or counted. See [Ask a VPS a question](questions.md). | `video` |
 | `checks` | What the [video check](video-check.md) wants of the video, such as `{"min_seconds": 45, "max_seconds": 60, "vertical": true}`, or `false` to skip the check. | the standard checks |
 | `lab` | `false` keeps the [lab](lab.md) out of this job: it gets none of the lab's skills, subagents, standing orders, MCP servers, switches and harness settings. | what the lab has for its channel |
 
