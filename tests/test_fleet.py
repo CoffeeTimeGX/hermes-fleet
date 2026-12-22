@@ -4465,7 +4465,9 @@ class PublishTest(TempDirTest):
     def test_other_versions_of_the_video(self):
         fleet.save_private(self.cfg, self.pub / "youtube-space-facts.json", {"access_token": "t"})
         jid, first = self.job(size=1000)
-        say = lambda job: quietly(fleet.cmd_publish, self.cfg, self.args(node="vps1", job_id=job, to="youtube", dry_run=True))
+
+        def say(job):
+            return quietly(fleet.cmd_publish, self.cfg, self.args(node="vps1", job_id=job, to="youtube", dry_run=True))
         self.assertEqual(say(jid)[2], "")
         for k, state in ((1, "done"), (2, "done"), (3, "failed")):
             _, d = self.job(size=1000, jid=f"{jid}-f{k}")

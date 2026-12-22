@@ -1,7 +1,7 @@
 ---
 name: fleet-ops
 description: Run the video fleet (up to 5 VPSs) from the home machine with the `fleet` CLI. Check health, set what each VPS's videos are about (its subject), queue Claude jobs on each channel's VPS, follow logs, change a finished video (bigger captions, another ending), cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
-version: 1.16.0
+version: 1.17.0
 metadata:
   hermes:
     tags: [fleet, vps, ssh, video, claude]
