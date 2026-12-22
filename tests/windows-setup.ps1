@@ -14,6 +14,9 @@ param([switch]$OnThisPC)
 if (-not $env:CI -and -not $OnThisPC) {
   throw "This test writes into your own Windows profile. Add -OnThisPC to run it all the same."
 }
+# GitHub starts scripts with "Stop", which ends them at the first line a program writes to its
+# error output (git and ssh write there all the time). A PowerShell window has "Continue".
+$ErrorActionPreference = 'Continue'
 $repo = Split-Path -Parent $PSScriptRoot
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $script:failed = 0
