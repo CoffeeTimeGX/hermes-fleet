@@ -65,7 +65,7 @@ lab, and its sounds pause.
 - **Board** in the lab takes you to the board, and **Pixel lot** to the lot.
 - If your device is set to reduce motion, it is a short fade.
 - You hear it only when the lot's sound is on: **Sound on**, on the pixel lot or in the
-  lab. The sounds are made in the page.
+  lab. The sounds are made in the page, or come from [your own sound pack](studio.md#your-own-sounds).
 - A link you open in a new tab goes straight in, without the airlock.
 - Where a page cannot hold the lab, the lab opens as a page of its own after the doors
   shut. Full screen ends then.
@@ -102,7 +102,7 @@ of the channel pods. The hologram hums, louder while Hermes works or listens to 
 
 **Sound on** and **Sound off** are the same switch as the lot's: turn it on in either
 place. The sounds are recordings made with Lumina SFX, like the lot's, in
-`home/studio/sounds/`. Browsers play sound only after you click, tap or press a key, so a
+`home/studio/sounds/`, and [your own](studio.md#your-own-sounds) can take their place. Browsers play sound only after you click, tap or press a key, so a
 lab opened on its own page stays quiet until you do.
 
 ## The stations

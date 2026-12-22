@@ -1526,6 +1526,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   const sndBtn = $("s-sound");
   const ACtx = window.AudioContext || window.webkitAudioContext;
   const FILES = { town: "lot-town", air: "lab-air", look: "lot-done", save: "lab-print", forget: "stage-bin", no: "lab-off", on: "lab-on" };
+  const OWN = { town: "box-lobby", look: "box-look", save: "box-save", forget: "box-forget" };  // this place's own ones, where a sound pack has them (fleet sounds)
   const BEDS = { town: 0.16, air: 0.1 };
   const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
   const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
@@ -1544,7 +1545,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   function loadSounds(ac) {
     if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
     for (const [name, file] of Object.entries(FILES)) {
-      fetch("sounds/" + file + ".mp3")
+      fetch("sounds/" + (AL && AL.soundFile ? AL.soundFile(OWN[name], file) : file) + ".mp3")
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
         .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })
@@ -1609,7 +1610,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   document.addEventListener("visibilitychange", () => { if (document.hidden) hushSound(); else if (SND.ac) startSound(); });
   function sfx(kind) {
     if (!soundOn()) return;
-    if (kind === "look" && AL && AL.sfx && AL.sfx.kaching) AL.sfx.kaching();  // the till rings, then the chime
+    if (kind === "look" && AL && AL.sfx && AL.sfx.kaching && AL.soundFile("box-look", "") === "") AL.sfx.kaching();  // the till rings, then the chime
     if (clip(kind, 0.9)) return;
     if (!AL || !AL.sfx) return;
     if (kind === "no") AL.sfx.sealed();

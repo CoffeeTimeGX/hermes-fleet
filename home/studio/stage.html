@@ -382,7 +382,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     };
     if (name === "vps1") binOld("Why stars twinkle (first cut)", "Space Facts", 3, 1);
     if (name === "vps2") { binOld("The Silk Road (too long)", "History", 9, 1); binOld("Roman roads, take one", "History", 2, 2); }
-    const d = { example: true, generated_at: iso(0), fleet_version: "1.17.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
+    const d = { example: true, generated_at: iso(0), fleet_version: "1.18.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
       enabled: true, subject: n.subject || "", subject_max: 200, language: n.language || "", language_max: 60, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
       space_at: st ? iso(0.4) : null, space_error: st ? null : n.error || "out of reach", looking: false, videos, bin, bin_days: 30,
       pc: { bytes: 0, bin_bytes: 0, disk: { total: 512 * GB, used: 301 * GB, free: 211 * GB }, folder: "fleet-results/" + name } };
@@ -1766,6 +1766,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   const ACtx = window.AudioContext || window.webkitAudioContext;
   const FILES = { air: "lab-air", fans: "lab-fans", reel: "stage-reel", arm: "stage-arm", done: "lot-done", fail: "lot-fail", bin: "stage-bin",
     back: "stage-back", free: "stage-free", lights: "stage-lights", print: "lab-print", no: "lab-off", on: "lab-on" };
+  const OWN = { air: "stage-air" };  // this place's own ones, where a sound pack has them (fleet sounds)
   const BEDS = { air: 0.42, fans: 0.12, reel: 0.2 };
   const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
   const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
@@ -1784,7 +1785,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   function loadSounds(ac) {
     if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
     for (const [name, file] of Object.entries(FILES)) {
-      fetch("sounds/" + file + ".mp3")
+      fetch("sounds/" + (AL && AL.soundFile ? AL.soundFile(OWN[name], file) : file) + ".mp3")
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
         .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })

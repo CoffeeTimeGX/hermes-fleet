@@ -341,7 +341,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     const t = Date.now(), iso = (min) => new Date(t - min * 60000).toISOString();
     const part = (o) => Object.assign({ on: true, only: [], except: [], updated: iso(600) }, o);
     return {
-      example: true, generated_at: iso(0), fleet_version: "1.17.0", file: "lab/lab.json", writable: true, profile: "director",
+      example: true, generated_at: iso(0), fleet_version: "1.18.0", file: "lab/lab.json", writable: true, profile: "director",
       tools: CLAUDE_TOOLS.map(([name, about]) => ({ name, about })),
       vps_skills: [{ name: "lumina-sfx", about: "Sound effects made offline: ambience, foley, clicks, impacts, animals, weather, as WAV files", tag: "v1.5.0" }],
       parts: [
@@ -381,7 +381,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       spend: { "Space Facts": { jobs: 21, failed: 1, usd: 38.4 }, History: { jobs: 14, failed: 0, usd: 29.75 }, Cooking: { jobs: 18, failed: 2, usd: 51.2 },
         Nature: { jobs: 9, failed: 0, usd: 12.1 }, Mysteries: { jobs: 6, failed: 1, usd: 14.9 } },
       hermes: { found: true, profile: true, model: "the model you picked", skills: [
-        { name: "fleet-ops", about: "Run the video fleet from the home machine with the fleet CLI", version: "1.17.0", on: true, from: "fleet" },
+        { name: "fleet-ops", about: "Run the video fleet from the home machine with the fleet CLI", version: "1.18.0", on: true, from: "fleet" },
         { name: "fleet-provision", about: "Set up and change the VPSs of the fleet", version: "1.4.0", on: true, from: "fleet" },
         { name: "lab-reporter", about: "Says each morning what the lab gave the jobs and what they used", version: "", on: true, from: "lab" },
         { name: "web-research", about: "Searches the web and cites sources", version: "", on: true, from: "hermes" }],

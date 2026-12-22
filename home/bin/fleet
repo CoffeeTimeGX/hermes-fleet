@@ -51,6 +51,7 @@ Everyday
            [--off DAYS] [--cycle 3h/1h] [--gap 45m] [--random 4/day] [--cap 3] [--for 2h]
                                            when each VPS may start jobs; it trumps everything
   fleet studio [--tailnet]                 watch every VPS at work in your browser, and the lab
+  fleet sounds [add PACK.zip | remove]     your own sounds for the studio, in place of the usual ones
 
 Setup and maintenance
   fleet init [--no-hermes]                 set up this home machine (installers call it)
@@ -106,7 +107,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.17.0"
+VERSION = "1.18.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -9500,11 +9501,98 @@ def studio_page_html() -> bytes:
     return (head + top + "</head>\n<body>\n" + style + rest + "\n</body>\n</html>\n").encode("utf-8")
 
 
-def studio_files() -> dict:
+SOUND_NAME = re.compile(r"(?:lot|lab|stage|zep|box|bip|way)-[a-z0-9-]{1,40}\.mp3")
+SOUND_MAX, SOUNDS_MAX = 5_000_000, 40_000_000  # bytes: one sound, and a whole pack
+
+
+def sounds_dir(cfg: Config) -> Path:
+    """The owner's own sounds for the studio, beside fleet.ini: never in the repository."""
+    return cfg.path.parent / "sounds"
+
+
+def is_mp3(data: bytes) -> bool:
+    return data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0)
+
+
+def own_sounds(folder: Path) -> dict:
+    """The sound pack in that folder: each sound's bytes by name. A file that is no sound of the
+    studio's is left out."""
+    files = {}
+    try:
+        found = sorted(p for p in folder.iterdir() if SOUND_NAME.fullmatch(p.name) and p.is_file())
+    except OSError:
+        return files
+    for p in found:
+        try:
+            if p.stat().st_size <= SOUND_MAX:
+                data = p.read_bytes()
+                if is_mp3(data):
+                    files[p.stem] = data
+        except OSError:
+            continue
+    return files
+
+
+def add_sounds(folder: Path, src: Path) -> int:
+    """Put a sound pack, a .zip or a folder, into the owner's sounds. Only the studio's own names go
+    in, flat, so nothing in a pack can write anywhere else."""
+    import zipfile
+    got, total = {}, 0
+    try:
+        if src.is_dir():
+            for p in sorted(src.iterdir()):
+                if SOUND_NAME.fullmatch(p.name) and p.is_file() and p.stat().st_size <= SOUND_MAX:
+                    got[p.name] = p.read_bytes()
+        else:
+            with zipfile.ZipFile(src) as z:
+                for i in z.infolist():
+                    name = i.filename.replace("\\", "/").rsplit("/", 1)[-1]
+                    if not SOUND_NAME.fullmatch(name) or i.file_size > SOUND_MAX:
+                        continue
+                    total += i.file_size
+                    if total > SOUNDS_MAX:
+                        raise FleetError(f"{src} holds more than {SOUNDS_MAX // 1_000_000} MB of sounds")
+                    got[name] = z.read(i)
+    except (OSError, zipfile.BadZipFile, RuntimeError) as e:
+        raise FleetError(f"cannot read the sounds in {src}: {e}") from None
+    got = {k: v for k, v in got.items() if is_mp3(v)}
+    if not got:
+        raise FleetError(f"no sounds for the studio in {src}: it needs MP3 files named like lot-done.mp3 or way-slam.mp3")
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, data in got.items():
+        (folder / name).write_bytes(data)
+    return len(got)
+
+
+def cmd_sounds(cfg: Config, a) -> int:
+    """The studio's sound pack: what it has, add one, or go back to the usual sounds."""
+    folder = sounds_dir(cfg)
+    if a.action == "add":
+        if not a.source:
+            raise FleetError("say which pack: fleet sounds add PACK.zip")
+        n = add_sounds(folder, _expand(a.source))
+        print(f"Added {n} sound(s) to {folder}. Start fleet studio again to hear them.")
+        return 0
+    files = own_sounds(folder)
+    if a.action == "remove":
+        for name in files:
+            (folder / f"{name}.mp3").unlink()
+        print(f"Removed {len(files)} sound(s). The studio plays its usual ones when you start it again.")
+        return 0
+    if not files:
+        print("The studio plays its usual sounds. Add a pack with: fleet sounds add PACK.zip")
+        return 0
+    print(f"{len(files)} sound(s) of your own in {folder}:")
+    print("  " + ", ".join(sorted(files)))
+    return 0
+
+
+def studio_files(own=None) -> dict:
     """What the studio serves, by path: the board, the pixel lot, the lab, the stages' insides, the
     zeppelin's and the box office's, the scripts they share, marked live so that they ask this
     computer for the fleet instead of showing their example lot, and the sounds of the pixel lot,
-    the lab and the stages (Lumina SFX, sounds/CREDITS.md)."""
+    the lab and the stages (Lumina SFX, sounds/CREDITS.md). own: the folder of the owner's sound
+    pack (fleet sounds), whose sounds come before the usual ones of the same name."""
     html, js = "text/html; charset=utf-8", "text/javascript; charset=utf-8"
     board = studio_page_html()
     data = b"window.FLEET_STUDIO_LIVE = true;\n" + (STUDIO_DIR / "studio-data.js").read_bytes()
@@ -9520,6 +9608,12 @@ def studio_files() -> dict:
     for place in ("lot", "lab", "stage"):
         for f in sorted((STUDIO_DIR / "sounds").glob(f"{place}-*.mp3")):
             files[f"/sounds/{f.name}"] = (f.read_bytes(), "audio/mpeg")
+    pack = own_sounds(own) if own else {}
+    if pack:
+        for name, body in pack.items():
+            files[f"/sounds/{name}.mp3"] = (body, "audio/mpeg")
+        line = b"window.FLEET_STUDIO_LIVE = true;\n"
+        files["/studio-data.js"] = (line + b"window.FLEET_SOUNDS = " + json.dumps(sorted(pack)).encode("ascii") + b";\n" + data[len(line):], js)
     return files
 
 
@@ -10536,7 +10630,7 @@ def cmd_studio(cfg: Config, a) -> int:
             stop.wait(a.every)
 
     try:
-        srv = studio_server(host, a.port, studio_handler(studio_files(), state, lock, allowed, cfg.results_dir,
+        srv = studio_server(host, a.port, studio_handler(studio_files(sounds_dir(cfg)), state, lock, allowed, cfg.results_dir,
                                                          desk, cfg, looks, signins))
     except OSError as e:
         raise FleetError(f"cannot open the studio on {host}:{a.port} ({e.strerror or e}). "
@@ -10817,6 +10911,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--every", type=int, default=20, help="seconds between looks at the VPSs (default: %(default)s)")
     s.add_argument("--no-browser", action="store_true", help="do not open the browser")
     s.add_argument("--json", action="store_true", help="print one look at the fleet as JSON, and exit")
+    s = sp.add_parser("sounds", help="your own sounds for the studio: add a pack, or go back to the usual ones")
+    s.add_argument("action", nargs="?", choices=["list", "add", "remove"], default="list")
+    s.add_argument("source", nargs="?", metavar="PACK", help="the pack to add: a .zip file or a folder of MP3 files")
     s = sp.add_parser("exec", help="run a shell command on nodes",
                       usage="fleet exec TARGETS [--root] [--timeout SECONDS] -- COMMAND...")
     s.add_argument("targets", nargs="+")
@@ -10867,7 +10964,7 @@ COMMANDS = {
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "fix": cmd_fix, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
-    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio,
+    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio, "sounds": cmd_sounds,
     "exec": cmd_exec,
     "sync": cmd_sync, "restart": cmd_restart, "reboot": cmd_reboot, "bootstrap": cmd_bootstrap,
     "lockdown": cmd_lockdown, "provider": cmd_provider, "skills": cmd_skills, "secrets": cmd_secrets, "ssh-config": cmd_ssh_config,
