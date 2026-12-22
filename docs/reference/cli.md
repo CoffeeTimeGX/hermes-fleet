@@ -420,9 +420,10 @@ Allow everything mode: your standing yes. Alone, it says whether the mode is on.
 - `everything` (or `on`) turns it on. Hermes stops asking before a command, a week plan
   topic is approved as it is added, and a proposal from Hermes is made at once. `--again`
   sets Hermes' side again, for example after you installed or reset Hermes.
-- `off` turns it off and puts Hermes' approvals back as they were.
+- `off` turns it off and puts Hermes' approvals back as they were. When the `hermes` command
+  is not found, it says so and exits with 1: run it again once Hermes works.
 - It never covers what cannot be undone: deleting a video, wiping or rebuilding a VPS,
-  posting a video. Hermes cannot run `fleet allow everything`: only you can.
+  posting a video. `fleet allow everything` is on Hermes' deny list: you type it yourself.
 
 See [Allow everything mode](../operations/allow-everything.md).
 

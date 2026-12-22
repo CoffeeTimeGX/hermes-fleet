@@ -8912,6 +8912,12 @@ def allow_on(cfg: Config) -> bool:
         return False
 
 
+def allow_owed(state: dict) -> bool:
+    """The mode is off, but what it changed in Hermes is still there: off was said while the hermes
+    command could not be found. The next fleet allow off puts it back."""
+    return state.get("on") is not True and any(k in state for k in ("mode_before", "ask", "deny"))
+
+
 def allow_covers(change: dict) -> bool:
     """Whether the mode answers this proposal for the owner. One that removes something, or touches a
     standing order the fleet ships (glasses), still waits for them."""
@@ -8970,12 +8976,15 @@ def cmd_allow(cfg: Config, a) -> int:
                   "a week plan topic is approved as it is added, and Hermes' proposals are made at once.")
             print("Still yours, each time:\n" + "\n".join(f"  - {k}" for k in ALLOW_KEEPS))
             print("Turn it off: fleet allow off")
+        elif allow_owed(state):
+            print("Allow everything mode is off for plan topics and proposals, but Hermes' own settings were not put "
+                  "back yet: it still runs a command without asking.\nPut them back: fleet allow off")
         else:
             print("Allow everything mode is off: Hermes asks before a risky command, and you approve plan topics "
                   "and proposals.\nTurn it on: fleet allow everything")
         return 0
     on = act == "everything"
-    if on == (state.get("on") is True) and not (on and a.again):
+    if on == (state.get("on") is True) and not (on and a.again) and not (allow_owed(state) and not on):
         print(f"Allow everything mode is already {'on' if on else 'off'}.")
         return 0
     exe = find_hermes()
@@ -8987,9 +8996,14 @@ def cmd_allow(cfg: Config, a) -> int:
                    "ask": sorted(set(kept.get("ask") or []) | set(new["ask"])),
                    "deny": sorted(set(kept.get("deny") or []) | set(new["deny"]))}
     else:
-        new = kept if on else {}
-    state = dict(new, on=True, since=state.get("since") or now_iso()) if on else {"on": False, "ended": now_iso()}
+        new = kept  # nothing changed in Hermes: off keeps what is still to put back there (allow_owed)
+    state = dict(new, on=True, since=state.get("since") or now_iso()) if on else dict(new, on=False, ended=now_iso())
     write_file(allow_file(cfg), json.dumps(state, indent=2) + "\n")
+    if not on and allow_owed(state):
+        print("Allow everything mode is off: plan topics and proposals wait for your yes.")
+        print("warning: Hermes was not found, so its own settings were not put back: it still runs a command without "
+              "asking. When the hermes command works again (fleet doctor), run: fleet allow off", file=sys.stderr)
+        return 1
     if not on:
         print("Allow everything mode is off. Hermes asks before a risky command again"
               + (f" (its approvals are back to {kept.get('mode_before', 'manual')})" if exe else "")
@@ -9289,6 +9303,16 @@ def gateway_service(exe: str):
     return doc if doc and "installed" in doc else None
 
 
+def gateway_at_login(service):
+    """Whether Hermes' service starts the gateway when the owner logs in. None when it cannot be told:
+    this Hermes has no service-status, or one from before it said `enabled`."""
+    if service is None:
+        return None
+    if not service.get("installed"):
+        return False
+    return bool(service["enabled"]) if "enabled" in service else None
+
+
 def gateway_start(exe: str, timeout: int = 120):
     """Start the gateway when none runs: (it runs now, a word on what happened). `gateway ensure` starts
     the installed service or, without one, a gateway that stays; it never replaces a running one, and it
@@ -9297,13 +9321,13 @@ def gateway_start(exe: str, timeout: int = 120):
     if r is None:
         return False, "Hermes did not answer in time"
     doc = gateway_json(r)
-    if doc and "state" in doc:
+    if doc and "state" in doc and r.returncode != 2:   # 2, an invalid invocation: its ensure has no --no-replace yet
         if r.returncode == 0:
             return True, "started"
         if doc.get("state") == "draining" or r.returncode == 6:
             return False, "Hermes is updating or stopping it: left alone"
         return False, f"{doc.get('state')}: {doc.get('detail') or doc.get('reason_code') or 'no reason given'}"[:300]
-    r = gateway_cmd(exe, "start", timeout=timeout)   # a Hermes from before `gateway ensure`
+    r = gateway_cmd(exe, "start", timeout=timeout)   # a Hermes from before `gateway ensure --no-replace`
     if r is None:
         return False, "Hermes did not answer in time"
     for _ in range(20 if r.returncode == 0 else 0):
@@ -9486,7 +9510,7 @@ def gateway_look(exe) -> dict:
         pass
     return {"hermes": exe, "running": running, "state": state, "last_life_seconds": None if age is None else int(age),
             "installed": None if service is None else bool(service.get("installed")),
-            "starts_at_login": None if service is None else bool(service.get("enabled")),
+            "starts_at_login": gateway_at_login(service),
             "service": (service or {}).get("backend"), "watch": gateway_watch_on(), "disk_free": free,
             "past_stops": gateway_past(), "watch_restarts": restarts[-5:]}
 

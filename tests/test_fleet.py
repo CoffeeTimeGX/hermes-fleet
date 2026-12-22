@@ -2052,6 +2052,41 @@ class AllowTest(TempDirTest):
         fleet.allow_file(self.cfg).write_text('{"on": "yes"}', encoding="utf-8")
         self.assertFalse(fleet.allow_on(self.cfg))
 
+    def off_without_hermes(self):
+        with mock.patch.object(fleet, "hermes_cmd", self.fake), mock.patch.object(fleet, "find_hermes", lambda: None):
+            return quietly(fleet.cmd_allow, self.cfg, argparse.Namespace(action="off", again=False, json=False))
+
+    def test_off_without_hermes_remembers_what_to_put_back(self):
+        self.allow("everything")
+        mine = dict(self.fake.store)
+        rc, out, err = self.off_without_hermes()
+        self.assertEqual(rc, 1)
+        self.assertIn("plan topics and proposals wait for your yes", out)
+        self.assertNotIn("Hermes asks", out)
+        self.assertIn("its own settings were not put back", err)
+        self.assertFalse(fleet.allow_on(self.cfg))                # topics and proposals wait again at once
+        self.assertEqual(self.fake.store, mine)                   # and Hermes is as the mode left it
+        self.assertIn("still runs a command without asking", self.allow())
+        self.assertEqual(json.loads(self.allow(as_json=True))["on"], False)
+        self.assertEqual(self.off_without_hermes()[0], 1)         # said again: still not put back
+        out = self.allow("off")                                   # Hermes is found again
+        self.assertIn("back to smart", out)
+        self.assertEqual(self.fake.store["approvals.mode"], "smart")
+        self.assertEqual(self.fake.store["approvals.deny"], ["my rule", *fleet.ALLOW_GUARD])
+        self.assertEqual(self.fake.store["approvals.tools"], {"send_message": "ask", "mcp__hostinger*delete*": "deny"})
+        self.assertIn("already off", self.allow("off"))
+        self.assertIn("Turn it on", self.allow())
+
+    def test_on_again_after_an_off_without_hermes_keeps_the_first_memory(self):
+        self.allow("everything")
+        self.off_without_hermes()
+        self.assertIn("is ON", self.allow("everything"))
+        self.assertEqual(fleet.load_allow(self.cfg)["mode_before"], "smart")
+        self.assertIn("back to smart", self.allow("off"))
+        self.assertEqual(self.fake.store["approvals.mode"], "smart")
+        self.assertEqual(self.fake.store["approvals.deny"], ["my rule", *fleet.ALLOW_GUARD])
+        self.assertEqual(self.fake.store["approvals.tools"], {"send_message": "ask", "mcp__hostinger*delete*": "deny"})
+
     def test_plan_topics_are_approved_as_they_are_added(self):
         day = (fleet.datetime.now().date() + fleet.timedelta(days=2)).isoformat()
 
@@ -7146,6 +7181,31 @@ class GatewayTest(TempDirTest):
         self.stub_env = {"HERMES_STUB_NO_START": "1"}
         self.assertEqual(fleet.gateway_watch_once(), 1)
         self.assertIn("could not start it (inaccessible: stub refuses)", fleet.gateway_watch_log().read_text(encoding="utf-8"))
+
+    def test_an_ensure_without_no_replace_falls_back_to_start(self):
+        def older(exe, *args, timeout=120, env=None):
+            if args[0] != "ensure":
+                return self.stub(exe, *args, timeout=timeout, env=env)
+            self.calls.append("ensure")     # it answers as its own docs say: invalid invocation, exit code 2
+            return subprocess.CompletedProcess([], 2, b'{"endpoint":null,"reason_code":"invalid_invocation","state":"inaccessible"}\n', b"")
+        self.beat(3 * 3600)
+        with mock.patch.object(fleet, "gateway_cmd", older):
+            self.assertEqual(fleet.gateway_start("hermes"), (True, "started"))
+        self.assertEqual(self.calls, ["ensure", "start"])
+        self.assertIs(fleet.gateway_running(), True)
+
+    def test_a_service_status_without_enabled_cannot_tell(self):
+        self.assertIsNone(fleet.gateway_at_login(None))
+        self.assertIs(fleet.gateway_at_login({"installed": False}), False)
+        self.assertIs(fleet.gateway_at_login({"installed": True, "enabled": False}), False)
+        self.assertIs(fleet.gateway_at_login({"installed": True, "enabled": True}), True)
+        self.assertIsNone(fleet.gateway_at_login({"installed": True}))
+        self.beat(20)
+        with mock.patch.object(fleet, "gateway_service", lambda exe: {"installed": True, "backend": "stub"}):
+            rc, out, _ = self.run_gateway()
+        self.assertEqual(rc, 0, out)
+        self.assertRegex(out, r"starts when you log in: +cannot tell")
+        self.assertNotIn("fleet gateway keep", out)
 
     def test_the_watch_waits_for_a_pc_that_just_woke_up(self):
         self.beat(3 * 3600)

@@ -149,7 +149,8 @@ yourself.
 its commands without asking, and plan topics and its proposals count as approved. What
 cannot be undone stays with you. See
 [Allow everything mode](../operations/allow-everything.md) for what it changes and what
-it never covers. Hermes cannot turn it on: only you can, at your own keyboard.
+it never covers. You turn it on, at your own keyboard: the command is on Hermes' deny list
+and its instructions forbid it. That too is a guardrail, not a sandbox.
 
 ## The lab
 

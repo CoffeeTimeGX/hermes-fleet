@@ -19,9 +19,11 @@ fleet allow off
 
 `fleet allow` alone says whether it is on.
 
-Hermes cannot turn the mode on. If you ask it on Telegram, it tells you to type the
-command yourself. That way nothing Hermes reads on the web can talk it into dropping its
-own brakes. Hermes can turn the mode off when you ask.
+Hermes does not turn the mode on. The command is on its deny list, so Hermes refuses to
+run it, and its instructions say the same. If you ask it on Telegram, it tells you to type
+the command yourself. That keeps a web page Hermes reads from talking it into dropping its
+own brakes with one command. It is a guardrail like Hermes' other ones, not a lock: Hermes
+works in your user account. Hermes can turn the mode off when you ask.
 
 ## What changes
 
@@ -68,6 +70,13 @@ changes who says yes, not what the fleet may do.
 
 `fleet allow off` puts `approvals.mode` back as it was and takes its own rules out again.
 Rules you wrote yourself are never changed.
+
+These are Hermes' own rules, so your Hermes must know them. Run `hermes update` before you
+turn the mode on for the first time.
+
+If `fleet allow off` cannot find the `hermes` command, it says so: plan topics and proposals
+wait for your yes again, but Hermes itself still runs commands without asking. The fleet
+remembers what to put back. Run `fleet allow off` again once `hermes` works.
 
 ## Is it safe?
 

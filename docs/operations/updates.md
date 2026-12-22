@@ -62,6 +62,10 @@ fleet gateway keep
 
 Then stop `fleet studio` with Ctrl+C and start it again, to get its new pages.
 
+If your Hermes is older than mid-December 2026, run `hermes update` first. `fleet gateway`
+reads an answer that Hermes gives since then, and allow everything mode relies on Hermes' own
+approval rules.
+
 What is new:
 
 - **Questions.** [Ask a VPS a question](questions.md) without it counting as a video:
@@ -71,8 +75,8 @@ What is new:
   its queue: `fleet sessions vps1 3`, and `fleet queue vps1` to see or give the order. Three is
   the most: a `sessions` above 3 in your inventory now counts as 3.
 - **Allow everything mode.** `fleet allow everything` makes Hermes stop asking you for a yes,
-  except for what cannot be undone. You type it yourself: Hermes does not turn it on. See
-  [Allow everything mode](allow-everything.md).
+  except for what cannot be undone. You type it yourself: the command is on Hermes' deny
+  list. See [Allow everything mode](allow-everything.md).
 - **The gateway stays up.** `fleet gateway` says whether the Hermes gateway runs and whether it
   comes back by itself. `fleet doctor` checks it too.
 - **The lab's conversation with Hermes** shows more and goes further:
