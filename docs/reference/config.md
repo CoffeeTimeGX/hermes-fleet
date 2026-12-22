@@ -178,7 +178,7 @@ which sets `model.provider` and `model.default`.
 | `terminal.timeout` | at least 900 | Some fleet commands, such as a bootstrap, take minutes. |
 | `skills.external_dirs` | adds `home/hermes/skills` | Hermes finds the `fleet-ops` and `fleet-provision` skills. |
 | `skills.auto_load` | adds `fleet-ops` | The everyday skill is always at hand. |
-| `approvals.deny` | adds four patterns | Hermes may never run `fleet exec all ... rm -rf`, nor read the secrets folder or a Hermes `.env`, the director's own included. |
+| `approvals.deny` | adds six patterns | Hermes may never run `fleet exec all ... rm -rf`, nor read the secrets folder or a Hermes `.env`, the director's own included, nor turn on [allow everything mode](../operations/allow-everything.md) itself. |
 
 It also copies `home/hermes/SOUL.md` into the director's folder (keeping a backup of a
 different one) and writes the four scheduled-check scripts into its `scripts/` folder.

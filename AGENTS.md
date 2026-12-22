@@ -86,6 +86,13 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   Its searches stay within `niche_searches` a day, counted before each call: Google's 100
   searches a day are shared with the trend looker. Hermes only adds niches (`--by hermes`,
   12 at most) and never changes the owner's; nothing from the scout queues a video.
+- Allow everything mode (`fleet allow everything`) is the owner's standing yes: Hermes'
+  `approvals.mode` goes to `off`, plan topics are approved as they are added, and Hermes'
+  proposals are made at once. Only the owner turns it on (`ALLOW_GUARD` keeps Hermes from
+  running the command), and `fleet allow off` puts back only what it changed. It never
+  covers what cannot be undone: deleting a video, wiping or rebuilding a VPS (`ALLOW_ASK`,
+  `ALLOW_DENY`), posting, a proposal that removes something or changes a standing order.
+  A new approval path must check `allow_on` and keep those out.
 - One Claude account per VPS, used openly. Do not add anything that hides the link
   between accounts or switches accounts to get around usage limits.
 - Bump `VERSION` in `home/bin/fleet` and `WORKER_VERSION` in `vps/worker/fleet-worker`

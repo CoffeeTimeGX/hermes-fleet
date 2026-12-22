@@ -4,6 +4,9 @@ Every Sunday, Hermes plans next week's videos and sends you the list on Telegram
 answer with the ones you want. Each approved topic is queued on its channel's VPS on its
 day. Nothing is made without your yes.
 
+With [allow everything mode](allow-everything.md) on, each topic is approved as Hermes adds
+it: you still get the list, and you can take a topic back with "reject 4".
+
 ## How a week goes
 
 1. **Sunday at 10:00**, Hermes looks for next week's open slots, gives each one a new

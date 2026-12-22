@@ -47,6 +47,9 @@ Everyday
                                            the box office: how each channel's own videos do on
                                            YouTube, TikTok and Instagram, and what works there
   fleet pause|resume TARGETS               stop or restart taking new jobs
+  fleet allow [everything|off]             allow everything mode: Hermes stops asking, and plan topics
+                                           and its proposals count as approved; deleting a video and
+                                           wiping or rebuilding a VPS still need your yes each time
   fleet schedule [show|set|open|close] [TARGETS] [24/7] [--hours 08:00-23:00] [--days mon-fri]
            [--off DAYS] [--cycle 3h/1h] [--gap 45m] [--random 4/day] [--cap 3] [--for 2h]
                                            when each VPS may start jobs; it trumps everything
@@ -2524,7 +2527,7 @@ def plan_slots(cfg: Config, a) -> int:
 
 
 def plan_add_items(cfg: Config, new: list) -> int:
-    added, skipped = [], []
+    added, skipped, allowed = [], [], allow_on(cfg)
     with plan_locked(cfg):
         plan = load_plan(cfg)
         for it in new:
@@ -2534,15 +2537,20 @@ def plan_add_items(cfg: Config, new: list) -> int:
                 skipped.append((it, dup))
                 continue
             it.update(id=plan["next_id"], status="draft", created_at=now_iso())
+            if allowed:
+                it.update(status="approved", approved_at=now_iso(), approved_by=ALLOW_BY)
             plan["next_id"] += 1
             plan["items"].append(it)
             added.append(it)
         save_plan(cfg, plan)
     for it in added:
-        print(f"added {plan_line(it)} [draft]")
+        print(f"added {plan_line(it)} [{it['status']}]")
     for it, dup in skipped:
         print(f"skipped {it['channel']} {it['day']} {it['time']}: already planned as #{dup['id']} \"{dup.get('title')}\"")
-    if added:
+    if added and allowed:
+        print(f"\n{len(added)} topic(s) approved by {ALLOW_BY}. Each one is queued on its channel's VPS at its time. "
+              f"Take one back with: fleet plan reject {compact_ids(added)}")
+    elif added:
         print(f"\n{len(added)} topic(s) wait for the owner's yes: fleet plan approve {compact_ids(added)}")
     return 0
 
@@ -3777,6 +3785,9 @@ def cmd_lab(cfg: Config, a) -> int:
                                    "why": lab_text(a.why or "", "--why", 600, one_line=True), "status": "waiting"})
             lab_note(d, f"{a.by or 'Hermes'} proposed {n}: {line}", a.by or "Hermes")
             save_lab(cfg, d)
+        if allow_on(cfg) and allow_covers(ch):
+            print(lab_decide(cfg, n, True, ALLOW_BY))
+            return 0
         print(f"proposal {n} waits for the owner: {line}. They answer in the lab, or with "
               f"fleet lab approve {n} / fleet lab reject {n}")
         return 0
@@ -4457,6 +4468,9 @@ def cmd_relay(cfg: Config, a) -> int:
                                    "why": ch["why"], "status": "waiting"})
             lab_note(d, f"{a.by or 'Hermes'} proposed {n}: {line}", a.by or "Hermes")
             save_lab(cfg, d)
+        if allow_on(cfg) and allow_covers(ch):
+            print(lab_decide(cfg, n, True, ALLOW_BY))
+            return 0
         print(f"proposal {n} waits for the owner: {line}. They answer in the lab, or with "
               f"fleet lab approve {n} / fleet lab reject {n}")
         return 0
@@ -8509,7 +8523,7 @@ def apply_hermes_settings(exe: str, repo: str) -> list:
         ("skills.external_dirs", [skills_dir], "union"),
         ("skills.auto_load", ["fleet-ops"], "union"),
         ("approvals.deny", ["fleet exec all*rm -rf*", "*.config?fleet?secrets*", "*hermes?.env*",
-                            f"*{HERMES_PROFILE}?.env*"], "union"),
+                            f"*{HERMES_PROFILE}?.env*", *ALLOW_GUARD], "union"),
     ]
     report = []
     for key, value, mode in wanted:
@@ -8536,6 +8550,138 @@ def apply_hermes_settings(exe: str, repo: str) -> list:
             continue
         report.append(f"  + {key} = {json.dumps(new)}" + (f"   (was {json.dumps(cur)})" if cur not in (None, "") else ""))
     return report
+
+
+# ---- allow everything mode
+# The owner's standing yes, for when they do not want to be asked: Hermes stops asking before a
+# risky command (its approvals.mode goes to off), a week plan topic is approved as it is added, and
+# a proposal from Hermes is made at once. What cannot be undone stays out of it, whatever the mode:
+# deleting a video is still the owner's word for that video, the Hostinger calls that rebuild, restore
+# or delete a VPS still ask on a card (ALLOW_ASK: Hermes asks for these even with approvals off), and
+# a command that wipes a VPS's disk is one Hermes can never run (ALLOW_DENY). Only the owner turns
+# the mode on: ALLOW_GUARD, set by fleet init, keeps Hermes from running the command.
+ALLOW_ASK = ("mcp__hostinger*recreate*", "mcp__hostinger*restore*", "mcp__hostinger*delete*", "mcp__hostinger*purchase*",
+             "mcp__hostinger*password*", "mcp__hostinger*stop*", "mcp__hostinger*setup*")
+ALLOW_DENY = ("*fleet*exec*rm -r*", "*fleet*exec*rm -fr*", "*fleet*exec*mkfs*", "*fleet*exec*wipefs*", "*fleet*exec*of=/dev/*",
+              "*fleet*exec*shred *", "*fleet*exec*userdel*", "*fleet*videos*bin*--empty*")
+ALLOW_GUARD = ("*fleet*allow everything*", "*fleet*allow on*")
+ALLOW_BY = "allow everything mode"
+ALLOW_KEEPS = ("Deleting a video (fleet videos delete, free, bin --empty): Hermes asks you for that video first.",
+               "Rebuilding, restoring, stopping or deleting a VPS at Hostinger: a card asks you each time.",
+               "A command that wipes files on a VPS, or empties the bin: Hermes cannot run one. That stays with you.",
+               "Posting a video, and taking a proposal that removes something or changes a standing order.")
+
+
+def allow_file(cfg: Config) -> Path:
+    return cfg.path.parent / "allow.json"
+
+
+def load_allow(cfg: Config) -> dict:
+    d = read_json(allow_file(cfg), {})
+    return d if isinstance(d, dict) else {}
+
+
+def allow_on(cfg: Config) -> bool:
+    """Whether allow everything mode is on. A file that cannot be read means off: then the fleet asks."""
+    try:
+        return load_allow(cfg).get("on") is True
+    except (OSError, ValueError, FleetError):
+        return False
+
+
+def allow_covers(change: dict) -> bool:
+    """Whether the mode answers this proposal for the owner. One that removes something, or touches a
+    standing order the fleet ships (glasses), still waits for them."""
+    name = str((change or {}).get("name") or "").strip().lower()
+    return (change or {}).get("op") != "remove" and name not in HOUSE_RULES
+
+
+def hermes_set(exe: str, key: str, value) -> None:
+    literal = json.dumps(value) if isinstance(value, (list, dict)) else str(value)
+    r = hermes_cmd(exe, "config", "set", key, literal)
+    if r.returncode != 0:
+        raise FleetError(f"Hermes did not take {key}: {text(r.stderr)[-200:] or text(r.stdout)[-200:]}")
+    if hermes_get(exe, key) != value:
+        raise FleetError(f"Hermes did not keep {key} as it was set")
+
+
+def allow_hermes(exe: str, on: bool, was: dict) -> dict:
+    """Turn Hermes' side on or off, through its own config command. Returns what to remember so that off
+    puts back only what on changed. On sets the rules that still ask or refuse first, and the mode last:
+    if a rule cannot be stored, Hermes keeps asking as before."""
+    tools, deny = hermes_get(exe, "approvals.tools"), hermes_get(exe, "approvals.deny")
+    tools, deny = (tools if isinstance(tools, dict) else {}), (deny if isinstance(deny, list) else [])
+    if on:
+        ask = [k for k in ALLOW_ASK if tools.get(k) not in ("ask", "deny")]
+        refuse = [k for k in ALLOW_DENY if k not in deny]
+        guard = [k for k in ALLOW_GUARD if k not in deny]  # stays after off: fleet init sets it too
+        before = hermes_get(exe, "approvals.mode")
+        if ask:
+            hermes_set(exe, "approvals.tools", dict(tools, **{k: "ask" for k in ask}))
+        if refuse or guard:
+            hermes_set(exe, "approvals.deny", deny + guard + refuse)
+        if before != "off":
+            hermes_set(exe, "approvals.mode", "off")
+        return {"mode_before": before if before in ("manual", "smart") else "manual", "ask": ask, "deny": refuse}
+    if hermes_get(exe, "approvals.mode") == "off":
+        back = was.get("mode_before")
+        hermes_set(exe, "approvals.mode", back if back in ("manual", "smart") else "manual")
+    ours = [k for k in was.get("ask") or [] if tools.get(k) == "ask"]
+    if ours:
+        hermes_set(exe, "approvals.tools", {k: v for k, v in tools.items() if k not in ours})
+    left = [k for k in deny if k not in (was.get("deny") or [])]
+    if left != deny:
+        hermes_set(exe, "approvals.deny", left)
+    return {}
+
+
+def cmd_allow(cfg: Config, a) -> int:
+    act = {"on": "everything", "show": "status"}.get(a.action, a.action)
+    state = load_allow(cfg)
+    if act == "status":
+        if a.json:
+            print(json.dumps({"on": state.get("on") is True, "since": state.get("since", "")}))
+            return 0
+        if state.get("on") is True:
+            print(f"Allow everything mode is ON (since {state.get('since', '?')}). Hermes does not ask before a command, "
+                  "a week plan topic is approved as it is added, and Hermes' proposals are made at once.")
+            print("Still yours, each time:\n" + "\n".join(f"  - {k}" for k in ALLOW_KEEPS))
+            print("Turn it off: fleet allow off")
+        else:
+            print("Allow everything mode is off: Hermes asks before a risky command, and you approve plan topics "
+                  "and proposals.\nTurn it on: fleet allow everything")
+        return 0
+    on = act == "everything"
+    if on == (state.get("on") is True) and not (on and a.again):
+        print(f"Allow everything mode is already {'on' if on else 'off'}.")
+        return 0
+    exe = find_hermes()
+    kept = {k: state[k] for k in ("mode_before", "ask", "deny") if k in state}
+    if exe:
+        new = allow_hermes(exe, on, kept)
+        if on and kept:  # on again (--again, after a Hermes update): keep what the first time changed
+            new = {"mode_before": kept.get("mode_before", new["mode_before"]),
+                   "ask": sorted(set(kept.get("ask") or []) | set(new["ask"])),
+                   "deny": sorted(set(kept.get("deny") or []) | set(new["deny"]))}
+    else:
+        new = kept if on else {}
+    state = dict(new, on=True, since=state.get("since") or now_iso()) if on else {"on": False, "ended": now_iso()}
+    write_file(allow_file(cfg), json.dumps(state, indent=2) + "\n")
+    if not on:
+        print("Allow everything mode is off. Hermes asks before a risky command again"
+              + (f" (its approvals are back to {kept.get('mode_before', 'manual')})" if exe else "")
+              + ", and plan topics and proposals wait for your yes.")
+        return 0
+    print("Allow everything mode is ON.")
+    print("  - Hermes runs its commands without asking, on Telegram, in its terminal and in the lab."
+          if exe else "  - Hermes is not installed here yet. After you install it, run: fleet allow everything --again")
+    print("  - A week plan topic is approved as it is added.\n  - A proposal from Hermes (a lab change, a relay) is made at once.")
+    waiting = [i for i in load_plan(cfg)["items"] if i.get("status") == "draft"]
+    if waiting:
+        print(f"  - {len(waiting)} topic(s) were already waiting. Say yes to them with: fleet plan approve all")
+    print("Still yours, each time:\n" + "\n".join(f"  - {k}" for k in ALLOW_KEEPS))
+    print("Turn it off: fleet allow off")
+    return 0
 
 
 def cmd_shim(py: str, cli: str, profile: str) -> str:
@@ -11743,6 +11889,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--quiet", action="store_true", help="run: print nothing when nothing is due")
     s.add_argument("--dry-run", action="store_true", help="run: print the jobs, queue nothing")
     s.add_argument("--json", action="store_true")
+    s = sp.add_parser("allow", help="allow everything mode: Hermes stops asking; deleting a video or wiping a VPS still asks")
+    s.add_argument("action", nargs="?", default="status", choices=["status", "show", "everything", "on", "off"])
+    s.add_argument("--again", action="store_true", help="everything: set Hermes' side again (after Hermes was installed or reset)")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("ideas", help="the ideas list: notes and features to build later, best first")
     s.add_argument("action", nargs="?", default="list", choices=["list", "add", "edit", "move", "remove"])
     s.add_argument("args", nargs="*", metavar="TITLE|NUMBER", help="add: the title; edit, move, remove: idea numbers")
@@ -11918,7 +12068,7 @@ COMMANDS = {
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "fix": cmd_fix, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
-    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio, "sounds": cmd_sounds,
+    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "allow": cmd_allow, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio, "sounds": cmd_sounds,
     "exec": cmd_exec,
     "sync": cmd_sync, "restart": cmd_restart, "reboot": cmd_reboot, "bootstrap": cmd_bootstrap,
     "lockdown": cmd_lockdown, "provider": cmd_provider, "skills": cmd_skills, "secrets": cmd_secrets, "ssh-config": cmd_ssh_config,

@@ -145,6 +145,12 @@ its own `.env`. Telegram reaches Hermes only from the user ids in
 `TELEGRAM_ALLOWED_USERS`. These are guardrails, not a sandbox, so keep the bot to
 yourself.
 
+**Allow everything mode** (`fleet allow everything`) takes away the approvals: Hermes runs
+its commands without asking, and plan topics and its proposals count as approved. What
+cannot be undone stays with you. See
+[Allow everything mode](../operations/allow-everything.md) for what it changes and what
+it never covers. Hermes cannot turn it on: only you can, at your own keyboard.
+
 ## The lab
 
 The [lab](../operations/lab.md) changes the lab's file on your PC, and Hermes' own skills
