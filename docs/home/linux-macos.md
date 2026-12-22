@@ -111,14 +111,14 @@ The short version (details on the [Telegram page](telegram.md)):
 2. Send a message to **@userinfobot** to get your numeric user id.
 3. Run `hermes -p director gateway setup`, choose Telegram, and paste the token and your
    user id.
-4. Keep Hermes' gateway running in the background, start it now, and check it. One
-   gateway serves every profile, so these commands have no `-p director`:
+4. Keep Hermes' gateway running in the background, and start it now:
 
     ```bash
-    hermes gateway install
-    hermes gateway start
-    hermes gateway status
+    fleet gateway keep
     ```
+
+    It installs the gateway as a background service of your user and starts it. See
+    [Keep it running](always-on.md#keep-the-gateway-running).
 
     On Linux, if the computer runs without anyone logged in, also run
     `sudo loginctl enable-linger $USER` so background services keep running after you

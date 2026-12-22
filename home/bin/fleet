@@ -57,6 +57,8 @@ Setup and maintenance
   fleet init [--no-hermes]                 set up this home machine (installers call it)
   fleet hermes-cron [--deliver telegram]   create the scheduled Hermes jobs
   fleet doctor                             check this home machine
+  fleet gateway [keep|off]                 is the Hermes gateway running, and does it come back by
+                                           itself; "keep" installs it, starts it and watches it
   fleet list | ping [TARGETS] | ssh-config
   fleet bootstrap NODE [--public]          first-time VPS setup (runs as root)
   fleet lockdown NODE [--undo]             close (or reopen) public SSH
@@ -107,7 +109,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -8718,8 +8720,383 @@ def cmd_hermes_cron(cfg: Config, a) -> int:
         print(f"{'+' if r.returncode == 0 else '!!'} {name}" + ("" if r.returncode == 0 else f": {text(r.stderr)[-300:]}"))
         rc = rc or r.returncode
     print(f"These jobs belong to the '{HERMES_PROFILE}' profile (hermes -p {HERMES_PROFILE} cron list). They run inside\n"
-          "the Hermes gateway: keep it running (hermes gateway status). Their times are in the profile's timezone.")
+          "the Hermes gateway: keep it running (fleet gateway keep). Their times are in the profile's timezone.")
+    if not gateway_ok(gateway_look(exe)):
+        print("!! The Hermes gateway is not running, or nothing brings it back after a restart of this PC:\n"
+              "   none of these jobs runs until it does. Fix it with: fleet gateway keep")
     return rc
+
+
+# --------------------------------------------------------------------------- the Hermes gateway
+#
+# The scheduled checks, Telegram and the lab's chat all live in one Hermes gateway on this PC. Hermes
+# keeps it alive only once it is installed (`hermes gateway install`): started any other way (by its
+# desktop app, or by the first chat that needs it) it ends with the next restart of the PC, or after
+# ten idle minutes, and nothing brings it back. `fleet gateway keep` installs it, and on Windows adds a
+# watch: a scheduled task that looks every ten minutes and starts a gateway that is gone. Linux and
+# macOS need no watch, since systemd and launchd restart Hermes' service themselves.
+
+GATEWAY_FRESH_SECONDS = 300   # a running gateway writes gateway_state.json about once a minute
+GATEWAY_WAKE_SECONDS = 90     # how long the watch waits for a sign of life before it starts a gateway
+GATEWAY_WATCH_MINUTES = 10
+GATEWAY_WATCH_TASK = "Fleet_Gateway_Watch"
+GATEWAY_WATCH_LOG_LINES = 200
+GATEWAY_DISK_LOW = 1024 ** 3  # under 1 GB free, Hermes can no longer write its state
+NO_WINDOW = 0x08000000        # CREATE_NO_WINDOW: the watch must not flash a console every ten minutes
+
+
+def gateway_watch_log() -> Path:
+    return STATE_DIR / "gateway-watch.log"
+
+
+def iso_time(value):
+    """An ISO time (or a number of seconds) as seconds since 1970, or None."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    if not isinstance(value, str) or not value.strip():
+        return None
+    raw = value.strip()
+    if raw[-1] in "Zz":   # Python 3.9 does not read the Z
+        raw = raw[:-1] + "+00:00"
+    try:
+        t = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def gateway_beat(now=None):
+    """(state, seconds since the gateway last wrote its state), from Hermes' gateway_state.json.
+    (None, None) when there is no such file: Hermes never ran a gateway here, or is too old."""
+    try:
+        doc = json.loads((hermes_home() / "gateway_state.json").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return None, None
+    at = iso_time(doc.get("updated_at")) if isinstance(doc, dict) else None
+    if at is None:
+        return None, None
+    return str(doc.get("gateway_state") or ""), max(0.0, (time.time() if now is None else now) - at)
+
+
+def gateway_running(now=None):
+    """True, False, or None when Hermes left nothing to tell by."""
+    state, age = gateway_beat(now)
+    if age is None:
+        return None
+    return age <= GATEWAY_FRESH_SECONDS and state not in ("stopped", "startup_failed")
+
+
+def gateway_cmd(exe: str, *args: str, timeout: int = 120, env=None):
+    """A `hermes gateway ...` command, without -p: one gateway, Hermes' own, serves every profile.
+    None when it did not come back in time."""
+    kw = {"creationflags": NO_WINDOW} if IS_WINDOWS else {}
+    try:
+        return subprocess.run([exe, "gateway", *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout,
+                              env=dict(os.environ, HERMES_NONINTERACTIVE="1", PYTHONIOENCODING="utf-8", **(env or {})), **kw)
+    except subprocess.TimeoutExpired:
+        return None
+    except OSError as e:
+        return subprocess.CompletedProcess([exe], 127, b"", str(e).encode())
+
+
+def gateway_json(r):
+    """The JSON object on the last line that a Hermes command printed, or None."""
+    for line in reversed(text(r.stdout).splitlines() if r is not None else []):
+        if line.strip():
+            try:
+                doc = json.loads(line)
+            except ValueError:
+                return None
+            return doc if isinstance(doc, dict) else None
+    return None
+
+
+def gateway_service(exe: str):
+    """What Hermes says about its login service: {"installed": bool, "enabled": bool, "backend": ...},
+    or None when this Hermes cannot say (an older one, or the question failed)."""
+    r = gateway_cmd(exe, "service-status", "--json", timeout=60)
+    doc = gateway_json(r) if r is not None and r.returncode == 0 else None
+    return doc if doc and "installed" in doc else None
+
+
+def gateway_start(exe: str, timeout: int = 120):
+    """Start the gateway when none runs: (it runs now, a word on what happened). `gateway ensure` starts
+    the installed service or, without one, a gateway that stays; it never replaces a running one, and it
+    leaves a gateway alone that `hermes update` has paused."""
+    r = gateway_cmd(exe, "ensure", "--no-replace", "--timeout", str(timeout), timeout=timeout + 30)
+    if r is None:
+        return False, "Hermes did not answer in time"
+    doc = gateway_json(r)
+    if doc and "state" in doc:
+        if r.returncode == 0:
+            return True, "started"
+        if doc.get("state") == "draining" or r.returncode == 6:
+            return False, "Hermes is updating or stopping it: left alone"
+        return False, f"{doc.get('state')}: {doc.get('detail') or doc.get('reason_code') or 'no reason given'}"[:300]
+    r = gateway_cmd(exe, "start", timeout=timeout)   # a Hermes from before `gateway ensure`
+    if r is None:
+        return False, "Hermes did not answer in time"
+    for _ in range(20 if r.returncode == 0 else 0):
+        if gateway_running():
+            return True, "started"
+        time.sleep(3)
+    return False, (text(r.stderr) or text(r.stdout) or f"exit {r.returncode}")[-300:]
+
+
+def gateway_past(limit: int = 6) -> list:
+    """The gateway's last stops that nothing announced, newest last, from Hermes' own diary
+    (logs/gateway-exit-diag.log): [{"stopped": seconds, "back": seconds}]. A PC that was shut down
+    or restarted, or a gateway that was killed, leaves exactly this trace."""
+    out = []
+    try:
+        with open(hermes_home() / "logs" / "gateway-exit-diag.log", encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()[-400:]
+    except OSError:
+        return out
+    for line in lines:
+        try:
+            doc = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(doc, dict) and doc.get("tag") == "gateway.previous_unclean_exit":
+            stopped, back = iso_time(doc.get("last_heartbeat_at")), iso_time(doc.get("ts"))
+            if stopped and back and back >= stopped:
+                out.append({"stopped": stopped, "back": back})
+    return out[-limit:]
+
+
+def ago(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    for size, word in ((86400, "day"), (3600, "hour"), (60, "minute")):
+        if seconds >= size:
+            n = seconds // size
+            return f"{n} {word}{'' if n == 1 else 's'}"
+    return f"{seconds} second{'' if seconds == 1 else 's'}"
+
+
+def gateway_watch_xml(py: str, cli: str, user: str = "") -> str:
+    """The watch as a Windows scheduled task: every ten minutes while you are logged in, on battery
+    too, and at once after the PC wakes or was off. No log-on trigger and no highest rights, so it
+    needs no administrator."""
+    def x(s):
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+    who = f"\n      <UserId>{x(user)}</UserId>" if user else ""
+    return f"""<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Hermes Fleet: starts the Hermes gateway again when it is not running (fleet gateway)</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT{GATEWAY_WATCH_MINUTES}M</Interval>
+        <StopAtDurationEnd>false</StopAtDurationEnd>
+      </Repetition>
+      <StartBoundary>2025-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">{who}
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>false</WakeToRun>
+    <ExecutionTimeLimit>PT{GATEWAY_WATCH_MINUTES - 1}M</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>{x(py)}</Command>
+      <Arguments>"{x(cli)}" gateway watch</Arguments>
+    </Exec>
+  </Actions>
+</Task>
+"""
+
+
+def schtasks(*args: str):
+    """(exit code, what it said). schtasks answers in the PC's own code page."""
+    try:
+        r = subprocess.run(["schtasks", *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=60, creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, str(e)
+    raw = r.stderr or r.stdout or b""
+    for enc in ("utf-8", "oem", "mbcs"):
+        try:
+            return r.returncode, raw.decode(enc).strip()
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return r.returncode, raw.decode("utf-8", "replace").strip()
+
+
+def gateway_watch_on():
+    """Is the watch there? None where there is none to have (Linux, macOS)."""
+    if not IS_WINDOWS:
+        return None
+    return schtasks("/Query", "/TN", GATEWAY_WATCH_TASK)[0] == 0
+
+
+def gateway_watch_install():
+    """(done, a word). The task runs the fleet with pythonw.exe, which has no window."""
+    py = Path(sys.executable)
+    if py.name.lower() == "python.exe" and py.with_name("pythonw.exe").exists():
+        py = py.with_name("pythonw.exe")
+    cli = REPO_ROOT / "home" / "bin" / "fleet"
+    user, dom = os.environ.get("USERNAME", ""), os.environ.get("USERDOMAIN", "")
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    xml = STATE_DIR / "gateway-watch.xml"
+    with open(xml, "w", encoding="utf-16", newline="\r\n") as fh:
+        fh.write(gateway_watch_xml(str(py), str(cli), f"{dom}\\{user}" if dom and user else user))
+    rc, said = schtasks("/Create", "/TN", GATEWAY_WATCH_TASK, "/XML", str(xml), "/F")
+    if rc != 0:  # a PC that refuses a task from a file may still take a plain one
+        rc2, said2 = schtasks("/Create", "/TN", GATEWAY_WATCH_TASK, "/SC", "MINUTE", "/MO", str(GATEWAY_WATCH_MINUTES),
+                              "/TR", f'"{py}" "{cli}" gateway watch', "/F")
+        if rc2 != 0:
+            return False, (said or said2)[-300:]
+    return True, GATEWAY_WATCH_TASK
+
+
+def gateway_watch_note(line: str) -> None:
+    """One line in the watch's diary, which keeps its newest lines."""
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        log = gateway_watch_log()
+        old = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        write_file(log, "\n".join((old + [f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}"])[-GATEWAY_WATCH_LOG_LINES:]) + "\n")
+    except OSError:
+        pass
+
+
+def gateway_watch_once() -> int:
+    """What the watch does every ten minutes: nothing while the gateway shows life, else start it."""
+    _, age = gateway_beat()
+    # A PC that just woke up holds a gateway that is alive with an old sign of life: give it time to
+    # write a new one before calling it gone.
+    for _ in range(GATEWAY_WAKE_SECONDS // 15 + 1):
+        if gateway_running():
+            return 0
+        if age is None or GATEWAY_WAKE_SECONDS < 15:
+            break
+        time.sleep(15)
+    exe = find_hermes()
+    if not exe:
+        gateway_watch_note("the gateway is not running, and the hermes command was not found")
+        return 1
+    ok, word = gateway_start(exe)
+    seen = f" (its last sign of life was {ago(age)} ago)" if age is not None else ""
+    gateway_watch_note(f"the gateway was not running{seen}: " + ("started it again" if ok else f"could not start it ({word})"))
+    return 0 if ok else 1
+
+
+def gateway_look(exe) -> dict:
+    state, age = gateway_beat()
+    running = gateway_running()
+    service = gateway_service(exe) if exe else None
+    try:
+        free = shutil.disk_usage(hermes_home() if hermes_home().exists() else HOME).free
+    except OSError:
+        free = None
+    restarts = []
+    try:
+        restarts = [ln for ln in gateway_watch_log().read_text(encoding="utf-8").splitlines() if "started it again" in ln]
+    except OSError:
+        pass
+    return {"hermes": exe, "running": running, "state": state, "last_life_seconds": None if age is None else int(age),
+            "installed": None if service is None else bool(service.get("installed")),
+            "starts_at_login": None if service is None else bool(service.get("enabled")),
+            "service": (service or {}).get("backend"), "watch": gateway_watch_on(), "disk_free": free,
+            "past_stops": gateway_past(), "watch_restarts": restarts[-5:]}
+
+
+def gateway_ok(look: dict) -> bool:
+    """Running, and something will bring it back: Hermes' service, and on Windows the watch too."""
+    return bool(look["running"] and look["starts_at_login"] is not False and look["watch"] is not False)
+
+
+def gateway_report(look: dict) -> list:
+    yes_no = {True: "yes", False: "NO", None: "cannot tell"}
+    life = " (no gateway has run here yet)" if look["last_life_seconds"] is None else f" (last sign of life {ago(look['last_life_seconds'])} ago)"
+    lines = ["Hermes gateway (it runs the scheduled checks, Telegram and the lab's chat)",
+             f"  running now:                  {'yes' if look['running'] else 'NO'}{life}",
+             f"  starts when you log in:       {yes_no[look['starts_at_login']]}"
+             + (f" ({look['service']})" if look["starts_at_login"] and look["service"] else "")]
+    if look["watch"] is not None:
+        lines.append(f"  watched every {GATEWAY_WATCH_MINUTES} minutes:      {yes_no[look['watch']]}")
+    if look["disk_free"] is not None and look["disk_free"] < GATEWAY_DISK_LOW:
+        lines.append(f"  !! only {look['disk_free'] // (1024 * 1024)} MB free on the disk: Hermes cannot write its state on a full disk. Make room.")
+    if look["past_stops"]:
+        lines.append("  Stops that nothing announced (the PC was shut down or restarted, or the gateway was killed):")
+        for s in look["past_stops"]:
+            lines.append(f"    {time.strftime('%Y-%m-%d %H:%M', time.localtime(s['stopped']))}, then off for {ago(s['back'] - s['stopped'])}")
+    if look["watch_restarts"]:
+        lines.append("  The watch started it again:")
+        lines += [f"    {ln}" for ln in look["watch_restarts"]]
+    if not look["hermes"]:
+        lines.append("-> The hermes command was not found. Install Hermes first (docs/home).")
+    elif not gateway_ok(look):
+        lines.append("-> Fix it with: fleet gateway keep")
+    return lines
+
+
+def cmd_gateway(cfg_path: Path, a) -> int:
+    if a.action == "watch":
+        return gateway_watch_once()
+    exe = find_hermes()
+    if a.action == "off":
+        if not IS_WINDOWS:
+            print("There is no watch on this system: systemd or launchd restart the gateway themselves.\n"
+                  "To stop the gateway for good: hermes gateway uninstall")
+            return 0
+        if gateway_watch_on():
+            rc, said = schtasks("/Delete", "/TN", GATEWAY_WATCH_TASK, "/F")
+            if rc != 0:
+                raise FleetError(f"could not remove the watch: {said[-300:]}")
+        print("The watch is off: nothing starts the gateway again when it stops.\n"
+              "Hermes still starts it when you log in. To stop that too: hermes gateway uninstall\n"
+              "Turn the watch back on with: fleet gateway keep")
+        return 0
+    if a.action == "keep":
+        if not exe:
+            raise FleetError("hermes not found: install Hermes first, then run `fleet gateway keep` again")
+        service = gateway_service(exe)
+        if service is None or not service.get("installed") or not service.get("enabled"):
+            print("==> Installing the gateway so that it starts when you log in (hermes gateway install)")
+            choices = {"HERMES_GATEWAY_INSTALL_START_NOW": "1", "HERMES_GATEWAY_INSTALL_START_ON_LOGIN": "1"}
+            r = gateway_cmd(exe, "install", "--start-now", "--start-on-login", timeout=300, env=choices)
+            if r is not None and r.returncode == 2:   # an older Hermes without these options
+                r = gateway_cmd(exe, "install", timeout=300, env=choices)
+            said = "Hermes did not answer in time" if r is None else (text(r.stdout) or text(r.stderr))
+            print("\n".join(f"  {ln}" for ln in said.splitlines()[-8:]))
+            if r is None or r.returncode != 0:
+                print("  !! Hermes could not install it. Run `hermes gateway install` yourself to see why.")
+        if not gateway_running():
+            print("==> Starting the gateway")
+            ok, word = gateway_start(exe)
+            print(f"  {'+ ' + word if ok else '!! ' + word}")
+        if IS_WINDOWS:
+            print(f"==> The watch: every {GATEWAY_WATCH_MINUTES} minutes, start the gateway again if it is gone")
+            ok, word = gateway_watch_install()
+            print(f"  + scheduled task {word}" if ok else f"  !! Windows refused the task: {word}")
+        print()
+    look = gateway_look(exe)
+    if getattr(a, "json", False):
+        print(json.dumps(dict(look, ok=gateway_ok(look))))
+    else:
+        print("\n".join(gateway_report(look)))
+    return 0 if gateway_ok(look) else 1
 
 
 def cmd_doctor(cfg_path: Path, a) -> int:
@@ -8795,6 +9172,12 @@ def cmd_doctor(cfg_path: Path, a) -> int:
         model = hermes_model(exe)
         check(f"the director's model: {model or 'not chosen yet'}", bool(model),
               f"run `hermes -p {HERMES_PROFILE} model` to pick a provider and model", warn=True)
+    if exe:
+        look = gateway_look(exe)
+        check("the Hermes gateway is running (scheduled checks, Telegram and the lab's chat need it)", bool(look["running"]),
+              "run `fleet gateway keep`", warn=True)
+        check("the Hermes gateway comes back by itself after it stops or this PC restarts",
+              look["starts_at_login"] is not False and look["watch"] is not False, "run `fleet gateway keep`", warn=True)
     print("\nAll required checks passed." if not fails else f"\n{fails} required check(s) failed.")
     return 1 if fails else 0
 
@@ -10956,6 +11339,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("hermes-cron", help="create the scheduled Hermes jobs")
     s.add_argument("--deliver", default="telegram", help="where reports go (default: telegram)")
     sp.add_parser("doctor", help="check this home machine")
+    s = sp.add_parser("gateway", help="keep the Hermes gateway running", usage="fleet gateway [status|keep|off] [--json]")
+    s.add_argument("action", nargs="?", choices=["status", "keep", "off", "watch"], default="status",
+                   help="status (the default); keep: install it, start it and watch it; off: stop watching it")
+    s.add_argument("--json", action="store_true")
     return p
 
 
@@ -11074,6 +11461,8 @@ def main(argv=None) -> int:
             return cmd_doctor(a.config, a)
         if a.cmd == "init":
             return cmd_init(a.config, a)
+        if a.cmd == "gateway":
+            return cmd_gateway(a.config, a)
         return COMMANDS[a.cmd](load_config(a.config), a)
     except FleetError as e:
         print(f"fleet: {e}", file=sys.stderr)

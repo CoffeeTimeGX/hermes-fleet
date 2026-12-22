@@ -122,16 +122,16 @@ short version (details on the [Telegram page](telegram.md)):
     ```
 
 4. Keep Hermes' gateway running whenever you are logged in to Windows, and start it
-   now. One gateway serves every profile, so these commands have no `-p director`:
+   now:
 
     ```powershell
-    hermes gateway install
-    hermes gateway start
-    hermes gateway status
+    fleet gateway keep
     ```
 
-    `hermes gateway install` registers a scheduled task named `Hermes_Gateway` that starts
-    at logon (Windows asks for permission once).
+    It installs the gateway so that it starts when you log in, starts it now, and adds a
+    watch that starts it again within 10 minutes if it ever stops. Without this step the
+    gateway ends with the next restart of your PC and stays off. See
+    [Keep it running](always-on.md#keep-the-gateway-running).
 
 5. Open your bot in Telegram, send `/sethome` so scheduled reports arrive in this chat,
    then ask it *"fleet status"*.

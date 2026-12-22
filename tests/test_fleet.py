@@ -6274,6 +6274,215 @@ class ScheduleCliTest(TempDirTest):
         self.assertIn("OFF DUTY", out)
 
 
+# --------------------------------------------------------------------------- the Hermes gateway
+
+class GatewayTest(TempDirTest):
+    """fleet gateway: is Hermes' gateway running, does it come back by itself, and the watch."""
+
+    STUB = REPO / "tests" / "lib" / "hermes-stub.py"
+
+    def setUp(self):
+        super().setUp()
+        self.hh = self.tmp / "hermes"
+        (self.hh / "logs").mkdir(parents=True)
+        for p in (mock.patch.object(fleet, "hermes_home", lambda: self.hh),
+                  mock.patch.object(fleet, "STATE_DIR", self.tmp / "state"),
+                  mock.patch.object(fleet, "find_hermes", lambda: "hermes"),
+                  mock.patch.object(fleet, "GATEWAY_WAKE_SECONDS", 0),
+                  mock.patch.object(fleet, "gateway_cmd", self.stub)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.stub_env, self.calls = {}, []
+
+    def stub(self, exe, *args, timeout=120, env=None):
+        self.calls.append(args[0])
+        return subprocess.run([sys.executable, str(self.STUB), "gateway", *args], capture_output=True,
+                              env=dict(os.environ, HERMES_HOME=str(self.hh), **self.stub_env, **(env or {})))
+
+    def beat(self, seconds_ago, state="running", z=False):
+        at = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - seconds_ago)) + ("Z" if z else "+00:00")
+        (self.hh / "gateway_state.json").write_text(json.dumps({"gateway_state": state, "updated_at": at}), encoding="utf-8")
+
+    def run_gateway(self, action="status", **kw):
+        return quietly(fleet.cmd_gateway, self.tmp / "fleet.ini", argparse.Namespace(action=action, json=False, **kw))
+
+    def test_a_sign_of_life_says_whether_it_runs(self):
+        self.assertIsNone(fleet.gateway_running())          # Hermes never ran a gateway here
+        self.beat(20)
+        self.assertIs(fleet.gateway_running(), True)
+        self.beat(20, z=True)
+        self.assertIs(fleet.gateway_running(), True)
+        self.beat(20, state="stopped")                      # stopped on purpose a moment ago
+        self.assertIs(fleet.gateway_running(), False)
+        self.beat(6 * 86400)
+        self.assertIs(fleet.gateway_running(), False)
+        self.assertEqual(fleet.gateway_beat()[0], "running")
+        (self.hh / "gateway_state.json").write_text("{half", encoding="utf-8")
+        self.assertIsNone(fleet.gateway_running())
+
+    def test_the_stops_nobody_announced_come_from_hermes_diary(self):
+        lines = [{"ts": "2026-11-07T10:18:57+00:00", "tag": "gateway.start"},
+                 {"ts": "2026-11-18T21:03:04.7+00:00", "tag": "gateway.previous_unclean_exit",
+                  "last_heartbeat_at": "2026-11-09T16:19:46.9+00:00"},
+                 {"ts": "2026-11-25T17:49:24+00:00", "tag": "gateway.previous_unclean_exit",
+                  "last_heartbeat_at": "2026-11-24T14:40:51+00:00"}]
+        (self.hh / "logs" / "gateway-exit-diag.log").write_text(
+            "\n".join(json.dumps(x) for x in lines) + "\nnot json\n", encoding="utf-8")
+        past = fleet.gateway_past()
+        self.assertEqual(len(past), 2)
+        self.assertEqual(fleet.ago(past[0]["back"] - past[0]["stopped"]), "9 days")
+        self.assertEqual(fleet.ago(past[1]["back"] - past[1]["stopped"]), "1 day")
+        self.assertEqual((fleet.ago(59), fleet.ago(60), fleet.ago(7200)), ("59 seconds", "1 minute", "2 hours"))
+
+    def test_status_says_what_is_wrong_and_how_to_fix_it(self):
+        self.beat(6 * 86400)
+        rc, out, _ = self.run_gateway()
+        self.assertEqual(rc, 1)
+        self.assertRegex(out, r"running now: +NO \(last sign of life 6 days ago\)")
+        self.assertRegex(out, r"starts when you log in: +NO")
+        self.assertIn("Fix it with: fleet gateway keep", out)
+        self.assertEqual(self.calls, ["service-status"])    # status starts nothing
+
+    def test_keep_installs_it_and_starts_it(self):
+        rc, out, _ = self.run_gateway("keep")
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.calls[:3], ["service-status", "install", "service-status"])
+        self.assertTrue((self.hh / "gateway-service").is_dir())
+        self.assertRegex(out, r"running now: +yes")
+        self.assertRegex(out, r"starts when you log in: +yes \(stub\)")
+        self.assertNotIn("fleet gateway keep", out)
+        self.calls.clear()
+        rc, out, _ = self.run_gateway("keep")               # a second time changes nothing
+        self.assertEqual((rc, self.calls), (0, ["service-status", "service-status"]))
+
+    def test_keep_says_so_when_hermes_cannot_install_it(self):
+        self.stub_env = {"HERMES_STUB_NO_INSTALL": "1"}
+        rc, out, _ = self.run_gateway("keep")
+        self.assertEqual(rc, 1)
+        self.assertIn("Hermes could not install it", out)
+        self.assertRegex(out, r"running now: +yes")         # it runs all the same, started without a service
+        self.assertRegex(out, r"starts when you log in: +NO")
+
+    def test_on_windows_keep_adds_the_watch(self):
+        tasks = []
+
+        def schtasks(*args):
+            if args[0] == "/Query":
+                return (0 if tasks else 1), ""
+            tasks.append(args)
+            return 0, "SUCCESS"
+        with mock.patch.object(fleet, "IS_WINDOWS", True), mock.patch.object(fleet, "schtasks", schtasks):
+            rc, out, _ = self.run_gateway()
+            self.assertEqual(rc, 1)
+            self.assertRegex(out, r"watched every 10 minutes: +NO")
+            rc, out, _ = self.run_gateway("keep")
+            self.assertEqual(rc, 0, out)
+            self.assertIn("scheduled task Fleet_Gateway_Watch", out)
+            self.assertRegex(out, r"watched every 10 minutes: +yes")
+            self.assertEqual(tasks[0][:4], ("/Create", "/TN", "Fleet_Gateway_Watch", "/XML"))
+            xml = Path(tasks[0][4]).read_text(encoding="utf-16")
+            rc, out, _ = self.run_gateway("off")
+            self.assertEqual((rc, tasks[-1][0]), (0, "/Delete"))
+            self.assertIn("The watch is off", out)
+        import xml.etree.ElementTree as ET
+        ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+        root = ET.fromstring(xml.split("?>", 1)[1])
+        self.assertEqual(root.find(".//t:Repetition/t:Interval", ns).text, "PT10M")
+        self.assertEqual(root.find(".//t:StopIfGoingOnBatteries", ns).text, "false")
+        self.assertEqual(root.find(".//t:StartWhenAvailable", ns).text, "true")
+        self.assertIsNone(root.find(".//t:LogonTrigger", ns))           # that one needs an administrator
+        self.assertTrue(root.find(".//t:Exec/t:Arguments", ns).text.endswith('fleet" gateway watch'))
+
+    def test_the_watch_task_holds_any_user_name(self):
+        import xml.etree.ElementTree as ET
+        xml = fleet.gateway_watch_xml(r"C:\Users\R&D <Zoé>\python\pythonw.exe", r"C:\Users\R&D <Zoé>\hermes-fleet\home\bin\fleet", "PC\\Zoé")
+        root = ET.fromstring(xml.split("?>", 1)[1])
+        ns = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
+        self.assertEqual(root.find(".//t:Exec/t:Command", ns).text, r"C:\Users\R&D <Zoé>\python\pythonw.exe")
+        self.assertEqual(root.find(".//t:UserId", ns).text, "PC\\Zoé")
+
+    def test_the_watch_leaves_a_running_gateway_alone(self):
+        self.beat(30)
+        self.assertEqual(fleet.gateway_watch_once(), 0)
+        self.assertEqual(self.calls, [])
+        self.assertFalse(fleet.gateway_watch_log().exists())
+
+    def test_the_watch_starts_a_gateway_that_is_gone_and_notes_it(self):
+        self.beat(3 * 3600)
+        self.assertEqual(fleet.gateway_watch_once(), 0)
+        self.assertEqual(self.calls, ["ensure"])
+        self.assertIs(fleet.gateway_running(), True)
+        log = fleet.gateway_watch_log().read_text(encoding="utf-8")
+        self.assertRegex(log, r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d the gateway was not running \(its last sign of life was 3 hours ago\): started it again\n$")
+        rc, out, _ = self.run_gateway()
+        self.assertIn("The watch started it again:", out)
+
+    def test_the_watch_notes_a_gateway_it_cannot_start(self):
+        self.beat(3 * 3600)
+        self.stub_env = {"HERMES_STUB_NO_START": "1"}
+        self.assertEqual(fleet.gateway_watch_once(), 1)
+        self.assertIn("could not start it (inaccessible: stub refuses)", fleet.gateway_watch_log().read_text(encoding="utf-8"))
+
+    def test_the_watch_waits_for_a_pc_that_just_woke_up(self):
+        self.beat(3 * 3600)
+        naps = []
+
+        def nap(s):
+            naps.append(s)
+            self.beat(1)        # the gateway was alive all along and writes its state again
+
+        with mock.patch.object(fleet, "GATEWAY_WAKE_SECONDS", 90), mock.patch.object(fleet.time, "sleep", nap):
+            self.assertEqual(fleet.gateway_watch_once(), 0)
+        self.assertEqual((naps, self.calls), ([15], []))
+
+    def test_the_watch_leaves_alone_a_gateway_that_hermes_is_updating(self):
+        def draining(exe, *args, timeout=120, env=None):
+            return subprocess.CompletedProcess([], 6, json.dumps({"state": "draining", "reason_code": "update"}).encode(), b"")
+        with mock.patch.object(fleet, "gateway_cmd", draining):
+            self.assertEqual(fleet.gateway_start("hermes"), (False, "Hermes is updating or stopping it: left alone"))
+
+    def test_an_older_hermes_without_ensure_is_started_the_old_way(self):
+        def old(exe, *args, timeout=120, env=None):
+            self.calls.append(args[0])
+            if args[0] == "ensure":
+                return subprocess.CompletedProcess([], 2, b"", b"invalid choice: 'ensure'")
+            self.beat(1)
+            return subprocess.CompletedProcess([], 0, b"started", b"")
+        with mock.patch.object(fleet, "gateway_cmd", old):
+            self.assertEqual(fleet.gateway_start("hermes"), (True, "started"))
+            self.assertIsNone(fleet.gateway_service("hermes"))
+        self.assertEqual(self.calls, ["ensure", "start", "service-status"])
+
+    def test_the_watchs_diary_keeps_its_newest_lines(self):
+        for i in range(fleet.GATEWAY_WATCH_LOG_LINES + 20):
+            fleet.gateway_watch_note(f"line {i}")
+        lines = fleet.gateway_watch_log().read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), fleet.GATEWAY_WATCH_LOG_LINES)
+        self.assertTrue(lines[-1].endswith(f"line {fleet.GATEWAY_WATCH_LOG_LINES + 19}"))
+
+    def test_a_full_disk_is_named(self):
+        self.beat(5)
+        with mock.patch.object(fleet.shutil, "disk_usage", return_value=mock.Mock(free=200 * 1024 * 1024)):
+            _, out, _ = self.run_gateway()
+        self.assertIn("only 200 MB free on the disk", out)
+
+    def test_without_hermes(self):
+        with mock.patch.object(fleet, "find_hermes", lambda: None):
+            rc, out, _ = self.run_gateway()
+            self.assertEqual(rc, 1)
+            self.assertIn("The hermes command was not found", out)
+            with self.assertRaises(fleet.FleetError):
+                self.run_gateway("keep")
+            self.assertEqual(fleet.gateway_watch_once(), 1)
+
+    def test_the_command_needs_no_inventory(self):
+        r = subprocess.run([sys.executable, str(CLI), "--config", str(self.tmp / "none.ini"), "gateway", "--json"],
+                           capture_output=True, text=True,
+                           env=dict(os.environ, HERMES_HOME=str(self.hh), FLEET_STATE_DIR=str(self.tmp / "state"), PATH=""))
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["ok"], False)
+
+
 # --------------------------------------------------------------------------- command line
 
 class CommandLineTest(TempDirTest):
@@ -6285,7 +6494,7 @@ class CommandLineTest(TempDirTest):
         self.assertEqual(self.run_cli("--version").stdout.strip(), f"fleet {fleet.VERSION}")
         r = self.run_cli("--help")
         self.assertEqual(r.returncode, 0)
-        for cmd in ("dispatch", "pause", "resume", "retry", "handover", "studio", "hermes-cron", "doctor"):
+        for cmd in ("dispatch", "pause", "resume", "retry", "handover", "studio", "hermes-cron", "doctor", "gateway"):
             self.assertIn(cmd, r.stdout)
 
     def test_missing_config_is_a_clear_error(self):

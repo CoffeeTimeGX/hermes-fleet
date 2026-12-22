@@ -157,8 +157,11 @@ times, and the VPSs' work schedules, are in your PC's time.
 
 The Hermes gateway runs the schedule. While your PC is off, asleep or logged out, no
 check runs, but the VPSs keep working. When the gateway is back, the next pull collects
-everything and the next health check reports what is still wrong. See
-[Keep it running](../home/always-on.md).
+everything and the next health check reports what is still wrong.
+
+Nothing can warn you that the gateway itself is off, since the warnings come from it. So
+make sure it comes back by itself: run `fleet gateway keep` once, and look with
+`fleet gateway`. See [Keep it running](../home/always-on.md#keep-the-gateway-running).
 
 ## Manage the jobs
 

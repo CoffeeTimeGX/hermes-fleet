@@ -67,8 +67,7 @@ cat <<'EOF'
 2. Choose the director's model and connect Telegram (docs/home/linux-macos.md, steps 4 and 5):
      hermes -p director model
      hermes -p director gateway setup
-     hermes gateway install
-     hermes gateway start
+     fleet gateway keep
 3. Create the scheduled checks:
      fleet hermes-cron
 4. Then set up Tailscale and the VPSs: docs/getting-started.md, steps 2 to 6

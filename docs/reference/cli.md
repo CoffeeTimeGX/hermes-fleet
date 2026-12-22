@@ -558,9 +558,27 @@ fleet doctor
 
 Checks your PC: Python, the SSH client, Git (and Git Bash on Windows), Hermes and its
 `director` profile, the director's working folder and model, Tailscale, `~/.local/bin`
-on your PATH, the inventory, the channel of each VPS, the SSH key, the secrets files and
+on your PATH, the Hermes gateway (does it run, and does it come back by itself), the inventory, the channel of each VPS, the SSH key, the secrets files and
 whether each VPS name resolves. Exits with 1 when a required check fails; warnings do
 not fail it.
+
+### fleet gateway
+
+```
+fleet gateway [status|keep|off] [--json]
+```
+
+The Hermes gateway runs the scheduled checks, Telegram and the lab's chat.
+
+- `fleet gateway` says whether it runs, whether it starts when you log in, and (on
+  Windows) whether it is watched. It lists its last stops that nothing announced, and
+  warns when the disk is nearly full. It exits with 1 when something is missing.
+- `fleet gateway keep` installs the gateway so that it starts when you log in, starts it
+  now, and on Windows adds the scheduled task `Fleet_Gateway_Watch`, which starts it again
+  within 10 minutes if it stops. Running it again is safe.
+- `fleet gateway off` removes the watch, so that a gateway you stop stays stopped.
+
+It needs no inventory. See [Keep it running](../home/always-on.md#keep-the-gateway-running).
 
 ### fleet hermes-cron
 

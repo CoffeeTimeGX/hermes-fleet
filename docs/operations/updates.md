@@ -42,6 +42,19 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.18 to 1.19
+
+Version 1.19 keeps the Hermes gateway running. After `git pull`, run this once on your PC:
+
+```powershell
+fleet gateway keep
+```
+
+It installs the gateway so that it starts when you log in, starts it now and, on Windows,
+has it watched every 10 minutes. See
+[Keep it running](../home/always-on.md#keep-the-gateway-running). The VPSs' code is the
+same but for its version number: run `fleet sync` when it suits you.
+
 ### From version 1.17 to 1.18
 
 With version 1.18 the studio can play [your own sounds](studio.md#your-own-sounds), on the lot, in
