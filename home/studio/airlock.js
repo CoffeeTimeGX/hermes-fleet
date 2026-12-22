@@ -24,9 +24,10 @@
      the cockpit. Going out, she comes down with a bounce and a puff of dust from her wheels.
    The lot goes on moving as you dive into it.
    Any key or click skips it. With reduced motion it is a short fade. Its sounds play only when the
-   lot's sound is on (the "Sound on" button on the pixel lot), and they are made here, nothing is
-   loaded. The room opens in the same page, in a frame over the lot or the board, so nothing
-   reloads: full screen stays, and the way in shows in it. Full screen belongs to the page around:
+   lot's sound is on (the "Sound on" button on the pixel lot). They are made here, unless the owner
+   added a sound pack (fleet sounds add): then its way- recordings play. The room opens in the same
+   page, in a frame over the lot or the board, so nothing reloads: full screen stays, and the way in
+   shows in it. Full screen belongs to the page around:
    the room asks it, and hears when it changes. Back closes the room. Where no frame can open, the
    room opens as a page of its own (lab.html#enter, stage.html?vps=vps2#enter, zeppelin.html#enter,
    boxoffice.html#enter, biplane.html#enter), as from a link opened in a new tab.
@@ -246,11 +247,44 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   const CAP = '<div class="al-cap"><p class="al-say"></p><p class="al-sub"></p></div><p class="al-skip">Press any key to skip</p>';
 
   // ---------------------------------------------------------------- the sound
-  // Made on the spot with the Web Audio API, and only when the lot's sound is on.
+  // Made on the spot with the Web Audio API, and only when the lot's sound is on. A sound pack of the
+  // owner's (fleet sounds add) can replace any of it: window.FLEET_SOUNDS, from fleet studio, lists its
+  // sounds by name.
   let ac = null, out = null;
+  const packed = (name) => Array.isArray(window.FLEET_SOUNDS) && window.FLEET_SOUNDS.includes(name);
+  // The file a sound plays from: the pack's own one for this place where it has one, else the usual one.
+  const soundFile = (own, usual) => (own && packed(own) ? own : usual);
+  function loadSound(name) {  // read and decoded before any click: a context that plays nothing may decode
+    const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!Off || !window.fetch || location.protocol === "file:") return Promise.reject(new Error("no sound here"));
+    return fetch("sounds/" + name + ".mp3")
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((data) => new Promise((ok, no) => new Off(1, 1, 44100).decodeAudioData(data, ok, no)));
+  }
+  // The ways in and out: which recording stands for which of the sounds below, and how loud.
+  const WAYS = { dive: ["way-dive", 0.8], slam: ["way-slam", 1], bolts: ["way-bolts", 0.7], scan: ["way-scan", 0.6], granted: ["way-granted", 0.6],
+    open: ["way-open", 0.8], power: ["way-power", 0.7], sealed: ["way-sealed", 0.6], whir: ["way-whir", 0.6], swish: ["way-swish", 0.6], pop: ["way-pop", 0.6],
+    clap: ["lot-slate", 1], wind: ["way-wind", 0.7], engine: ["way-engine", 0.6], bell: ["way-bell", 0.7], whoosh: ["way-dive", 0.7], thud: ["way-land", 0.9],
+    prop: ["way-prop", 0.7], rustle: ["way-rustle", 0.8], tear: ["way-tear", 0.9], kaching: ["way-kaching", 0.8], drum: ["way-drum", 0.7],
+    applause: ["way-applause", 0.7], fanfare: ["way-fanfare", 0.7] };
+  const wayBuf = {};
+  let waysAsked = false;
+  function loadWays() {
+    if (waysAsked) return;
+    waysAsked = true;
+    for (const file of new Set(Object.values(WAYS).map((w) => w[0]))) if (packed(file)) loadSound(file).then((b) => { wayBuf[file] = b; }, () => { /* the one made here plays */ });
+  }
+  function recorded(kind) {  // one of the pack's recordings, once; false while there is none
+    const w = WAYS[kind], b = w && wayBuf[w[0]], A = b && audio();
+    if (!A) return false;
+    const s = A.createBufferSource(), g = A.createGain();
+    s.buffer = b; g.gain.value = w[1]; s.connect(g); g.connect(out); s.start();
+    return true;
+  }
   const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
   function audio() {
     if (!soundOn()) return null;
+    loadWays();
     const ACtx = window.AudioContext || window.webkitAudioContext;
     if (!ACtx) return null;
     if (!ac) {
@@ -340,6 +374,13 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     fanfare() { [[523, 0], [659, 0.12], [784, 0.24], [1046, 0.36]].forEach(([f, d], i) => tone("square", f, f, i === 3 ? 0.55 : 0.14, 0.045, d)); },
     fin() { tone("triangle", 784, 784, 0.32, 0.09); tone("triangle", 659, 659, 0.32, 0.09, 0.26); tone("triangle", 523, 523, 1.0, 0.1, 0.52); },
   };
+  for (const kind of Object.keys(SFX)) {  // each plays the pack's recording where there is one
+    const made = SFX[kind];
+    SFX[kind] = () => { if (kind === "vent" && wayBuf["way-open"]) return; if (!recorded(kind)) made(); };  // the recorded doors bring their own air
+  }
+  // Asked for as the page opens, or as the sound goes on, so that they are in before the first way in.
+  if (soundOn()) loadWays();
+  document.addEventListener("click", (e) => { if (e.target && e.target.id === "s-sound") setTimeout(() => { if (soundOn()) loadWays(); }, 0); });
 
   // ---------------------------------------------------------------- the way in, shared
   // A copy of the lot, pixels and all, to blow up around a door. d: { canvas, clip, x, y }.
@@ -1614,6 +1655,6 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   // In the room's frame, the Full screen button asks the page around (its answer comes as full(on)).
   function askFull() { if (!embedded()) return false; toParent({ fleetLab: "full" }); return true; }
 
-  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, boxofficeLook, biplaneLook, lotLook, sfx: SFX,
+  window.FleetAirlock = { enter, leave, arrive, arrival, ready, askFull, fullChanged, stageLook, zeppelinLook, boxofficeLook, biplaneLook, lotLook, sfx: SFX, soundFile,
     get busy() { return !!running; }, get inLab() { return !!layer; }, get embedded() { return embedded(); } };
 })();

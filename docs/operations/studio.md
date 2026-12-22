@@ -376,8 +376,41 @@ while the tab is hidden.
 
 The sounds are recordings made with [Lumina SFX](../providers/skills.md#lumina-sfx), the
 same sound library the VPSs use, in `home/studio/sounds/` (about 400 KB, loaded when you
-turn sound on). The lab has sounds of its own: see [Sound in the lab](lab.md#sound). A lot opened as a plain file cannot load them, so it makes simpler sounds
-of its own in the page instead.
+turn sound on). The lab has sounds of its own: see [Sound in the lab](lab.md#sound). A lot
+opened as a plain file cannot load them, so it makes simpler sounds of its own in the page
+instead.
+
+### Your own sounds
+
+You can give the studio a sound pack of your own. Its sounds then play instead of the usual
+ones: on the lot, in every room, and on every way in and out. A pack is a `.zip` file, or a
+folder, of MP3 files:
+
+```
+fleet sounds add ~/Downloads/studio-sounds.zip
+```
+
+`~` is your home folder, on Windows too. Then stop `fleet studio` with Ctrl+C and start it again.
+
+- `fleet sounds` lists the sounds of your own.
+- `fleet sounds remove` takes them out, and the usual sounds are back.
+
+A pack can hold any part of the sounds: whatever it lacks keeps its usual sound. The name of
+a file says where it plays:
+
+| File names | They play |
+| --- | --- |
+| The names in `home/studio/sounds/`, such as `lot-done.mp3` or `lab-air.mp3` | In place of that sound, wherever the studio plays it. |
+| `stage-air` | The air inside a stage. |
+| `zep-engine`, `zep-go`, `zep-shift`, `zep-drop` | In the zeppelin: its engines, and a pitch you approve, shift or drop. |
+| `box-lobby`, `box-look`, `box-save`, `box-forget` | In the box office: the lobby, a new count, the safe taking a key, and a sign-in forgotten. |
+| `bip-engine`, `bip-look`, `bip-add`, `bip-remove` | In the biplane: its engine, a look, and a niche added or removed. |
+| `way-` names, such as `way-slam` or `way-prop` | On the ways in and out. The list is `WAYS` in `home/studio/airlock.js`. |
+
+The pack stays on your PC, in the `sounds` folder beside your `fleet.ini`. It never goes to a
+VPS or into the repository. Check the licence of the sounds before you share a pack: many
+sound libraries, ElevenLabs among them, let you use a sound in your own work but not pass the
+files on.
 
 ### The screening room
 
@@ -984,6 +1017,7 @@ stay on the page.
 | The screen shows colour bars, or the screening room says *No videos yet* | Nothing is collected yet: run `fleet pull`. |
 | *This job left no video file that the studio can play* | The job's `output` folder holds no MP4, MOV or WebM file. Look in your results folder, or at the job with `fleet logs vps1 <job-id>`. |
 | A video does not play | Your browser cannot play that format. Open the file from your results folder instead. |
+| You still hear the old sounds after `fleet sounds add` | Stop `fleet studio` and start it again, then reload the page. |
 | You hear nothing with **Sound on** | Click or tap the page once. Check that the browser tab and your device are not muted. |
 | Inside a stage: *You can look, but not change* | This device has no lab key. Open the lab's `#key=` address, then go to the stage from there. |
 | Inside a stage: *... is not finished on vps2: cancel it first* | The video is being made or waits in the queue. Cancel it first: `fleet cancel vps2 <job-id>`. |

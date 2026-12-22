@@ -42,6 +42,12 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.17 to 1.18
+
+With version 1.18 the studio can play [your own sounds](studio.md#your-own-sounds), on the lot, in
+every room and on every way in and out. `git pull` is all it needs. The VPSs' code is the same but
+for its version number: run `fleet sync` when it suits you, so that the numbers match.
+
 ### From version 1.16 to 1.17
 
 With version 1.17 you can ask for a [change to a finished video](changes.md) without making it all

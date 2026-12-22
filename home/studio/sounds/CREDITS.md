@@ -13,6 +13,10 @@ new count, `lab-print` the safe taking something, `stage-bin` a sign-in forgotte
 `lab-on` and `lab-off` the sound switch and a refusal. `fleet studio` serves them as
 `/sounds/<file>`.
 
+The owner's own sound pack (`fleet sounds add`) plays before these files. It lives beside
+`fleet.ini`, never here: put no sound in this folder unless its licence lets a public
+repository hold it.
+
 They are **not** under this repository's licence. The Lumina sound designs are under the
 *Lumina Open Game Audio License 1.0* (see Lumina's
 [LICENSE](https://github.com/LuminaBench/lumina-sfx/blob/main/LICENSE)): they may ship in an

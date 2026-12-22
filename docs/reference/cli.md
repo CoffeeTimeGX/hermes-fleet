@@ -484,6 +484,17 @@ as a public Reel (that one needs `--now`). `--at` makes the YouTube video go pub
 itself at that time. `--login` signs a channel in, once per platform. See
 [Publishing](../operations/publishing.md).
 
+### fleet sounds
+
+```
+fleet sounds [list | add PACK | remove]
+```
+
+Your own sounds for the studio, in place of the usual ones. `PACK` is a `.zip` file or a folder of
+MP3 files. With no word, or `list`, it lists the sounds of your own. `remove` goes back to the
+usual ones. Start `fleet studio` again after a change. See
+[Your own sounds](../operations/studio.md#your-own-sounds).
+
 ### fleet studio
 
 ```

@@ -1775,6 +1775,79 @@ class DirectorProfileTest(TempDirTest):
         self.assertIn("['report']", (scripts / "fleet_report.py").read_text(encoding="utf-8"))
 
 
+class SoundPackTest(TempDirTest):
+    MP3 = b"ID3\x04" + bytes(40)
+
+    def pack(self, files: dict) -> Path:
+        import zipfile
+        src = self.tmp / "pack.zip"
+        with zipfile.ZipFile(src, "w") as z:
+            for name, data in files.items():
+                z.writestr(name, data)
+        return src
+
+    def test_only_the_studios_sounds_go_in(self):
+        src = self.pack({"pack/way-slam.mp3": self.MP3, "../../lot-done.mp3": self.MP3, "..\\lab-air.mp3": b"\xff\xfb" + bytes(9),
+                         "README.txt": b"hello", "evil.mp3": self.MP3, "lot-fail.mp3": b"<html>", "lab-ON.mp3": self.MP3})
+        folder = self.tmp / "own" / "sounds"
+        self.assertEqual(fleet.add_sounds(folder, src), 3)
+        self.assertEqual({p.name for p in folder.iterdir()}, {"way-slam.mp3", "lot-done.mp3", "lab-air.mp3"})
+        self.assertEqual({p.name for p in self.tmp.iterdir()}, {"pack.zip", "own"})  # nothing outside the folder
+        self.assertEqual(set(fleet.own_sounds(folder)), {"way-slam", "lot-done", "lab-air"})
+        other = self.tmp / "other"  # a folder is a pack too
+        self.assertEqual(fleet.add_sounds(other, folder), 3)
+
+    def test_a_pack_that_is_none(self):
+        bad = self.tmp / "bad.zip"
+        bad.write_bytes(b"not a zip")
+        for src in (bad, self.tmp / "gone.zip", self.pack({"README.txt": b"hello"})):
+            with self.assertRaises(fleet.FleetError):
+                fleet.add_sounds(self.tmp / "sounds", src)
+        self.assertFalse((self.tmp / "sounds").exists())
+
+    def test_the_studio_plays_the_pack_first(self):
+        folder = self.tmp / "sounds"
+        usual = fleet.studio_files()
+        self.assertEqual(fleet.studio_files(folder), usual)  # no pack: nothing changes
+        self.assertNotIn(b"window.FLEET_SOUNDS =", usual["/studio-data.js"][0])
+        fleet.add_sounds(folder, self.pack({"lot-done.mp3": self.MP3, "way-slam.mp3": self.MP3}))
+        files = fleet.studio_files(folder)
+        self.assertEqual(files["/sounds/lot-done.mp3"], (self.MP3, "audio/mpeg"))
+        self.assertEqual(files["/sounds/way-slam.mp3"], (self.MP3, "audio/mpeg"))
+        self.assertEqual(files["/sounds/lot-fail.mp3"], usual["/sounds/lot-fail.mp3"])
+        self.assertTrue(files["/studio-data.js"][0].startswith(
+            b'window.FLEET_STUDIO_LIVE = true;\nwindow.FLEET_SOUNDS = ["lot-done", "way-slam"];\n'))
+
+    def test_every_name_the_pages_ask_for_can_be_in_a_pack(self):
+        studio = fleet.STUDIO_DIR
+        names = re.findall(r'\["([a-z0-9-]+)", [\d.]+\]', re.search(
+            r"const WAYS = \{(.*?)\};", (studio / "airlock.js").read_text(encoding="utf-8"), re.S).group(1))
+        self.assertGreater(len(names), 20)
+        for room in ("stage", "zeppelin", "boxoffice", "biplane"):
+            own = re.search(r"const OWN = \{([^}]*)\}", (studio / f"{room}.html").read_text(encoding="utf-8")).group(1)
+            names += re.findall(r':\s*"([a-z0-9-]+)"', own)
+        for name in names:
+            self.assertRegex(f"{name}.mp3", fleet.SOUND_NAME.pattern + r"\Z")
+
+    def test_fleet_sounds(self):
+        cfg = make_cfg(self.tmp, "vps1")
+        cfg.path = self.tmp / "conf" / "fleet.ini"
+
+        def run(action, source=None):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(fleet.cmd_sounds(cfg, argparse.Namespace(action=action, source=source)), 0)
+            return out.getvalue()
+
+        self.assertIn("usual sounds", run("list"))
+        self.assertIn("Added 1 sound(s)", run("add", str(self.pack({"way-slam.mp3": self.MP3}))))
+        self.assertIn("way-slam", run("list"))
+        self.assertIn("Removed 1 sound(s)", run("remove"))
+        self.assertIn("usual sounds", run("list"))
+        with self.assertRaises(fleet.FleetError):
+            run("add")
+
+
 class HermesSettingsTest(unittest.TestCase):
     def test_merge_and_idempotence(self):
         skills = (REPO / "home" / "hermes" / "skills").as_posix()

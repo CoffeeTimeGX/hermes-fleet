@@ -1519,6 +1519,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   const sndBtn = $("s-sound");
   const ACtx = window.AudioContext || window.webkitAudioContext;
   const FILES = { wind: "lot-wind", engine: "lab-fans", add: "lot-pitch", look: "lot-done", remove: "stage-bin", no: "lab-off", on: "lab-on" };
+  const OWN = { engine: "bip-engine", add: "bip-add", look: "bip-look", remove: "bip-remove" };  // this place's own ones, where a sound pack has them (fleet sounds)
   const BEDS = { wind: 0.34, engine: 0.16 };
   const SND = { ac: null, out: null, buf: {}, beds: {}, timer: 0 };
   const soundOn = () => { try { return localStorage.getItem("fleet-lot-sound") === "on"; } catch (e) { return false; } };
@@ -1537,7 +1538,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   function loadSounds(ac) {
     if (location.protocol === "file:" || !window.fetch) return;  // a plain file may not read its neighbours
     for (const [name, file] of Object.entries(FILES)) {
-      fetch("sounds/" + file + ".mp3")
+      fetch("sounds/" + (AL && AL.soundFile ? AL.soundFile(OWN[name], file) : file) + ".mp3")
         .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
         .then((data) => new Promise((ok, no) => ac.decodeAudioData(data, ok, no)))
         .then((buf) => { SND.buf[name] = buf; if (name in BEDS) bed(ac, name, buf); })
