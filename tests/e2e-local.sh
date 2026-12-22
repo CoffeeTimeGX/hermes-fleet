@@ -374,7 +374,7 @@ has "^vps2 makes videos about: Deep sea creatures$" FS subject vps2 "Deep sea cr
   && grep -qx "subject = Deep sea creatures" "$T/fleet-su.ini" \
   && pass "fleet subject writes what a VPS makes videos about into the inventory" || fail "subject"
 s1="$(FS dispatch --prompt "about the giant squid" --channel vps2 --json | jq -r '.[0].id')"
-has "^vps2 makes videos about: old cars, from the 1950s$" FS subject vps2 "old cars, from the 1950s" \
+has "^vps2 makes videos about: old cars, from the 1950s$" FS subject vps2 "old cars, from the 1950s" --language "Moroccan Arabic" \
   && pass "and changes it any day" || fail "new subject"
 s2="$(FS dispatch --prompt "about the first tail fins" --to vps2 --json | jq -r '.[0].id')"
 wait_for 30 J --arg a "$s1" --arg b "$s2" '[.[] | select((.id == $a or .id == $b) and .state == "done")] | length == 2' \
@@ -383,6 +383,8 @@ check "the session knows what its VPS makes videos about" \
   grep -q "this channel's videos are about: Deep sea creatures\\. " "$W2/work/$s1/logs/stub-args.txt"
 check "a new subject counts from the next video" \
   grep -q "this channel's videos are about: old cars, from the 1950s\\. " "$W2/work/$s2/logs/stub-args.txt"
+check "and the language its videos are in" \
+  grep -q "This channel's videos are in this language: Moroccan Arabic\\. " "$W2/work/$s2/logs/stub-args.txt"
 check "the channel keeps the VPS's name, whatever the subject" J --arg a "$s1" --arg b "$s2" \
   '[.[] | select((.id == $a or .id == $b) and .channel == "vps2")] | length == 2'
 

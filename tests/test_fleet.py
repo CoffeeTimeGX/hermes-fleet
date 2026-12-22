@@ -774,8 +774,8 @@ class SubjectTest(TempDirTest):
                 fleet.load_config(self.ini)
 
     def test_the_command(self):
-        self.assertRegex(self.subject(), r"vps1 +not set: what each job says +none yet\nvps2 +not set: what each job says +"
-                                         r"Space Facts\nvps3 \(off\)")
+        self.assertRegex(self.subject(), r"vps1 +not set: what each job says +- +none yet\nvps2 +not set: what each job says +"
+                                         r"- +Space Facts\nvps3 \(off\)")
         self.assertIn("no subject of its own", self.subject("vps1"))
         out = self.subject("vps1", "Deep sea creatures")
         self.assertIn("vps1 makes videos about: Deep sea creatures\nIts channel goes by the VPS's name, vps1", out)
@@ -881,7 +881,65 @@ class SubjectTest(TempDirTest):
                              ("\u0642\u0635\u0635\u060c \u062d\u0636\u0627\u0631\u0627\u062a", ["\u0642\u0635\u0635", "\u062d\u0636\u0627\u0631\u0627\u062a"])):
             self.assertEqual(fleet.subject_words(about), found, about)
 
+    def test_the_language_of_its_videos(self):
+        self.assertEqual(self.subject("vps1", "--language", "French"),
+                         "vps1's videos are in French: what is said, the words on screen, the title and the description\n"
+                         "It counts from the next video sent there. A video already in its queue stays as it is: "
+                         "fleet jobs vps1 --state inbox shows them\n")
+        self.assertIn("sessions = 1\nlanguage = French\n", self.ini.read_text(encoding="utf-8"))
+        self.assertIn("(as before)", self.subject("vps1", "--language", "French"))
+        out = self.subject("vps2", "Old cars", "--language", "Moroccan Arabic")
+        self.assertIn("vps2 makes videos about: Old cars\nvps2's videos are in Moroccan Arabic: what is said", out)
+        self.assertEqual(self.subject("vps2"), "vps2: Old cars, in Moroccan Arabic\n")
+        self.assertRegex(self.subject(), r"vps1 +not set: what each job says +French +none yet\nvps2 +Old cars +Moroccan Arabic +Space Facts")
+        self.assertEqual([r["language"] for r in json.loads(self.subject("--json"))], ["French", "Moroccan Arabic", ""])
+        # each job gets it, unless it says another; a change to a video keeps what that one was made with
+        job = lambda **kw: fleet.validate_job(dict({"prompt": "Make a video", "channel": "Space Facts"}, **kw))  # noqa: E731
+        rc, up, _ = self.dispatch([job(), job(language="English"), job(fix={"of": "a"}), job(fix={"of": "b"}, language="German")])
+        self.assertEqual((rc, [(j.get("language"), j.get("subject")) for _, j in up]),
+                         (0, [("Moroccan Arabic", "Old cars"), ("English", "Old cars"), (None, None), ("German", None)]))
+        # the week plan's slots and the trend looker follow it; the looker's own choice comes first
+        slots = json.loads(quietly(fleet.cmd_plan, self.cfg, fleet.parse_cli(["plan", "slots", "--json"]))[1])
+        self.assertEqual({(s["channel"], s["language"]) for s in slots}, {("Space Facts", "Moroccan Arabic")})
+        look = lambda: fleet.trend_watch(self.cfg, fleet.load_trends(self.cfg), "Space Facts")["language"]  # noqa: E731
+        watch = lambda *w: quietly(fleet.cmd_trends, self.cfg, fleet.parse_cli(["trends", "watch", "Space Facts", *w]))[1]  # noqa: E731
+        self.assertEqual(look(), "ar")
+        self.assertIn("Space Facts (about Old cars, in Moroccan Arabic, made on vps2): looking for Old cars (from its subject) "
+                      "in FR in the language es,", watch("--language", "Spanish", "--region", "fr"))
+        self.assertEqual(look(), "es")
+        out = watch("--language", "--region")  # what Windows PowerShell makes of --language "" --region ""
+        self.assertNotIn("in FR", out)
+        self.assertEqual(look(), "")  # any language, as asked
+        (self.tmp / "channels").mkdir()
+        (self.tmp / "channels" / "space-facts.json").write_text(json.dumps({"language": "Italian"}), encoding="utf-8")
+        self.assertEqual(fleet.channel_language(self.cfg, "Space Facts", self.cfg.nodes["vps2"]), "Italian")
+        self.assertIn("vps2 has no language of its own now", self.subject("vps2", "--language", "any"))
+        for bad, why in ((["vps1", "--language", "x" * 61], "is not a language"), (["vps1", "--language", "42"], "is not a language"),
+                         (["--language", "French"], "name the VPS")):
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                fleet.cmd_subject(self.cfg, fleet.parse_cli(["subject", *bad]))
+        with self.assertRaisesRegex(fleet.FleetError, "\"language\" must be text of at most 60"):
+            job(language=["French"])
+
+    def test_the_code_of_a_language(self):
+        for words, code in (("French", "fr"), ("fran\u00e7ais", "fr"), ("FR", "fr"), ("pt-br", "pt-BR"), ("zh-hant", "zh-Hant"),
+                            ("Moroccan Arabic (Darija)", "ar"), ("\u0627\u0644\u0639\u0631\u0628\u064a\u0629", "ar"),
+                            ("Portugu\u00eas do Brasil", "pt"), ("\u0939\u093f\u0928\u094d\u0926\u0940", "hi"),
+                            ("\u092e\u0930\u093e\u0920\u0940", ""), ("\u65e5\u672c\u8a9e", "ja"), ("\u0420\u0443\u0441\u0441\u043a\u0438\u0439", "ru"),
+                            ("Traditional Chinese", "zh-Hant"), ("Chinese", "zh-Hans"), ("English and French", ""),
+                            ("Klingon", ""), ("", ""), (None, "")):
+            self.assertEqual(fleet.language_code(words), code, words)
+
     def test_the_studio_shows_and_changes_it(self):
+        out = fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "subject", "subject": "Deep sea creatures", "language": "French"})
+        self.assertIn("vps1 makes videos about: Deep sea creatures\nvps1's videos are in French", out["said"])
+        out = fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "subject", "subject": "Deep sea creatures", "language": "Spanish"})
+        self.assertTrue(out["said"].startswith("vps1's videos are in Spanish"), out["said"])  # only what changed
+        fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "subject", "subject": "Deep sea creatures", "language": "French"})
+        self.assertEqual(fleet.stage_snapshot(self.cfg, "vps1", {}, None, True)["language"], "French")
+        self.assertEqual(fleet.studio_base(self.cfg.nodes["vps1"])["language"], "French")
+        fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "subject", "subject": "", "language": ""})
+        self.assertEqual((self.cfg.nodes["vps1"].subject, self.cfg.nodes["vps1"].language), ("", ""))
         out = fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "subject", "subject": "Deep sea creatures"})
         self.assertIn("vps1 makes videos about: Deep sea creatures", out["said"])
         self.assertEqual(fleet.load_config(self.ini).nodes["vps1"].subject, "Deep sea creatures")
@@ -2263,10 +2321,10 @@ class StudioTest(TempDirTest):
         self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
                       "the lab: http://127.0.0.1:8740/lab.html)", out)
         self.assertIn("Only five places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
-                      "inside of a stage, where you\nsay what its videos are about and can delete one (its VPS lets it go once this computer",
+                      "inside of a stage, where you\nsay what its videos are about, ask for a change to one, and can delete one (its VPS lets",
                       out)
-        self.assertIn("the zeppelin, where you\nanswer Hermes' pitches, the box office, whose safe keeps the keys and "
-                      "sign-ins it reads\nyour videos' numbers with, and the biplane, where you keep the niche scout's list.\n", out)
+        self.assertIn("the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys\nand "
+                      "sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche\nscout's list.\n", out)
         self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
@@ -4339,7 +4397,7 @@ class PublishTest(TempDirTest):
         (d / "output" / "metadata.json").write_text(json.dumps({
             "title": "Five facts about Saturn", "description": "Rings.", "tags": ["space", "saturn rings"]}),
             encoding="utf-8")
-        (d / "job.json").write_text(json.dumps({"channel": "Space Facts"}), encoding="utf-8")
+        (d / "job.json").write_text(json.dumps({"channel": "Space Facts", "language": "Brazilian Portuguese"}), encoding="utf-8")
         verdict = {"ok": True, "problems": [], "video": "output/video.mp4"} if check else \
             {"ok": False, "problems": ["the sound is silent"], "video": "output/video.mp4"}
         (d / "logs" / "check.json").write_text(json.dumps(verdict), encoding="utf-8")
@@ -4376,6 +4434,7 @@ class PublishTest(TempDirTest):
         self.assertEqual(meta["status"], {"privacyStatus": "private", "selfDeclaredMadeForKids": False,
                                           "containsSyntheticMedia": True})
         self.assertEqual(meta["snippet"]["tags"], ["space", "saturn rings"])
+        self.assertEqual((meta["snippet"]["defaultLanguage"], meta["snippet"]["defaultAudioLanguage"]), ("pt", "pt"))
         self.assertEqual(insert["headers"]["Authorization"], "Bearer g-refresh_token")
         self.assertEqual(self.fake.paths("PUT"), ["/yt-session"] * 3)
         self.assertEqual(self.fake.got["yt"], 600_000)
@@ -4566,7 +4625,7 @@ class TrendsTest(TempDirTest):
                                                                                  "", "en", 500))
         for args, kw, msg in [(("Cooking",), {}, "no VPS makes videos for channel 'Cooking'"),
                               (("History",), {"region": "USA"}, "two-letter country code"),
-                              (("History",), {"language": "english!"}, "language code"),
+                              (("History",), {"language": "gibberish"}, "a language or its code"),
                               (("History",), {"min": 0}, "1 or more"),
                               (("History",), {"words": ",".join("abcdefghi")}, "at most 8"),
                               (("History",), {"off": True, "on": True}, "not both"), ((), {}, "fleet trends watch")]:
@@ -5601,7 +5660,7 @@ class NichesTest(TempDirTest):
         n = self.data()["niches"]["deep-sea"]
         self.assertEqual((n["by"], n["why"]), ("owner", ""))  # Hermes only adds: the owner's niches stay as they are
         for args, kw, msg in [(("Space",), {"region": "USA"}, "two-letter country code"),
-                              (("Space",), {"language": "english!"}, "language code"),
+                              (("Space",), {"language": "gibberish"}, "a language or its code"),
                               (("Space",), {"words": ",".join("abcdefg")}, "at most 6"),
                               (("x" * 61,), {}, "at most 60 characters"), (("!!",), {}, "at most 60 characters"),
                               ((), {}, "fleet niches add")]:

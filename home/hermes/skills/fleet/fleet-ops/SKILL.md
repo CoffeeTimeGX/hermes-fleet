@@ -125,19 +125,22 @@ for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change v
   words and language, then send what it prints. It counts from the next video; finished and
   queued videos stay. When it lists topics planned for the subject before, ask the owner
   whether to drop them (`fleet plan reject 3-5`): never drop them yourself.
+- "vps1's videos in French from now on": `fleet subject vps1 --language French` (any language,
+  in the owner's words; `--language any` leaves it to each job). Every job then gets it. Write
+  that VPS's titles in its language, in the plan and in pitches; `fleet subject` shows it.
 - `fleet subject vps1 --clear` forgets it. `fleet subject vps1 --channel "Coffee Time"`
   names the channel. Both only when the owner asks.
 - Never pick, suggest or change a subject on your own. A VPS without one: ask the owner.
 
 ## Plan a week ahead
 The Sunday job asks for this. The owner approves every topic; you never do.
-1. `fleet plan slots --week next --json` lists the open slots: channel, `subject`, day, time
-   and the channel's `ideas`.
+1. `fleet plan slots --week next --json` lists the open slots: channel, `subject`, `language`,
+   day, time and the channel's `ideas`.
 2. `fleet plan show --week all --json` lists the topics already planned. Never repeat
    one, nor the title of a recent job (`fleet jobs --json`).
 3. Give each slot a new topic within its subject: a `title` (at most 100
-   characters, YouTube's limit) and a `brief` of two or three sentences that says what
-   the video shows. Where people or animals are in it, the brief gives them their glasses.
+   characters, YouTube's limit, in the slot's `language` when it has one) and a `brief` of
+   two or three sentences that says what the video shows. Where people or animals are in it, the brief gives them their glasses.
    `fleet boxoffice` says what works on each channel: the words in
    titles that do better or worse, the length that does best, and how the videos from
    trend pitches did. Lean toward what works, and vary the rest.
@@ -170,7 +173,8 @@ planned videos that no VPS has yet.
    worth a video the numbers do not favour yet.
 2. At most one pitch per channel: `fleet trends pitch "<channel>" "<title>" --brief "<two or
    three sentences on what the video shows>" --from <find id, like yt:abc123>`. The title
-   is at most 100 characters. A channel whose last pitch still waits takes no other.
+   is at most 100 characters, in the channel's language when its line above names one. A
+   channel whose last pitch still waits takes no other.
 3. When the message lists today's other videos, give the pitch one `--swap <number>
    "<title>" "<brief>"` for each of them, so the owner can shift the day to the trend: a
    new topic on the pitch's subject, which that video's own VPS makes at its own time. Each
@@ -193,7 +197,7 @@ planned videos that no VPS has yet.
 - "What's trending" or "what did the zeppelin see": `fleet trends`, and send what it prints.
   `fleet trends look` looks now (it uses the day's YouTube quota).
 - What a channel watches: its subject, by itself. With words of the owner's own:
-  `fleet trends watch "<channel>" --words "air fryer, one pan"` (`--words ""` goes back to
+  `fleet trends watch "<channel>" --words "air fryer, one pan"` (`--words` alone goes back to
   the subject; with another subject they rest), `--region US`, `--language en`, `--min 2000`
   (views an hour that count as rising), `--off` and `--on`.
 - No key yet: the owner makes a YouTube Data API key in Google Cloud and runs

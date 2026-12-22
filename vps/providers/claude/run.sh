@@ -79,6 +79,7 @@ prompt="$(jq -r '.prompt // empty' "$JOB")"
 [[ -n "$prompt" ]] || { echo "claude: the job has no prompt" >&2; exit 65; }
 channel="$(field channel)"
 subject="$(field subject)"
+language="$(field language)"
 max_turns="$(field max_turns)"
 max_turns="${max_turns:-${CLAUDE_MAX_TURNS:-}}"
 model="$(field model)"
@@ -143,6 +144,11 @@ until it is done before you end."
 if [[ -n "$subject" ]]; then
   system_note+=" The owner chose what this channel's videos are about: $subject. The job says what this video \
 is; whatever it leaves open, choose within that subject."
+fi
+if [[ -n "$language" ]]; then
+  system_note+=" This channel's videos are in this language: $language. That goes for what is said, the words on \
+screen and on the thumbnail, the title, the description and the tags, even when the job itself is written in another \
+language, unless it asks for another one in so many words."
 fi
 # The lab's standing orders for this channel (.claude/rules/lab-<name>.md, which Claude Code loads by itself).
 if compgen -G ".claude/rules/lab-*.md" >/dev/null; then

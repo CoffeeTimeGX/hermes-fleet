@@ -421,7 +421,7 @@ news: a niche that comes into the top three, or rises fast. `add` adds a niche, 
 what one on the list searches for: `--words` are what it searches for, any of them (the
 niche's name if you leave it out), `--region` a two-letter country code, `--language` a
 language code, and `--length` the videos it compares (`short`, under 4 minutes, unless you
-pick another). An empty value, like `--region ""`, searches everywhere again. `remove`
+pick another). `--region any` and `--language any` search everywhere again. `remove`
 takes a niche off the list. `starter` adds 24 well-known niches for videos without a face
 on screen. The list holds 60 niches at most. Hermes adds with `--by hermes --why TEXT`, 12
 niches in all at most. With `--by hermes`, a niche of yours is refused: Hermes leaves yours
@@ -574,7 +574,7 @@ sessions, subject, channels and whether it is enabled. It does not contact the V
 
 ```
 fleet subject [--json]
-fleet subject VPS ["SUBJECT"] [--channel NAME] [--clear] [--json]
+fleet subject VPS ["SUBJECT"] [--language LANGUAGE] [--channel NAME] [--clear] [--json]
 ```
 
 What each VPS's videos are about, in your own words. Alone, it lists every VPS; with a VPS, it
@@ -584,6 +584,7 @@ the VPSs. See [Subjects](../operations/subjects.md).
 
 | Option | Meaning |
 | --- | --- |
+| `--language LANGUAGE` | The language of the VPS's videos, such as `French`. `--language any`: what each job asks for. |
 | `--channel NAME` | Name the VPS's channel: the account its videos go to. The default is the VPS's own name. |
 | `--clear` | Forget the subject. |
 | `--json` | Print it as JSON. |

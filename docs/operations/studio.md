@@ -462,7 +462,8 @@ room to see what it stands for, and click it to open its tab on the right:
 
 ### The Subject box
 
-At the top, over the tabs, the **Subject** box says what this VPS makes videos about. Type any
+At the top, over the tabs, the **Subject** box says what this VPS makes videos about, and the box
+beside it in which language. Type any
 subject you like, in your own words, and press **Save**. It counts from the next video, and
 nothing is deleted: see [Subjects](subjects.md). The studio looks at your inventory again by
 itself, so a subject you set with `fleet subject` shows here within a minute too.

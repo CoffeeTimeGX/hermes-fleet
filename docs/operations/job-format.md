@@ -29,6 +29,7 @@ would be queued, or says exactly which field is wrong.
 | `prompt_file` | A text or Markdown file whose content becomes the prompt. The path is relative to the job file. `fleet dispatch` reads it on your PC, so the VPS receives an ordinary `prompt`. | |
 | `channel` | Which of your channels the job is for, up to 200 characters. It decides which VPS makes the video: the one that goes by that name, such as `vps1`, or whose `channels` names it (capitals, spaces and `-` do not matter, so `Space Facts` and `space-facts` are the same channel). It also goes into the job id, the session's instructions and every report. | `general` |
 | `subject` | What the channel's videos are about, up to 200 characters. The session keeps to it where the job leaves something open. | the [subject](subjects.md) of the channel's VPS |
+| `language` | The language of the video: what is said, the words on screen, the title and the description. Any name, such as `French` or `Moroccan Arabic`, up to 60 characters. | the [language](subjects.md#choose-the-language) of the channel's VPS, or else what the prompt asks for |
 | `title` | A short title for reports, up to 200 characters. | none |
 | `id` | The job's id: letters, digits, `.`, `_` and `-`, up to 128 characters, starting with a letter or a digit. It must not exist yet on the VPS. | made up, for example `20261118-142233-space-facts-k3x9p` (UTC time, channel, random letters) |
 | `template` | A folder from `vps/templates/` that is copied into the job's workspace before the session starts. See [Templates](#templates). | none |

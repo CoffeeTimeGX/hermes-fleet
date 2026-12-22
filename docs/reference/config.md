@@ -76,6 +76,7 @@ letters, digits and dashes, such as `vps1`.
 | `providers` | `claude` | The tools this VPS runs, comma-separated. `fleet dispatch` only sends a job to VPSs that list its provider. |
 | `sessions` | `1` | How many jobs run at the same time. After a change, run `fleet bootstrap <vps> --skip-upgrade`. |
 | `subject` | empty | What this VPS's videos are about, in your own words, at most 200 characters. `fleet subject` and the **Subject** box on its stage in the studio write this line. See [Subjects](../operations/subjects.md). |
+| `language` | empty | The language of its videos, such as `French`, at most 60 characters. Empty: what each job asks for. `fleet subject vps1 --language French` writes this line. See [Choose the language](../operations/subjects.md#choose-the-language). |
 | `channels` | `all` when the line is missing | The name of the channel its videos go to, such as `Coffee Time`. Empty, with a subject: the channel goes by the VPS's name, `vps1`. Several, comma-separated: `Coffee Time, Tea Time`. `fleet dispatch` sends a channel's jobs only to its VPS (capitals, spaces and `-` do not matter), and they wait there when it is busy, paused or at its usage limit. When several VPSs name a channel, the least busy one gets each job. `all` also takes every channel that no VPS names. Work moves to another VPS only with `fleet handover` or `--to`. |
 | `enabled` | `true` | `false` takes the VPS out of `all` and out of dispatching, without deleting anything. Commands that name it still work. |
 

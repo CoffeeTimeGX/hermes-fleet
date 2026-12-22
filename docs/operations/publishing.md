@@ -62,6 +62,7 @@ add:
 | Key | Meaning |
 | --- | --- |
 | `caption` | The words under a TikTok or Instagram post. Without it, the fleet writes the title, the description and up to 8 tags as hashtags. |
+| `language` | The language of the video, such as `French` or `fr`. YouTube gets it with the video. Without it, the fleet takes the job's [language](subjects.md#choose-the-language), if it has one. |
 | `category_id` | A YouTube category number, such as `"28"` for Science and Technology. |
 | `made_for_kids` | `true` or `false`, for this video only. It wins over the channel's answer at sign-in. |
 | `synthetic_media` | `true` or `false`, for this video only: YouTube's label for realistic content made with AI. It wins over the channel's setting. |

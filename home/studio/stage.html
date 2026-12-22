@@ -87,16 +87,18 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
 
 /* The console: a tab for each part of the stage. */
 .console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; }
-/* What the VPS's videos are about, in the owner's words: typed here, changed whenever they like. */
-.subject { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 14px; border-bottom: 2px solid var(--ink); background: var(--page); }
+/* What the VPS's videos are about and their language, in the owner's words: typed here, changed whenever they like. */
+.subject { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 14px; border-bottom: 2px solid var(--ink); background: var(--page); }
+#subject-in { flex: 4 1 260px; }
+.subject .lang { flex: 1 1 220px; display: flex; gap: 10px; align-items: center; min-width: 0; }
+.subject .lang input { flex: 1 1 90px; }
 .subject label { font: 700 15px/1 var(--font-pixel); }
 .subject input { font: 500 15px/1.2 var(--font-mono); min-width: 0; width: 100%; padding: 8px 10px; border: 2px solid var(--ink); background: var(--panel); color: var(--ink); }
 .subject input:focus-visible { outline: 3px solid var(--stage); outline-offset: 0; }
 .subject input[readonly] { border-style: dashed; }
-.subject p { grid-column: 1 / -1; white-space: pre-line; overflow-wrap: anywhere; }
+.subject p { flex: 1 0 100%; white-space: pre-line; overflow-wrap: anywhere; }
 .subject p:empty { display: none; }
 .subject p.bad { color: var(--bad); }
-@media (max-width: 560px) { .subject { grid-template-columns: minmax(0, 1fr) auto; } .subject label { grid-column: 1 / -1; } }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--hole); }
 .tabs button { font: 600 14px/1 var(--font-pixel); padding: 9px 12px 8px; border: 0; border-right: 2px solid var(--edge); background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .tabs button:hover { background: var(--panel); }
@@ -228,8 +230,13 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     <section class="console" aria-label="The stage's console">
       <form class="subject" id="subject" hidden>
         <label for="subject-in">Subject</label>
-        <input id="subject-in" name="subject" type="text" maxlength="200" dir="auto" autocomplete="off" placeholder="What its videos are about: anything you like" aria-describedby="subject-note">
-        <button type="submit" class="btn small go" id="subject-save" disabled>Save</button>
+        <input id="subject-in" name="subject" type="text" maxlength="200" dir="auto" autocomplete="off" placeholder="What its videos are about" aria-describedby="subject-note">
+        <span class="lang">
+          <label for="language-in">in</label>
+          <input id="language-in" name="language" type="text" maxlength="60" dir="auto" autocomplete="off" list="languages" placeholder="any language" aria-label="The language of its videos">
+          <button type="submit" class="btn small go" id="subject-save" disabled>Save</button>
+        </span>
+        <datalist id="languages"><option>English<option>French<option>Spanish<option>Arabic<option>Portuguese<option>German<option>Italian<option>Hindi<option>Indonesian<option>Turkish<option>Japanese</datalist>
         <p class="hint" id="subject-note" role="status"></p>
       </form>
       <div class="tabs" role="tablist" id="tabs" aria-label="Parts of the stage"></div>
@@ -375,7 +382,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (name === "vps1") binOld("Why stars twinkle (first cut)", "Space Facts", 3, 1);
     if (name === "vps2") { binOld("The Silk Road (too long)", "History", 9, 1); binOld("Roman roads, take one", "History", 2, 2); }
     const d = { example: true, generated_at: iso(0), fleet_version: "1.16.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
-      enabled: true, subject: n.subject || "", subject_max: 200, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
+      enabled: true, subject: n.subject || "", subject_max: 200, language: n.language || "", language_max: 60, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
       space_at: st ? iso(0.4) : null, space_error: st ? null : n.error || "out of reach", looking: false, videos, bin, bin_days: 30,
       pc: { bytes: 0, bin_bytes: 0, disk: { total: 512 * GB, used: 301 * GB, free: 211 * GB }, folder: "fleet-results/" + name } };
     exampleCount(d);
@@ -396,10 +403,14 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     let said = "";
     if (b.op === "look") said = "looked at " + name + " again";
     else if (b.op === "subject") {
+      const was = d.subject;
       d.subject = String(b.subject || "").replace(/\s+/g, " ").trim();
       if (d.live) d.live.subject = d.subject;
-      said = d.subject ? name + " makes videos about: " + d.subject : name + " has no subject of its own now: its videos are about what each job says";
-      if (d.subject) said += "\nIt counts from the next video sent there. A video already in its queue stays as it is.";
+      const lang = String(b.language || "").replace(/\s+/g, " ").trim(), spoke = lang !== (d.language || "");
+      if (d.subject !== was || !spoke) said = d.subject ? name + " makes videos about: " + d.subject : name + " has no subject of its own now: its videos are about what each job says";
+      if (spoke) said += (said ? "\n" : "") + (lang ? name + "'s videos are in " + lang + ": what is said, the words on screen, the title and the description" : name + " has no language of its own now: its videos are in the one each job asks for");
+      d.language = lang;
+      if (d.subject || lang) said += "\nIt counts from the next video sent there. A video already in its queue stays as it is.";
     }
     else if (b.op === "pull") {
       const got = d.videos.filter((x) => x.on_vps === true && !x.pulled);
@@ -1404,32 +1415,41 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
 
   // ---------------------------------------------------------------- the console
   const TABS = [["videos", "Videos"], ["now", "Now"], ["machine", "Machine"], ["bin", "Bin"]];
-  // The subject box: typed here, kept in fleet.ini. It is outside the panes, which are drawn again at
-  // each look, so what is being typed stays.
+  // The subject box, with the language beside it: typed here, kept in fleet.ini. It is outside the
+  // panes, which are drawn again at each look, so what is being typed stays.
   const subjF = $("subject"), subjIn = $("subject-in"), subjB = $("subject-save"), subjNote = $("subject-note");
-  let subjWas = null, subjBusy = false, subjSaid = "";
+  const boxes = [{ el: subjIn, key: "subject", max: 200, was: null }, { el: $("language-in"), key: "language", max: 60, was: null }];
+  const kept = (b) => (snap && snap[b.key]) || "";
+  let subjBusy = false, subjSaid = "";
+  function subjButton() {
+    subjB.disabled = !writable() || subjBusy || boxes.every((b) => b.el.value.trim() === kept(b));
+    subjB.textContent = subjBusy ? "Saving…" : kept(boxes[0]) && !subjIn.value.trim() ? "Clear it" : "Save";
+  }
   function renderSubject() {
     subjF.hidden = !NAME || !snap;
     if (subjF.hidden) return;
-    const now = snap.subject || "", dirty = subjWas !== null && subjIn.value.trim() !== subjWas;
-    if (!dirty || subjWas === null) { if (subjIn.value !== now && document.activeElement !== subjIn) subjIn.value = now; if (subjIn.value.trim() === now) subjWas = now; }
-    subjIn.readOnly = !writable() || subjBusy;
-    subjIn.maxLength = snap.subject_max || 200;
-    subjB.disabled = !writable() || subjBusy || subjIn.value.trim() === now;
-    subjB.textContent = subjBusy ? "Saving…" : now && !subjIn.value.trim() ? "Clear it" : "Save";
+    for (const b of boxes) {
+      const now = kept(b), dirty = b.was !== null && b.el.value.trim() !== b.was;
+      if (!dirty) { if (b.el.value !== now && document.activeElement !== b.el) b.el.value = now; if (b.el.value.trim() === now) b.was = now; }
+      b.el.readOnly = !writable() || subjBusy;
+      b.el.maxLength = snap[b.key + "_max"] || b.max;
+    }
+    subjButton();
     subjNote.className = "hint";
-    subjNote.textContent = subjSaid || (now ? "" : "Any subject you like: its videos, week plan and trend looks follow it. You can change it whenever you like.");
+    subjNote.textContent = subjSaid || (kept(boxes[0]) ? "" : "Any subject you like: its videos, week plan and trend looks follow it. You can change it whenever you like.");
   }
-  subjIn.addEventListener("input", () => { subjSaid = ""; subjB.disabled = !writable() || subjBusy || subjIn.value.trim() === ((snap && snap.subject) || ""); subjB.textContent = snap && snap.subject && !subjIn.value.trim() ? "Clear it" : "Save"; });
-  subjIn.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); subjIn.value = (snap && snap.subject) || ""; subjSaid = ""; subjIn.blur(); renderSubject(); } });
+  for (const b of boxes) {
+    b.el.addEventListener("input", () => { subjSaid = ""; subjButton(); });
+    b.el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); b.el.value = kept(b); subjSaid = ""; b.el.blur(); renderSubject(); } });
+  }
   subjF.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (subjB.disabled || subjBusy) return;
     subjBusy = true; subjSaid = ""; renderSubject();
     let bad = "";
     try {
-      const said = await post({ op: "subject", subject: subjIn.value.trim() });
-      subjWas = (snap && snap.subject) || ""; subjIn.value = subjWas;
+      const said = await post(Object.assign({ op: "subject" }, ...boxes.map((b) => ({ [b.key]: b.el.value.trim() }))));
+      for (const b of boxes) b.el.value = b.was = kept(b);
       subjSaid = String(said || "").split("\n").map((x) => (x.startsWith(NAME) ? x : cap(x))).join("\n") + (LIVE ? "" : "\n(The example: nothing really changed.)");
       zap("set"); sfx("lights"); built = "";
     } catch (err) { bad = err.message; sfx("no"); }
@@ -1570,7 +1590,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const own = snap.channels || [], extra = (snap.makes || []).filter((c) => !own.includes(c)), any = own.some((c) => c.toLowerCase() === "all");
     const named = own.filter((c) => c.toLowerCase() !== "all").map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ");
     h += sec("Channel");
-    h += '<p class="about">' + (named ? "Its videos go under " + named + (any ? ", and under any channel no other VPS has" : "") + "." : any ? "Takes the videos of any channel no other VPS has." : "No channel yet: with a subject, it gets one that goes by its name.") +
+    h += '<p class="about">' + (named ? "Its videos go under " + named + (any ? ", and under any channel no other VPS has" : "") + "." : any ? "Takes the videos of any channel no other VPS has." : "No channel yet: with a subject, it gets one that goes by its name.") + (snap.language ? " They are in " + esc(snap.language) + "." : "") +
       (extra.length ? " Also makes " + extra.map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ") + " while it is relayed here." : "") + "</p>";
     h += sec("Relay", "relay");
     const r = snap.relays || {}, rin = r.in || [], rout = r.out || [];
