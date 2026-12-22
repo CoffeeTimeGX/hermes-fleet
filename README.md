@@ -155,12 +155,12 @@ catches. The lab seals you in behind blast doors.
 
 <table>
   <tr>
-    <td><img src="docs/assets/way-in-stage.png" alt="The way into stage 2: its clapperboard in the stage's blue, with STAGE 2, VPS2 and the channel History, and the words Quiet on the set."></td>
-    <td><img src="docs/assets/way-in-zeppelin.png" alt="Boarding the zeppelin: clouds, a brass porthole, the name plate THE TREND LOOKER and an altimeter at 1200 feet."></td>
+    <td><img src="docs/assets/way-in-stage.png" alt="The way into stage 2: an assistant in sunglasses behind a clapperboard in the stage's blue, with STAGE 2, VPS2 and the channel History, and the words Quiet on the set."></td>
+    <td><img src="docs/assets/way-in-zeppelin.png" alt="Boarding the zeppelin: clouds, the navigator who salutes in a brass porthole, the name plate THE TREND LOOKER, an altimeter at 1200 feet, and the words All aboard!"></td>
   </tr>
   <tr>
-    <td><img src="docs/assets/way-in-boxoffice.png" alt="The way into the box office: red curtains and a ticket that says ADMIT ONE, HERMES FLEET STUDIO, THE BOX OFFICE, and the words Tickets, please."></td>
-    <td><img src="docs/assets/way-in-biplane.png" alt="Boarding the biplane: flying goggles over the clouds, the name plate THE NICHE SCOUT, an altimeter at 1200 feet, and the word Contact!"></td>
+    <td><img src="docs/assets/way-in-boxoffice.png" alt="The way into the box office: red curtains, a ticket that says ADMIT ONE, HERMES FLEET STUDIO, THE BOX OFFICE, an usher's white glove on its stub, and the words Tickets, please."></td>
+    <td><img src="docs/assets/way-in-biplane.png" alt="Boarding the biplane: two gloved hands pull flying goggles down over the clouds, the propeller starts behind the glass, and the words Goggles on."></td>
   </tr>
 </table>
 

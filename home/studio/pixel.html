@@ -124,6 +124,10 @@ h1 { font: 700 clamp(26px, 4.2vw, 40px)/1 var(--font-pixel); letter-spacing: .01
 .tag i { display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--c); }
 .tag i.on { animation: blink 1.3s steps(2, jump-none) infinite; }
 .tag span { color: #d9d3c4; font-weight: 500; }
+.tag.tight .about, .tag.tiny span, .tag.no span, .tag.no b { display: none; }
+.tag b { font-weight: inherit; }
+.tag.no::after { content: attr(data-no); }
+.tag.no i { margin-right: 3px; }
 .screen.small .tag { font-size: 10px; padding: 3px 4px 2px; }
 .screen.small .tag span { display: none; }
 .screen.small .hud { top: 4px; gap: 3px; }
@@ -4591,13 +4595,35 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const html = stagesNow.map((st) => {
       if (!st.top) return "";
       const mk = makesOf(st.node, 26), ch = mk.short === "no subject yet" ? "" : mk.short;
-      return '<span class="tag" data-at="' + st.top.join(" ") + '"><i style="--c:' + CSSC[st.ss.state] + '"' + (st.ss.state === "rolling" ? ' class="on"' : "") + '></i>' +
-        esc(st.node.name) + "<span> · " + (ch ? esc(ch) + " · " : "") + esc(st.ss.sign) + "</span></span>";
+      return '<span class="tag" data-no="' + esc(st.no) + '" data-at="' + st.top.join(" ") + '"><i style="--c:' + CSSC[st.ss.state] + '"' + (st.ss.state === "rolling" ? ' class="on"' : "") + '></i>' +
+        "<b>" + esc(st.node.name) + "</b>" + (ch ? '<span class="about"> · ' + esc(ch) + "</span>" : "") + "<span> · " + esc(st.ss.sign) + "</span></span>";
     }).join("");
-    if (html !== labelSig) labelsEl.innerHTML = labelSig = html;
+    if (html !== labelSig) { labelsEl.innerHTML = labelSig = html; tagSizes = null; }
     moveLabels();
   }
+  // Two tags that would cover each other say less, the longer one first: no subject, then only the VPS's
+  // name. Where even the names do not fit, on a phone, every tag is the number of its stage.
+  let tagSizes = null, tagsFor = 0;
+  const LESS = ["tag", "tag tight", "tag tiny", "tag no"];
+  function fitTags() {
+    const tags = Array.from(labelsEl.children), k = scale * zoom, small = screenEl.classList.contains("small");
+    if (tagSizes && tagSizes.small === small && Math.abs(tagsFor - k) < 0.001) return;
+    if (!tagSizes || tagSizes.small !== small) {
+      tagSizes = LESS.map((c) => { for (const el of tags) el.className = c; return tags.map((el) => [el.offsetWidth, el.offsetHeight]); });
+      tagSizes.small = small;
+    }
+    tagsFor = k;
+    const at = tags.map((el) => el.dataset.at.split(" ").map((v) => v * k)), less = tags.map(() => 0), wide = (i) => tagSizes[less[i]][i][0];
+    for (let i = 0; i < tags.length; i++) for (let j = 0; j < i; j++) {
+      const near = Math.abs(at[i][1] - at[j][1]) < tagSizes[0][i][1] + 2, dx = Math.abs(at[i][0] - at[j][0]);
+      while (near && dx < (wide(i) + wide(j)) / 2 + 5 && (less[i] < 2 || less[j] < 2)) less[less[j] >= 2 || (less[i] < 2 && wide(i) >= wide(j)) ? i : j]++;
+      if (near && dx < (wide(i) + wide(j)) / 2 + 1) { less.fill(3); i = tags.length; break; }
+    }
+    tags.forEach((el, i) => { el.className = LESS[less[i]]; });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { tagSizes = null; moveLabels(); });
   function moveLabels() {
+    fitTags();
     for (const el of labelsEl.children) {
       const [x, y] = el.dataset.at.split(" ");
       el.style.left = (panX + x * scale * zoom).toFixed(1) + "px"; el.style.top = (panY + y * scale * zoom).toFixed(1) + "px";

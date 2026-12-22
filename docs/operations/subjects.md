@@ -29,6 +29,10 @@ the one of vps1: its videos are then about what each job says.
 A subject has at most 200 characters. It is a line in your inventory, `subject =`, so you can
 also write it there with Notepad.
 
+An `&` in a command needs at least two words around it: `"R&B songs"`, not `"R&B"`. PowerShell
+drops the quotes around a single word, and Windows then takes the `&` as the start of another
+command. In the studio's **Subject** box, you can type anything.
+
 ## Choose the language
 
 By default a video is in the language its job asks for, mostly the language you write in. To give

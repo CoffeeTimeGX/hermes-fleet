@@ -151,7 +151,7 @@ Everyone on the lot stands for something real:
 - The **call sheet** under the picture lists everyone, stage by stage. Pick a name there
   to find that person in the picture. It works with the keyboard and a screen reader too.
 
-![A card on the pixel lot: an editor on stage 1 stands for a running job, with its take, its latest step and the fleet logs command](../assets/studio-pixel-card.png){ width="480" }
+![A card on the pixel lot: the director of photography of stage 1 stands for a running job, with its take, its latest step and the fleet logs command](../assets/studio-pixel-card.png){ width="480" }
 
 **Board** at the top takes you back.
 
@@ -457,7 +457,7 @@ in big letters. It claps (**Action!**), and the circle opens on the room. To lea
 with **Cut!**, then **That's a wrap**, and you are back where you came from, on the lot or
 on the board. Any key or click skips it.
 
-![The way into stage 2: its clapperboard, before it claps](../assets/way-in-stage.png){ width="560" }
+![The way into stage 2: an assistant holds its clapperboard, before it claps](../assets/way-in-stage.png){ width="560" }
 
 Every stage has the same room, with everything in the same place. Only its colour and
 its number differ, so what you learn in one works in all of them. Point at a part of the
@@ -602,7 +602,7 @@ zeppelin's name plate, the altimeter climbs, a bell rings (**All aboard!**), and
 porthole opens on the gondola. Coming out, it goes the other way down to the lot
 (**Landed**). Any key or click skips it.
 
-![Boarding the zeppelin: the porthole, its name plate and the altimeter](../assets/way-in-zeppelin.png){ width="560" }
+![Boarding the zeppelin: the navigator salutes in the porthole, over the name plate, with the altimeter at 1200 feet](../assets/way-in-zeppelin.png){ width="560" }
 
 Point at a part of the gondola to see what it stands for, and click it to open its tab:
 
@@ -700,7 +700,7 @@ till rings. Then the curtains part on the lobby (**Enjoy the show!**). Coming ou
 curtains close on **The end**, then part on the lot (**Thanks for coming**). Any key or
 click skips it.
 
-![The way into the box office: the red curtains, and a ticket that says ADMIT ONE](../assets/way-in-boxoffice.png){ width="560" }
+![The way into the box office: the red curtains, and a ticket that says ADMIT ONE, with an usher's glove on its stub](../assets/way-in-boxoffice.png){ width="560" }
 
 Point at a part of the lobby to see what it stands for, and click it to open its tab:
 
@@ -795,7 +795,7 @@ down with the scout's name plate, the altimeter climbs and the propeller catches
 goggles close (**Coming in to land**) and the altimeter winds down to the lot
 (**Landed**). Any key or click skips it.
 
-![The way into the biplane: flying goggles, the scout's name plate and the altimeter](../assets/way-in-biplane.png){ width="560" }
+![The way into the biplane: two gloved hands pull the flying goggles down, and the propeller starts](../assets/way-in-biplane.png){ width="560" }
 
 Point at a part of the cockpit to see what it stands for, and click it to open its tab:
 
