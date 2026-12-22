@@ -965,15 +965,14 @@ class FewerVpssTest(TempDirTest):
             return "synced"
 
         def remote(cfg, n, cmd, **kw):
-            ran.append((n.name, cmd.rsplit("/", 1)[-1]))
+            ran.append((n.name, "install.sh" in cmd))
             return subprocess.CompletedProcess([], 0, b"fine", b"")
         with mock.patch.object(fleet, "push_code", side_effect=push), mock.patch.object(fleet, "remote", side_effect=remote):
             rc, out, err = quietly(fleet.cmd_provider, self.cfg, fleet.parse_cli(["provider", "install", "claude"]))
             self.assertEqual(rc, 1)
             self.assertIn("vps2: FAILED, nothing installed there: no answer", out)
             self.assertIn("vps4, vps5 are not set up yet, so left out", err)
-            self.assertEqual({n for n, _ in ran}, {"vps1", "vps3"})
-            self.assertEqual(sum(1 for _, c in ran if c == "install.sh"), 4)  # Claude Code, then the skills
+            self.assertEqual(sorted(ran), [("vps1", True)] * 2 + [("vps3", True)] * 2)  # Claude Code, then the skills
             ran.clear()
             self.assertEqual(quietly(fleet.cmd_skills, self.cfg, fleet.parse_cli(["skills", "install", "vps1", "vps2"]))[0], 1)
             self.assertEqual({n for n, _ in ran}, {"vps1"})
