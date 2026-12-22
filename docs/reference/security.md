@@ -165,8 +165,8 @@ inside of a stage, the inside of the zeppelin, the box office or the biplane: ad
 with `#key=` that `fleet studio --tailnet` prints, and the key is new each time the
 studio starts. A web page from anywhere else cannot send a change through your browser,
 and it cannot show the studio inside its own page to trick a click: the studio lets only
-its own pages do that, as the lot does with the lab. Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab,
-delete videos, answer pitches, fill the box office's safe, change the niche scout's list and
+its own pages do that, as the lot does with the lab. Keep the `#key=` address to yourself: on your tailnet, it lets a device change the lab and
+the subjects, change and delete videos, answer pitches, fill the box office's safe, change the niche scout's list and
 talk to Hermes as you.
 
 **Deleting videos.** A VPS deletes a video only once your PC has it: its worker refuses

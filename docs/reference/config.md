@@ -125,6 +125,8 @@ subscription tokens: each VPS has its own Claude account.
 | `ANTHROPIC_MODEL` | Optional: the model for jobs that do not name one. |
 | `CLAUDE_MAX_TURNS` | Optional: `max_turns` for jobs that do not set it. |
 | `CLAUDE_PERMISSION_MODE` | Optional: `permission_mode` for jobs that do not set it. |
+| `BASH_DEFAULT_TIMEOUT_MS`, `BASH_MAX_TIMEOUT_MS` | Optional: how long a command of the session may run, in milliseconds: by default 1800000 (30 minutes), and as long as the job when Claude asks for more. |
+| `CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS` | Optional: a usage limit that resets within this time is waited for inside the session, by default 900000 (15 minutes). A longer one puts the job back in the queue. |
 
 **`tailscale.env`**: `TS_AUTHKEY`, the auth key `fleet bootstrap` joins new VPSs with. A
 VPS can have its own in `secrets/<vps>/tailscale.env`.

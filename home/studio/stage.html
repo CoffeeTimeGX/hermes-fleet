@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Hermes Fleet Stage</title>
 <meta name="description" content="Inside a stage of your video fleet: the videos its VPS made, what it is making now, its memory and disk, and a bin for the videos you delete.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233f51b5'%3E%3Crect x='4' y='6' width='56' height='14' rx='3'/%3E%3Crect x='4' y='25' width='56' height='14' rx='3'/%3E%3Crect x='4' y='44' width='56' height='14' rx='3'/%3E%3C/g%3E%3Cg fill='%23ff7043'%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3Ccircle cx='13' cy='32' r='3'/%3E%3Ccircle cx='13' cy='51' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
@@ -1522,10 +1523,12 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   let asking = null;  // the card whose change is being written, and the words so far
   const sent = new Map();  // the changes just sent: the queue shows them a few seconds later
   const askIn = () => paneEl.querySelector("#ask-in");
+  const madeFrom = (id) => ((snap.live && snap.live.jobs) || []).concat(snap.videos || []).filter((j) => j.fix_of === id);
   function changeOf(id) {
-    const s = sent.get(id);
-    return ((snap.live && snap.live.jobs) || []).find((j) => j.fix_of === id && (j.state === "running" || j.state === "inbox")) ||
-      (s && Date.now() - s.at < 45000 ? { state: "inbox", fix_say: s.say } : null);
+    const s = sent.get(id), now = madeFrom(id);
+    if (s && (Date.now() - s.at > 45000 || now.some((j) => !s.known.has(j.id)))) sent.delete(id);
+    return now.find((j) => j.state === "running" || j.state === "inbox") || (sent.has(id) ? { state: "inbox", fix_say: s.say } : null) ||
+      now.find((j) => (j.state === "done" || j.state === "failed") && !(snap.videos || []).some((v) => v.id === j.id)) || null;  // done, and not in the list yet
   }
   function askForm(v) {
     const failed = v.state === "failed", found = v.state === "done" && v.problems && v.problems.length;
@@ -1546,7 +1549,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (v.relay_from) where.push('<span class="loc relay">Relayed from ' + esc(v.relay_from) + "</span>");
     const going = changeOf(v.id), newer = v.fix_of || going ? null : (snap.videos || []).find((x) => x.fix_of === v.id && x.state === "done"), says = [];
     if (v.fix_of) says.push("A new version: " + (v.fix_say || "changed"));
-    if (going) says.push((going.state === "running" ? "A change is being made now: " : "A change waits in the queue: ") + (going.fix_say || ""));
+    if (going) says.push((going.state === "running" ? "A change is being made now: " : going.state === "inbox" ? "A change waits in the queue: " : "A change is finished, and shows here in a moment: ") + (going.fix_say || ""));
     else if (newer) says.push("It has a newer version: " + (newer.fix_say || newer.id));
     const meta = [v.channel, v.finished_at ? (v.state === "failed" ? "failed " : "finished ") + whenIso(v.finished_at) : "", v.video_bytes ? "the video is " + size(v.video_bytes) : v.state === "done" ? "no video file" : ""].filter(Boolean).join(" · ");
     const more = ["Job: " + v.id];
@@ -1710,10 +1713,10 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     armed.delete(k);
     busy.set(k, BUSY[a] || "…");
     renderConsole();
-    const slot = slots.find((x) => x.id === id), waiting = flags.slice();
+    const slot = slots.find((x) => x.id === id), waiting = flags.slice(), known = new Set(madeFrom(id).map((j) => j.id));
     try {
       const said = await post(a === "fix" ? { op: a, id, say: asking ? asking.say : "" } : { op: a, id });
-      if (a === "fix") { if (LIVE) sent.set(id, { say: asking ? asking.say.trim() : "", at: Date.now() }); asking = null; }
+      if (a === "fix") { if (LIVE) sent.set(id, { say: asking ? asking.say.trim() : "", at: Date.now(), known }); asking = null; }
       busy.delete(k);
       toast(said, true);
       zap(OP_PART[a] || "vault");

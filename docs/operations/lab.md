@@ -32,7 +32,7 @@ say what its videos are about, ask for a change to one, and can delete one (its 
 it go once this computer has it, and this computer keeps its copy in a bin for 30 days),
 the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys
 and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche
-scout's list.
+scout's list and can give a niche to a VPS.
 Press Ctrl+C to stop it.
 ```
 
@@ -69,6 +69,12 @@ lab, and its sounds pause.
 - A link you open in a new tab goes straight in, without the airlock.
 - Where a page cannot hold the lab, the lab opens as a page of its own after the doors
   shut. Full screen ends then.
+
+### Who is there
+
+Hermes, in the hologram, looks at your pointer. The lab assistant comes in behind you and walks to
+the station you open. Drones fly out from their bay, look something over and come back, and a cat
+rides the cleaning robot. If your device is set to reduce motion, they all stay still.
 
 ### Full screen
 
@@ -353,9 +359,9 @@ key. The studio prints an address with the key in it:
 ```
 To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another
 of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
-and go on from there. Keep that address to yourself: it lets the device change the lab,
-delete videos, answer pitches, fill the box office's safe, change the niche scout's list
-and talk to Hermes (it works until the studio stops).
+and go on from there. Keep that address to yourself: it lets the device change the lab
+and the subjects, change and delete videos, answer pitches, fill the box office's safe,
+change the niche scout's list and talk to Hermes (it works until the studio stops).
 ```
 
 Open that address on the device. The lab keeps the key for that browser tab only, and

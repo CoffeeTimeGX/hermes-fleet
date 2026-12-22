@@ -1247,6 +1247,12 @@ class FixTest(TempDirTest):
         self.assertNotIn("black holes", job["prompt"])  # not the whole video again
         self.assertEqual(fleet.validate_job(json.loads(json.dumps(job)))["id"], job["id"])
 
+    def test_a_change_goes_by_the_title_of_its_video(self):
+        self.first.pop("title")  # a job sent with a prompt alone
+        self.vps[self.JID] = self.project(self.first, title="What a black hole eats")
+        self.assertIn(f'it changes "What a black hole eats" ({self.JID}): a slower voice', self.fix(self.JID, "a slower voice")[1])
+        self.assertEqual(self.queued[0][1]["title"], "What a black hole eats")
+
     def test_a_change_to_a_change_keeps_the_ones_before(self):
         one = dict(self.first, id=self.JID + "-f1", fix={"of": self.JID, "say": "make the captions bigger"},
                    prompt="This job changes a video", files=[{"path": "before/brief.md", "content": "Make a video about black holes."}])
@@ -2237,6 +2243,7 @@ class StudioTest(TempDirTest):
         for text in (board, pixel, shared, lab, airlock, stage, zeppelin, boxoffice, biplane):
             # Nothing from the internet but the fonts. TikTok's sign-in comes back to this computer,
             # at the address the box office shows for the owner's TikTok app.
+            text = text.replace("xmlns='http://www.w3.org/2000/svg'", "")  # the name of a format, in the icon: nothing is loaded from there
             self.assertLessEqual(set(re.findall(r"https?://([^/\"'\s?)]+)", text)),
                                  {"fonts.googleapis.com", "fonts.gstatic.com", "127.0.0.1:8741"})
         files = fleet.studio_files()
@@ -2274,6 +2281,10 @@ class StudioTest(TempDirTest):
         self.assertIn("Lumina Open Game Audio License", (fleet.STUDIO_DIR / "sounds" / "CREDITS.md").read_text(encoding="utf-8"))
         page = files["/"][0].decode("utf-8")
         self.assertTrue(page.startswith("<!doctype html>") and page.rstrip().endswith("</html>"))
+        for path in sorted(p for p in files if p.endswith(".html")):  # its title and its icon are in the head: a browser looks for them there
+            top = files[path][0].decode("utf-8").partition("</head>")[0]
+            self.assertRegex(top, r"<title>Hermes Fleet \w", path)
+            self.assertIn('<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,', top, path)
         self.assertNotIn("FLEET_STUDIO_LIVE = true", page)
         js, ctype = files["/studio-data.js"]
         self.assertTrue(js.startswith(b"window.FLEET_STUDIO_LIVE = true;\n") and ctype.startswith("text/javascript"))
@@ -2324,7 +2335,7 @@ class StudioTest(TempDirTest):
                       "inside of a stage, where you\nsay what its videos are about, ask for a change to one, and can delete one (its VPS lets",
                       out)
         self.assertIn("the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys\nand "
-                      "sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche\nscout's list.\n", out)
+                      "sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche\nscout's list and can give a niche to a VPS.\n", out)
         self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
@@ -4442,6 +4453,32 @@ class PublishTest(TempDirTest):
         log = [json.loads(x) for x in (self.cfg.results_dir / "publish.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual((log[-1]["platform"], log[-1]["id"]), ("youtube", jid))
         self.assertEqual(fleet.publish_summary(self.cfg, 0), {"youtube": 1})
+        # it does not go to the same place twice by accident: after a try that worked for one of two platforms, say
+        fleet.save_private(self.cfg, self.pub / "tiktok-space-facts.json", {"access_token": "t"})
+        with self.assertRaisesRegex(fleet.FleetError, r"^this video went to youtube on .* \(https://studio\.youtube\.com/video/vid123/edit\) "
+                                    r"already\. For the rest: --to tiktok\. To send it there again, add --anyway$"):
+            fleet.cmd_publish(self.cfg, self.args(node="vps1", job_id=jid, to="youtube,tiktok"))
+        self.assertEqual(self.fake.paths().count("/youtube_upload/videos"), 1)
+        self.assertEqual(quietly(fleet.cmd_publish, self.cfg, self.args(node="vps1", job_id=jid, to="youtube", anyway=True))[0], 0)
+        self.assertEqual(self.fake.paths().count("/youtube_upload/videos"), 2)
+
+    def test_other_versions_of_the_video(self):
+        fleet.save_private(self.cfg, self.pub / "youtube-space-facts.json", {"access_token": "t"})
+        jid, first = self.job(size=1000)
+        say = lambda job: quietly(fleet.cmd_publish, self.cfg, self.args(node="vps1", job_id=job, to="youtube", dry_run=True))
+        self.assertEqual(say(jid)[2], "")
+        for k, state in ((1, "done"), (2, "done"), (3, "failed")):
+            _, d = self.job(size=1000, jid=f"{jid}-f{k}")
+            (d / "status.json").write_text(json.dumps({"state": state}), encoding="utf-8")
+            (d / "job.json").write_text(json.dumps({"channel": "Space Facts", "fix": {"of": jid, "say": f"make  the\ncaptions bigger {k}"}}),
+                                        encoding="utf-8")
+        self.job(size=1000, jid="20261124-090000-space-facts-other")
+        self.assertEqual(say(jid)[2], f"note: {jid}-f2 is a newer version of this video (make the captions bigger 2). This sends {jid}, as you named it\n")
+        self.assertEqual(say(f"{jid}-f2")[2], "")  # the newest one that is done
+        (first / "publish.json").write_text(json.dumps({"youtube": {"at": "2026-11-25T10:00:00Z", "studio_url": "https://studio.youtube.com/video/v1/edit"},
+                                                        "tiktok": {"at": "2026-11-25T10:00:00Z"}}), encoding="utf-8")
+        self.assertRegex(say(f"{jid}-f2")[2], rf"^note: {jid}, another version of this video, went to youtube on .* \(https://studio\.youtube\.com/"
+                         r"video/v1/edit\)\. Delete it there if this one takes its place\n$")
 
     def test_youtube_goes_public_only_at_the_time_asked(self):
         (self.pub / "youtube-client.json").write_text(json.dumps({"installed": {"client_id": "c", "client_secret": "s"}}),

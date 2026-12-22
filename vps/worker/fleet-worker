@@ -812,7 +812,7 @@ cmd_logs() {
 # so far, and every job id in use here. Exit 3 when it is not finished here, 4 when its files are
 # gone.
 cmd_project() {
-  local id="${1:-}" s p f="" state="" status="{}" ids changes
+  local id="${1:-}" s p f="" state="" status="{}" ids changes title
   valid_id "$id" || die "usage: fleet-worker project <id>"
   ensure_dirs
   for s in inbox outgoing running "done" failed moved; do
@@ -832,8 +832,9 @@ cmd_project() {
       jq -c --arg of "$id" --arg id "$(basename "$p" .json)" --arg st "$(basename "$(dirname "$p")")" \
         'select((.fix.of? // "") == $of) | {id:$id, state:$st, say:((.fix.say? // "") | tostring | .[0:200])}' "$p" 2>/dev/null || true
     done < <(grep -rlF --include='*.json' -- "\"$id\"" "$JOBS" 2>/dev/null | sort || true) | jq -cs .)"
-  jq -c --arg st "$state" --argjson s "$status" --argjson ids "${ids:-[]}" --argjson ch "${changes:-[]}" --argjson k "$(kb "$WORK/$id/")" \
-    '{state:$st, reason:($s.reason // null), check:($s.check // null), kb:$k, ids:$ids, changes:$ch, job:.}' "$f"
+  title="$(jq -r '.title | strings | gsub("\\s+"; " ") | .[0:150]' "$WORK/$id/output/metadata.json" 2>/dev/null || true)"
+  jq -c --arg st "$state" --arg t "$title" --argjson s "$status" --argjson ids "${ids:-[]}" --argjson ch "${changes:-[]}" --argjson k "$(kb "$WORK/$id/")" \
+    '{state:$st, title:(if $t == "" then null else $t end), reason:($s.reason // null), check:($s.check // null), kb:$k, ids:$ids, changes:$ch, job:.}' "$f"
 }
 
 # check <id>: look at a finished job's video again, for example after fixing a file

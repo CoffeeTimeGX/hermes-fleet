@@ -271,8 +271,9 @@ old. It never posts.
 - `--to instagram --now` posts a public Reel at once; Instagram has no drafts. Do it only
   when the owner names Instagram for that video in so many words.
 - Several at once: `--to youtube,tiktok`. `--dry-run` shows what would be sent.
-- When the video check found problems, the command stops. Tell the owner; add
-  `--anyway` only on their yes.
+- When the video check found problems, or the video went to that platform before, the command
+  stops. Tell the owner; add `--anyway` only on their yes.
+- Pass on its notes: a newer version of the video, or another version that is out already.
 - Sign-ins happen in the owner's browser on this computer: give them
   `fleet publish --login youtube|tiktok|instagram --channel "<channel>"` to run
   themselves. Never ask for a token, code or password in chat. `fleet publish --accounts`

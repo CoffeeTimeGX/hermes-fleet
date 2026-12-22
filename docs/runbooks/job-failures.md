@@ -33,8 +33,9 @@ job's folder in `fleet-results` has more:
 | `provider exited 127` | Claude Code is not installed on that VPS. | `fleet provider install claude vps3` |
 | `provider claude not available on vps3` | The VPS has no Claude adapter: its fleet code is missing or old. | `fleet sync vps3` |
 | `bad job: ...` | The job could not be set up: a missing template, an unsafe file path, or broken base64. | Fix the job; for a missing template, `fleet sync` |
-| `cancelled` or `cancelled before it started` | Someone ran `fleet cancel`. | Nothing, or `fleet retry` |
-| `lost its process (reboot or crash) and has no retries left` | The VPS rebooted or the job's process died, more often than `max_retries` allows. | `fleet retry`, and check why the VPS rebooted |
+| `cancelled` or `cancelled before it started` | Someone ran `fleet cancel`. | Nothing, or `fleet fix` to finish it, or `fleet retry` when it never started |
+| `lost its process (reboot or crash) and has no retries left` | The job's process died, or the VPS went down without warning, more often than `max_retries` allows. | `fleet fix`, which finishes it, and check why |
+| `the change could not start: ...` | A [change](../operations/changes.md) found no room on the disk, or the files of its video are gone. | [Disk full](disk-full.md), or make the video again |
 | `stopped by a usage limit 50 times; giving up` | The Claude account kept hitting its usage limit. | Check the account's plan; see [Usage limits](../operations/usage-limits.md) |
 
 ## Timed out

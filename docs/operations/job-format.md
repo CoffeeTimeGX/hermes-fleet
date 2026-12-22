@@ -34,7 +34,7 @@ would be queued, or says exactly which field is wrong.
 | `id` | The job's id: letters, digits, `.`, `_` and `-`, up to 128 characters, starting with a letter or a digit. It must not exist yet on the VPS. | made up, for example `20261118-142233-space-facts-k3x9p` (UTC time, channel, random letters) |
 | `template` | A folder from `vps/templates/` that is copied into the job's workspace before the session starts. See [Templates](#templates). | none |
 | `files` | Files to write into the workspace. See [Files](#files). | none |
-| `timeout_minutes` | Stop the job after this many minutes, from 1 to 1440 (24 hours). | 180 |
+| `timeout_minutes` | Stop the job after this many minutes, from 1 to 1440 (24 hours). The session knows how long it has. | 180 |
 | `max_retries` | How many times the job starts again after its process was lost, for example when the VPS rebooted, from 0 to 5. A job that fails on its own is not started again; use `fleet retry` for that. | 1 |
 | `max_turns` | The most agentic turns the session may take, from 1 to 10000. At the limit, the session stops with an error. | no limit |
 | `model` | The Claude model: an alias such as `opus`, `sonnet`, `haiku` or `fable`, or a full model id such as `claude-opus-5-5`. | the account's default |

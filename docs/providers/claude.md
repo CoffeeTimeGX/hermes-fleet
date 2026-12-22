@@ -19,7 +19,8 @@ claude -p "<the job's prompt>" \
 
 - **The fleet note** tells the session that it runs unattended on a fleet VPS, which
   channel and job it works for, that every deliverable goes in `./output/`, and that its
-  final message becomes `output/SUMMARY.txt`. It also names the
+  final message becomes `output/SUMMARY.txt`. It gives the channel's
+  [subject and language](../operations/subjects.md), and names the
   [skills the VPS has](skills.md), such as `lumina-sfx` for sound effects.
 - **Permissions.** Nobody is there to approve each command, so sessions run with
   `bypassPermissions` by default. What keeps that safe is where they run: an
@@ -27,9 +28,15 @@ claude -p "<the job's prompt>" \
   than its own Claude credential. A job can ask for less: `"permission_mode": "dontAsk"`
   with an `allowed_tools` list lets the session use only those tools, and denies
   everything else. See [Job format](../operations/job-format.md#permissions).
+- **Time.** The note tells the session how many minutes the job has. A command it starts, such
+  as a render, may take 30 minutes, or as long as the job when Claude asks for it. Claude Code
+  alone would stop some of them after 10 minutes.
 - **Short hiccups.** Claude Code retries brief rate limits and overloaded-server errors
   by itself for up to 15 minutes (`CLAUDE_CODE_RETRY_WATCHDOG`). Longer usage limits are
   handled by the fleet: see [Usage limits](../operations/usage-limits.md).
+- **A restart of the VPS.** A job that was running goes back in the queue and goes on with the
+  same session, as after a usage limit. When the VPS has other credentials by then, or the session
+  is gone, the job starts again in the same folder and is told what is already there.
 - **Very long prompts** (over 100,000 characters) are written to `JOB_PROMPT.md` in the
   workspace, and the session is told to read it.
 

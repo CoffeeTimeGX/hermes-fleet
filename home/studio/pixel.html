@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Hermes Fleet Lot</title>
 <meta name="description" content="Your video fleet as a pixel-art film lot: every VPS a sound stage, every job a crew at work.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='%233f51b5'%3E%3Crect x='4' y='6' width='56' height='14' rx='3'/%3E%3Crect x='4' y='25' width='56' height='14' rx='3'/%3E%3Crect x='4' y='44' width='56' height='14' rx='3'/%3E%3C/g%3E%3Cg fill='%23ff7043'%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3Ccircle cx='13' cy='32' r='3'/%3E%3Ccircle cx='13' cy='51' r='3'/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
@@ -2358,7 +2359,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   const TRAILER = ["#d6402f", "#2e86c1", "#27ae60", "#8e44ad", "#e67e22", "#16a085", "#c0392b", "#d4ac0d"];
   const sentence = (s) => { s = String(s || "").trim(); return !s || /[.!?…"”]$/.test(s) ? s : s + "."; };
   const short = (s, n) => { s = String(s || ""); return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s; };
-  const titled = (j) => "“" + short(j.title || j.id, 60) + "”";
+  const titled = (j) => "“" + short(j.title || j.id, 60) + "”" + (j.fix_of ? ", changed" : "");
+  const changeRow = (j) => (j.fix_of ? [["Change", short(j.fix_say || "what the check found", 160)]] : []);  // fleet fix
   const agoAt = (t) => (t ? ago(t) + " (" + clock(t / 1000) + ")" : "not yet");
 
   let snap = null, contact = true, looks = 0;
@@ -3187,8 +3189,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       add({ key, role: C.role, where, group: grp, order: 2 + k,
         stands: "the job " + titled(j) + ", by its latest step: " + C.stands,
         quote: said, look: look(key, { shirt: C.shirt, pants: "#2f2f36", hat: C.hat, hatC: "#1f1f24", prop: C.prop }),
-        params: [["Scene", j.title || "(no title)"], ["Job", j.id], ["Channel", j.channel || "?"], ["Take", take(j)],
-          ["Rolling for", j.started_at ? span(when(j.started_at)) : "?"], ["Now", act || "nothing yet"], ["Step", stepAt ? agoAt(stepAt) : "-"]],
+        params: [["Scene", j.title || "(no title)"]].concat(changeRow(j), [["Job", j.id], ["Channel", j.channel || "?"], ["Take", take(j)],
+          ["Rolling for", j.started_at ? span(when(j.started_at)) : "?"], ["Now", act || "nothing yet"], ["Step", stepAt ? agoAt(stepAt) : "-"]]),
         cmd: "fleet logs " + nm + " " + j.id + " -f",
         mark: kind, pos: films ? (t) => { const d = dolly(st, t), q = SG(st, 2.1 + d.a, 1.78); return Object.assign({ gx: q[0], gy: q[1], flip: outward(st), does: kind, moves: true }, d.roll ? { act: "carry", dist: d.walk } : {}); }
           : spot(st, sl[0], sl[1], { sit: !!C.sit, does: kind, flip: outward(st) }),
@@ -3221,8 +3223,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         stands: "a job in the queue: " + titled(j),
         quote: held ? "Holding " + titled(j) + " until the limit resets." : k === 0 ? "Next up: " + titled(j) + "." : "Number " + (k + 1) + " in line with " + titled(j) + ".",
         look: look(key, { shirt: "#3f7cac", pants: "#3b3f46", prop: "script" }),
-        params: [["Script", j.title || "(no title)"], ["Job", j.id], ["Channel", j.channel || "?"], ["In line", (k + 1) + " of " + inbox.length],
-          ["Waiting since", j.submitted_at ? agoAt(when(j.submitted_at)) : "?"]].concat(j.reason ? [["Note", localTimes(j.reason)]] : [])
+        params: [["Script", j.title || "(no title)"]].concat(changeRow(j), [["Job", j.id], ["Channel", j.channel || "?"], ["In line", (k + 1) + " of " + inbox.length],
+          ["Waiting since", j.submitted_at ? agoAt(when(j.submitted_at)) : "?"]]).concat(j.reason ? [["Note", localTimes(j.reason)]] : [])
           .concat(Number(j.limit_waits) ? [["Take", take(j)]] : []),
         cmd: "fleet jobs " + nm + " --state inbox", pos: spot(st, 4.45, 1.2 + k * 0.55, { flip: outward(st), does: k ? "line" : "next", load: true }) });
     });

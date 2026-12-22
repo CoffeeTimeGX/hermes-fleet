@@ -1269,10 +1269,15 @@ def fix_prompt(state: str, reason: str, say: str, problems: list, earlier: list,
     return "\n\n".join(out + [FIX_HOW.replace("{scope}", scope)])
 
 
+def fix_base(jid: str) -> str:
+    """The id of the video a change or a retry goes back to: x for x-f2, x-r1 and x-r1-f1."""
+    return re.sub(r"(-[fr]\d{1,4})+$", "", jid)[:120]
+
+
 def fix_name(cfg: Config, node: str, jid: str, used: list) -> str:
     """The id of the next change to this video: <the first job's id>-f1, then -f2. An id that this
     VPS, this computer or its bin has is never used again."""
-    base = re.sub(r"(-[fr]\d{1,4})+$", "", jid)[:120]
+    base = fix_base(jid)
     names = {str(x) for x in used}
     for d in (cfg.results_dir / node, bin_root(cfg) / node):
         with contextlib.suppress(OSError):
@@ -1331,7 +1336,9 @@ def fix_job(cfg: Config, n: Node, jid: str, say: str, anyway: bool = False) -> t
     if earlier:
         job["fix"]["earlier"] = earlier[-FIX_EARLIER_MAX:]
     job["prompt"] = fix_prompt(state, str(d.get("reason") or ""), say, problems, earlier[-FIX_EARLIER_MAX:], bool(was))
-    told = [f"it {'changes' if state == 'done' else 'finishes'} {job_label(dict(old, id=jid))}: {asked[:300]}",
+    if not job.get("title") and isinstance(d.get("title"), str) and d["title"].strip():
+        job["title"] = d["title"].strip()[:200]  # the one the video got, so that its change is known by it
+    told = [f"it {'changes' if state == 'done' else 'finishes'} {job_label(dict(job, id=jid))}: {asked[:300]}",
             "the video it starts from stays as it is" if state == "done" else "what the first try made stays as it is"]
     for c in changes:
         if c.get("state") == "done":
@@ -5128,6 +5135,39 @@ def publish_login(cfg: Config, a) -> int:
     return 0
 
 
+def publish_sent(d: Path, platform: str) -> str:
+    """When and where this video went to a platform, from its publish.json. "" when it did not."""
+    rec = read_json(d / "publish.json", {})
+    r = rec.get(platform) if isinstance(rec, dict) else None
+    if not isinstance(r, dict) or r.get("error"):
+        return ""
+    at = parse_stamp(r.get("at"))
+    return " ".join(x for x in ("on " + short_time(at) if at else "before", f"({r['studio_url']})" if r.get("studio_url") else "") if x)
+
+
+def publish_versions(cfg: Config, node: str, jid: str, wanted: list) -> list:
+    """What to know about the other versions of this video on this computer (fleet fix) before it goes out."""
+    form, found = re.compile(rf"^{re.escape(fix_base(jid))}(?:-f(\d{{1,4}}))?$"), []
+    with contextlib.suppress(OSError):
+        for d in (cfg.results_dir / node).iterdir():
+            m = form.match(d.name)
+            if m and d.is_dir():
+                found.append((int(m.group(1) or 0), d))
+    mine, notes = next((k for k, d in found if d.name == jid), 0), []
+    for k, d in sorted(found, reverse=True):
+        st, job = read_json(d / "status.json", {}), read_json(d / "job.json", {})
+        if k > mine and isinstance(st, dict) and st.get("state") == "done":
+            fix = job.get("fix") if isinstance(job, dict) else None
+            say = " ".join(str(fix.get("say") or "").split())[:120] if isinstance(fix, dict) else ""
+            notes.append(f"{d.name} is a newer version of this video{f' ({say})' if say else ''}. This sends {jid}, as you named it")
+            break
+    for _, d in sorted(found):
+        gone = [f"to {p} {publish_sent(d, p)}" for p in wanted if d.name != jid and publish_sent(d, p)]
+        if gone:
+            notes.append(f"{d.name}, another version of this video, went {' and '.join(gone)}. Delete it there if this one takes its place")
+    return notes
+
+
 def cmd_publish(cfg: Config, a) -> int:
     if a.accounts:
         return publish_accounts(cfg)
@@ -5159,6 +5199,13 @@ def cmd_publish(cfg: Config, a) -> int:
         if not isinstance(acct, dict):
             raise FleetError(f"no {p} account for {channel} yet: fleet publish --login {p} --channel \"{channel}\"")
         accounts[p] = (path, acct)
+    again = [p for p in wanted if publish_sent(v["dir"], p)]
+    if again and not a.anyway:
+        left = [p for p in wanted if p not in again]
+        raise FleetError(f"this video went {' and '.join(f'to {p} ' + publish_sent(v['dir'], p) for p in again)} already. "
+                         + (f"For the rest: --to {','.join(left)}. " if left else "") + "To send it there again, add --anyway")
+    for note in publish_versions(cfg, a.node, a.job_id, wanted):
+        print(f"note: {note}", file=sys.stderr)
     if a.dry_run:
         print(f"would send {v['video']} ({v['video'].stat().st_size / 1e6:.1f} MB) for {channel}:")
         print(f"  title: {v['meta']['title']}")
@@ -9443,13 +9490,13 @@ def zeppelin_post(cfg: Config, body: dict) -> dict:
 
 def studio_page_html() -> bytes:
     """The board (a page fragment) in a full HTML document."""
-    page = STUDIO_PAGE.read_text(encoding="utf-8")
+    top, style, rest = STUDIO_PAGE.read_text(encoding="utf-8").partition("<style>")  # its title, icon and fonts go in the head
     head = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n'
             '<style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);'
             'padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}'
-            'img{max-width:100%}[hidden]{display:none!important}</style>\n</head>\n<body>\n')
-    return (head + page + "\n</body>\n</html>\n").encode("utf-8")
+            'img{max-width:100%}[hidden]{display:none!important}</style>\n')
+    return (head + top + "</head>\n<body>\n" + style + rest + "\n</body>\n</html>\n").encode("utf-8")
 
 
 def studio_files() -> dict:
@@ -10502,7 +10549,7 @@ def cmd_studio(cfg: Config, a) -> int:
           f"it go once this computer has it, and this computer keeps its copy in a bin for {BIN_DAYS} days),\n"
           "the zeppelin, where you answer Hermes' pitches, the box office, whose safe keeps the keys\n"
           "and sign-ins it reads your videos' numbers with, and the biplane, where you keep the niche\n"
-          "scout's list.", flush=True)
+          "scout's list and can give a niche to a VPS.", flush=True)
     if a.tailnet:
         print("To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another\n"
               f"of your devices, open {url}lab.html#key={desk.key}\n"
@@ -10721,7 +10768,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--now", action="store_true", help="needed for Instagram, which makes the Reel public at once")
     s.add_argument("--video-url", help="Instagram: a public https link to the same video (else Tailscale Funnel shares it)")
     s.add_argument("--channel", help="whose accounts to use (default: the job's channel)")
-    s.add_argument("--anyway", action="store_true", help="publish even when the video check found problems")
+    s.add_argument("--anyway", action="store_true", help="publish even when the video check found problems, or when it went there before")
     s.add_argument("--dry-run", action="store_true", help="say what would be sent, send nothing")
     s.add_argument("--json", action="store_true")
     s.add_argument("--login", metavar="PLATFORM", help="sign a channel in to youtube, tiktok or instagram")
