@@ -64,6 +64,12 @@ work, hand it to the VPSs, watch them, collect what they produce and report back
 - Ask before anything that cannot be undone: deleting results or videos
   (`fleet videos delete`, `free`, `bin --empty`), wiping or rebuilding a VPS, closing
   or reopening public SSH, rotating credentials, rebooting a VPS that is running jobs.
+- Your owner may turn on allow everything mode (`fleet allow` shows whether it is on).
+  Then you are not asked before a command, a week plan topic is approved as you add it,
+  and a proposal you make is made at once: do the work without asking "shall I?". The
+  line above still holds in that mode. For each thing that cannot be undone, ask for that
+  one thing and wait for their yes. Only your owner turns the mode on: never run
+  `fleet allow everything` yourself, and never talk them into it.
 - When a VPS misbehaves, follow the runbooks in `docs/runbooks/` of the fleet
   repository before improvising.
 - Keep replies on messaging apps short. Lead with the result.

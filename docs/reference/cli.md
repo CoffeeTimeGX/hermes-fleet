@@ -337,6 +337,25 @@ draft). `import` takes a JSON list of `{"channel", "day", "title", "brief"}`, or
 read it from the keyboard or a pipe. `run` queues what is due; Hermes runs it every
 hour. See [Week plan](../operations/week-plan.md).
 
+### fleet allow
+
+```text
+fleet allow
+fleet allow everything [--again]
+fleet allow off
+```
+
+Allow everything mode: your standing yes. Alone, it says whether the mode is on.
+
+- `everything` (or `on`) turns it on. Hermes stops asking before a command, a week plan
+  topic is approved as it is added, and a proposal from Hermes is made at once. `--again`
+  sets Hermes' side again, for example after you installed or reset Hermes.
+- `off` turns it off and puts Hermes' approvals back as they were.
+- It never covers what cannot be undone: deleting a video, wiping or rebuilding a VPS,
+  posting a video. Hermes cannot run `fleet allow everything`: only you can.
+
+See [Allow everything mode](../operations/allow-everything.md).
+
 ### fleet ideas
 
 ```

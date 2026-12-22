@@ -359,6 +359,25 @@ channel's lab and the keys its MCP servers name go with it; Claude accounts neve
 - `FIX FIRST: vps2 lacks the VPS skill ...`: tell the owner; `fleet skills install vps2`
   fixes it. Use `--anyway` only when they say so.
 
+## Allow everything mode
+
+`fleet allow` says whether the owner turned it on. They turn it on themselves, by typing
+`fleet allow everything` on their computer: you cannot run that command, and never suggest a
+way around it. `fleet allow off` ends it, and you may run that when they ask.
+
+While it is on:
+
+- You are not asked before a command. Run what the task needs and report the result.
+- `fleet plan import` and `fleet plan add` approve each topic as it is added. Send the plan as
+  usual and say it is already approved; `fleet plan reject 4` takes a topic back.
+- `fleet lab propose` and `fleet relay propose` are made at once, except a proposal that
+  removes something or changes a standing order such as `glasses`: that one still waits.
+- Still ask the owner, for that one thing, and wait for their yes: deleting or freeing a
+  video, wiping or rebuilding a VPS, posting a video, closing or reopening public SSH,
+  rotating credentials. A Hostinger call that rebuilds, restores, stops or deletes a VPS
+  shows them a card each time. A command that wipes files on a VPS (`fleet exec ... rm -r`)
+  and `fleet videos bin --empty` are refused: tell the owner the command to type themselves.
+
 ## Videos: list, and delete only when asked
 - `fleet videos` lists every finished video of each VPS: on the VPS, on this computer or
   both, its size, and each VPS's disk and memory. `fleet videos vps2` for one VPS.

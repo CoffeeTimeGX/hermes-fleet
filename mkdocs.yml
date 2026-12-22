@@ -99,6 +99,7 @@ nav:
       - Subjects: operations/subjects.md
       - Work schedule: operations/schedule.md
       - Week plan: operations/week-plan.md
+      - Allow everything mode: operations/allow-everything.md
       - Trend looker: operations/trends.md
       - Box office: operations/box-office.md
       - Niche scout: operations/niches.md

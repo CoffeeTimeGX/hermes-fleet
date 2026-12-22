@@ -1859,7 +1859,11 @@ class HermesSettingsTest(unittest.TestCase):
             self.assertEqual(fake.store["terminal.timeout"], 1800)
             self.assertEqual(fake.store["terminal.cwd"], "/repo")
             deny = fake.store["approvals.deny"]
-            self.assertEqual((deny[0], len(deny)), ("my rule", 5))
+            self.assertEqual((deny[0], len(deny)), ("my rule", 7))
+            for cmd in ("fleet allow everything", r"C:\Users\me\bin\fleet.cmd allow on"):  # only the owner turns it on
+                self.assertTrue(any(fnmatch.fnmatchcase(cmd, d) for d in deny), cmd)
+            for cmd in ("fleet allow", "fleet allow off"):
+                self.assertFalse(any(fnmatch.fnmatchcase(cmd, d) for d in deny), cmd)
             for secret in ("cat ~/.hermes/.env", "cat ~/.hermes/profiles/director/.env",
                            r"type %LOCALAPPDATA%\hermes\profiles\director\.env", "cat ~/.config/fleet/secrets/vps1/claude.env"):
                 self.assertTrue(any(fnmatch.fnmatchcase(secret, d) for d in deny), secret)
@@ -1883,6 +1887,104 @@ class HermesSettingsTest(unittest.TestCase):
                             ({"model.provider": "nous", "model.default": "hermes-x"}, "nous / hermes-x")):
             with mock.patch.object(fleet, "hermes_cmd", FakeHermes(store)):
                 self.assertEqual(fleet.hermes_model("hermes"), want)
+
+
+class AllowTest(TempDirTest):
+    """Allow everything mode: Hermes stops asking, topics and proposals count as approved, and what
+    cannot be undone stays with the owner."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1")
+        self.cfg.nodes["vps1"].channels = "Cooking"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.fake = FakeHermes({"approvals.mode": "smart", "approvals.deny": ["my rule"],
+                                "approvals.tools": {"send_message": "ask", "mcp__hostinger*delete*": "deny"}})
+
+    def allow(self, action="status", again=False, as_json=False, hermes="hermes"):
+        with mock.patch.object(fleet, "hermes_cmd", self.fake), mock.patch.object(fleet, "find_hermes", lambda: hermes):
+            return quietly(fleet.cmd_allow, self.cfg, argparse.Namespace(action=action, again=again, json=as_json))[1]
+
+    def test_on_and_off_put_hermes_back(self):
+        self.assertIn("is off", self.allow())
+        self.assertFalse(fleet.allow_on(self.cfg))
+        out = self.allow("everything")
+        self.assertIn("Allow everything mode is ON", out)
+        self.assertIn("Deleting a video", out)
+        self.assertTrue(fleet.allow_on(self.cfg))
+        store = self.fake.store
+        self.assertEqual(store["approvals.mode"], "off")
+        tools = store["approvals.tools"]
+        self.assertEqual((tools["send_message"], tools["mcp__hostinger*delete*"]), ("ask", "deny"))  # theirs, never loosened
+        for call in ("mcp__hostinger_1__VPS_recreateVirtualMachineV1", "mcp__hostinger_2__vps_restoresnapshotv1"):
+            self.assertTrue(any(v == "ask" and fnmatch.fnmatch(call.lower(), k) for k, v in tools.items()), call)
+        self.assertFalse(any(fnmatch.fnmatch("mcp__hostinger_1__vps_getmetricsv1", k) for k in tools))
+        deny = store["approvals.deny"]
+        for cmd in ("fleet exec vps1 --root -- rm -rf /", "fleet exec all -- mkfs.ext4 /dev/sda1", "fleet videos bin --empty --yes"):
+            self.assertTrue(any(fnmatch.fnmatchcase(cmd, d) for d in deny), cmd)
+        for cmd in ("fleet status", "fleet exec vps1 -- df -h", "fleet videos delete vps1 abc --yes", "fleet plan approve all"):
+            self.assertFalse(any(fnmatch.fnmatchcase(cmd, d) for d in deny), cmd)
+        self.assertIn("already on", self.allow("on"))
+        self.assertEqual(json.loads(self.allow(as_json=True))["on"], True)
+        self.assertIn("is ON", self.allow("show"))
+        out = self.allow("off")
+        self.assertIn("back to smart", out)
+        self.assertFalse(fleet.allow_on(self.cfg))
+        self.assertEqual(store["approvals.mode"], "smart")
+        self.assertEqual(store["approvals.deny"], ["my rule", *fleet.ALLOW_GUARD])
+        self.assertEqual(store["approvals.tools"], {"send_message": "ask", "mcp__hostinger*delete*": "deny"})
+        self.assertIn("already off", self.allow("off"))
+
+    def test_a_rule_hermes_does_not_keep_leaves_it_asking(self):
+        real = self.fake.__call__
+
+        def broken(exe, *args, **kw):
+            if args[:3] == ("config", "set", "approvals.tools"):
+                self.fake.store["approvals.tools"] = args[3]  # kept as text: not a rule set
+                return subprocess.CompletedProcess(args, 0, b"", b"")
+            return real(exe, *args, **kw)
+        with mock.patch.object(fleet, "hermes_cmd", broken), mock.patch.object(fleet, "find_hermes", lambda: "hermes"):
+            with self.assertRaisesRegex(fleet.FleetError, "did not keep approvals.tools"):
+                quietly(fleet.cmd_allow, self.cfg, argparse.Namespace(action="everything", again=False, json=False))
+        self.assertEqual(self.fake.store["approvals.mode"], "smart")
+        self.assertFalse(fleet.allow_on(self.cfg))
+
+    def test_without_hermes_and_a_broken_file(self):
+        out = self.allow("everything", hermes=None)
+        self.assertIn("fleet allow everything --again", out)
+        self.assertTrue(fleet.allow_on(self.cfg))
+        self.assertEqual(self.fake.sets, [])
+        self.allow("everything", again=True)
+        self.assertEqual(self.fake.store["approvals.mode"], "off")
+        self.allow("off")
+        self.assertEqual(self.fake.store["approvals.mode"], "smart")
+        fleet.allow_file(self.cfg).write_text("{not json", encoding="utf-8")
+        self.assertFalse(fleet.allow_on(self.cfg))
+        fleet.allow_file(self.cfg).write_text('{"on": "yes"}', encoding="utf-8")
+        self.assertFalse(fleet.allow_on(self.cfg))
+
+    def test_plan_topics_are_approved_as_they_are_added(self):
+        day = (fleet.datetime.now().date() + fleet.timedelta(days=2)).isoformat()
+
+        def add(title, time):
+            a = argparse.Namespace(action="add", args=[], week=None, status=None, channel="Cooking", day=day, time=time,
+                                   title=title, brief="Make it.", quiet=False, dry_run=False, json=False)
+            return quietly(fleet.cmd_plan, self.cfg, a)[1]
+        self.assertIn("wait for the owner's yes", add("Bread", "09:00"))
+        self.allow("everything")
+        out = add("Soup", "10:00")
+        self.assertIn("approved by allow everything mode", out)
+        items = {i["title"]: i for i in fleet.load_plan(self.cfg)["items"]}
+        self.assertEqual((items["Bread"]["status"], items["Soup"]["status"]), ("draft", "approved"))
+        self.assertEqual(items["Soup"]["approved_by"], "allow everything mode")
+        self.allow("off")
+        self.assertIn("wait for the owner's yes", add("Rice", "11:00"))
+
+    def test_what_a_proposal_may_do(self):
+        self.assertTrue(fleet.allow_covers({"op": "off", "kind": "tool", "name": "WebSearch"}))
+        self.assertTrue(fleet.allow_covers({"op": "relay", "what": "vps1", "to": ["vps2"]}))
+        self.assertFalse(fleet.allow_covers({"op": "remove", "kind": "skill", "name": "hook-writer"}))
+        self.assertFalse(fleet.allow_covers({"op": "off", "kind": "order", "name": "Glasses"}))
 
 
 class ShimTest(TempDirTest):
@@ -2709,6 +2811,18 @@ class LabTest(TempDirTest):
         self.assertIn('- Lab: proposal 1 from Hermes waits for your answer: turn off the tool WebFetch for Cooking (why: The '
                       'recipes are in the brief). Say "lab approve 1" or "lab reject 1", or answer in the lab', out)
 
+
+    def test_allow_everything_mode_makes_a_proposal_at_once(self):
+        fleet.allow_file(self.cfg).write_text('{"on": true}', encoding="utf-8")
+        out = self.lab("propose", "set", "budget=3", "--why", "Cheaper")
+        self.assertIn("approved proposal 1: ", out)
+        d = fleet.load_lab(self.cfg)
+        self.assertEqual(d["proposals"][0]["status"], "approved")
+        self.assertIn("allow everything mode", [h["by"] for h in d["history"]])
+        self.lab("add", "skill", "hook-writer", "--about", "Hooks", "--body", "Open with a question.")
+        out = self.lab("propose", "remove", "skill", "hook-writer", "--why", "Not used")
+        self.assertIn("proposal 2 waits for the owner", out)  # a removal is still theirs to answer
+        self.assertEqual(fleet.load_lab(self.cfg)["proposals"][1]["status"], "waiting")
 
 class LabHermes(ProfileHermes):
     """ProfileHermes whose director has routines: `cron pause|resume|run ID` change its cron/jobs.json."""
