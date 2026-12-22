@@ -222,7 +222,7 @@ h1, h2, p, dl, dd, ol { margin: 0; }
 .stage[data-state="dark"] { --lamp: var(--paused); }
 .stage[data-state="off"] { --lamp: var(--off); }
 .stage[data-state="trouble"] { --lamp: var(--trouble); }
-.stage[data-state="offline"], .stage[data-state="pending"] { --lamp: var(--paused); border-style: dashed; box-shadow: 12px 14px 0 transparent; }
+.stage[data-state="offline"], .stage[data-state="pending"], .stage[data-state="empty"] { --lamp: var(--paused); border-style: dashed; box-shadow: 12px 14px 0 transparent; }
 
 .roof {
   position: relative;
@@ -246,6 +246,8 @@ h1, h2, p, dl, dd, ol { margin: 0; }
   text-transform: uppercase;
   overflow-wrap: anywhere;
 }
+.channel.long { font-size: 17px; line-height: 1.15; }
+.channel:dir(rtl) { letter-spacing: 0; }
 .channel.none { color: var(--ink-soft); font-weight: 600; font-size: 18px; }
 .inside {
   justify-self: start;
@@ -269,7 +271,7 @@ h1, h2, p, dl, dd, ol { margin: 0; }
   opacity: 0.88;
   font-variant-numeric: tabular-nums;
 }
-.stage[data-state="offline"] .stage-no, .stage[data-state="pending"] .stage-no { opacity: 0.35; }
+.stage[data-state="offline"] .stage-no, .stage[data-state="pending"] .stage-no, .stage[data-state="empty"] .stage-no { opacity: 0.35; }
 
 .set { padding: 14px 16px; display: grid; gap: 12px; min-width: 0; }
 .flags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -411,6 +413,7 @@ h1, h2, p, dl, dd, ol { margin: 0; }
 .stage[data-state="trouble"] .door .lamp { box-shadow: 0 0 10px 1px var(--lamp); }
 .stage[data-state="rolling"] .door .lamp { animation: burn 1.8s ease-in-out infinite; }
 .stage[data-state="offline"] .door .lamp,
+.stage[data-state="empty"] .door .lamp,
 .stage[data-state="pending"] .door .lamp,
 .stage[data-state="dark"] .door .lamp,
 .stage[data-state="off"] .door .lamp { background: transparent; border: 2px solid var(--lamp); }
@@ -424,7 +427,7 @@ h1, h2, p, dl, dd, ol { margin: 0; }
   color: var(--lamp);
   white-space: nowrap;
 }
-.stage[data-state="dark"] .sign, .stage[data-state="offline"] .sign, .stage[data-state="pending"] .sign { color: var(--ink-soft); }
+.stage[data-state="dark"] .sign, .stage[data-state="offline"] .sign, .stage[data-state="pending"] .sign, .stage[data-state="empty"] .sign { color: var(--ink-soft); }
 .sign-note { color: var(--ink-soft); font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meters {
   display: grid;
@@ -548,7 +551,7 @@ body.replaying .lot { filter: sepia(0.22); }
     <div>
       <p class="k eyebrow">Director's office · your PC</p>
       <h1>Fleet studio</h1>
-      <p class="office-note">Hermes directs from here. Each VPS below is a sound stage that makes the videos of its own channel.</p>
+      <p class="office-note">Hermes directs from here. Each VPS below is a sound stage that makes videos about its own subject.</p>
     </div>
     <div class="office-side">
       <div class="ways">
@@ -712,13 +715,14 @@ body.replaying .lot { filter: sepia(0.22); }
     const st = n.status || {};
     const q = st.queue || {};
     const jobs = Array.isArray(n.jobs) ? n.jobs : [];
-    const chans = Array.isArray(n.channels) ? n.channels : [];
-    const chanText = chans.length === 0 ? "No channel yet" : chans.map((c) => (c.toLowerCase() === "all" ? "Every other channel" : c)).join(" · ");
+    const mk = FS.makesOf(n), names = mk.chans.concat(mk.any ? ["every other channel"] : []).join(" · ");
+    const head = mk.subject || (mk.chans.length || mk.any ? names.charAt(0).toUpperCase() + names.slice(1) : (n.channels || []).includes(n.name) ? n.name : "No subject yet");
 
     const roof = el("div", { class: "roof" },
       el("div", { class: "roof-text" },
         el("p", { class: "k stage-label", text: "Stage " + no + " · " + n.name }),
-        el("p", { class: chans.length ? "channel" : "channel none", text: chanText }),
+        el("p", { class: "channel" + (head === "No subject yet" ? " none" : "") + (head.length > 34 ? " long" : ""), dir: "auto", text: head }),
+        mk.subject && names ? el("p", { class: "k", text: (mk.chans.length ? "Channel: " : "And ") + names }) : null,
         el("a", { class: "inside", href: "stage.html?vps=" + encodeURIComponent(n.name), "data-no": no, "data-vps": n.name,
           title: "Go inside stage " + no + ": its videos (watch, pull, delete), what it is making and its disk and memory", text: "Go inside" })),
       el("span", { class: "stage-no", "aria-hidden": "true", text: no }));
@@ -809,8 +813,9 @@ body.replaying .lot { filter: sepia(0.22); }
   function renderStill(n, s, st) {
     let head = s.sign, body = s.note;
     if (s.state === "pending") { head = "Checking this stage"; body = "The first look at each VPS takes a few seconds."; }
+    else if (s.state === "empty") { head = "No VPS here yet"; body = "Fine if you don't need it. To set one up, " + String(n.error || "").replace(/^not set up yet: /, "") + "."; }
     else if (s.state === "offline") { head = "No contact"; body = n.error || "Your PC cannot reach this VPS. Its queue keeps running if the VPS itself is up."; }
-    else if (s.state === "standby") { head = "Standing by"; body = "Ready. The next job for its channel starts here at once."; }
+    else if (s.state === "standby") { head = "Standing by"; body = "Ready. The next job for its videos starts here at once."; }
     else if (s.state === "off") {
       head = "Off duty";
       body = s.note.charAt(0).toUpperCase() + s.note.slice(1) + ". Its schedule decides when jobs start, and new ones wait in its queue till then. "
@@ -826,7 +831,7 @@ body.replaying .lot { filter: sepia(0.22); }
   }
 
   function renderBoard(nodes) {
-    const counts = { rolling: 0, standby: 0, hold: 0, off: 0, dark: 0, trouble: 0, offline: 0, pending: 0 };
+    const counts = { rolling: 0, standby: 0, hold: 0, off: 0, dark: 0, trouble: 0, offline: 0, pending: 0, empty: 0 };
     let waiting = 0, collect = 0, doneToday = 0;
     const cutoff = now() - DAY_MS;
     for (const n of nodes) {
@@ -840,7 +845,7 @@ body.replaying .lot { filter: sepia(0.22); }
       ["rolling", "rolling", "var(--rolling)", ""], ["standby", "standing by", "var(--standby)", ""],
       ["hold", "on hold", "var(--hold)", ""], ["off", "off duty", "var(--off)", "ring"], ["dark", "dark", "var(--paused)", "ring"],
       ["trouble", "need a look", "var(--trouble)", ""], ["offline", "no contact", "var(--paused)", "ring"],
-      ["pending", "checking", "var(--paused)", "ring"],
+      ["pending", "checking", "var(--paused)", "ring"], ["empty", "not set up", "var(--paused)", "ring"],
     ];
     const board = document.getElementById("board");
     board.replaceChildren(
@@ -900,12 +905,11 @@ body.replaying .lot { filter: sepia(0.22); }
   // ---------------------------------------------------------------- a door to each stage, with the other buildings
   function renderDoors(nodes) {
     const box = document.getElementById("stage-doors");
-    const sig = nodes.map((n, i) => stageNo(n.name, i) + "/" + n.name + "/" + (n.channels || []).join(",")).join("|");
+    const sig = nodes.map((n, i) => stageNo(n.name, i) + "/" + n.name + "/" + FS.makesOf(n).words).join("|");
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.replaceChildren(...nodes.map((n, i) => {
-      const no = stageNo(n.name, i), chans = Array.isArray(n.channels) ? n.channels : [];
-      const ch = chans.map((c) => (c.toLowerCase() === "all" ? "every other channel" : c)).join(", ");
+      const no = stageNo(n.name, i), ch = FS.makesOf(n, 60).words;
       const svg = document.createElement("span");  // the stage's door in its colour, parsed as SVG in place
       svg.innerHTML = '<svg viewBox="0 0 9 9" shape-rendering="crispEdges" aria-hidden="true"><rect x="0" y="2" width="9" height="7" fill="currentColor"/>' +
         '<rect x="1" y="0" width="7" height="2" fill="currentColor"/><rect x="2" y="4" width="5" height="5" fill="' + FS.stageHue(no) + '"/>' +
@@ -1124,7 +1128,7 @@ body.replaying .lot { filter: sepia(0.22); }
     if (!a || !AL || !AL.stageLook || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
     const no = a.dataset.no, name = a.dataset.vps, node = ((snap && snap.nodes) || []).find((n) => n.name === name);
-    AL.enter({ href: a.getAttribute("href"), from: "board", look: AL.stageLook(no, name, FS.stageHue(no), node && node.channels) });
+    AL.enter({ href: a.getAttribute("href"), from: "board", look: AL.stageLook(no, name, FS.stageHue(no), node && [FS.makesOf(node, 60).short]) });
   });
 })();
 </script>

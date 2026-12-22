@@ -84,7 +84,17 @@ html.stage-full .wrap > :not(.stage), html.stage-full .console, html.stage-full 
 html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: center; }
 
 /* The console: a tab for each part of the stage. */
-.console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; }
+.console { background: var(--panel); border: 2px solid var(--ink); box-shadow: 4px 4px 0 var(--ink); display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; }
+/* What the VPS's videos are about, in the owner's words: typed here, changed whenever they like. */
+.subject { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 14px; border-bottom: 2px solid var(--ink); background: var(--page); }
+.subject label { font: 700 15px/1 var(--font-pixel); }
+.subject input { font: 500 15px/1.2 var(--font-mono); min-width: 0; width: 100%; padding: 8px 10px; border: 2px solid var(--ink); background: var(--panel); color: var(--ink); }
+.subject input:focus-visible { outline: 3px solid var(--stage); outline-offset: 0; }
+.subject input[readonly] { border-style: dashed; }
+.subject p { grid-column: 1 / -1; white-space: pre-line; overflow-wrap: anywhere; }
+.subject p:empty { display: none; }
+.subject p.bad { color: var(--bad); }
+@media (max-width: 560px) { .subject { grid-template-columns: minmax(0, 1fr) auto; } .subject label { grid-column: 1 / -1; } }
 .tabs { display: flex; flex-wrap: wrap; border-bottom: 2px solid var(--ink); background: var(--hole); }
 .tabs button { font: 600 14px/1 var(--font-pixel); padding: 9px 12px 8px; border: 0; border-right: 2px solid var(--edge); background: transparent; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
 .tabs button:hover { background: var(--panel); }
@@ -148,7 +158,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
 .lamp i { width: 16px; height: 16px; background: var(--off); flex: none; border: 2px solid var(--ink); }
 .lamp b { font: 700 19px/1.1 var(--font-pixel); }
 .lamp.rolling i { background: #e0402f; animation: blink 1.2s steps(2, jump-none) infinite; }
-.lamp.standby i { background: var(--on); } .lamp.hold i, .lamp.trouble i, .lamp.pending i { background: var(--some); } .lamp.offline i { background: var(--bad); }
+.lamp.standby i { background: var(--on); } .lamp.hold i, .lamp.trouble i, .lamp.pending i { background: var(--some); } .lamp.offline i { background: var(--bad); } .lamp.empty i { background: var(--hole); }
 /* Machine: a meter for each, and what takes the disk. */
 .meters { display: grid; gap: 10px; }
 .meter { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 3px 10px; align-items: center; font-size: 13px; }
@@ -208,6 +218,12 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       <figcaption class="caption"><b id="take">A stage</b><span id="looked">Looking at the stage…</span></figcaption>
     </figure>
     <section class="console" aria-label="The stage's console">
+      <form class="subject" id="subject" hidden>
+        <label for="subject-in">Subject</label>
+        <input id="subject-in" name="subject" type="text" maxlength="200" dir="auto" autocomplete="off" placeholder="What its videos are about: anything you like" aria-describedby="subject-note">
+        <button type="submit" class="btn small go" id="subject-save" disabled>Save</button>
+        <p class="hint" id="subject-note" role="status"></p>
+      </form>
       <div class="tabs" role="tablist" id="tabs" aria-label="Parts of the stage"></div>
       <div class="body" id="body"><div class="pane" id="pane" role="tabpanel"></div></div>
     </section>
@@ -270,7 +286,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     $("eyebrow").textContent = "Hermes Fleet Studio · " + (NAME ? NAME + "'s stage" : "the stages");
     $("here").textContent = NAME ? "Stage " + n : "Stages";
   }
-  const lookNow = () => (AL && AL.stageLook ? AL.stageLook(NO || "?", NAME, SC, (snap && snap.channels) || []) : null);
+  const lookNow = () => (AL && AL.stageLook ? AL.stageLook(NO || "?", NAME, SC, snap ? [FS.makesOf(snap, 60).short] : []) : null);
 
   // ---------------------------------------------------------------- the key
   // As in the lab: fleet studio gives this computer the lab's key; another device brings it in the
@@ -349,8 +365,8 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     };
     if (name === "vps1") binOld("Why stars twinkle (first cut)", "Space Facts", 3, 1);
     if (name === "vps2") { binOld("The Silk Road (too long)", "History", 9, 1); binOld("Roman roads, take one", "History", 2, 2); }
-    const d = { example: true, generated_at: iso(0), fleet_version: "1.15.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
-      enabled: true, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
+    const d = { example: true, generated_at: iso(0), fleet_version: "1.16.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
+      enabled: true, subject: n.subject || "", subject_max: 200, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
       space_at: st ? iso(0.4) : null, space_error: st ? null : n.error || "out of reach", looking: false, videos, bin, bin_days: 30,
       pc: { bytes: 0, bin_bytes: 0, disk: { total: 512 * GB, used: 301 * GB, free: 211 * GB }, folder: "fleet-results/" + name } };
     exampleCount(d);
@@ -370,6 +386,12 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const v = d.videos.find((x) => x.id === b.id), name = d.name;
     let said = "";
     if (b.op === "look") said = "looked at " + name + " again";
+    else if (b.op === "subject") {
+      d.subject = String(b.subject || "").replace(/\s+/g, " ").trim();
+      if (d.live) d.live.subject = d.subject;
+      said = d.subject ? name + " makes videos about: " + d.subject : name + " has no subject of its own now: its videos are about what each job says";
+      if (d.subject) said += "\nIt counts from the next video sent there. A video already in its queue stays as it is.";
+    }
     else if (b.op === "pull") {
       const got = d.videos.filter((x) => x.on_vps === true && !x.pulled);
       for (const x of got) { x.pulled = true; x.on_pc = true; x.pc_bytes = Math.max(MB, x.vps_bytes - MB); }
@@ -852,7 +874,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   // presenter talks on the set, the camera's light is red, the lights shine and the editing
   // monitors run. The screen shows the newest video (its picture, if it left one), the meters point
   // at the disk and the memory, and the machine room blinks as fast as the VPS works.
-  const LIGHT = { rolling: 1, standby: 0.95, pending: 0.85, trouble: 0.85, hold: 0.72, dark: 0.62, off: 0.62, offline: 0.5 };
+  const LIGHT = { rolling: 1, standby: 0.95, pending: 0.85, trouble: 0.85, hold: 0.72, dark: 0.62, off: 0.62, offline: 0.5, empty: 0.5 };
   let lampNow = { state: "pending", sign: "Checking", note: "looking at it now" };
   function lamp() {
     if (!snap) return { state: "pending", sign: "Checking", note: "looking at it now" };
@@ -892,7 +914,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (!scr) return;
     const s = scr.g, w = scr.w, h = scr.h;
     s.clearRect(0, 0, w, h);
-    if (ls.state === "offline" || !snap) {
+    if (ls.state === "offline" || ls.state === "empty" || !snap) {
       s.fillStyle = "#0b0c0e"; s.fillRect(0, 0, w, h);
       for (let i = 0; i < 70; i++) { const k = hash((reduced ? 1 : Math.floor(t / 90)) * 977 + i); s.fillStyle = k % 3 ? "#262a30" : "#4a4f57"; s.fillRect(k % w, (k >>> 8) % h, 1, 1); }
       text(s, "NO", (w - textW("NO")) >> 1, 19, "#8a929c"); text(s, "SIGNAL", (w - textW("SIGNAL")) >> 1, 27, "#8a929c");
@@ -936,7 +958,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     else if (ls.state === "trouble") { const on = reduced || Math.floor(t / 500) % 2; bg = on ? "#7a1f17" : "#2a0f0d"; ink = on ? "#ffd0c8" : "#6b2a24"; word = "CHECK"; }
     else if (ls.state === "dark" || ls.state === "off") { bg = "#16181c"; ink = "#555b64"; word = ls.state === "dark" ? "DARK" : "OFF"; }
     else if (ls.state === "standby") { bg = "#0f2418"; ink = "#46a36c"; word = "READY"; }
-    else if (ls.state === "offline") { bg = "#121315"; ink = "#30333a"; word = "- - -"; }
+    else if (ls.state === "offline" || ls.state === "empty") { bg = "#121315"; ink = "#30333a"; word = "- - -"; }
     poly(g, wallR(o.x0, o.x1, o.z0, o.z1, 0.03), bg);
     const q = P(o.x0 + (o.x1 - o.x0 - textW(word) / 8) / 2, 0.03, o.z1 - 1);
     text(g, word, q[0], q[1], ink, 1);
@@ -965,13 +987,13 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const rolling = ls.state === "rolling";
     for (const mo of monitors) {
       const [c, s] = mo.c, w = c.width, h = c.height;
-      s.fillStyle = rolling ? "#0d1b2a" : ls.state === "offline" ? "#050607" : "#0b1520"; s.fillRect(0, 0, w, h);
+      s.fillStyle = rolling ? "#0d1b2a" : ls.state === "offline" || ls.state === "empty" ? "#050607" : "#0b1520"; s.fillRect(0, 0, w, h);
       if (rolling) {
         const step = reduced ? 0 : Math.floor(t / 160);
         if (mo.k === 0) { for (let x = 0; x < w; x++) { const hh = 1 + (hash(x + step) % 4); s.fillStyle = "#7dffb0"; s.fillRect(x, h - hh, 1, hh); } }
         else if (mo.k === 1) { for (let i = 0; i < 3; i++) { s.fillStyle = [SC, C.amber, "#5aa0ff"][i]; s.fillRect((i * 5 - step) % (w + 6) + (i * 5 - step < 0 ? w + 6 : 0) - 3, i * 2, 4, 1); } s.fillStyle = "#ffffff"; s.fillRect((step >> 1) % w, 0, 1, h); }
         else { s.fillStyle = shade(SC, -0.4); s.fillRect(0, 0, w, h); s.fillStyle = "#e8b98f"; s.fillRect((w >> 1) - 1, 1, 2, 2); s.fillStyle = "#2b2f45"; s.fillRect((w >> 1) - 2, 3, 4, 3); }
-      } else if (ls.state !== "offline" && (reduced || Math.floor(t / 700) % 2)) { s.fillStyle = "#2f5d7a"; s.fillRect(1, 1, 1, 2); }
+      } else if (ls.state !== "offline" && ls.state !== "empty" && (reduced || Math.floor(t / 700) % 2)) { s.fillStyle = "#2f5d7a"; s.fillRect(1, 1, 1, 2); }
       slant(g, c, mo.gx, mo.gy, mo.z);
     }
   }
@@ -1016,7 +1038,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     return 1;
   }
   function glows(g, t, L, ls) {
-    const rolling = ls.state === "rolling", lit = ls.state !== "offline";
+    const rolling = ls.state === "rolling", lit = ls.state !== "offline" && ls.state !== "empty";
     g.save(); g.globalCompositeOperation = "lighter";
     for (const q of lamps) { g.globalAlpha = 0.45 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.05 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#fff3d6"); }
     if (rolling && L > 0.3) {  // the lights on the set, and the ON AIR sign's glow
@@ -1106,7 +1128,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     let name = st.name, role = "";
     if (h.key === "vault") { const n = vs.filter(notPulled).length; role = plural(vs.length, "video", "videos") + (n ? ", " + n + " not pulled yet" : ""); }
     else if (h.key === "screen") role = vs.length ? "plays the newest video" : "nothing to play yet";
-    else if (h.key === "ident") { name = "Stage " + (NO || "?"); role = NAME + ((snap.channels || []).length ? ": " + snap.channels.join(", ") : ""); }
+    else if (h.key === "ident") { name = "Stage " + (NO || "?"); role = NAME + ": " + FS.makesOf(snap, 60).words; }
     else if (h.key === "onair" || h.key === "set" || h.key === "camera") role = ls.sign + (ls.note ? ": " + ls.note : "");
     else if (h.key === "lights") role = ls.state === "rolling" ? "on: a video is being made" : "on while a video is made";
     else if (h.key === "desk") { const j = runningJob(), a = j && snap.live && snap.live.activity ? (FS.activityText ? FS.activityText(snap.live.activity[j.id]) : "") : ""; role = j ? a || "cutting " + (j.title || "a video") : "nothing to cut now"; }
@@ -1145,6 +1167,39 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
 
   // ---------------------------------------------------------------- the console
   const TABS = [["videos", "Videos"], ["now", "Now"], ["machine", "Machine"], ["bin", "Bin"]];
+  // The subject box: typed here, kept in fleet.ini. It is outside the panes, which are drawn again at
+  // each look, so what is being typed stays.
+  const subjF = $("subject"), subjIn = $("subject-in"), subjB = $("subject-save"), subjNote = $("subject-note");
+  let subjWas = null, subjBusy = false, subjSaid = "";
+  function renderSubject() {
+    subjF.hidden = !NAME || !snap;
+    if (subjF.hidden) return;
+    const now = snap.subject || "", dirty = subjWas !== null && subjIn.value.trim() !== subjWas;
+    if (!dirty || subjWas === null) { if (subjIn.value !== now && document.activeElement !== subjIn) subjIn.value = now; if (subjIn.value.trim() === now) subjWas = now; }
+    subjIn.readOnly = !writable() || subjBusy;
+    subjIn.maxLength = snap.subject_max || 200;
+    subjB.disabled = !writable() || subjBusy || subjIn.value.trim() === now;
+    subjB.textContent = subjBusy ? "Saving…" : now && !subjIn.value.trim() ? "Clear it" : "Save";
+    subjNote.className = "hint";
+    subjNote.textContent = subjSaid || (now ? "" : "Any subject you like: its videos, week plan and trend looks follow it. You can change it whenever you like.");
+  }
+  subjIn.addEventListener("input", () => { subjSaid = ""; subjB.disabled = !writable() || subjBusy || subjIn.value.trim() === ((snap && snap.subject) || ""); subjB.textContent = snap && snap.subject && !subjIn.value.trim() ? "Clear it" : "Save"; });
+  subjIn.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); subjIn.value = (snap && snap.subject) || ""; subjSaid = ""; subjIn.blur(); renderSubject(); } });
+  subjF.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (subjB.disabled || subjBusy) return;
+    subjBusy = true; subjSaid = ""; renderSubject();
+    let bad = "";
+    try {
+      const said = await post({ op: "subject", subject: subjIn.value.trim() });
+      subjWas = (snap && snap.subject) || ""; subjIn.value = subjWas;
+      subjSaid = String(said || "").split("\n").map((x) => (x.startsWith(NAME) ? x : cap(x))).join("\n") + (LIVE ? "" : "\n(The example: nothing really changed.)");
+      zap("set"); sfx("lights"); built = "";
+    } catch (err) { bad = err.message; sfx("no"); }
+    subjBusy = false; renderSubject();
+    if (bad) { subjNote.className = "hint bad"; subjNote.textContent = cap(bad); }
+  });
+
   const TAB_STATION = { videos: "vault", now: "set", machine: "meters", bin: "bin" };
   let tab = "videos", section = null;
   const tabsEl = $("tabs"), paneEl = $("pane"), bodyEl = $("body");
@@ -1247,9 +1302,10 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     h += waiting.length ? '<div class="list">' + waiting.slice(0, 12).map((j) => job(j, j.reason ? j.reason : j.submitted_at ? "sent " + agoIso(j.submitted_at) : "")).join("") + "</div>" +
       (waiting.length > 12 ? '<p class="hint">And ' + (waiting.length - 12) + " more.</p>" : "") : empty("The queue is empty.");
     if (out.length) h += sec("Being handed over") + '<div class="list">' + out.map((j) => job(j, j.reason || "")).join("") + "</div>";
-    const own = snap.channels || [], extra = (snap.makes || []).filter((c) => !own.includes(c));
-    h += sec("Channels");
-    h += '<p class="about">' + (own.length ? "Makes the videos of " + own.map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ") + "." : "No channel of its own in fleet.ini.") +
+    const own = snap.channels || [], extra = (snap.makes || []).filter((c) => !own.includes(c)), any = own.some((c) => c.toLowerCase() === "all");
+    const named = own.filter((c) => c.toLowerCase() !== "all").map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ");
+    h += sec("Channel");
+    h += '<p class="about">' + (named ? "Its videos go under " + named + (any ? ", and under any channel no other VPS has" : "") + "." : any ? "Takes the videos of any channel no other VPS has." : "No channel yet: with a subject, it gets one that goes by its name.") +
       (extra.length ? " Also makes " + extra.map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ") + " while it is relayed here." : "") + "</p>";
     h += sec("Relay", "relay");
     const r = snap.relays || {}, rin = r.in || [], rout = r.out || [];
@@ -1329,6 +1385,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   }
   function renderConsole() {
     renderTabs();
+    renderSubject();
     tabsEl.hidden = !NAME || !snap;
     if (NAME && !snap && !failed) { paneEl.innerHTML = empty("Looking at " + esc(NAME) + "…"); return; }
     if (!NAME || !snap) { paneEl.innerHTML = panePicker(); return; }
@@ -1445,7 +1502,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   function ambience() {  // the room wakes with its lights; the fans follow the load, the reel the camera
     if (!SND.ac || SND.ac.state !== "running") return;
     const t = SND.ac.currentTime, lit = power.on || performance.now() >= power.t0, m = machine(), ls = lampNow;
-    const busyNow = m.load == null ? 0.2 : clamp01(m.load / m.cpus), away = ls.state === "offline";
+    const busyNow = m.load == null ? 0.2 : clamp01(m.load / m.cpus), away = ls.state === "offline" || ls.state === "empty";
     for (const name of Object.keys(BEDS)) {
       const g = SND.beds[name];
       if (!g) continue;

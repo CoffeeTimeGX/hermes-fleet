@@ -1,7 +1,11 @@
 ; Fleet inventory for the home machine.
 ; `fleet init` copies this to ~/.config/fleet/fleet.ini (it never overwrites it).
-; Fill in public_ip for each VPS from Hostinger hPanel > VPS > Overview.
+; Fill in public_ip for each VPS from Hostinger hPanel > VPS > Overview. You can have
+; fewer than five: leave the others as they are, and the fleet does without them.
 ;
+; subject   what this VPS's videos are about: anything you like, in your own words, such as
+;           Deep sea creatures. Change it whenever you like. `fleet subject vps1 "..."` or
+;           the box on its stage in `fleet studio` writes it here for you.
 ; host      the name your PC uses to reach the VPS. With Tailscale this is just the
 ;           node name (vps1, ...). A 100.x.y.z Tailscale IP works too.
 ; public_ip only used by `fleet bootstrap <node> --public`, before Tailscale is up.
@@ -10,11 +14,11 @@
 ; providers which LLM tools this VPS runs (comma separated). Today: claude.
 ; sessions  how many Claude sessions run at the same time on this VPS. Start with 1;
 ;           video work is heavy (KVM 2: 1, KVM 4: 2, KVM 8: 3 or 4).
-; channels  the channel this VPS makes videos for, such as Space Facts. `fleet dispatch`
-;           sends a channel's jobs only to its VPS, and they wait there when it is
-;           busy or at its usage limit (`fleet handover` moves them when you say so).
-;           Several channels: Space Facts, History. `all`: any channel that no other
-;           VPS names. Empty: only jobs sent with --to.
+; channels  the name of the channel its videos go to, such as Coffee Time. Leave it empty
+;           and the channel goes by the VPS's name, vps1. `fleet dispatch` sends a
+;           channel's jobs only to its VPS, and they wait there when it is busy or at
+;           its usage limit (`fleet handover` moves them when you say so). Several
+;           channels: Coffee Time, Tea Time. `all`: also any channel that no VPS names.
 ; enabled   false takes the VPS out of dispatching without deleting it.
 
 [defaults]
@@ -40,6 +44,7 @@ public_ip =
 hostinger_account = hostinger-account-1
 providers = claude
 sessions = 1
+subject =
 channels =
 enabled = true
 
@@ -49,6 +54,7 @@ public_ip =
 hostinger_account = hostinger-account-2
 providers = claude
 sessions = 1
+subject =
 channels =
 enabled = true
 
@@ -58,6 +64,7 @@ public_ip =
 hostinger_account = hostinger-account-3
 providers = claude
 sessions = 1
+subject =
 channels =
 enabled = true
 
@@ -67,6 +74,7 @@ public_ip =
 hostinger_account = hostinger-account-4
 providers = claude
 sessions = 1
+subject =
 channels =
 enabled = true
 
@@ -76,5 +84,6 @@ public_ip =
 hostinger_account = hostinger-account-5
 providers = claude
 sessions = 1
+subject =
 channels =
 enabled = true

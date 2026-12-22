@@ -20,8 +20,9 @@ These jobs belong to the 'director' profile (hermes -p director cron list). They
 the Hermes gateway: keep it running (hermes gateway status). Their times are in the profile's timezone.
 ```
 
-Running it again only adds the jobs that are missing. It also replaces the
-`fleet-daily-report` job of older versions with `fleet-report`.
+Running it again adds the jobs that are missing, and gives Hermes' own jobs the instructions of
+the version you have now. Their times, and the chat they send to, stay as you set them. It also
+replaces the `fleet-daily-report` job of older versions with `fleet-report`.
 
 | Job | When | What it does | Costs |
 | --- | --- | --- | --- |

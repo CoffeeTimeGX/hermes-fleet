@@ -1,7 +1,7 @@
 ---
 name: fleet-provision
-description: Set up, repair or extend fleet VPSs. Bootstrap a fresh Hostinger VPS, join it to Tailscale, close public SSH, install or update Claude Code, push credentials, sync worker code and set which channel each VPS makes.
-version: 1.4.0
+description: Set up, repair or extend fleet VPSs. Bootstrap a fresh Hostinger VPS, join it to Tailscale, close public SSH, install or update Claude Code, push credentials, sync worker code and set what each VPS makes videos about.
+version: 1.5.0
 metadata:
   hermes:
     tags: [fleet, provisioning, hostinger, tailscale, claude-code]
@@ -14,7 +14,7 @@ metadata:
 ## When to use
 "Set up vps3", "I rebuilt vps2 on Hostinger", "install Claude on the VPSs", "update
 Claude Code everywhere", "new API key for vps4", "add a sixth VPS", "vps3 makes the
-History channel now".
+History channel now", "I only have three VPSs".
 
 ## New or rebuilt VPS
 Follow `docs/vps/provisioning.md` in the fleet repository. In short:
@@ -31,18 +31,25 @@ Follow `docs/vps/provisioning.md` in the fleet repository. In short:
    must already be filled in by the owner; if it is not, ask them to do it.
 8. `fleet provider check claude <vps> --smoke` must print `smoke: ok`.
 9. `fleet status <vps>` must show the service active and `claude:ok`.
-10. Ask the owner which channel the VPS makes, and set its `channels` line (see
-    "Channels").
+10. Ask the owner what its videos are about, and set it in their own words:
+    `fleet subject <vps> "<their words>"` (see "Subject and channel").
 
-## Channels
-Each VPS section in `~/.config/fleet/fleet.ini` has a `channels` line: the channel or
-channels (comma separated) whose jobs go to that VPS. `all` takes any channel that no
-other VPS names. Empty means jobs reach it only with `--to`.
-- When the owner assigns a channel, edit only that line, then run `fleet list` and
-  `fleet doctor` to check it.
+The owner may set up fewer than five VPSs, in any order and on any day. A VPS without a
+`public_ip` that was never reached is only `not set up yet`: `all` leaves it out, and it
+needs nothing. `fleet ping` tells when a new one answers.
+
+## Subject and channel
+Each VPS section in `~/.config/fleet/fleet.ini` has two lines for its videos:
+- `subject`: what they are about, any text. Set it with `fleet subject <vps> "..."` when the
+  owner says so, never on your own.
+- `channels`: the account or accounts (comma separated) the videos go to. Leave it empty until
+  the owner names one: the channel then goes by the VPS's name, such as `vps1`. Name it with
+  `fleet subject <vps> --channel "<name>"`, before its first sign-in to YouTube, TikTok or
+  Instagram: what was saved under the old name stays under it, and the command says what.
+  `all` takes any channel that no other VPS names.
 - Names match loosely: "Space Facts", "space-facts" and "SPACE FACTS" are one channel.
-- Changing `channels` affects new jobs only. Queued jobs stay where they are unless the
-  owner asks for `fleet handover`.
+- Both affect new jobs only. Queued jobs stay where they are unless the owner asks for
+  `fleet handover`. Check with `fleet list` and `fleet doctor`.
 
 ## Updates
 - Worker or adapter code changed in the repository: `git pull` in the repo, then

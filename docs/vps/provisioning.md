@@ -8,7 +8,8 @@ the smoke check."* Hermes follows the same steps and asks before closing public 
 Before you start, have:
 
 - the VPS created with Ubuntu 24.04 ([Create the VPSs](hostinger.md)),
-- its `public_ip` and its channel (`channels`) in `~/.config/fleet/fleet.ini`,
+- its `public_ip` in `~/.config/fleet/fleet.ini` (its [subject](../operations/subjects.md) can come
+  later),
 - `TS_AUTHKEY` in `~/.config/fleet/secrets/tailscale.env` ([Tailscale](../tailscale.md)),
 - the Claude credential for this VPS ([Claude accounts](../providers/claude-accounts.md#get-a-token-for-each-vps)).
 
@@ -79,7 +80,7 @@ It ends with a summary like this:
 ```
 node:          vps1
 tailscale:     100.101.102.103 (Running)
-worker:        active (version 1.15.0)
+worker:        active (version 1.16.0)
 parallel jobs: 1
 public ssh:    open, keys only and rate limited, until fleet lockdown
 reboot needed: no
@@ -148,18 +149,19 @@ fleet status vps1
 The `SERVICE` column must say `active` and `PROVIDERS` must say `claude:ok`. `fleet health`
 should list no problem for `vps1`.
 
-`fleet list` shows the channel each VPS makes videos for. Once the node is ready,
-`fleet dispatch` sends that channel's jobs to it.
+Say what its videos are about, if you have not yet: `fleet subject vps1 "Deep sea creatures"`.
 
-Repeat for `vps2` to `vps5`. Steps 5 to 8 also accept `all` (or a list such as
-`vps2,vps3`) once those VPSs are bootstrapped.
+Repeat for your other VPSs. Steps 5 to 8 also accept a list such as `vps2,vps3`, or `all`: every
+VPS in your inventory, without the ones that are not set up yet. When one VPS does not answer, an
+install goes on with the others and says which one failed.
 
 ## Later changes
 
 - **More sessions on a VPS:** change `sessions` for it in `fleet.ini`, then run
   `fleet bootstrap vps1 --skip-upgrade` (over Tailscale, without `--public`).
-- **Another channel for a VPS:** change `channels` for it in `fleet.ini`. It applies to
-  the next `fleet dispatch`; jobs already queued stay where they are (`fleet handover`
-  moves them).
+- **Another subject for a VPS:** `fleet subject vps1 "Old cars"`. It counts from the next video
+  sent there. See [Subjects](../operations/subjects.md).
+- **Another channel for a VPS:** `fleet subject vps1 --channel "Coffee Time"`. Jobs already queued
+  stay where they are (`fleet handover` moves them).
 - **A rebuilt VPS:** see [Rebuild a VPS](../runbooks/rebuild-vps.md).
 - **New code from the repository:** see [Updates](../operations/updates.md).

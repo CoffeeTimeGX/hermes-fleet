@@ -95,10 +95,10 @@ or leave it out with `fleet plan reject 41`.
 ## One channel, several subjects
 
 The trend looker watches each channel of the fleet on its own. When your YouTube channel
-covers several subjects, make each subject a channel of the fleet, one VPS each: for
-example `channels = Space` for vps1 and `channels = Animals` for vps2 in `fleet.ini`. Then:
+covers several subjects, give each one to a VPS of its own, for example
+`fleet subject vps1 "Space"` and `fleet subject vps2 "Animals"`. Then:
 
-- each subject has its own words to watch: `fleet trends watch "Space" --words "black
+- each subject has its own words to watch: `fleet trends watch vps1 --words "black
   holes, planets"`;
 - each subject has its own days, time and ideas in the [week plan](week-plan.md);
 - when one subject trends, *shift* turns the rest of the day to it, each video on its
@@ -153,9 +153,10 @@ without asking YouTube.
 
 ## What it looks for
 
-For each channel it searches for the channel's first sentence of `ideas` in its
-[week plan](week-plan.md#each-channels-days-and-time) file, split at commas and "and".
-A channel without one is searched by its name. Give a channel its own words:
+For each channel it searches for its VPS's [subject](subjects.md), split at commas and "and".
+Without a subject, it takes the first sentence of `ideas` in the channel's
+[week plan](week-plan.md#each-channels-days-and-time) file, or else the channel's name. Give a
+channel its own words:
 
 ```powershell
 fleet trends watch "Cooking" --words "air fryer, one pan dinners"
@@ -163,7 +164,7 @@ fleet trends watch "Cooking" --words "air fryer, one pan dinners"
 
 | Option | What it does |
 | --- | --- |
-| `--words "a, b"` | What to search for, up to 8 words or short phrases. `--words ""` goes back to the week plan ideas. |
+| `--words "a, b"` | What to search for, up to 8 words or short phrases. `--words ""` goes back to the subject. They belong to the subject the VPS has now: with another subject they rest. |
 | `--region US` | Only what is popular in one country (a two-letter code). `--region ""` for anywhere. |
 | `--language en` | Prefer videos in one language. `--language ""` for any. |
 | `--min 2000` | The views an hour that count as rising. The default is 1,000. |

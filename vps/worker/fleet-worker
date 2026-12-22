@@ -64,7 +64,7 @@
 #   version
 set -euo pipefail
 
-WORKER_VERSION="1.15.0"
+WORKER_VERSION="1.16.0"
 
 for _env in /etc/fleet/worker.env /etc/fleet/worker.local.env; do
   if [[ -r "$_env" && -z "${FLEET_IGNORE_ENV_FILES:-}" ]]; then
@@ -203,7 +203,7 @@ pid_alive_for() {
   [[ -n "$pid" && "$pid" =~ ^[0-9]+$ ]] || return 1
   kill -0 "$pid" 2>/dev/null || return 1
   if [[ -r "/proc/$pid/cmdline" ]]; then
-    tr '\0' ' ' <"/proc/$pid/cmdline" | grep -qF -- "_run $id" && return 0
+    grep -qF -- "_run $id" < <(tr '\0' ' ' <"/proc/$pid/cmdline") && return 0
     return 1
   fi
   return 0  # no /proc: trust kill -0

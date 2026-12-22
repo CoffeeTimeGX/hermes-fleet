@@ -265,7 +265,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       [29 * 60, 303, 1, ["Mysteries: YouTube said HTTP 503: the service is busy, try again later"]], [34 * 60, 404, 2, []]]
       .map(([back, units, rising, errors]) => ({ at: new Date(last - back * 60000).toISOString(), units, rising, errors }));
     const analysis = FS.exampleBox && FS.boxZeppelin ? FS.boxZeppelin(FS.exampleBox(lot)) : { last_look: null, every_hours: 3, channels: [] };
-    return { example: true, generated_at: iso(0), fleet_version: "1.15.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
+    return { example: true, generated_at: iso(0), fleet_version: "1.16.0", writable: true, trends: tr, at_hours: [8, 13, 18], units: 101,
       search_hours: 48, pitch_hours: 48, quiet_hours: 20, analysis };
   }
   function exampleOp(d, b) {  // what fleet studio would do, on the example's own data
@@ -364,6 +364,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   }
   const works = () => worksOf(snap);
   const worksFor = (ch) => ((works().chans.find((c) => c.channel === ch) || {}).lines || []);
+  const aboutOf = (c) => (c.subject ? '<span class="meta" dir="auto">about ' + esc(c.subject) + "</span>" : "");
   const madeOn = (z, ch) => (z.chans.find((c) => c.channel === ch) || {}).on || "its VPS";
   function nextLook() {
     const hrs = ((snap && snap.at_hours) || [8, 13, 18]).map(Number).filter((h) => h >= 0 && h < 24).sort((a, b) => a - b);
@@ -1090,9 +1091,9 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     h += '<div class="list">' + (z.chans.length ? z.chans.map((c) => {
       const min = Number(c.min_vph || 1000), fs = c.finds || [], up = fs.filter((f) => Number(f.vph) >= min);
       const where = [c.region ? "in " + c.region : "", c.language ? "in the language " + c.language : ""].filter(Boolean).join(", ");
-      let k = '<article class="card"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel) + '"></span><span class="name">' + esc(c.channel) + "</span>" +
+      let k = '<article class="card"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel) + '"></span><span class="name">' + esc(c.channel) + "</span>" + aboutOf(c) +
         (c.off ? '<span class="state off">off</span>' : up.length ? '<span class="state on">rising</span>' : "") + '<span class="loc">made on ' + esc(c.on || "?") + "</span></div>";
-      k += '<p class="meta">' + esc("Looks for " + (c.words || []).join(" | ") + (c.own_words === false ? " (from its week plan ideas)" : "") + (where ? ", " + where : "") +
+      k += '<p class="meta">' + esc("Looks for " + (c.words || []).join(" | ") + (c.own_words === false ? (c.subject ? " (from its subject)" : " (from its week plan ideas)") : "") + (where ? ", " + where : "") +
         ", rising from " + count(min) + " views an hour") + "</p>";
       k += fs.length ? fs.map((f) => '<div class="find' + (Number(f.vph) >= min ? " up" : "") + '"><span>' + link(f.url, "“" + f.title + "”") + '<br><span class="meta">' +
         esc("by " + (f.by || "?") + ", " + count(f.views) + " views in " + num(f.hours) + " h") + '</span></span><span class="vph">' + esc(count(f.vph)) + " an hour</span></div>").join("")
@@ -1106,7 +1107,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     const lines = c.lines || [], a = c.analysis || null, tr = a && a.trend, ready = Array.isArray(c.ready) ? c.ready : [];
     const st = tr ? '<span class="state ' + (tr.pct >= 0 ? "on" : "bad") + '">' + (tr.pct >= 0 ? "up " : "down ") + esc(Math.abs(tr.pct)) + "%</span>"
       : lines.length ? "" : '<span class="state off">no numbers</span>';
-    let k = '<article class="card" data-card="w:' + esc(c.channel) + '"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel || "") + '"></span><span class="name">' + esc(c.channel || "?") + "</span>" +
+    let k = '<article class="card" data-card="w:' + esc(c.channel) + '"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel || "") + '"></span><span class="name">' + esc(c.channel || "?") + "</span>" + aboutOf(c) +
       st + '<span class="loc">made on ' + esc(c.on || "?") + "</span></div>";
     k += '<p class="meta">' + esc(ready.length ? "Reads " + andList(ready.map((p) => PNAME[p] || p)) + (a && a.judged ? ", " + plural(a.judged, "video", "videos") + " old enough to judge" : "")
       : "Not set up in the box office yet") + "</p>";

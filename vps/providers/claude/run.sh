@@ -61,6 +61,7 @@ field() { jq -r --arg k "$1" '.[$k] // empty | if type == "array" then join(",")
 prompt="$(jq -r '.prompt // empty' "$JOB")"
 [[ -n "$prompt" ]] || { echo "claude: the job has no prompt" >&2; exit 65; }
 channel="$(field channel)"
+subject="$(field subject)"
 max_turns="$(field max_turns)"
 max_turns="${max_turns:-${CLAUDE_MAX_TURNS:-}}"
 model="$(field model)"
@@ -90,7 +91,7 @@ rm -f logs/limit.json
 resume_sid=""
 if [[ -s .resume-session ]]; then
   sid="$(head -c 100 .resume-session | tr -cd 'A-Za-z0-9_-')"
-  if [[ -n "$sid" ]] && find "$HOME/.claude/projects" -name "$sid.jsonl" -print -quit 2>/dev/null | grep -q .; then
+  if [[ -n "$sid" && -n "$(find "$HOME/.claude/projects" -name "$sid.jsonl" -print -quit 2>/dev/null)" ]]; then
     resume_sid="$sid"
   else
     echo "claude: the interrupted session ${sid:-?} is gone; starting the job again from the beginning"
@@ -104,6 +105,15 @@ Save every final deliverable (videos, thumbnails, scripts, metadata) in ./output
 answer questions during the run, so make reasonable decisions and note them. End with a short \
 plain-text summary of what you produced and where; it is saved as ./output/SUMMARY.txt, so do \
 not create a file with that name yourself."
+if [[ -n "$subject" ]]; then
+  system_note+=" The owner chose what this channel's videos are about: $subject. The job says what this video \
+is; whatever it leaves open, choose within that subject."
+fi
+# The lab's standing orders for this channel (.claude/rules/lab-<name>.md, which Claude Code loads by itself).
+if compgen -G ".claude/rules/lab-*.md" >/dev/null; then
+  system_note+=" The files .claude/rules/lab-*.md are the owner's standing orders for every video: follow each one \
+from the first plan on, and check the finished video and thumbnail against each one before you end."
+fi
 
 # skill_off <name>: the job's settings turn this skill off. The lab on the home
 # machine does that with skillOverrides in .claude/settings.local.json, which

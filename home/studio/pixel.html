@@ -342,7 +342,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   "use strict";
   const FS = window.FleetStudio;
   const { LIVE, DAY_MS, when, ago, span, timecode, clock, localTimes, stageNo, plural,
-    activityText, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState } = FS;
+    activityText, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState, makesOf } = FS;
   const stageHue = FS.stageHue || (() => "#a3322a");  // a stage's own colour: its number here, its inside
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // The lot's own clock: now, or the moment a replay shows.
@@ -424,7 +424,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   };
   const LAMP = { rolling: PAL.red, standby: PAL.green, hold: PAL.amber, off: "#7d96d8", trouble: PAL.orange, pending: "#c9c4b8" };
   const CSSC = { rolling: "var(--rolling)", standby: "var(--standby)", hold: "var(--hold)", off: "var(--off)", trouble: "var(--trouble)",
-    dark: "var(--dark)", offline: "var(--dark)", pending: "var(--ink-soft)" };
+    dark: "var(--dark)", offline: "var(--dark)", empty: "var(--dark)", pending: "var(--ink-soft)" };
 
   // ---------------------------------------------------------------- drawing by the pixel
   // While the town and the lot are drawn, the season swaps some colours (swap, see dressFor), and
@@ -1106,7 +1106,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   const SETS = ["#20305f", "#6b3f2a", "#2f5b3c", "#5a2b4f", "#2c5e6e", "#7a5a1f", "#3b3b6b", "#6a2f2f"];
   function drawStage(g, st) {
     const s = st.ss.state, R = st.edge === "R";
-    const dim = s === "dark" ? 0.28 : s === "offline" ? 0.5 : s === "off" ? 0.16 : 0;
+    const dim = s === "dark" ? 0.28 : s === "offline" || s === "empty" ? 0.5 : s === "off" ? 0.16 : 0;
     const wall = dim ? mix(PAL.wall, "#57534e", dim) : PAL.wall, shd = shade(wall, -0.17);
     const doorWall = R ? wall : shd, endWall = R ? shd : wall;
     spoly(g, st, [[0, 0, 0], [SW, 0, 0], [SW, 0, WH], [0, 0, WH]], doorWall);
@@ -2408,7 +2408,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     });
     cast = []; castBy = new Map(); props = []; taken.clear();
     for (const fixed of ["Hermes", "Iris", "Sam", "Rio", "Claude", "Nova", "Mira"]) taken.add(fixed);
-    const T = { stages: stagesNow.length, rolling: 0, standby: 0, hold: 0, off: 0, dark: 0, trouble: 0, offline: 0, pending: 0,
+    const T = { stages: stagesNow.length, rolling: 0, standby: 0, hold: 0, off: 0, dark: 0, trouble: 0, offline: 0, empty: 0, pending: 0,
       waiting: 0, done: 0, failed: 0, collect: 0, answering: 0, newest: null, newestAt: 0, newestOn: null, pulledToday: 0, backAt: null };
     for (const st of stagesNow) {
       const n = st.node, s = n.status || {}, q = s.queue || {};
@@ -2438,8 +2438,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
 
   function lotWide(T, now) {
     const gen = when(snap && snap.generated_at), every = Number(snap && snap.every) || 20;
-    const counts = ["rolling", "standby", "hold", "off", "dark", "trouble", "offline"].filter((k) => T[k])
-      .map((k) => T[k] + " " + { rolling: "rolling", standby: "standing by", hold: "on hold", off: "off duty", dark: "dark", trouble: "need a look", offline: "no contact" }[k]);
+    const counts = ["rolling", "standby", "hold", "off", "dark", "trouble", "offline", "empty"].filter((k) => T[k])
+      .map((k) => T[k] + " " + { rolling: "rolling", standby: "standing by", hold: "on hold", off: "off duty", dark: "dark", trouble: "need a look", offline: "no contact", empty: "not set up" }[k]);
     let said;
     if (!contact) said = "I've lost the line to your PC. Start fleet studio again and I'll pick it back up.";
     else if (snap && snap.demo) said = "This is a rehearsal with made-up jobs. Run fleet studio on your PC and you'll see your own lot.";
@@ -2459,17 +2459,18 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         ["Done today", String(T.done)], ["Failed today", String(T.failed)], ["To collect", String(T.collect)]],
       cmd: LIVE ? "fleet status" : "fleet studio",
       pos: () => ({ gx: 4.65, gy: 6.35, z: 2, pose: "sit" }), under: (g, t, s) => chair(g, s[0], s[1] + 1, "#a3322a") });
-    const silent = stagesNow.filter((st) => !st.node.reachable && !st.node.pending).map((st) => st.node.name);
+    const lost = (st) => !st.node.reachable && !st.node.pending && !st.node.not_set_up, silent = stagesNow.filter(lost).map((st) => st.node.name);
+    const asked = T.stages - T.empty;  // the VPSs there are: one not set up yet is not missing
     add({ key: "lookout", name: "Iris", role: "Lookout", where: "On the water tower", group: LOT, order: 1,
       stands: "the look at every VPS, one SSH round each time",
-      quote: !gen ? "Climbing up. First look in a moment." : silent.length ? T.answering + " of " + T.stages + " stages answered at " + clock(gen / 1000) + ". Nothing from " + silent.join(", ") + "."
-        : "All " + plural(T.stages, "stage", "stages") + " answered at " + clock(gen / 1000) + ". Next look in " + every + " seconds.",
+      quote: !gen ? "Climbing up. First look in a moment." : !asked ? "No VPS to look at yet. The first one shows up here once it is set up." : silent.length ? T.answering + " of " + asked + " stages answered at " + clock(gen / 1000) + ". Nothing from " + silent.join(", ") + "."
+        : "All " + plural(asked, "stage", "stages") + " answered at " + clock(gen / 1000) + ". Next look in " + every + " seconds.",
       look: look("lookout", { shirt: "#7a5b2f", pants: "#3f3a33", hat: "cap", hatC: "#c0392b" }),
-      params: [["Looks every", every + " s"], ["Last look", gen ? agoAt(gen) : "not yet"], ["Answering", T.answering + " of " + T.stages],
+      params: [["Looks every", every + " s"], ["Last look", gen ? agoAt(gen) : "not yet"], ["Answering", T.answering + " of " + asked],
         ["This page asks", LIVE ? "every 5 s" : "every 20 s (example)"]],
       cmd: "fleet ping",
       pos: (t) => ({ gx: 2.3 + 1.2, gy: towerY + 1.2, z: 54, pose: "look", flip: !reduced && Math.floor(t / 7000) % 3 === 2 }) });
-    const errs = stagesNow.filter((st) => !st.node.reachable && !st.node.pending);
+    const errs = stagesNow.filter(lost);
     add({ key: "guard", name: "Sam", role: "Gate guard", where: "The front gate · your private road", group: LOT, order: 2,
       stands: "the road to the VPSs, your Tailscale network",
       quote: errs.length ? errs[0].node.name + " hasn't come through the gate: " + short(errs[0].node.error || "no answer", 70) : "Every stage is on your private road. Nobody else gets through this gate.",
@@ -3071,7 +3072,8 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
 
   function stageCast(st, now, cut) {
     const n = st.node, s = n.status || {}, q = s.queue || {}, ss = st.ss, nm = n.name, grp = st.key;
-    const chs = (n.channels || []).join(", ") || "no channel yet", where = "Stage " + st.no + " · " + nm;
+    const mk = makesOf(n), chs = mk.words, where = "Stage " + st.no + " · " + nm;
+    const about = [["Subject", mk.subject || "none yet: fleet subject " + nm + ", or go inside"]].concat(mk.chans.length || mk.any ? [["Channels", mk.chans.concat(mk.any ? ["any other"] : []).join(", ")]] : []);
     const jobs = jobsOf(n), up = n.reachable;
     const running = jobs.filter((j) => j.state === "running");
     const inbox = jobs.filter((j) => j.state === "inbox").sort((a, b) => (when(a.submitted_at) || 0) - (when(b.submitted_at) || 0));
@@ -3082,12 +3084,12 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     const gen = when(snap && snap.generated_at);
     add({ key: st.key + ":stage", name: "Stage " + st.no, role: "Sound stage", where: nm + " · " + chs, group: grp, order: 0, object: "stage", stage: nm, stageNo: st.no,
       stands: "the VPS " + nm,
-      quote: "Stage " + st.no + " makes " + chs + ". " + ss.sign + ": " + ss.note + ".",
-      params: up ? [["VPS", nm], ["Channels", chs], ["Lamp", ss.sign + ", " + ss.note], ["Sessions", (Number(q.running) || 0) + " of " + (s.max_parallel || n.sessions || 1) + " in use"],
+      quote: "Stage " + st.no + (mk.subject ? " makes videos about " + mk.short + ". " : mk.chans.length || mk.any ? " makes " + chs + ". " : " has no subject yet. ") + ss.sign + ": " + ss.note + ".",
+      params: up ? [["VPS", nm], ...about, ["Lamp", ss.sign + ", " + ss.note], ["Sessions", (Number(q.running) || 0) + " of " + (s.max_parallel || n.sessions || 1) + " in use"],
         ["Disk", disk], ["Load", (s.load1 != null ? Number(s.load1).toFixed(2) : "?") + " on " + (s.cpus || "?") + " CPUs"], ["Memory", memText(s)],
         ["Up for", s.uptime_s != null ? upFor(s.uptime_s) : "?"], ["Worker", s.worker_version || "?"], ["Reboot", s.reboot_required ? "needed for security updates" : "not needed"]]
-        : [["VPS", nm], ["Channels", chs], ["Lamp", ss.sign + ", " + ss.note]].concat(n.error ? [["Error", n.error]] : []),
-      cmd: "fleet status " + nm });
+        : [["VPS", nm], ...about, ["Lamp", ss.sign + ", " + ss.note]].concat(n.error ? [[n.not_set_up ? "To set it up" : "Error", n.error.replace(/^not set up yet: /, "")]] : []),
+      cmd: n.not_set_up ? "fleet bootstrap " + nm + " --public" : "fleet status " + nm });
     const trend = stageTrend(nm);  // on the stage's own card too: what "shift" would change here
     if (trend.length) castBy.get(st.key + ":stage").params.push(...trend);
     const load = Number(s.load1) || 0, cpus = Number(s.cpus) || 1, busy = load / cpus;
@@ -3098,7 +3100,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
       params: up ? [["Load", load.toFixed(2) + " on " + plural(cpus, "CPU", "CPUs")], ["Memory", memText(s)], ["Disk", disk + (s.min_free_gb != null ? ", new jobs wait below " + gb(s.min_free_gb) : "")], ["Up for", s.uptime_s != null ? upFor(s.uptime_s) : "?"]] : [["Load", "no report"]],
       cmd: null });
     const smSaid = { rolling: "Quiet on set! Rolling on " + plural(running.length || 1, "video", "videos") + ".",
-      standby: "Standing by. The next " + ((n.channels || [])[0] || "") + " script starts as soon as it comes in.",
+      standby: "Standing by. The next script" + (mk.subject || mk.chans.length ? " about " + (mk.subject ? short(mk.subject, 60) : mk.chans[0]) : "") + " starts as soon as it comes in.",
       hold: "The usage limit's reached. The queue picks up by itself at " + (lim ? clock(Number(lim.until)) : "the reset") + ".",
       dark: "Stage is dark: " + (s.paused_reason || "paused") + ". Run fleet resume " + nm + " to open up again.",
       off: "Off duty: " + ss.note + ". New scripts wait at the door until the schedule opens the stage.",
@@ -3226,7 +3228,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
         cmd: fault ? "fleet health" : s.reboot_required ? "fleet reboot " + nm : "fleet health",
         pos: spot(st, 4.2, 0.5, { pose: "up", flip: outward(st) }) });
     }
-    if (!up && !n.pending) {
+    if (!up && !n.pending && !n.not_set_up) {
       add({ key: st.key + ":search", role: "Search party", where, group: grp, order: 1, flashlight: true,
         stands: "a VPS your PC cannot reach", quote: "Can't raise stage " + st.no + ". " + sentence(short(n.error || "No answer", 90)),
         look: look(st.key + ":search", { shirt: "#c46a2a", pants: "#3b3328", hat: "hood", hatC: "#c46a2a", prop: "flashlight" }),
@@ -4136,7 +4138,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   function placeLabels() {
     labelsEl.innerHTML = stagesNow.map((st) => {
       if (!st.top) return "";
-      const ch = (st.node.channels || [])[0];
+      const mk = makesOf(st.node, 26), ch = mk.short === "no subject yet" ? "" : mk.short;
       return '<span class="tag" style="left:' + (panX + st.top[0] * scale * zoom).toFixed(1) + "px;top:" + (panY + st.top[1] * scale * zoom).toFixed(1) + 'px"><i style="--c:' + CSSC[st.ss.state] + '"></i>' +
         esc(st.node.name) + "<span> · " + (ch ? esc(ch) + " · " : "") + esc(st.ss.sign) + "</span></span>";
     }).join("");
@@ -4144,7 +4146,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   function tally() {
     const T = lot.T;
     if (!T) return;
-    const words = { rolling: "rolling", standby: "standing by", hold: "on hold", off: "off duty", trouble: "need a look", dark: "dark", offline: "no contact" };
+    const words = { rolling: "rolling", standby: "standing by", hold: "on hold", off: "off duty", trouble: "need a look", dark: "dark", offline: "no contact", empty: "not set up" };
     const chips = Object.keys(words).filter((k) => T[k]).map((k) => '<li><i style="--c:' + CSSC[k] + '"></i><b>' + T[k] + "</b>" + words[k] + "</li>");
     chips.push("<li><b>" + T.waiting + "</b>waiting</li>", "<li><b>" + T.done + "</b>done today</li>", "<li><b>" + T.collect + "</b>to collect</li>");
     $("tally").innerHTML = chips.join("");
@@ -4305,7 +4307,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   }
   function stageLookOf(name) {
     const i = stagesNow.findIndex((x) => x.node.name === name), no = i >= 0 ? stagesNow[i].no : stageNo(name, 0);
-    return window.FleetAirlock && window.FleetAirlock.stageLook ? window.FleetAirlock.stageLook(no, name, stageHue(no), i >= 0 ? stagesNow[i].node.channels : []) : null;
+    return window.FleetAirlock && window.FleetAirlock.stageLook ? window.FleetAirlock.stageLook(no, name, stageHue(no), i >= 0 ? [makesOf(stagesNow[i].node, 60).short] : []) : null;
   }
   function enterStage(name) {
     const AL = window.FleetAirlock, href = "stage.html?vps=" + encodeURIComponent(name);

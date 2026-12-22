@@ -85,9 +85,9 @@ Checks each job and queues it. Wildcards such as `jobs/*.json` work in every she
 
 | Option | Meaning |
 | --- | --- |
-| `--to auto` | The default: the VPS that makes videos for the job's channel (`channels` in your inventory), or the least busy of them when several do. The job waits there when that VPS is busy, paused or at its usage limit. A channel that no VPS names goes to the least busy ready VPS with `channels = all`. |
+| `--to auto` | The default: the VPS that makes videos for the job's channel (its name, such as `vps1`, or `channels` in your inventory), or the least busy of them when several do. The job waits there when that VPS is busy, paused or at its usage limit. A channel that no VPS names goes to the least busy ready VPS with `channels = all`. |
 | `--to all` | One copy on every reachable VPS that offers the job's provider. Each copy's id ends in the VPS's name. |
-| `--to vps2` or `--to vps2,vps4` | The least busy of these VPSs, whatever channels they make (you get a note when the VPS does not make the job's channel). When none of them is ready, the job is queued anyway, with a warning. |
+| `--to vps2` or `--to vps2,vps4` | The least busy of these VPSs, whatever channels they make (you get a note when the VPS does not make the job's channel). A job that names no channel is for the own channel of the VPS it goes to. When none of them is ready, the job is queued anyway, with a warning. |
 | `--channel C`, `--provider P` | Replace that field in every job of this command. |
 | `--prompt "TEXT"` | Make a job from this text instead of a file. |
 | `--first` | Start it before the other jobs in its VPS's queue. A job that a usage limit stopped still goes on first. |
@@ -546,7 +546,25 @@ fleet list
 ```
 
 Prints your inventory: each VPS's host, public IP, Hostinger account, providers,
-sessions, channels and whether it is enabled. It does not contact the VPSs.
+sessions, subject, channels and whether it is enabled. It does not contact the VPSs.
+
+### fleet subject
+
+```
+fleet subject [--json]
+fleet subject VPS ["SUBJECT"] [--channel NAME] [--clear] [--json]
+```
+
+What each VPS's videos are about, in your own words. Alone, it lists every VPS; with a VPS, it
+shows that one; with a subject, it sets it from the next video on. It changes one line of your
+inventory and keeps the file as it was in `fleet.ini.bak`. It deletes nothing and does not contact
+the VPSs. See [Subjects](../operations/subjects.md).
+
+| Option | Meaning |
+| --- | --- |
+| `--channel NAME` | Name the VPS's channel: the account its videos go to. The default is the VPS's own name. |
+| `--clear` | Forget the subject. |
+| `--json` | Print it as JSON. |
 
 ### fleet ping
 

@@ -127,8 +127,9 @@ fleet dispatch ~/fleet-jobs/saturn-rings.json
 queued 20261118-142233-space-facts-k3x9p on vps2 (channel Space Facts, provider claude)
 ```
 
-`fleet dispatch` puts the job on the VPS that makes videos for its channel: the
-`channels` line of each VPS in your inventory (see [Configuration](../reference/config.md#fleetini)).
+`fleet dispatch` puts the job on the VPS that makes videos for its channel. A VPS with a
+[subject](subjects.md) and no channel name of its own goes by its name: `--channel vps1`. Otherwise
+it is the `channels` line of each VPS in your inventory (see [Configuration](../reference/config.md#fleetini)).
 If that VPS is busy, paused or waiting for a usage limit, the job waits in its queue
 there, and the command says so. If the VPS does not answer, or Claude is not set up on
 it, the command refuses the job and says why. Work never moves to another VPS by
@@ -243,7 +244,7 @@ note: only these jobs moved. New Space Facts jobs still go to the VPS that fleet
   marked `[MOVED]`.
 - New jobs for vps2's channel still go to vps2. To send them to another VPS too, from
   the next video on, use the relay (below). To give the channel to another VPS for good,
-  change `channels` in your inventory.
+  name it there: `fleet subject vps4 --channel "Coffee Time"`, and give vps2 another one.
 
 ### Move the next videos too: the relay
 

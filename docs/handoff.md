@@ -10,7 +10,8 @@ in the repository root too: it holds the same rules in short.
 The owner makes videos for several channels with five Hostinger VPSs, `vps1` to `vps5`,
 each in its own Hostinger account and each signed in to its own Claude account (a
 subscription token from `claude setup-token`). Each VPS runs headless Claude Code
-sessions that make the videos of its own channel (`channels` in `fleet.ini`).
+sessions that make videos about its own subject: any text the owner likes, changed whenever
+they like (`subject` in `fleet.ini`, `fleet subject`). The owner may run fewer than five.
 
 One Hermes Agent (Nous Research) on the owner's Windows PC directs the fleet, from its
 own Hermes profile named `director` (`hermes -p director`). It runs on a model from a
@@ -97,8 +98,16 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   command the fleet runs has `-p director`, so the fleet's settings, Telegram bot and
   scheduled jobs stay apart from the owner's default Hermes. The one gateway (started
   from the default profile, `hermes gateway install`) serves it.
+- **Any subject for any VPS.** The subject is free text and may change any time: never tie the
+  code or the docs to certain subjects. The channel is the account and the key of everything kept
+  (plan, sign-ins, numbers, trends, lab, relay); without a name in `channels` it goes by the VPS's
+  name, so a new subject loses nothing. `channel_subject` is the one place that says what a channel
+  is about, and `route_jobs` writes it into each job.
+- **The glasses rule goes with every job.** `HOUSE_RULES` in `home/bin/fleet` is the lab's first
+  standing order: every person and animal in every video wears glasses. The owner asked for it on
+  every video; only they change it, in the lab.
 - **One channel per VPS, and work never moves by itself.** `fleet dispatch` sends a job
-  only to the VPS whose `channels` names its channel, and the job waits there when that
+  only to the VPS that makes its channel, and the job waits there when that
   VPS is busy, paused or at its limit. Work moves to another VPS only when the owner
   asks: `fleet handover`, `--to`, `fleet retry --to` or a relay (`fleet relay`). Hermes
   offers a handover and proposes a relay (`fleet relay propose`), and never does one on

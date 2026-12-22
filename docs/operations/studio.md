@@ -2,7 +2,7 @@
 
 The studio is a page in your browser that shows the whole fleet at a glance, like a film
 lot seen from above. Your PC is the director's office at the top, the private road is
-Tailscale, and every VPS is a sound stage with its channel's name on the roof. You see
+Tailscale, and every VPS is a sound stage with its [subject](subjects.md) on the roof. You see
 which VPSs are making a video, what each Claude session is doing right now, what waits,
 and what finished today.
 
@@ -15,8 +15,8 @@ office and a biplane, with links at the top of each page:
 - **The lab**: a building on the lot, where you control the skills, subagents, tools and
   harness that every job gets, and talk with Hermes at its hologram. See
   [The lab](lab.md).
-- **Inside a stage**: the room where one VPS makes its videos. You see every video it
-  made, its memory and its disk, and you can delete videos. See
+- **Inside a stage**: the room where one VPS makes its videos. You say what they are about,
+  you see every video it made, its memory and its disk, and you can delete videos. See
   [Inside a stage](#inside-a-stage).
 - **The zeppelin**: the trend looker's gondola, over the lot. You see what rises on
   YouTube in each channel's niche and what works on your own channels, and you answer
@@ -36,8 +36,8 @@ can play back the last 24 hours.
 The board and the lot only watch: nothing on them changes the fleet. To act, ask the
 director, use the `fleet` commands, go into the lab, go inside a stage, board the
 zeppelin, go to the box office, or board the biplane. The lab changes what the next jobs
-get. Inside a stage you can pull and delete that VPS's videos. Inside the zeppelin you
-answer Hermes' pitches. In the box office you fill its safe, and count now. In the biplane
+get. Inside a stage you give that VPS its subject, and you can pull and delete its videos.
+Inside the zeppelin you answer Hermes' pitches. In the box office you fill its safe, and count now. In the biplane
 you keep the niche scout's list, and look now. All five work only from your PC, or with
 the lab's key.
 
@@ -53,10 +53,10 @@ fleet studio
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-can delete a video (its VPS lets it go once this computer has it, and this computer keeps
-its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, the
-box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with, and
-the biplane, where you keep the niche scout's list.
+say what its videos are about and can delete one (its VPS lets it go once this computer
+has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
+answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
+your videos' numbers with, and the biplane, where you keep the niche scout's list.
 Press Ctrl+C to stop it.
 ```
 
@@ -85,8 +85,9 @@ looked at the VPSs.
 
 **Each stage** is one VPS:
 
-- The **roof** carries the stage number and the channels the VPS makes. **Go inside**
-  on it takes you into the stage: see [Inside a stage](#inside-a-stage).
+- The **roof** carries the stage number and what the VPS makes videos about: its
+  [subject](subjects.md), or its channel when it has none. **Go inside** on it takes you into
+  the stage: see [Inside a stage](#inside-a-stage).
 - A **slate** for each running job: its title (or id), its channel, the take (the
   attempt, with the usage-limit waits it went through) and how long it has been rolling.
   Under **Now** is the session's latest step, such as *Running: Render the video* or a
@@ -104,6 +105,7 @@ looked at the VPSs.
 | Blue ring | **Off duty** | Outside its [work schedule](schedule.md). The stage says when it starts again. Running jobs finish first. |
 | Off | **Dark** | The VPS is paused. `fleet resume` starts it again. |
 | Off | **No contact** | Your PC cannot reach the VPS. See [VPS unreachable](../runbooks/vps-unreachable.md). |
+| Off | **Not set up** | There is no VPS here yet. It needs nothing until you [set one up](../vps/provisioning.md). |
 | Yellow and black tape | **Needs a look** | Something needs a fix: the worker stopped, Claude is not ready, or the disk is low. The stage says what. Ask the director, or run `fleet health`. |
 
 **The call board** at the bottom lists every job on the lot: what runs now, what waits,
@@ -413,9 +415,9 @@ pick a name on the call sheet, the picture moves to show that person.
 
 ## Inside a stage
 
-Each stage has an inside: the room where its VPS makes the videos. Go in to see every
-video that VPS made, watch it, pull it or delete it, and to see what the VPS is doing,
-how full its memory and its disk are, and what takes the disk.
+Each stage has an inside: the room where its VPS makes the videos. Go in to say what its
+videos are about, to see every video that VPS made, watch it, pull it or delete it, and to
+see what the VPS is doing, how full its memory and its disk are, and what takes the disk.
 
 ![Inside stage 2: the room on the left, and its videos on the right](../assets/stage.png)
 
@@ -428,7 +430,7 @@ To go in:
 - Or open the stage's address yourself: `http://127.0.0.1:8740/stage.html?vps=vps2`.
 
 You go in as on a film set. The picture closes in a circle on the stage, and its
-clapperboard comes up in the stage's colour: the stage's number, its VPS and its channels,
+clapperboard comes up in the stage's colour: the stage's number, its VPS and its subject,
 in big letters. It claps (**Action!**), and the circle opens on the room. To leave, click
 **Exit** at the top right of the room, or the stage door in the room. The board comes up again
 with **Cut!**, then **That's a wrap**, and you are back where you came from, on the lot or
@@ -453,6 +455,13 @@ room to see what it stands for, and click it to open its tab on the right:
 | The two dials, DISK and MEM | How full its disk and its memory are. | **Machine** |
 | The bin, by the desk | The videos you deleted, kept on your PC for 30 days. | **Bin** |
 | The stage door | The way out. Its red light flashes while a video is made. | |
+
+### The Subject box
+
+At the top, over the tabs, the **Subject** box says what this VPS makes videos about. Type any
+subject you like, in your own words, and press **Save**. It counts from the next video, and
+nothing is deleted: see [Subjects](subjects.md). The studio looks at your inventory again by
+itself, so a subject you set with `fleet subject` shows here within a minute too.
 
 ### Videos
 
@@ -832,15 +841,15 @@ fleet studio --tailnet
 Fleet studio: http://my-pc.tailnet-name.ts.net:8740/  (pixel lot: http://my-pc.tailnet-name.ts.net:8740/pixel.html, the lab: http://my-pc.tailnet-name.ts.net:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-can delete a video (its VPS lets it go once this computer has it, and this computer keeps
-its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, the
-box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with, and
-the biplane, where you keep the niche scout's list.
+say what its videos are about and can delete one (its VPS lets it go once this computer
+has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
+answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
+your videos' numbers with, and the biplane, where you keep the niche scout's list.
 To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another
 of your devices, open http://my-pc.tailnet-name.ts.net:8740/lab.html#key=...
-and go on from there. Keep that address to yourself: it lets the device change the lab,
-delete videos, answer pitches, fill the box office's safe, change the niche scout's list
-and talk to Hermes (it works until the studio stops).
+and go on from there. Keep that address to yourself: it lets the device change the lab
+and the subjects, delete videos, answer pitches, fill the box office's safe, change the
+niche scout's list and talk to Hermes (it works until the studio stops).
 Press Ctrl+C to stop it.
 ```
 
@@ -849,8 +858,8 @@ devices on your tailnet too. With the fleet's
 [Tailscale policy](../tailscale.md), only your own devices can open it.
 
 Your phone can look at the lab and inside the stages with the first address. To change
-the lab, talk with Hermes, delete videos, fill the box office's safe or change the niche
-scout's list from the phone, open the address with `#key=` instead, and go to the stages
+the lab or a subject, talk with Hermes, delete videos, fill the box office's safe or change the
+niche scout's list from the phone, open the address with `#key=` instead, and go to the stages
 from the lab. See [The lab](lab.md#from-another-device).
 
 The first time, Windows may ask whether Python may communicate on networks. Allow it on

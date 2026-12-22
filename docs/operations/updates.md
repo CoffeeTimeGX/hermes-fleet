@@ -42,6 +42,33 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.15 to 1.16
+
+With version 1.16, each VPS makes videos about any [subject](subjects.md) you like, a fleet of
+fewer than five VPSs works without warnings about the missing ones, and the lab has the
+`glasses` standing order: the people and animals in every video wear sunglasses, or underwater
+glasses when the scene is underwater. After `git pull`:
+
+```powershell
+fleet sync
+fleet init
+fleet hermes-cron
+fleet subject vps1 "Deep sea creatures"
+```
+
+- `fleet sync` brings the new worker and the new session note to the VPSs. A VPS you have not
+  set up yet is left out.
+- `fleet init` gives Hermes its new instructions, so it knows your subjects and the glasses rule.
+  It keeps your inventory and everything else.
+- `fleet hermes-cron` gives the week plan and trend looker jobs their new instructions, so Hermes
+  picks topics within each subject.
+- `fleet subject` sets what a VPS makes videos about. Your channels, plans, sign-ins and videos
+  stay. Without a subject, a VPS works as before.
+- The `glasses` standing order is on for every channel from the next video on. `fleet lab`
+  shows it, and `fleet lab off rule glasses` turns it off.
+
+Restart `fleet studio` if it is running, to see the **Subject** box inside each stage.
+
 ### From version 1.14 to 1.15
 
 Version 1.15 adds the [niche scout](niches.md), the banner biplane over the pixel lot's
