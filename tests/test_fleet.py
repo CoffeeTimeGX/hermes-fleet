@@ -1838,6 +1838,11 @@ class StudioTest(TempDirTest):
         for page in (board, pixel, lab, stage, zeppelin, boxoffice, biplane):  # every view reaches a room through the airlock
             self.assertIn('<script src="airlock.js"></script>', page)
             self.assertIn("FleetAirlock", page)
+        cast = (fleet.STUDIO_DIR / "cast.js").read_text(encoding="utf-8")
+        for page in (pixel, lab, stage, zeppelin, boxoffice, biplane):  # the people and animals of the lot and its rooms
+            self.assertLess(page.index('<script src="cast.js"></script>'), page.index("window.FleetCast"))
+        for name in re.findall(r"\bFC\.([A-Za-z]+)", pixel + lab + stage + zeppelin + boxoffice + biplane):
+            self.assertRegex(cast, r"window\.FleetCast = \{[^}]*\b" + name + r"\b")  # and every helper they call is there
         self.assertIn('href="lab.html"', board)  # the lot shows no Lab tab: its lab building is the way in
         self.assertNotIn('href="lab.html"', pixel)
         # The board opens the lot over itself and goes full screen; the lot goes back without loading a page.
@@ -1980,7 +1985,7 @@ class StudioTest(TempDirTest):
         self.assertEqual(len(plane_sounds), 7)
         self.assertLessEqual(plane_sounds, set(files))  # and every sound the biplane asks for
         self.assertEqual(set(files), {"/", "/index.html", "/pixel.html", "/studio-data.js", "/lab.html", "/stage.html",
-                                      "/zeppelin.html", "/boxoffice.html", "/biplane.html", "/airlock.js"} | sounds)
+                                      "/zeppelin.html", "/boxoffice.html", "/biplane.html", "/airlock.js", "/cast.js"} | sounds)
         for path in sounds:
             body, ctype = files[path]
             self.assertEqual(ctype, "audio/mpeg")
@@ -1995,6 +2000,7 @@ class StudioTest(TempDirTest):
         self.assertEqual(files["/pixel.html"][0], pixel.encode("utf-8"))
         self.assertEqual(files["/lab.html"], (lab.encode("utf-8"), "text/html; charset=utf-8"))
         self.assertEqual(files["/airlock.js"], (airlock.encode("utf-8"), "text/javascript; charset=utf-8"))
+        self.assertEqual(files["/cast.js"], (cast.encode("utf-8"), "text/javascript; charset=utf-8"))
         self.assertEqual(files["/stage.html"], (stage.encode("utf-8"), "text/html; charset=utf-8"))
 
     def args(self, **kw):
