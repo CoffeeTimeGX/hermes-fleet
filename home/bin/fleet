@@ -107,7 +107,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -9780,12 +9780,16 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                     return self.json(409, {"error": "Hermes is not installed on this computer"})
                 if path == "/api/hermes/say":
                     link.say(str(body.get("text") or ""), str(body.get("context") or ""))
+                elif path == "/api/hermes/unqueue":
+                    link.unqueue(str(body.get("id") or ""))
                 elif path == "/api/hermes/answer":
                     link.answer(str(body.get("id") or ""), body.get("allow") is True)
                 elif path == "/api/hermes/cancel":
                     link.cancel()
                 elif path == "/api/hermes/new":
                     link.fresh()
+                elif path == "/api/hermes/telegram":
+                    return self.json(200, {"ok": True, "telegram": desk.tg.post(body)})
                 elif path == "/api/hermes/start":
                     link.ensure()
                 else:
@@ -9948,14 +9952,21 @@ LAB_VOICE = ("[The owner is talking to you from the lab in the fleet studio, may
              "there and may be read aloud: keep it short and plain, no tables.{where}]\n\n")
 
 
-def lab_prompt(words: str, context: str = "") -> str:
+LAB_PHONE = ("[The owner is writing to you from Telegram, on their phone, in the same conversation as the lab in the "
+             "fleet studio. Your answer is shown in both: keep it short and plain, no tables.]\n\n")
+
+
+def lab_prompt(words: str, context: str = "", via: str = "") -> str:
+    if via == "telegram":
+        return LAB_PHONE + words
     where = f" They are looking at: {lab_text(context, 'the context', 600, one_line=True)}." if context else ""
     return LAB_VOICE.format(where=where) + words
 
 
 def unprompt(words: str) -> str:
     """A message without the note lab_prompt put before it."""
-    return re.sub(r"^\[The owner is talking to you from the lab.*?\]\n\n", "", words or "", count=1, flags=re.S)
+    return re.sub(r"^\[The owner is (?:talking to you from the lab|writing to you from Telegram).*?\]\n\n", "",
+                  words or "", count=1, flags=re.S)
 
 
 class HermesLink:
@@ -9967,6 +9978,8 @@ class HermesLink:
     but waits (HERMES_EXEC_ASK). The page follows the events through /api/hermes/events."""
 
     KEEP = 3000
+    STEP_MAX = 6000  # characters of a step's command or result that the page keeps, to open the step
+    QUEUE_MAX = 10   # messages that may wait for their turn while Hermes answers another
 
     def __init__(self, exe: str, saved: Path, cwd: str):
         self.exe, self.saved, self.cwd = exe, saved, cwd
@@ -9976,6 +9989,7 @@ class HermesLink:
         self.asks, self.waits, self.rid = {}, {}, 0
         self.err, self.chat, self.replaying = [], None, False
         self.starting, self.ask_wait = False, 300
+        self.queue, self.qid = [], 0
         self.ready = threading.Event()
         saved_d = read_json(saved, {})
         self.session = str(saved_d.get("session") or "") if isinstance(saved_d, dict) else ""
@@ -9998,7 +10012,8 @@ class HermesLink:
 
     def state(self) -> dict:
         return {"mode": self.mode, "busy": self.busy, "session": self.session, "why": self.why,
-                "asks": sorted(self.asks), "starting": self.starting}
+                "asks": sorted(self.asks), "starting": self.starting,
+                "queue": [{"id": q["id"], "text": q["text"], "via": q["via"]} for q in self.queue]}
 
     def remember(self) -> None:
         with contextlib.suppress(OSError):
@@ -10163,6 +10178,20 @@ class HermesLink:
     def words(c) -> str:
         return str(c.get("text") or "") if isinstance(c, dict) and c.get("type") == "text" else ""
 
+    @classmethod
+    def detail(cls, content) -> tuple:
+        """(the words, the file changes) in a step's content."""
+        said, diffs = [], []
+        for c in content if isinstance(content, list) else []:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "content" and cls.words(c.get("content")):
+                said.append(cls.words(c.get("content")))
+            elif c.get("type") == "diff" and len(diffs) < 6:
+                diffs.append({"path": str(c.get("path") or "")[:400], "old": str(c.get("oldText") or "")[:8000],
+                              "new": str(c.get("newText") or "")[:8000]})
+        return "\n".join(said), diffs
+
     def update(self, u: dict) -> None:
         kind = u.get("sessionUpdate")
         if kind == "agent_message_chunk":
@@ -10172,8 +10201,21 @@ class HermesLink:
         elif kind == "agent_thought_chunk":
             self.emit("thought", text=self.words(u.get("content"))[:2000], replay=self.replaying)
         elif kind in ("tool_call", "tool_call_update"):
+            # A step the page can open: what Hermes ran or read goes in with the step's start, and
+            # what came back with its updates.
+            said, diffs = self.detail(u.get("content"))
+            raw = u.get("rawInput") if kind == "tool_call" else u.get("rawOutput")
+            if not said and not diffs and raw not in (None, "", {}, []):
+                said = raw if isinstance(raw, str) else json.dumps(raw, indent=2, ensure_ascii=False, default=str)
+            more = {"input" if kind == "tool_call" else "output": said[:self.STEP_MAX]} if said else {}
+            if diffs:
+                more["diffs"] = diffs
+            where = [str(x.get("path")) + (f":{x['line']}" if isinstance(x.get("line"), int) else "")
+                     for x in u.get("locations") or [] if isinstance(x, dict) and x.get("path")][:8]
+            if where:
+                more["where"] = where
             self.emit("tool", id=str(u.get("toolCallId") or ""), title=str(u.get("title") or "")[:300],
-                      tool=str(u.get("kind") or ""), status=str(u.get("status") or ""), replay=self.replaying)
+                      tool=str(u.get("kind") or ""), status=str(u.get("status") or ""), replay=self.replaying, **more)
         elif kind == "plan":
             self.emit("plan", entries=[{"text": str(e.get("content") or "")[:200], "status": e.get("status")}
                                        for e in u.get("entries") or [] if isinstance(e, dict)][:20])
@@ -10223,20 +10265,40 @@ class HermesLink:
         self.send({"jsonrpc": "2.0", "id": card["rid"], "result": {"outcome": outcome}})
 
     # ---- talking
-    def say(self, words: str, context: str = "") -> None:
+    def say(self, words: str, context: str = "", via: str = "") -> bool:
+        """Send Hermes a message. True when it has to wait for its turn, behind the answer Hermes is on."""
         words = (words or "").strip()
         if not words:
             raise FleetError("say something first")
         if len(words) > 8000:
             raise FleetError("that message is too long: 8,000 characters at most")
         with self.cv:
-            if self.busy:
-                raise FleetError("Hermes is still answering: wait, or press Stop")
-            self.busy = True
-        self.emit("you", text=words)
-        threading.Thread(target=self.turn, args=(words, context), daemon=True).start()
+            if self.busy:  # it waits for its turn: Hermes gets it when this answer is over
+                if len(self.queue) >= self.QUEUE_MAX:
+                    raise FleetError(f"{self.QUEUE_MAX} messages already wait for Hermes: let it answer some first")
+                self.qid += 1
+                q = {"id": f"q{self.qid}", "text": words, "context": context, "via": via}
+                self.queue.append(q)
+            else:
+                q, self.busy = None, True
+        if q:
+            self.emit("queued", id=q["id"], text=words, via=via)
+            return True
+        self.emit("you", text=words, **({"via": via} if via else {}))
+        threading.Thread(target=self.turn, args=(words, context, via), daemon=True).start()
+        return False
 
-    def turn(self, words: str, context: str) -> None:
+    def unqueue(self, qid: str) -> None:
+        """Take back a message that waits for its turn."""
+        with self.cv:
+            q = next((x for x in self.queue if x["id"] == qid), None)
+            if q:
+                self.queue.remove(q)
+        if not q:
+            raise FleetError("that message no longer waits: Hermes has it")
+        self.emit("unqueued", id=qid)
+
+    def turn(self, words: str, context: str, via: str = "") -> None:
         try:
             self.ensure()
             if not self.ready.wait(300):
@@ -10244,7 +10306,7 @@ class HermesLink:
             if not self.mode:  # it stopped since: start it again
                 self.ensure()
                 self.ready.wait(300)
-            prompt = lab_prompt(words, context)
+            prompt = lab_prompt(words, context, via)
             if self.mode == "live":
                 res = self.request("session/prompt", {"sessionId": self.session,
                                                       "prompt": [{"type": "text", "text": prompt}]}, timeout=7200)
@@ -10257,12 +10319,18 @@ class HermesLink:
             self.emit("error", text=f"{type(e).__name__}: {e}"[:500])
         finally:
             with self.cv:
-                self.busy = False
+                nxt = self.queue.pop(0) if self.queue else None  # the next message that waited takes its turn
+                self.busy = nxt is not None
                 left, self.asks = list(self.asks), {}  # the turn is over: nothing waits for an answer now
                 self.cv.notify_all()
             for key in left:
                 self.emit("asked", id=key, answer="expired")
-            self.emit("idle")
+            if nxt:
+                self.emit("unqueued", id=nxt["id"], sent=True)
+                self.emit("you", text=nxt["text"], **({"via": nxt["via"]} if nxt["via"] else {}))
+                threading.Thread(target=self.turn, args=(nxt["text"], nxt["context"], nxt["via"]), daemon=True).start()
+            else:
+                self.emit("idle")
 
     def basic(self, prompt: str) -> None:
         argv = [self.exe, "-p", HERMES_PROFILE, "chat", "-Q", "-q", prompt, "--source", "lab"]
@@ -10303,7 +10371,8 @@ class HermesLink:
         """Start a new conversation."""
         with self.cv:
             if self.busy:
-                raise FleetError("Hermes is still answering: press Stop first")
+                raise FleetError("Hermes is still answering: press Stop first" + (
+                    ", and take back the messages that wait" if self.queue else ""))
         self.session = ""
         if self.mode == "live":
             res = self.request("session/new", {"cwd": self.cwd, "mcpServers": []}, timeout=180)
@@ -10315,6 +10384,498 @@ class HermesLink:
         if self.chat and self.chat.poll() is None:
             self.chat.kill()
         self.stop_proc()
+
+
+# --------------------------------------------------------------------------- the lab's conversation on Telegram
+#
+# The conversation at the hologram, on the owner's phone too. The owner makes a bot of its own for
+# it with @BotFather and gives its token to the lab. The studio then reads that bot's messages
+# (long polling: it only connects out) and sends it what happens in the conversation. Telegram lets
+# one program read a bot, and Hermes' gateway reads the director's: so not that bot.
+# Only one private chat is heard, the one that sent the code the lab showed.
+
+TG_API = "https://api.telegram.org"  # FLEET_TELEGRAM_FAKE_API points it at a local server, for the tests
+TG_TOKEN_RE = re.compile(r"^\d{5,15}:[A-Za-z0-9_-]{30,60}$")
+TG_TEXT_MAX = 4000  # Telegram takes 4096 characters a message
+TG_CODE_MINUTES, TG_CODE_TRIES = 15, 5
+TG_HELP = ("Write here, and it goes to Hermes in the lab's conversation.\n"
+           "While Hermes answers, your next messages wait for their turn.\n"
+           "/stop stops Hermes' answer\n/new starts a new conversation\n/status says what Hermes is doing\n"
+           "/steps off hides Hermes' steps here, /steps on shows them again")
+
+
+class TgError(FleetError):
+    def __init__(self, code: int, said: str, wait: float = 0):
+        super().__init__(said)
+        self.code, self.wait = code, wait
+
+
+def tg_file(cfg: Config) -> Path:
+    return cfg.secrets_dir / "lab" / "telegram.json"
+
+
+def tg_call(token: str, method: str, params=None, timeout: float = 30):
+    """One call to Telegram's Bot API: its result, or a TgError that never shows the token."""
+    base = os.environ.get("FLEET_TELEGRAM_FAKE_API", "").rstrip("/") or TG_API
+    try:
+        status, _, body = http_call("POST", f"{base}/bot{token}/{method}", js=params or {}, ok=range(200, 600),
+                                    timeout=int(timeout))
+    except FleetError as e:
+        raise TgError(0, "cannot reach Telegram: " + str(e).split(": ", 1)[-1].replace(token, "...")[:200]) from None
+    try:
+        d = json.loads(body or b"{}")
+    except ValueError:
+        d = {}
+    if not isinstance(d, dict) or d.get("ok") is not True:
+        d = d if isinstance(d, dict) else {}
+        more = d.get("parameters") if isinstance(d.get("parameters"), dict) else {}
+        raise TgError(int(number(d.get("error_code"), status)),
+                      "Telegram: " + str(d.get("description") or f"HTTP {status}").replace(token, "...")[:300],
+                      number(more.get("retry_after"), 0))
+    return d.get("result")
+
+
+def director_tg_token(exe) -> str:
+    """The token of the director's own bot, which Hermes' gateway reads."""
+    try:
+        home = director_home(exe) if exe else None
+        rows = (home / ".env").read_text(encoding="utf-8-sig", errors="replace").splitlines() if home else []
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    for row in rows:
+        k, _, v = row.partition("=")
+        if k.strip() == "TELEGRAM_BOT_TOKEN":
+            return v.strip().strip("'\"")
+    return ""
+
+
+def tg_html(s) -> str:
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+class LabTelegram:
+    """The lab's conversation with Hermes on Telegram: what is said and done shows in the owner's
+    chat with their bot, what they write there goes to Hermes as if typed in the lab, and Hermes'
+    questions come with Allow once and Deny buttons. It works while fleet studio runs."""
+
+    POLL = 25          # seconds one look at Telegram waits for news
+    EDIT_EVERY = 2.0   # seconds between two edits of the message that lists the steps
+
+    def __init__(self, cfg: Config, link, exe=None):
+        self.cfg, self.link, self.exe = cfg, link, exe
+        self.lock = threading.RLock()
+        self.error, self.quit = "", None
+        d = read_json(tg_file(cfg), {})
+        self.d = d if isinstance(d, dict) and isinstance(d.get("token"), str) and TG_TOKEN_RE.match(d["token"]) else {}
+        self.fresh_turn()
+        self.asks, self.stale_told = {}, False
+        if self.d:
+            self.run()
+
+    # ---- what the lab page sees and asks
+    def state(self, secret: bool = False) -> dict:
+        with self.lock:
+            d = self.d
+            if not d:
+                return {"state": "off", "error": self.error}
+            out = {"state": "on" if d.get("chat") else "waiting", "bot": d.get("bot", ""), "name": d.get("name", ""),
+                   "steps": d.get("steps", True) is not False, "error": self.error}
+            if not d.get("chat"):
+                out["expired"] = not d.get("code") or time.time() > number(d.get("code_until"), 0)
+                if secret and not out["expired"]:  # only a device with the lab's key sees the code
+                    out.update(code=d["code"], link=f"https://t.me/{d.get('bot', '')}?start={d['code']}",
+                               until=round(number(d.get("code_until"), 0), 1))
+            return out
+
+    def post(self, body: dict) -> dict:
+        op = body.get("op")
+        if op == "connect":
+            self.connect(str(body.get("token") or "").strip())
+        elif op == "code":
+            with self.lock:
+                if not self.d or self.d.get("chat"):
+                    raise FleetError("there is no bot waiting for its code")
+                self.new_code()
+                self.save()
+        elif op == "steps":
+            with self.lock:
+                if not self.d:
+                    raise FleetError("Telegram is not connected")
+                self.d["steps"] = body.get("on") is True
+                self.save()
+        elif op == "disconnect":
+            self.disconnect()
+        else:
+            raise FleetError("unknown Telegram change")
+        return self.state(True)
+
+    def connect(self, token: str) -> None:
+        if not TG_TOKEN_RE.match(token):
+            raise FleetError("that is not a bot token: @BotFather gives one like 7123456789:AAF..., in one piece")
+        if hmac.compare_digest(token.encode("utf-8"), director_tg_token(self.exe).encode("utf-8")):
+            raise FleetError("that is the director's own bot, which Hermes' gateway reads. Telegram lets one program "
+                             "read a bot: make a second bot with @BotFather for the lab's conversation")
+        try:
+            me = tg_call(token, "getMe", timeout=20)
+        except TgError as e:
+            if e.code in (401, 404):
+                raise FleetError("Telegram does not know that token: copy it again from @BotFather") from None
+            raise
+        me = me if isinstance(me, dict) else {}
+        self.halt()
+        with self.lock:
+            self.d = {"token": token, "bot": str(me.get("username") or "")[:64], "steps": True, "at": now_iso()}
+            self.error = ""
+            self.new_code()
+            self.save()
+        self.run()
+
+    def new_code(self) -> None:
+        self.d.update(code=random_token(9), code_until=time.time() + TG_CODE_MINUTES * 60, tries=0)
+
+    def disconnect(self) -> None:
+        with self.lock:
+            had = dict(self.d)
+        self.halt()
+        if had.get("chat"):
+            with contextlib.suppress(FleetError):
+                tg_call(had["token"], "sendMessage", {"chat_id": had["chat"], "text": "The lab disconnected this chat."},
+                        timeout=10)
+        with self.lock:
+            self.d, self.error = {}, ""
+            with contextlib.suppress(OSError):
+                tg_file(self.cfg).unlink()
+
+    def save(self) -> None:
+        path = tg_file(self.cfg)
+        fresh = not path.parent.is_dir()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        write_file(tmp, json.dumps(self.d, indent=2) + "\n")
+        if not IS_WINDOWS:
+            os.chmod(tmp, 0o600)
+        replace_file(tmp, path)
+        if fresh or not IS_WINDOWS:
+            restrict_dir(path.parent)
+
+    # ---- running
+    def run(self) -> None:
+        quit_ = self.quit = threading.Event()
+        for target in (self.listen, self.mirror):
+            threading.Thread(target=target, args=(quit_, self.d["token"]), daemon=True).start()
+
+    def halt(self) -> None:
+        if self.quit:
+            self.quit.set()
+        self.quit = None
+
+    def close(self) -> None:
+        self.halt()
+
+    def api(self, method: str, params: dict, timeout: float = 30):
+        token = self.d.get("token")
+        if not token:
+            raise TgError(0, "Telegram is not connected")
+        try:
+            return tg_call(token, method, params, timeout)
+        except TgError as e:
+            if e.code != 429 or not 0 < e.wait <= 30:
+                raise
+            time.sleep(e.wait)  # Telegram asked for a pause: once
+            return tg_call(token, method, params, timeout)
+
+    def send(self, words: str, **more):
+        """A message to the owner's chat, in pieces when it is long: the id of the last piece."""
+        chat, words, mid = self.d.get("chat"), str(words or "").strip(), None
+        if not chat or not words:
+            return None
+        while words:
+            piece, words = words[:TG_TEXT_MAX], words[TG_TEXT_MAX:]
+            if words and "\n" in piece[TG_TEXT_MAX // 2:]:  # break at a line's end when there is one
+                cut = piece.rindex("\n")
+                piece, words = piece[:cut], piece[cut + 1:] + words
+            got = self.api("sendMessage", dict({"chat_id": chat, "text": piece,
+                                                "link_preview_options": {"is_disabled": True}},
+                                               **(more if not words else {})))
+            mid = got.get("message_id") if isinstance(got, dict) else None
+        return mid
+
+    # ---- what the owner writes on Telegram
+    def listen(self, quit_, token: str) -> None:
+        offset, pause, born = None, 1.0, time.time()
+        while not quit_.is_set():
+            params = {"timeout": self.POLL, "allowed_updates": ["message", "callback_query"]}
+            if offset is not None:
+                params["offset"] = offset
+            try:
+                ups = tg_call(token, "getUpdates", params, timeout=self.POLL + 15)
+            except TgError as e:
+                if quit_.is_set():
+                    return
+                if e.code in (401, 404):
+                    self.error = "Telegram no longer takes this bot's token. Disconnect, then connect with a new token."
+                    return
+                self.error = ("Another program reads this bot's messages. The lab's conversation needs a bot of its "
+                              "own: not the director's, and not one that another fleet studio uses."
+                              if e.code == 409 else str(e))
+                quit_.wait(pause)
+                pause = min(60.0, pause * 2)
+                continue
+            if quit_.is_set():
+                return
+            pause = 1.0
+            if self.error and not self.error.startswith(("Could not send", "Telegram says")):
+                self.error = ""
+            for u in ups if isinstance(ups, list) else []:
+                if not isinstance(u, dict):
+                    continue
+                offset = max(offset or 0, int(number(u.get("update_id"), 0)) + 1)
+                try:
+                    self.heard(u, born)
+                except FleetError as e:
+                    with contextlib.suppress(FleetError):
+                        self.send(str(e)[:500])
+                except Exception as e:  # one odd message must not stop the line
+                    self.error = f"{type(e).__name__}: {e}"[:300]
+
+    def mine(self, chat, frm) -> bool:
+        d = self.d
+        return (isinstance(chat, dict) and isinstance(frm, dict) and chat.get("type") == "private"
+                and not frm.get("is_bot") and d.get("chat") is not None
+                and chat.get("id") == d.get("chat") and frm.get("id") == d.get("user"))
+
+    def heard(self, u: dict, born: float) -> None:
+        cq = u.get("callback_query")
+        if isinstance(cq, dict):
+            return self.pressed(cq)
+        m = u.get("message")
+        if not isinstance(m, dict):
+            return None
+        chat, frm = m.get("chat"), m.get("from")
+        words = str(m.get("text") or "").strip()
+        if not self.d.get("chat"):
+            return self.pair(chat, frm, words)
+        if not self.mine(chat, frm):
+            return None  # somebody else found the bot: it stays silent
+        if number(m.get("date"), born) < born - 30:
+            if not self.stale_told:
+                self.stale_told = True
+                self.send("Fleet studio was off when you wrote that, so Hermes did not get it. Send it again.")
+            return None
+        if not words:
+            self.send("I can pass on text only. Write to Hermes in words.")
+            return None
+        cmd = words.split()[0].split("@")[0].lower() if words.startswith("/") else ""
+        if cmd in ("/start", "/help"):
+            self.send(TG_HELP)
+        elif cmd == "/stop":
+            if self.link.state()["busy"]:
+                self.link.cancel()
+            else:
+                self.send("Hermes is not working on anything.")
+        elif cmd == "/new":
+            self.link.fresh()
+        elif cmd == "/status":
+            st = self.link.state()
+            self.send(("Hermes is working on your last message." if st["busy"] else "Hermes waits for your message.")
+                      + (f" {len(st['asks'])} question(s) wait for your answer." if st["asks"] else "")
+                      + ("" if st["mode"] != "basic" else " Basic mode: each answer comes whole, without steps."))
+        elif cmd == "/steps":
+            on = words.split()[1:2] != ["off"]
+            with self.lock:
+                self.d["steps"] = on
+                self.save()
+            self.send("Hermes' steps show here." if on else "Hermes' steps stay in the lab. Its answers and questions still come here.")
+        elif cmd:
+            self.send("I do not know that command.\n" + TG_HELP)
+        elif self.link.say(words, via="telegram"):
+            self.send("Hermes is still on its last answer. It gets this one next.")
+        return None
+
+    def pair(self, chat, frm, words: str) -> None:
+        """The first message that carries the lab's code, from a private chat, becomes the one chat heard."""
+        m = re.match(r"^/start(?:@\w+)?\s+(\S{6,64})$", words)
+        if not m or not isinstance(chat, dict) or not isinstance(frm, dict) or chat.get("type") != "private" \
+                or frm.get("is_bot") or not isinstance(chat.get("id"), int) or not isinstance(frm.get("id"), int):
+            return
+        with self.lock:
+            code = str(self.d.get("code") or "")
+            if not code or time.time() > number(self.d.get("code_until"), 0):
+                return
+            if not hmac.compare_digest(m.group(1).encode("utf-8"), code.encode("utf-8")):
+                self.d["tries"] = int(number(self.d.get("tries"), 0)) + 1
+                if self.d["tries"] >= TG_CODE_TRIES:  # guesses: the code is void, the lab makes a new one
+                    self.d.pop("code", None)
+                self.save()
+                return
+            for k in ("code", "code_until", "tries"):
+                self.d.pop(k, None)
+            self.d.update(chat=chat["id"], user=frm["id"], name=str(frm.get("first_name") or "")[:60], paired_at=now_iso())
+            self.save()
+        self.send("Connected to the lab's conversation with Hermes. What is said in the lab shows here, and what "
+                  "you write here goes to Hermes. It works while fleet studio runs on your PC.\n\n" + TG_HELP)
+
+    def pressed(self, cq: dict) -> None:
+        """Allow once or Deny, under one of Hermes' questions."""
+        msg = cq.get("message") if isinstance(cq.get("message"), dict) else {}
+        said, data = "", str(cq.get("data") or "")
+        if self.mine(msg.get("chat"), cq.get("from")) and data[:2] in ("y:", "n:"):
+            try:
+                self.link.answer(data[2:], data[0] == "y")
+                said = "Allowed once" if data[0] == "y" else "Denied"
+            except FleetError as e:
+                said = str(e)[:190]
+        with contextlib.suppress(FleetError):
+            self.api("answerCallbackQuery", dict({"callback_query_id": str(cq.get("id") or "")}, **({"text": said} if said else {})),
+                     timeout=10)
+
+    # ---- what happens in the conversation, sent to Telegram
+    def fresh_turn(self) -> None:
+        self.words, self.steps, self.work = "", {}, {"id": None, "shown": "", "at": 0.0, "dirty": False, "t0": 0.0}
+
+    def mirror(self, quit_, token: str) -> None:
+        n = self.link.n
+        while not quit_.is_set():
+            r = self.link.after(n, 1.0)
+            n = r["n"]
+            if quit_.is_set():
+                return
+            if not self.d.get("chat"):
+                continue
+            sent = False
+            for e in [x for x in r["events"] if not x.get("replay")] + [None]:
+                try:
+                    if e is None:
+                        self.steps_out()
+                    else:
+                        self.show(e)
+                        sent = True
+                except TgError as err:
+                    self.error = ("Telegram says the bot may not write to you: open the chat with it and press Start."
+                                  if err.code == 403 else ("Could not send to Telegram: " + str(err))[:300])
+                    sent = False
+                    break
+                except Exception as err:  # keep following the conversation, whatever it was
+                    self.error = f"Could not send to Telegram: {type(err).__name__}: {err}"[:300]
+            if sent and self.error.startswith(("Could not send", "Telegram says")):
+                self.error = ""
+
+    def show(self, e: dict) -> None:
+        kind = e.get("kind")
+        if kind == "you":
+            self.wrap_up()
+            if e.get("via") != "telegram":
+                self.send("You, in the lab:\n" + str(e.get("text") or ""))
+        elif kind == "chunk":
+            if self.steps:
+                self.steps_out(final=True)  # the steps before these words are over
+            self.words += str(e.get("text") or "")
+        elif kind == "tool":
+            self.words_out()
+            st = self.steps.setdefault(str(e.get("id") or ""), {"title": "", "status": "", "output": "", "t0": number(e.get("t"), 0)})
+            st["title"] = str(e.get("title") or "") or st["title"] or str(e.get("tool") or "") or "A step"
+            st["status"] = str(e.get("status") or "") or st["status"]
+            st["output"] = str(e.get("output") or "") or st["output"]
+            st["t1"] = number(e.get("t"), 0)
+            self.work["t0"] = self.work["t0"] or st["t0"]
+            self.work["dirty"] = True
+        elif kind == "ask":
+            self.wrap_up()
+            diff = e.get("diff") if isinstance(e.get("diff"), dict) else None
+            body = "Hermes asks: " + str(e.get("title") or "may I?")
+            if e.get("text"):
+                body += "\n\n" + str(e["text"])[:1500]
+            if diff:
+                body += f"\n\nIt wants to change {diff.get('path') or 'a file'}. The lab shows the change."
+            left = max(0, int(number(e.get("until"), 0) - number(e.get("t"), 0)))
+            body += f"\n\nHermes waits {left // 60} min {left % 60} s, then takes silence as a no." if left else ""
+            key = str(e.get("id") or "")
+            mid = self.send(body, reply_markup={"inline_keyboard": [[{"text": "Allow once", "callback_data": "y:" + key},
+                                                                    {"text": "Deny", "callback_data": "n:" + key}]]})
+            self.asks[key] = (mid, body)
+        elif kind == "asked":
+            mid, body = self.asks.pop(str(e.get("id") or ""), (None, ""))
+            if mid:
+                how = {"allowed": "You allowed it.", "denied": "You said no."}.get(
+                    e.get("answer"), "Closed: Hermes stopped waiting and took it as a no.")
+                with contextlib.suppress(FleetError):  # an answer given in the lab closes the buttons here
+                    self.api("editMessageText", {"chat_id": self.d.get("chat"), "message_id": mid, "text": body + "\n\n" + how})
+        elif kind == "error":
+            self.wrap_up()
+            self.send("Hermes ran into a problem: " + str(e.get("text") or ""))
+        elif kind == "done":
+            self.wrap_up()
+            if e.get("stop") == "cancelled":
+                self.send("Stopped.")
+        elif kind == "idle":
+            self.wrap_up()
+        elif kind == "status":
+            if e.get("clear"):
+                self.fresh_turn()
+                self.send("A new conversation.")
+            elif not e.get("mode") and str(e.get("text") or "").startswith("Hermes stopped"):
+                self.send(str(e["text"])[:500])
+
+    def wrap_up(self) -> None:
+        """Send what is left of a turn: its steps, then Hermes' words."""
+        if self.steps:
+            self.steps_out(final=True)
+        self.words_out()
+
+    def words_out(self) -> None:
+        words, self.words = self.words, ""
+        if words.strip():
+            self.send(words)
+
+    def steps_text(self, final: bool) -> str:
+        """The steps as one message: a list while Hermes works, then a line that opens on each step and
+        the start of what it gave (Telegram folds a long quote, and a tap opens it)."""
+        steps = list(self.steps.values())
+        mark = {"completed": "✓", "failed": "✗"}
+        n = f"{len(steps)} step{'s' if len(steps) != 1 else ''}"
+        if not final:
+            rows = [f"{mark.get(s['status'], '▸')} {tg_html(s['title'][:120])}" for s in steps[-15:]]
+            return f"<b>Hermes is working · {n}</b>\n" + "\n".join(rows)
+        took = max(0, round(max(s.get("t1", 0) for s in steps) - self.work["t0"]))
+        rows, room = [], 3200
+        for s in steps:
+            row = f"{mark.get(s['status'], '·')} {s['title'][:160]}"
+            out = " ".join(s["output"].split())[:300]
+            if out and room - len(row) - len(out) > 0:
+                row += "\n    " + out
+            if room - len(row) < 0:
+                rows.append("…")
+                break
+            room -= len(row)
+            rows.append(row)
+        head = f"<b>Hermes worked for {took // 60} min {took % 60} s · {n}</b>" if took >= 60 else f"<b>Hermes worked for {took} s · {n}</b>"
+        return head + "\n<blockquote expandable>" + tg_html("\n".join(rows)) + "</blockquote>"
+
+    def steps_out(self, final: bool = False) -> None:
+        """Send the steps' message, or bring it up to date (not more often than EDIT_EVERY)."""
+        w = self.work
+        if not self.steps:
+            return
+        if self.d.get("steps", True) is False:
+            if final:
+                self.steps, self.work = {}, dict(w, id=None, shown="", dirty=False, t0=0.0)
+            return
+        if not final and (not w["dirty"] or time.time() - w["at"] < self.EDIT_EVERY):
+            return
+        body = self.steps_text(final)
+        try:
+            if body != w["shown"]:
+                params = {"chat_id": self.d.get("chat"), "text": body, "parse_mode": "HTML",
+                          "link_preview_options": {"is_disabled": True}}
+                if w["id"] is None:
+                    got = self.api("sendMessage", dict(params, disable_notification=True))
+                    w["id"] = got.get("message_id") if isinstance(got, dict) else None
+                else:
+                    self.api("editMessageText", dict(params, message_id=w["id"]))
+        finally:
+            w.update(shown=body, at=time.time(), dirty=False)
+            if final:
+                self.steps, self.work = {}, {"id": None, "shown": "", "at": 0.0, "dirty": False, "t0": 0.0}
 
 
 class LabDesk:
@@ -10329,6 +10890,8 @@ class LabDesk:
         # Hermes works in this repository, as its terminal.cwd says (fleet init): the runbooks
         # that SOUL.md and its skills name are at hand, as on Telegram.
         self.link = HermesLink(self.exe, lab_dir(cfg) / "hermes.json", REPO_ROOT.as_posix()) if self.exe else None
+        # The same conversation on the owner's phone, when they connected a Telegram bot to it.
+        self.tg = LabTelegram(cfg, self.link, self.exe) if self.link else None
 
     def hermes(self, fresh: bool = False) -> dict:
         """Hermes' skills and routines, looked at again in the background at most once a minute."""
@@ -10348,6 +10911,8 @@ class LabDesk:
             self.info, self.looked, self.looking = info, time.time(), False
 
     def close(self) -> None:
+        if self.tg:
+            self.tg.close()
         if self.link:
             self.link.close()
 
@@ -10387,6 +10952,7 @@ def lab_snapshot(cfg: Config, desk, local: bool, keyed: bool = False) -> dict:
     if desk is not None:
         out["hermes"] = desk.hermes() if desk.exe else {"found": False, "why": "Hermes is not installed on this computer"}
         out["link"] = desk.link.state() if desk.link else None
+        out["telegram"] = desk.tg.state(local or keyed) if desk.tg else None
     return out
 
 

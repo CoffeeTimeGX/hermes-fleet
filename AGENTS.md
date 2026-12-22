@@ -72,6 +72,10 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   zeppelin's (`zeppelin.html`: the owner's go, shift or drop), the box office
   (`boxoffice.html`: a look now, and its safe) and the biplane (`biplane.html`: a look
   now, the niche scout's list, and a niche as a VPS's subject) post only from their own pages, with the lab's key.
+- The lab's conversation with Hermes can come to Telegram (`LabTelegram`), through a bot of its
+  own, never the director's: the studio reads it by long polling and hears only the one private
+  chat that sent the lab's code. Its token stays in `secrets_dir/lab` and never goes back to a
+  page, to Hermes or into an error message.
 - The box office (`fleet boxoffice`) runs on the PC, never on a VPS, and reads only the
   channels' own numbers through each platform's official API. It never posts. Its safe
   keeps keys and sign-ins in `secrets_dir/publish`, shared with publishing, and never sends

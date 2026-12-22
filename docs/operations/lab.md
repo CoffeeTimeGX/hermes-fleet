@@ -285,7 +285,8 @@ ask Hermes at the hologram.
 
 ## Talk with Hermes
 
-The hologram is a third way to talk with Hermes, beside its terminal and Telegram. Click
+The hologram is a third way to talk with Hermes, beside its terminal and Telegram. You can
+have its conversation [on your phone](#on-your-phone-with-telegram) too. Click
 Hermes in the middle of the lab, or the **Hermes** tab. Type in the box and press Enter
 (Shift+Enter makes a new line), or click **Talk** and speak.
 
@@ -297,10 +298,27 @@ Hermes that you write from the lab, so that it keeps its answers short and plain
 *About the skill hook-writer* under the box goes with your message. Click **×** on it to
 leave it out.
 
-**Live mode** is the usual one. You see Hermes' answer as it writes it, each step it takes
-(like `fleet lab kit History`), and its thinking in grey italics. **Stop** ends an answer early.
+**Live mode** is the usual one. You see Hermes' answer as it writes it, and what it does
+for the answer. **Stop** ends an answer early.
 **New conversation** starts afresh; otherwise the conversation goes on where it was, even
 after the studio restarts.
+
+**Open what Hermes did.** While Hermes works, its steps show one under the other, with its
+thinking in grey italics. When the answer comes, they fold into one line, like
+*Worked for 12 s · 3 steps*.
+
+- Click that line to open the steps again.
+- Click a step, like `fleet lab kit History`, to see what Hermes ran or asked for, and
+  what came back. A change to a file shows the old lines in red and the new ones in green.
+- Tick **Keep Hermes' steps open** under the box to leave every answer's steps open.
+
+![An answer's steps, open: what Hermes ran, what came back, and a change to a file](../assets/lab-steps.png)
+
+**Ask the next thing while Hermes works.** You do not have to wait for the answer. While
+Hermes works, **Send** becomes **Queue**: your message waits under the conversation, and
+Hermes gets it when it has finished. Up to 10 messages wait, in the order you wrote them.
+Click **×** on one to take it back. **Stop** ends only the answer Hermes is on: the next
+message then takes its turn.
 
 **When Hermes asks.** Before a risky command or a change to a file, Hermes asks you in a
 card: what it wants to do, and the command. **Allow once** lets it go ahead, **Deny**
@@ -329,6 +347,55 @@ cd ~/.hermes/hermes-agent && python -c "import pm; pm.sync_venv(['acp'], explici
 ```
 
 Then stop the studio with Ctrl+C and start it again.
+
+### On your phone, with Telegram
+
+You can follow the lab's conversation from your phone, and write to Hermes from there.
+It is the same conversation: what you say in the lab shows in Telegram, and what you
+write in Telegram shows in the lab.
+
+It needs a Telegram bot of its own. Telegram lets only one program read a bot's messages,
+and the director's bot is read by Hermes' gateway (see [Telegram](../home/telegram.md)).
+So make a second bot for the lab:
+
+1. In Telegram, open **@BotFather** and send `/newbot`. Choose a name, like *Fleet Lab*,
+   and a username that ends in `bot`. BotFather answers with a token like
+   `7123456789:AAF...`.
+2. In the lab, at the hologram, click **Connect Telegram** under the box. Paste the token
+   and click **Connect**.
+3. The lab shows a link like `https://t.me/your_lab_bot?start=...`. Open it on your phone
+   and press **Start**. The link works for 15 minutes.
+
+The lab then says *This conversation is also in your chat with @your_lab_bot*.
+
+On Telegram you get:
+
+- What you say in the lab, and Hermes' answers.
+- Hermes' steps, in one message that folds: tap it to open the steps, each with the start
+  of what came back. Send `/steps off` to leave the steps out, or untick
+  **Show Hermes' steps there too** in the lab.
+- Hermes' questions before a risky command, with **Allow once** and **Deny** buttons. An
+  answer in the lab closes the buttons on Telegram, and the other way round.
+
+| You send | It does |
+| --- | --- |
+| Any text | Goes to Hermes. While Hermes works, it waits for its turn. |
+| `/stop` | Stops the answer Hermes is on. |
+| `/new` | Starts a new conversation. |
+| `/status` | Says whether Hermes is working, and how many questions wait for you. |
+| `/steps off`, `/steps on` | Hides or shows Hermes' steps on Telegram. |
+
+Good to know:
+
+- It works while `fleet studio` runs on your PC. A message you send while the studio is
+  off does not reach Hermes: the bot says so when the studio is back, and you send it
+  again.
+- Only the chat that opened the lab's link is heard. Anyone else who finds the bot gets no
+  answer. Do not add the bot to a group.
+- The token stays on your PC, in `secrets/lab/telegram.json` next to your other secrets.
+  The lab never shows it again.
+- **Disconnect** in the lab ends it and removes the token from your PC. To make the token
+  useless too, send `/revoke` to @BotFather.
 
 ### Voice
 
@@ -393,7 +460,7 @@ All the options are in the [command reference](../reference/cli.md#fleet-lab).
 The lab is one file, `lab/lab.json`, next to `fleet.ini` (`~/.config/fleet/` on your PC).
 It keeps the last 300 changes. The relays on now and their log are in `lab/relay.json`. Back it up with the rest of that folder. The conversation
 at the hologram is in `lab/hermes.json` (the conversation's id) and in Hermes' own
-session history.
+session history. The Telegram bot of the lab's conversation is in `secrets/lab/telegram.json`.
 
 ## If something looks wrong
 
@@ -404,6 +471,10 @@ session history.
 | *Hermes is not installed on this computer* | Install Hermes, then run `fleet init`. See [Getting started](../getting-started.md). |
 | *Basic line: each answer comes whole* | Hermes has no ACP support. See [Basic mode](#talk-with-hermes). |
 | *Closed: Hermes stopped waiting and took it as a no* | You did not answer in time. Ask Hermes again. |
+| *Another program reads this bot's messages* | The lab's bot is used somewhere else too, such as by Hermes' gateway or a second studio. Make a bot only for the lab. See [On your phone, with Telegram](#on-your-phone-with-telegram). |
+| *that is the director's own bot* | You pasted the token of the bot that Hermes' gateway reads. Make a second bot with @BotFather for the lab. |
+| *Telegram says the bot may not write to you* | Open the chat with the lab's bot on your phone and press **Start**. |
+| Nothing arrives on Telegram | `fleet studio` must run on your PC. Look under the box at the hologram: the lab says there what went wrong. |
 | There is no **Talk** button | This browser cannot turn speech into words. Use Chrome or Edge, or type. |
 | *Voice: the browser may not use the microphone* | Allow the microphone in the browser's address bar. |
 | *I can't read the lab's file* (Mira on the lot), or `fleet dispatch` says `lab.json cannot be read` | The file is damaged. Restore it from a backup, or move it away to start an empty lab. No job is sent until the lab can be read, so that its switches always hold. |

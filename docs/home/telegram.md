@@ -64,6 +64,12 @@ Open the chat with your bot and send `/sethome`. Scheduled jobs deliver their me
 to this "home channel" (Hermes saves it as `TELEGRAM_HOME_CHANNEL`). A private chat with
 the bot is the simplest choice.
 
+## The lab's conversation on your phone
+
+This bot is the director's own line. The conversation you have with Hermes at the lab's
+hologram is another one, and it can come to Telegram too, with a second bot. See
+[On your phone, with Telegram](../operations/lab.md#on-your-phone-with-telegram).
+
 ## What to ask
 
 Talk to it in plain language. A few examples:

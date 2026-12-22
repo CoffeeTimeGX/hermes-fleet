@@ -473,7 +473,7 @@
     const chans = [];
     for (const n of lot.nodes || []) for (const ch of n.channels || []) chans.push([ch, n.name]);
     if (!chans.length) chans.push(["Space Facts", "vps1"]);
-    const out = { example: true, generated_at: iso(0), fleet_version: "1.18.0", writable: true, local: true, every_hours: 3, young_hours: 48,
+    const out = { example: true, generated_at: iso(0), fleet_version: "1.19.0", writable: true, local: true, every_hours: 3, young_hours: 48,
       kept_in: "~/.config/fleet/secrets/publish", keys: { youtube: true, tiktok_app: true }, tiktok_redirect: "http://127.0.0.1:8741/callback/",
       last_look: iso(1.2), quota: { used: 36, most: 600 }, channels: [], looks: [] };
     for (const [ch, on] of chans) {
@@ -608,7 +608,7 @@
     niches.push({ key: "unsolved-mysteries", rank: null, niche: "Unsolved mysteries", words: ["unsolved mysteries", "unexplained"], region: "", language: "",
       length: "short", by: "owner", why: "", looked_at: null, change: null, rising: false, stats: null, history: [], examples: [], nearby: [], error: "" });
     const last = t - 2 * hr;
-    return { example: true, generated_at: iso(0), fleet_version: "1.18.0", writable: true, youtube_key: true, days: 14, small: 100000, every_hours: 20,
+    return { example: true, generated_at: iso(0), fleet_version: "1.19.0", writable: true, youtube_key: true, days: 14, small: 100000, every_hours: 20,
       at_hour: 7, most: 60, by_hermes_most: 12, rise: 0.5, lengths: NICHE_LENGTHS, starter: NICHE_STARTER.slice(), tiktok_trends: "",
       channels: [{ channel: "Cooking", on: "vps3" }, { channel: "History", on: "vps2" }, { channel: "Mysteries", on: "vps5" }, { channel: "Nature", on: "vps4" },
         { channel: "Space Facts", on: "vps1" }],
@@ -633,11 +633,11 @@
     const claude = [{ provider: "claude", installed: true, ok: true, version: "2.1.300 (Claude Code)", auth: "oauth-token", credential_age_days: 23 }];
     const status = (o) => Object.assign({ service: "active", heartbeat_age_s: 2, paused: false, limit: null, low_disk: false,
       disk_free_gb: 71.3, disk_free_pct: 74, min_free_gb: 5, load1: 0.4, cpus: 2, mem_available_mb: 6100, mem_total_mb: 7900,
-      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.18.0",
+      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.19.0",
       providers: claude, queue: {} }, o);
     const SF = "Space Facts", HI = "History", CO = "Cooking", NA = "Nature";
     const snap = {
-      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.18.0",
+      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.19.0",
       ideas: IDEAS.map((i) => Object.assign({}, i)), ideas_starter: true,
       trends: exampleTrends(t, iso),
       lab: { skills: 3, agents: 2, rules: 2, mcp: 1, tools_off: 2, harness: true,

@@ -12,7 +12,7 @@ no network. HERMES_HOME is its home (the director profile is HERMES_HOME/profile
   hermes -p director cron pause|resume|run ID
 
 Words in a message to the ACP agent: ASK makes it ask before a command (and say what the
-answer was), SLOW streams for 30 seconds (to try Stop). Each message is answered in chunks,
+answer was), SLOW streams for 30 seconds (to try Stop), EDIT adds a file change and a step that fails. Each message is answered in chunks,
 after a thought and a tool call. HERMES_STUB_LOG names a file that gets each message it reads.
 """
 import json
@@ -90,9 +90,18 @@ class Agent:
         self.cancelled.clear()
         self.update(sid, {"sessionUpdate": "user_message_chunk", "content": {"type": "text", "text": words}})
         self.update(sid, {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "Looking at the lab first."}})
-        self.update(sid, {"sessionUpdate": "tool_call", "toolCallId": "tc-1", "title": "fleet lab show", "kind": "execute", "status": "in_progress"})
+        self.update(sid, {"sessionUpdate": "tool_call", "toolCallId": "tc-1", "title": "fleet lab show", "kind": "execute", "status": "in_progress",
+                          "content": [{"type": "content", "content": {"type": "text", "text": "$ fleet lab show"}}],
+                          "locations": [{"path": "lab/lab.json", "line": 3}]})
         time.sleep(0.2)
-        self.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "tc-1", "status": "completed"})
+        self.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "tc-1", "status": "completed",
+                          "content": [{"type": "content", "content": {"type": "text", "text": "The lab <holds> 2 skills"}}]})
+        if "EDIT" in words:
+            self.update(sid, {"sessionUpdate": "tool_call", "toolCallId": "tc-2", "title": "Edit notes.md", "kind": "edit", "status": "completed",
+                              "content": [{"type": "diff", "path": "notes.md", "oldText": "old", "newText": "new"}], "rawInput": {"path": "notes.md"}})
+            self.update(sid, {"sessionUpdate": "tool_call", "toolCallId": "tc-3", "title": "custom_tool", "kind": "other", "status": "pending",
+                              "rawInput": {"q": "saturn"}})
+            self.update(sid, {"sessionUpdate": "tool_call_update", "toolCallId": "tc-3", "status": "failed", "rawOutput": "no such tool"})
         said = ""
         if "ASK" in words:
             said = f"You answered {self.ask(sid, 'Remove the old renders')}. "

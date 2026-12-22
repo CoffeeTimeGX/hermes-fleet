@@ -176,11 +176,30 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
 .log .you .who { color: #9fb8bd; }
 .log .her .b { white-space: pre-wrap; overflow-wrap: anywhere; }
 .log .her .b code { background: #12323a; padding: 0 3px; }
-.log .tool { color: #8fb3b8; font-size: 12.5px; overflow-wrap: anywhere; }
-.log .tool::before { content: "▸ "; color: var(--holo); }
-.log .tool.done::before { content: "✓ "; color: #7dffb0; }
-.log .tool.fail::before { content: "✗ "; color: #ff8c7a; }
-.log .tool.run { animation: pulse 1.2s ease-in-out infinite; }
+/* What Hermes did for an answer: one block that opens on its steps, and each step opens on what it ran and what came back. */
+.log .work { border-left: 2px solid #2e6b75; padding: 1px 0 1px 9px; font-size: 12.5px; }
+.log .work summary { cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.log .work summary::-webkit-details-marker { display: none; }
+.log .work summary:focus-visible { outline: 2px solid var(--holo); outline-offset: 2px; }
+.log .work > summary { color: #a9c4c8; font: 600 12px/1.5 var(--font-pixel); letter-spacing: .04em; }
+.log .work > summary::before { content: "▸ "; color: var(--holo); }
+.log .work[open] > summary::before { content: "▾ "; }
+.log .work.run > summary { animation: pulse 1.2s ease-in-out infinite; }
+.log .work > summary:hover, .log .step > summary:hover { color: #e6fbff; }
+.log .work .steps > * { margin: 6px 0 0; }
+.log .step > summary { color: #8fb3b8; }
+.log .step > summary::before { content: "▸ "; color: var(--holo); }
+.log .step.done > summary::before { content: "✓ "; color: #7dffb0; }
+.log .step.fail > summary::before { content: "✗ "; color: #ff8c7a; }
+.log .step.run > summary { animation: pulse 1.2s ease-in-out infinite; }
+.log .step > summary .took { color: #6f8f95; margin-left: 8px; white-space: nowrap; }
+.log .step > summary .more { color: #5d858c; margin-left: 6px; }
+.log .step[open] > summary .more { display: none; }
+.log .step .d { margin: 4px 0 2px 14px; display: grid; gap: 4px; }
+.log .step .d h5 { margin: 2px 0 0; font: 600 10.5px/1 var(--font-pixel); letter-spacing: .1em; text-transform: uppercase; color: #6f8f95; }
+.log .step .d pre { margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 var(--font-mono); background: #0a1d22; border: 1px solid #1d4750; padding: 6px 8px; color: #cfe9ee; }
+.log .step .d pre del { color: #ff9c8c; text-decoration: none; } .log .step .d pre ins { color: #7dffb0; text-decoration: none; }
+.log .step .d .none { color: #6f8f95; font-style: italic; }
 .log .thought { color: #6f8f95; font-style: italic; font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .log .plan { font-size: 12.5px; color: #a9c4c8; padding-left: 10px; border-left: 2px solid #2e6b75; }
 .log .plan li { list-style: none; } .log .plan li.done { color: #7dffb0; text-decoration: line-through; }
@@ -207,11 +226,27 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
 .ctx button { border: 0; background: transparent; cursor: pointer; padding: 0 3px; color: var(--ink-soft); }
 .voicebox { border: 2px solid var(--lab); padding: 10px; display: grid; gap: 8px; font-size: 13px; background: var(--page); }
 .voicebox .row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* Messages that wait for their turn while Hermes answers another. */
+.queue { display: grid; gap: 4px; font-size: 12.5px; }
+.queue h4 { margin: 0; font: 600 11px/1 var(--font-pixel); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-soft); }
+.queue .q { display: flex; gap: 8px; align-items: start; border: 1px dashed var(--edge); padding: 4px 6px 4px 8px; background: var(--page); }
+.queue .q span { flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 4.5em; overflow: hidden; }
+.queue .q button { border: 0; background: transparent; cursor: pointer; padding: 0 3px; color: var(--ink-soft); font-size: 14px; }
+/* The same conversation on Telegram. */
+.tg { border: 2px solid var(--edge); padding: 8px 10px; display: grid; gap: 8px; font-size: 13px; background: var(--page); }
+.tg .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.tg .dot { width: 9px; height: 9px; background: var(--off); flex: none; } .tg .dot.on { background: #2fd39a; } .tg .dot.wait { background: var(--some); }
+.tg b { font: 600 13px/1 var(--font-pixel); }
+.tg ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.tg input[type="password"] { font: 13px/1.4 var(--font-mono); padding: 6px 8px; border: 2px solid var(--ink); background: var(--page); flex: 1 1 240px; min-width: 0; }
+.tg code { font-size: .95em; overflow-wrap: anywhere; }
+.tg .bad { color: var(--bad); margin: 0; } .tg .acts { margin-left: auto; display: flex; gap: 6px; }
+.tg label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
 .foot { color: var(--ink-soft); font-size: 12.5px; }
 .foot code { font-size: .95em; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
-  .badge.live::before, .log .tool.run, .log .typing::after, .mic[aria-pressed="true"] { animation: none; }
+  .badge.live::before, .log .work.run > summary, .log .step.run > summary, .log .typing::after, .mic[aria-pressed="true"] { animation: none; }
 }
 </style>
 </head>
@@ -255,6 +290,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
               <span class="acts"><button type="button" class="btn small" id="h-new" title="Start a new conversation with Hermes">New conversation</button></span></div>
             <p class="hint" id="h-why" hidden></p>
             <div class="log" id="h-log" role="log" aria-live="polite" aria-label="Your conversation with Hermes"></div>
+            <div class="queue" id="h-queue" hidden aria-label="Messages that wait for their turn"></div>
             <div class="voicebox" id="h-voice" hidden></div>
             <form class="composer" id="h-form" autocomplete="off">
               <label class="sr" for="h-text">Message to Hermes</label>
@@ -268,8 +304,10 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
             <div class="cbar">
               <span class="ctx" id="h-ctx" hidden><span id="h-ctx-text"></span><button type="button" id="h-ctx-x" aria-label="Do not tell Hermes what you are looking at">×</button></span>
               <label><input type="checkbox" id="h-speak"> Read Hermes' answers aloud</label>
+              <label title="Each answer keeps what Hermes did for it. Click a line to open it."><input type="checkbox" id="h-steps"> Keep Hermes' steps open</label>
               <span id="h-voice-where"></span>
             </div>
+            <div class="tg" id="h-tg" hidden></div>
           </div>
         </div>
         <div class="pane" id="pane-other" role="tabpanel" hidden></div>
@@ -341,7 +379,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     const t = Date.now(), iso = (min) => new Date(t - min * 60000).toISOString();
     const part = (o) => Object.assign({ on: true, only: [], except: [], updated: iso(600) }, o);
     return {
-      example: true, generated_at: iso(0), fleet_version: "1.18.0", file: "lab/lab.json", writable: true, profile: "director",
+      example: true, generated_at: iso(0), fleet_version: "1.19.0", file: "lab/lab.json", writable: true, profile: "director",
       tools: CLAUDE_TOOLS.map(([name, about]) => ({ name, about })),
       vps_skills: [{ name: "lumina-sfx", about: "Sound effects made offline: ambience, foley, clicks, impacts, animals, weather, as WAV files", tag: "v1.5.0" }],
       parts: [
@@ -381,7 +419,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       spend: { "Space Facts": { jobs: 21, failed: 1, usd: 38.4 }, History: { jobs: 14, failed: 0, usd: 29.75 }, Cooking: { jobs: 18, failed: 2, usd: 51.2 },
         Nature: { jobs: 9, failed: 0, usd: 12.1 }, Mysteries: { jobs: 6, failed: 1, usd: 14.9 } },
       hermes: { found: true, profile: true, model: "the model you picked", skills: [
-        { name: "fleet-ops", about: "Run the video fleet from the home machine with the fleet CLI", version: "1.18.0", on: true, from: "fleet" },
+        { name: "fleet-ops", about: "Run the video fleet from the home machine with the fleet CLI", version: "1.19.0", on: true, from: "fleet" },
         { name: "fleet-provision", about: "Set up and change the VPSs of the fleet", version: "1.4.0", on: true, from: "fleet" },
         { name: "lab-reporter", about: "Says each morning what the lab gave the jobs and what they used", version: "", on: true, from: "lab" },
         { name: "web-research", about: "Searches the web and cites sources", version: "", on: true, from: "hermes" }],
@@ -2006,28 +2044,101 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
   // come as it works, and before a risky command it asks you here. Without that, each message
   // is one `hermes chat`, and the whole answer comes at the end.
   const logEl = $("h-log"), textEl = $("h-text");
-  const chat = { n: 0, boot: "", cur: null, tools: new Map(), asks: new Map(), polling: false, first: true, thought: null, ctx: "", ctxOff: false };
+  const chat = { n: 0, boot: "", cur: null, work: null, tools: new Map(), asks: new Map(), queue: new Map(), polling: false, first: true, thought: null, ctx: "", ctxOff: false };
   const near = () => logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 60;
   function put(el) { const stick = near(); logEl.appendChild(el); if (stick) logEl.scrollTop = logEl.scrollHeight; return el; }
   function node(tag, cls, html) { const el = document.createElement(tag); if (cls) el.className = cls; if (html != null) el.innerHTML = html; return el; }
   function md(s) {  // a safe, small part of Markdown: code, bold, links shown as text
     return esc(s).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
   }
-  function say(who, txt) {
+  function say(who, txt, via) {
     const el = node("div", who === "you" ? "you" : "her");
-    el.innerHTML = '<span class="who">' + (who === "you" ? "You" : "Hermes") + '</span><div class="b"></div>';
+    el.innerHTML = '<span class="who">' + (who === "you" ? "You" + (via === "telegram" ? " · Telegram" : "") : "Hermes") + '</span><div class="b"></div>';
     el.raw = txt || "";
     el.querySelector(".b").innerHTML = md(el.raw);
     return put(el);
   }
   function sys(txt, cls) { return put(node("p", cls || "sys", esc(txt))); }
-  function clearLog() { logEl.innerHTML = ""; chat.cur = null; chat.tools.clear(); chat.asks.clear(); chat.thought = null; HS.asks = 0; renderTabs(); }
+  // What Hermes does for an answer, as other chat apps show it: one block for a run of steps, open
+  // while Hermes works, then folded to "Worked for 12 s · 3 steps". A click opens it again, and a
+  // click on a step shows what Hermes ran or read and what came back.
+  const stepsBox = $("h-steps");
+  try { stepsBox.checked = localStorage.getItem("fleet-lab-steps") === "open"; } catch (e) { /* this page only */ }
+  stepsBox.addEventListener("change", () => {
+    try { localStorage.setItem("fleet-lab-steps", stepsBox.checked ? "open" : ""); } catch (e) { /* this page only */ }
+    logEl.querySelectorAll("details.work:not(.run)").forEach((el) => { el.open = stepsBox.checked; });
+  });
+  const took = (s) => { s = Math.max(1, Math.round(s)); return s >= 60 ? Math.floor(s / 60) + " min " + (s % 60) + " s" : s + " s"; };
+  const stamp = (e) => Number(e && e.t) || Date.now() / 1000;
+  function grow(fn) { const stick = near(); fn(); if (stick) logEl.scrollTop = logEl.scrollHeight; }
+  function workTitle(w) {
+    const n = w.count, steps = n ? plural(n, "step", "steps") : "";
+    let words;
+    if (w.classList.contains("run")) words = (w.now || (n ? "Working" : "Thinking")) + (n > 1 ? " · " + steps : "");
+    else words = (n ? "Worked" : "Thought") + " for " + took(w.t1 - w.t0) + (n ? " · " + steps : "");
+    w.firstElementChild.textContent = words;
+  }
+  function workBlock(e) {
+    if (chat.work) { chat.work.t1 = Math.max(chat.work.t1, stamp(e)); return chat.work; }
+    const w = node("details", "work run", '<summary></summary><div class="steps"></div>');
+    w.open = true; w.t0 = w.t1 = stamp(e); w.count = 0; w.now = "";
+    w.firstElementChild.addEventListener("click", () => { w.touched = true; });  // from then on it stays as you left it
+    chat.work = put(w); chat.cur = null;
+    workTitle(w);
+    return w;
+  }
+  function closeWork() {
+    const w = chat.work;
+    if (!w) return;
+    chat.work = null; chat.thought = null;
+    w.classList.remove("run");
+    w.querySelectorAll(".step.run").forEach((el) => { el.classList.remove("run"); });  // a step Hermes never closed
+    workTitle(w);
+    if (!w.touched) w.open = stepsBox.checked;
+  }
+  function stepDetail(el) {
+    let h = "";
+    if (el.where && el.where.length) h += "<h5>Where</h5><pre>" + esc(el.where.join("\n")) + "</pre>";
+    if (el.input) h += "<h5>" + (el.kind === "execute" ? "Ran" : "Asked for") + "</h5><pre>" + esc(el.input) + "</pre>";
+    for (const d of el.diffs || []) h += "<h5>Changed " + esc(d.path || "a file") + "</h5><pre>" + (d.old ? "<del>- " + esc(d.old).split("\n").join("\n- ") + "</del>\n" : "") + "<ins>+ " + esc(d.new || "").split("\n").join("\n+ ") + "</ins></pre>";
+    if (el.output) h += "<h5>" + (el.classList.contains("fail") ? "Went wrong" : "Came back") + "</h5><pre>" + esc(el.output) + "</pre>";
+    if (!h) h = '<p class="none">' + (el.classList.contains("run") ? "Hermes is on it. What comes back shows here." : "Hermes gave no details for this step.") + "</p>";
+    el.lastElementChild.innerHTML = h;
+  }
+  function step(e) {
+    const w = workBlock(e);
+    let el = chat.tools.get(e.id);
+    if (!el || !el.isConnected) {
+      el = node("details", "step", '<summary><span class="t"></span><span class="took"></span><span class="more">details</span></summary><div class="d"></div>');
+      el.title0 = ""; el.t0 = stamp(e); el.kind = "";
+      chat.tools.set(e.id, el); chat.thought = null;
+      w.count += 1;
+      grow(() => w.lastElementChild.appendChild(el));
+    }
+    if (e.title) el.title0 = e.title;
+    if (e.tool) el.kind = e.tool;
+    if (e.input) el.input = e.input;
+    if (e.output) el.output = e.output;
+    if (e.diffs) el.diffs = e.diffs;
+    if (e.where) el.where = e.where;
+    const run = e.status === "in_progress" || e.status === "pending", end = e.status === "completed" || e.status === "failed";
+    el.classList.toggle("run", run);
+    el.classList.toggle("done", e.status === "completed");
+    el.classList.toggle("fail", e.status === "failed");
+    el.querySelector(".t").textContent = el.title0 || e.tool || "A step";
+    if (end && stamp(e) - el.t0 >= 1) el.querySelector(".took").textContent = took(stamp(e) - el.t0);
+    grow(() => stepDetail(el));
+    w.now = run ? el.title0 || "Working" : "";
+    workTitle(w);
+  }
+  function clearLog() { logEl.innerHTML = ""; chat.cur = null; chat.work = null; chat.tools.clear(); chat.asks.clear(); chat.queue.clear(); $("h-queue").innerHTML = ""; $("h-queue").hidden = true; chat.thought = null; HS.asks = 0; renderTabs(); }
   function onEvent(e, live) {
     const fresh = live && !e.replay;
     switch (e.kind) {
-      case "you": chat.cur = null; chat.thought = null; chat.tools.clear(); say("you", e.text); break;  // a new turn: its own steps
+      case "you": closeWork(); chat.cur = null; chat.thought = null; chat.tools.clear(); say("you", e.text, e.via); break;  // a new turn: its own steps
       case "chunk":
         if (!e.text) break;
+        closeWork();  // the steps before these words fold away
         if (!chat.cur) chat.cur = say("her", "");
         chat.cur.raw += e.text;
         { const stick = near(); chat.cur.querySelector(".b").innerHTML = md(chat.cur.raw); if (stick) logEl.scrollTop = logEl.scrollHeight; }
@@ -2037,39 +2148,51 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
         break;
       case "thought":
         if (!e.text) break;
-        if (!chat.thought) chat.thought = put(node("p", "thought", ""));
-        chat.thought.textContent = (chat.thought.textContent + e.text).slice(-1500);
+        { const w = workBlock(e);
+          if (!chat.thought) { chat.thought = node("p", "thought", ""); grow(() => w.lastElementChild.appendChild(chat.thought)); }
+          grow(() => { chat.thought.textContent = (chat.thought.textContent + e.text).slice(-4000); }); }
         break;
-      case "tool": {
-        let el = chat.tools.get(e.id);
-        if (!el) { el = put(node("p", "tool")); chat.tools.set(e.id, el); chat.cur = null; chat.thought = null; el.title0 = ""; }
-        if (e.title) el.title0 = e.title;
-        el.textContent = el.title0 || e.tool || "A step";
-        el.classList.toggle("run", e.status === "in_progress" || e.status === "pending");
-        el.classList.toggle("done", e.status === "completed");
-        el.classList.toggle("fail", e.status === "failed");
-        break;
-      }
+      case "tool": step(e); break;
       case "plan":
         put(node("ul", "plan", (e.entries || []).map((x) => '<li class="' + (x.status === "completed" ? "done" : "") + '">' + esc(x.text) + "</li>").join("")));
         break;
+      case "queued": queued(e); break;
+      case "unqueued": { const el = chat.queue.get(e.id); if (el) { el.remove(); chat.queue.delete(e.id); queueHead(); } break; }
       case "ask": askCard(e, fresh); break;
       case "asked": closeAsk(e.id, e.answer); break;
       case "status":
         if (e.clear) { clearLog(); sys("A new conversation"); break; }
         if (e.text && !(e.mode === "live" && !fresh && logEl.childElementCount)) sys(e.text + (e.why ? ". " + e.why : ""));
         break;
-      case "error": chat.cur = null; sys(e.text, "bad"); if (fresh) { HS.errAt = Date.now(); sfx("no"); } break;
+      case "error": closeWork(); chat.cur = null; sys(e.text, "bad"); if (fresh) { HS.errAt = Date.now(); sfx("no"); } break;
       case "done":
+        closeWork();
         if (chat.cur) chat.cur.classList.remove("typing");
         if (fresh && chat.cur && e.stop !== "cancelled") sfx("answer");
         if (e.stop === "cancelled") sys("Stopped");
         if (fresh && chat.cur && (chat.spoken || $("h-speak").checked)) speak(chat.cur.raw);
         chat.cur = null;
         break;
-      case "idle": HS.busy = false; showBusy(); break;
+      case "idle": closeWork(); HS.busy = false; showBusy(); break;
       default: break;
     }
+  }
+  // While Hermes answers, the next messages wait under the conversation, each with a cross to take it back.
+  const queueEl = $("h-queue");
+  function queueHead() {
+    queueEl.hidden = !chat.queue.size;
+    if (chat.queue.size) queueEl.firstElementChild.textContent = plural(chat.queue.size, "message waits", "messages wait") + " for Hermes to finish";
+    showBusy();
+  }
+  function queued(e) {
+    if (chat.queue.has(e.id)) return;
+    if (!queueEl.firstElementChild) queueEl.appendChild(node("h4"));
+    const el = node("div", "q", "<span></span>" + '<button type="button" aria-label="Take this message back" title="Take this message back">×</button>');
+    el.firstElementChild.textContent = (e.via === "telegram" ? "Telegram: " : "") + e.text;
+    el.lastElementChild.addEventListener("click", () => { post("api/hermes/unqueue", { id: e.id }).catch((err) => sys(err.message, "bad")); });
+    chat.queue.set(e.id, el);
+    queueEl.appendChild(el);
+    queueHead();
   }
   function askCard(e, fresh) {
     const el = node("div", "ask");
@@ -2144,7 +2267,11 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     showBusy();
     hstate();
   }
-  function showBusy() { $("h-stop").hidden = !HS.busy; $("h-send").disabled = HS.busy || !canTalk(); }
+  function showBusy() {  // while Hermes answers, Send becomes Queue: the message waits for its turn
+    $("h-stop").hidden = !HS.busy; $("h-send").disabled = !canTalk();
+    $("h-send").textContent = HS.busy && LIVE ? "Queue" : "Send";
+    $("h-send").title = HS.busy && LIVE ? "Hermes gets this message when it has finished its answer" : "";
+  }
   const canTalk = () => (!LIVE ? true : !!(snap && snap.link && writable()));
   let started = false;
   async function startLink() {
@@ -2173,19 +2300,21 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     textEl.disabled = !canTalk();
     $("h-mic").disabled = !canTalk();
     showBusy();
+    tgRender();
   }
   async function send(words, viaVoice) {
     words = String(words || "").trim();
     if (!words) return;
     const context = chat.ctxOff ? "" : chat.ctx;
     chat.spoken = !!viaVoice;  // asked out loud: the answer is read out loud too
-    if (!LIVE) return exampleSay(words);
+    if (!LIVE) return HS.busy ? sys("The example takes one message at a time.") : exampleSay(words);
+    const was = HS.busy;
     try {
       HS.busy = true; showBusy();
       await post("api/hermes/say", { text: words, context });
       textEl.value = "";
     } catch (e) {
-      HS.busy = false; showBusy();
+      HS.busy = was; showBusy();
       sys(e.message, "bad");
     }
   }
@@ -2203,26 +2332,82 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
   // The example's recording.
   let exTimer = 0;
   function exampleSay(words) {
-    say("you", words); textEl.value = "";
+    textEl.value = "";
     HS.busy = true; showBusy();
-    const reply = "This is the example lab, so I am a recording. On your PC, run fleet studio and open the lab: then I answer for real, show each step as I take it, and ask you here before anything risky.";
-    const tl = put(node("p", "tool run", "Reading the lab: fleet lab show"));
-    let i = 0;
-    chat.cur = null;
+    const reply = "This is the example lab, so I am a recording. On your PC, run fleet studio and open the lab: then I answer for real, show each step as I take it, and ask you here before anything risky. Click the line above to see what I did for this answer.";
+    const id = "ex-" + Date.now();
+    onEvent({ kind: "you", text: words }, true);
+    onEvent({ kind: "thought", text: "Looking at the lab first." }, true);
+    onEvent({ kind: "tool", id, title: "fleet lab show", tool: "execute", status: "in_progress", input: "fleet lab show" }, true);
+    let i = -40;
     exTimer = setInterval(() => {
-      if (i === 0) { tl.classList.remove("run"); tl.classList.add("done"); chat.cur = say("her", ""); chat.cur.classList.add("typing"); }
-      i += 3;
-      chat.cur.raw = reply.slice(0, i); chat.cur.querySelector(".b").innerHTML = md(chat.cur.raw); logEl.scrollTop = logEl.scrollHeight;
-      HS.talkAt = Date.now();
-      if (i >= reply.length) exampleStop(true);
+      i += 1;
+      if (i < 0) return;
+      if (i === 0) onEvent({ kind: "tool", id, status: "completed", output: "The lab (lab/lab.json)\n\nSkills\n  hook-writer    on everywhere\n  recipe-cards   on for Cooking\n\nNo proposal waits." }, true);
+      onEvent({ kind: "chunk", text: reply.slice(i * 3, i * 3 + 3) }, true);
+      if (i * 3 >= reply.length) exampleStop(true);
     }, 30);
   }
   function exampleStop(done) {
     clearInterval(exTimer);
-    if (chat.cur) { chat.cur.classList.remove("typing"); if (done && (chat.spoken || $("h-speak").checked)) speak(chat.cur.raw); }
-    if (!done) sys("Stopped");
-    chat.cur = null; HS.busy = false; showBusy();
+    if (!HS.busy) return;
+    onEvent({ kind: "done", stop: done ? "end_turn" : "cancelled" }, true);
+    onEvent({ kind: "idle" }, true);
   }
+
+  // ---------------------------------------------------------------- the same conversation on Telegram
+  // A bot of your own carries the conversation to your phone: fleet studio reads its messages and
+  // sends it what happens here. The bot's token goes to your PC once and never comes back.
+  const tgEl = $("h-tg"), tg = { open: false, sig: "", busy: false, err: "", again: 0 };
+  async function tgPost(body) {
+    tg.busy = true; tg.err = ""; tgRender(true);
+    try { const d = await post("api/hermes/telegram", body); if (snap) snap.telegram = d.telegram; tg.open = false; }
+    catch (e) { tg.err = e.message; }
+    tg.busy = false; tgRender(true);
+  }
+  function tgRender(force) {
+    const t = snap && snap.telegram, can = writable();
+    tgEl.hidden = LIVE ? !t : false;
+    if (tgEl.hidden) return;
+    const sig = JSON.stringify([LIVE, t, can, tg.open, tg.busy, tg.err]);
+    if (!force && sig === tg.sig) return;
+    tg.sig = sig;
+    const off = tg.busy ? " disabled" : "", err = (x) => (x ? '<p class="bad">' + esc(x) + "</p>" : "");
+    let h;
+    if (!LIVE) h = '<div class="row"><span class="dot"></span><b>Telegram</b><span>On your PC, you can connect a Telegram chat to this conversation, and follow Hermes from your phone.</span></div>';
+    else if (t.state === "on") {
+      h = '<div class="row"><span class="dot on"></span><b>Telegram</b><span>This conversation is also in ' + esc(t.name ? t.name + "'s" : "your") + " chat with @" + esc(t.bot) + ", while fleet studio runs.</span>" +
+        (can ? '<span class="acts"><button type="button" class="btn small" data-tg="disconnect"' + off + ">Disconnect</button></span>" : "") + "</div>" +
+        (can ? '<div class="row"><label><input type="checkbox" data-tg="steps"' + (t.steps ? " checked" : "") + off + "> Show Hermes' steps there too</label></div>" : "");
+    } else if (t.state === "waiting") {
+      h = '<div class="row"><span class="dot wait"></span><b>Telegram</b><span>One step left, on your phone.</span>' +
+        (can ? '<span class="acts"><button type="button" class="btn small" data-tg="disconnect"' + off + ">Cancel</button></span>" : "") + "</div>";
+      if (t.expired) h += '<div class="row"><span>The code ran out.</span>' + (can ? '<button type="button" class="btn small" data-tg="code"' + off + ">New code</button>" : "") + "</div>";
+      else if (t.link) h += '<div class="row"><span>Open <a href="' + esc(t.link) + '" target="_blank" rel="noopener noreferrer">' + esc(t.link) + "</a> and press <b>Start</b>. Or send @" + esc(t.bot) + " this message: <code>/start " + esc(t.code) + "</code>. The code works for 15 minutes, and only the first chat that sends it is connected.</span></div>";
+      else h += '<div class="row"><span>The code shows on a device that has the lab\'s key.</span></div>';
+    } else if (tg.open) {
+      h = '<div class="row"><span class="dot"></span><b>Telegram</b><span>Follow this conversation from your phone, and write to Hermes from there.</span></div>' +
+        "<ol><li>In Telegram, open <b>@BotFather</b>, send <code>/newbot</code>, and make a bot for the lab. It must be a bot of its own, not the director's: Telegram lets one program read a bot.</li>" +
+        "<li>Paste the token that BotFather gives you here. It stays on your PC.</li></ol>" +
+        '<form class="row" data-tg="form" autocomplete="off"><label class="sr" for="tg-token">The bot\'s token</label><input type="password" id="tg-token" placeholder="7123456789:AAF..." autocomplete="off" spellcheck="false"' + off + ">" +
+        '<button type="submit" class="btn small go"' + off + ">Connect</button><button type=\"button\" class=\"btn small\" data-tg=\"close\"" + off + ">Cancel</button></form>";
+    } else {
+      h = '<div class="row"><span class="dot"></span><b>Telegram</b><span>Not connected. Connect a chat to follow this conversation from your phone.</span>' +
+        (can ? '<span class="acts"><button type="button" class="btn small" data-tg="open">Connect Telegram</button></span>' : "") + "</div>";
+    }
+    tgEl.innerHTML = h + err(tg.err) + err(LIVE && t ? t.error : "");
+    if (LIVE && t && t.state === "waiting" && !t.expired) { clearTimeout(tg.again); tg.again = setTimeout(refresh, 3000); }  // until the phone answers
+  }
+  tgEl.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-tg]");
+    if (!b) return;
+    const what = b.dataset.tg;
+    if (what === "open" || what === "close") { tg.open = what === "open"; tg.err = ""; tgRender(true); if (tg.open) $("tg-token").focus(); }
+    else if (what === "disconnect") { if (window.confirm("Disconnect Telegram from this conversation? The bot's token is removed from your PC.")) tgPost({ op: "disconnect" }); }
+    else if (what === "code") tgPost({ op: "code" });
+  });
+  tgEl.addEventListener("change", (e) => { if (e.target.dataset.tg === "steps") tgPost({ op: "steps", on: e.target.checked }); });
+  tgEl.addEventListener("submit", (e) => { e.preventDefault(); const v = $("tg-token").value.trim(); if (v) tgPost({ op: "connect", token: v }); });
 
   // ---------------------------------------------------------------- voice
   // Talk: your browser turns speech into words. Where it can do that on this device (on-device
