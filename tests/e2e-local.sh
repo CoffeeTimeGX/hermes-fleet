@@ -87,6 +87,10 @@ start_worker vps1 MAX_PARALLEL=2
 start_worker vps2
 start_worker vps3 MIN_FREE_GB=999999
 check "workers write heartbeats" wait_for 10 test -s "$T/nodes/vps3/.heartbeat"
+# Look without a pause while the loop writes a few: an empty one reads as a stopped worker.
+empty=0 end=$((SECONDS + 4))
+while (( SECONDS < end )); do [[ -s "$T/nodes/vps3/.heartbeat" ]] || empty=$((empty + 1)); done
+check "a heartbeat is never empty, not even while it is written" test "$empty" == 0
 F status >"$T/status.txt"
 check "status shows claude ok" grep -Eq '^vps1 +unknown .*claude:ok' "$T/status.txt"
 check "status --json flags vps3 as low on disk" bash -c \
@@ -558,7 +562,11 @@ has "vps1 .*OFF DUTY until" F status vps1 && pass "fleet status shows the VPS of
 S '.nodes[] | select(.name == "vps1") | .status.schedule.open == false' >/dev/null \
   && pass "the studio sees the schedule" || fail "studio schedule"
 check "the worker log says why it waits" grep -q "not starting new jobs: off duty until" "$W1/logs/worker.log"
+rm -f "$W1/.last-end"
 has "extra work time until" F schedule open vps1 --for 30m && pass "schedule open gives extra time" || fail "schedule open"
+end=$((SECONDS + 20))
+while [[ ! -e "$W1/jobs/done/$sched_id.json" ]] && (( SECONDS < end )); do :; done
+check "when a job is out of the way, the pause after it already counts" test -s "$W1/.last-end"
 wait_for 20 J --arg id "$sched_id" '.[] | select(.id == $id) | .state == "done"' \
   && pass "the waiting job starts in the extra time" || fail "extra time"
 has "off duty until" F schedule close vps1 && pass "schedule close ends the extra time" || fail "schedule close"
@@ -579,7 +587,8 @@ wait_for 20 J --arg id "$bad_id" '.[] | select(.id == $id) | .state == "done"' &
 echo "== health"
 F health --changes-only >"$T/h1.txt"
 check "changes-only reports new problems" grep -q "^NEW .*vps3: low disk" "$T/h1.txt"
-[[ -z "$(F health --changes-only)" ]] && pass "changes-only stays quiet when nothing changed" || fail "changes-only repeated itself"
+again="$(F health --changes-only)"
+[[ -z "$again" ]] && pass "changes-only stays quiet when nothing changed" || fail "changes-only repeated itself: $again"
 kill "${WORKER_PIDS[2]}"; wait "${WORKER_PIDS[2]}" 2>/dev/null || true
 echo 1 >"$T/nodes/vps3/.heartbeat"
 check "a dead worker loop is reported" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' health | grep -q 'vps3: the worker loop is not running'"

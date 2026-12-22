@@ -199,6 +199,10 @@ json_merge() {
   jq "$@" "$file" >"$tmp" && mv -f "$tmp" "$file"
 }
 
+# stamp <file>: write the time now (epoch seconds), atomically: a file that is empty for a moment
+# would tell whoever reads it then that the worker never ran, or that no job ever ended.
+stamp() { date +%s >"$1.tmp.$$" && mv -f "$1.tmp.$$" "$1"; }
+
 free_gb_int() { df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "%d", $4/1048576}'; }
 
 # pid_alive_for <pid> <job-id>: the pid is alive AND it is that job's runner.
@@ -244,9 +248,11 @@ finish_job() {
      | .duration_s=(if .started_epoch then ($e - .started_epoch) else null end)
      | .log_tail=(if $lt == "" then null else $lt end)'
   if [[ -f "$JOBS/running/$id.json" ]]; then
-    mv -f "$JOBS/running/$id.json" "$JOBS/$state/$id.json" 2>/dev/null || true
-    date +%s >"$LAST_END_FILE"   # a schedule's pause after each video counts from here
+    # A schedule's pause after each video counts from here, so this comes before the job leaves
+    # running/: the loop may start the next one the moment it does.
+    stamp "$LAST_END_FILE" || true   # a full disk must not keep the job in running/
     rm -f "$SCHEDULE_CACHE"
+    mv -f "$JOBS/running/$id.json" "$JOBS/$state/$id.json" 2>/dev/null || true
   fi
   rm -f "$wd/pid"
   log "job $id -> $state (exit $code${reason:+, $reason})"
@@ -623,7 +629,7 @@ cmd_loop() {
   local id ticks=0 blocked="" reason
   trap 'log "worker stopping"; exit 0' TERM INT
   while true; do
-    date +%s >"$HEARTBEAT"
+    stamp "$HEARTBEAT"
     reason="$(hold_reason)"
     if [[ "$reason" != "$blocked" ]]; then
       if [[ -n "$reason" ]]; then
@@ -651,10 +657,10 @@ cmd_loop() {
 }
 
 job_json_line() {
-  # job_json_line <state> <file>
+  # job_json_line <state> <file>: one job as JSON, or nothing when it went elsewhere meanwhile
   local state="$1" f="$2" id status="{}" pulled=false
   id="$(basename "$f" .json)"
-  [[ -s "$WORK/$id/status.json" ]] && status="$(cat "$WORK/$id/status.json")"
+  [[ -s "$WORK/$id/status.json" ]] && status="$(cat "$WORK/$id/status.json" 2>/dev/null || echo '{}')"
   [[ -f "$WORK/$id/.pulled" ]] && pulled=true
   jq -c --arg st "$state" --arg id "$id" --argjson s "$status" --argjson pulled "$pulled" \
      '{id:$id, state:$st, channel:(.channel // null), title:(.title // null), provider:(.provider // "claude"),
@@ -664,7 +670,7 @@ job_json_line() {
        attempts:$s.attempts, limit_waits:$s.limit_waits, check:($s.check // null), pulled:$pulled,
        relay:(.relay.slug? // null), relay_from:(.relay.from? // null),
        fix_of:(.fix.of? // null), fix_say:((.fix.say? // null) | if type == "string" then .[0:300] else null end)}' "$f" 2>/dev/null \
-     || jq -nc --arg st "$state" --arg id "$id" '{id:$id, state:$st, invalid:true}'
+     || { [[ ! -e "$f" ]] || jq -nc --arg st "$state" --arg id "$id" '{id:$id, state:$st, invalid:true}'; }
 }
 
 cmd_jobs() {
@@ -681,6 +687,10 @@ cmd_jobs() {
   done
   if [[ -n "$only" ]]; then
     case "$only" in inbox|outgoing|running|"done"|failed|moved) states=("$only") ;; *) die "unknown state $only" ;; esac
+  else
+    # Jobs move while this looks. A second look at the ones on their way finds what went back to
+    # the queue, and each job counts once: where it was seen last.
+    states+=(inbox outgoing running)
   fi
   {
     for s in "${states[@]}"; do
@@ -689,10 +699,11 @@ cmd_jobs() {
         job_json_line "$s" "$f"
       done
     done
-  } | if [[ $json -eq 1 ]]; then jq -cs .; else
-      jq -r '[.state, .id, (.channel // "-"), (.reason // "")] | @tsv' \
-        | if command -v column >/dev/null 2>&1; then column -t -s $'\t'; else cat; fi
-    fi
+  } | jq -cs 'to_entries | group_by(.value.id) | map({at: .[0].key, job: .[-1].value}) | sort_by(.at) | map(.job)' \
+    | if [[ $json -eq 1 ]]; then cat; else
+        jq -r '.[] | [.state, .id, (.channel // "-"), (.reason // "")] | @tsv' \
+          | if command -v column >/dev/null 2>&1; then column -t -s $'\t'; else cat; fi
+      fi
 }
 
 provider_report() {
@@ -730,7 +741,9 @@ cmd_status() {
   running=$(running_count)
   ndone=$(find "$JOBS/done" -maxdepth 1 -name '*.json' -type f | wc -l)
   nfailed=$(find "$JOBS/failed" -maxdepth 1 -name '*.json' -type f | wc -l)
-  stuck=$(find "$JOBS/outgoing" -maxdepth 1 -name '*.json' -type f -mmin +10 | wc -l)   # handovers that stopped halfway
+  # Handovers that stopped halfway. A file may go while find looks at it, here and in the heads
+  # below: a status that ended there would read as a VPS nobody can reach.
+  stuck=$({ find "$JOBS/outgoing" -maxdepth 1 -name '*.json' -type f -mmin +10 2>/dev/null || true; } | wc -l)
   unpulled=$(cmd_finished | jq 'length')
   dfree=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{printf "%.1f", $4/1048576}')
   dpct=$(df -Pk "$FLEET_ROOT" | awk 'NR==2{gsub("%","",$5); print 100-$5}')
@@ -748,9 +761,9 @@ cmd_status() {
   hb_age=-1
   [[ -s "$HEARTBEAT" ]] && hb="$(head -c 20 "$HEARTBEAT")"
   if [[ "$hb" =~ ^[0-9]+$ ]]; then hb_age=$(( $(date +%s) - hb )); fi
-  if [[ -f "$PAUSE_FILE" ]]; then paused=true; preason="$(head -c 200 "$PAUSE_FILE" | tr -d '\n')"; fi
+  if [[ -f "$PAUSE_FILE" ]]; then paused=true; preason="$({ head -c 200 "$PAUSE_FILE" 2>/dev/null || true; } | tr -d '\n')"; fi
   [[ -f /var/run/reboot-required ]] && reboot=true
-  [[ -s "$HOLD_FILE" ]] && hold="$(head -c 200 "$HOLD_FILE" | tr -d '\n')"
+  [[ -s "$HOLD_FILE" ]] && hold="$({ head -c 200 "$HOLD_FILE" 2>/dev/null || true; } | tr -d '\n')"
   local schedule="null"
   if [[ -e "$SCHEDULE_FILE" ]]; then
     schedule="$(timeout 60 python3 "$APP_DIR/worker/fleet-schedule" status "$FLEET_ROOT" 2>>"$LOGDIR/schedule.log" | tail -n 1 || true)"
