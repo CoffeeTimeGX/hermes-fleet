@@ -81,7 +81,7 @@ if ($env:CI -and -not (Test-Path $hh)) {
   Check 'fleet gateway keep installs it, starts it and watches it' { fleet gateway keep } `
     '(?s)scheduled task Fleet_Gateway_Watch.*running now: +yes.*starts when you log in: +yes.*watched every 10 minutes: +yes'
   Check 'Windows holds the watch as the fleet wrote it' { schtasks /Query /TN Fleet_Gateway_Watch /XML } `
-    '(?s)<Interval>PT10M</Interval>.*<StopIfGoingOnBatteries>false.*pythonw\.exe.*gateway watch'
+    '(?s)^(?=.*<Interval>PT10M</Interval>)(?=.*<StopIfGoingOnBatteries>false)(?=.*<StartWhenAvailable>true)(?=.*pythonw\.exe)(?=.*gateway watch)'
   Check 'fleet doctor sees a gateway that comes back by itself' { fleet doctor } `
     '(?s)\[  ok\] the Hermes gateway is running.*\[  ok\] the Hermes gateway comes back by itself' 1
   Remove-Item "$hh\gateway_state.json"

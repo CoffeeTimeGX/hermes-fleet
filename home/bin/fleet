@@ -8756,8 +8756,9 @@ def iso_time(value):
     if not isinstance(value, str) or not value.strip():
         return None
     raw = value.strip()
-    if raw[-1] in "Zz":   # Python 3.9 does not read the Z
+    if raw[-1] in "Zz":   # Python 3.9 does not read the Z, nor a fraction that is not 3 or 6 digits long
         raw = raw[:-1] + "+00:00"
+    raw = re.sub(r"\.(\d+)", lambda m: "." + m.group(1)[:6].ljust(6, "0"), raw, count=1)
     try:
         t = datetime.fromisoformat(raw)
     except ValueError:
