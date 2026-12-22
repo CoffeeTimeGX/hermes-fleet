@@ -27,7 +27,7 @@ office and a biplane, with links at the top of each page:
   reads with. See [Inside the box office](#inside-the-box-office).
 - **The biplane**: the niche scout's cockpit, over the town. You see which niches work on
   YouTube beyond your own channels, with their numbers and example videos, and you keep
-  its list of niches. See [Inside the biplane](#inside-the-biplane).
+  its list of niches or give one to a VPS. See [Inside the biplane](#inside-the-biplane).
 
 Both views have a screening room, where you watch the videos you have collected, and
 can play back the last 24 hours.
@@ -463,10 +463,10 @@ room to see what it stands for, and click it to open its tab on the right:
 ### The Subject box
 
 At the top, over the tabs, the **Subject** box says what this VPS makes videos about, and the box
-beside it in which language. Type any
-subject you like, in your own words, and press **Save**. It counts from the next video, and
-nothing is deleted: see [Subjects](subjects.md). The studio looks at your inventory again by
-itself, so a subject you set with `fleet subject` shows here within a minute too.
+beside it in which language. Type any subject you like, in your own words, a language if you want
+one, and press **Save**. It counts from the next video, and nothing is deleted: see
+[Subjects](subjects.md). The studio looks at your inventory again by itself, so a subject you set
+with `fleet subject` shows here within a minute too.
 
 ### Videos
 
@@ -799,6 +799,10 @@ Every niche on the scout's list, the best first. Each one shows:
 - example videos, each with a link that opens it on YouTube, and the phrases its top
   videos also talk about.
 
+**Make videos about it** gives the niche to one of your VPSs: press it, then the VPS. The list
+shows what each one makes now. Its next videos are about the niche, as with
+[`fleet subject`](subjects.md), and the card says which VPS makes videos about it.
+
 **Change** puts a niche in the form under the list, to change what it searches for: its
 numbers then start afresh at the next look. **Remove** takes it off the list. It asks
 **Sure? Remove it** first: press it again within four seconds to do it.
@@ -913,7 +917,8 @@ of its `logs/transcript.jsonl`). Both views ask your PC for that every few secon
   its platform, saves it in the `publish` folder of your secrets, and never sends it back:
   the page only hears whether it is set. **Count now** runs `fleet boxoffice look` on your
   PC. The box office reads the platforms from your PC, never from a VPS.
-- In the biplane, a change runs `fleet niches add`, `remove` or `starter` on your PC, and
+- In the biplane, a change runs `fleet niches add`, `remove` or `starter` on your PC, **Make
+  videos about it** runs `fleet subject`, and
   **Look now** runs `fleet niches look`. The niche scout reads YouTube from your PC, never
   from a VPS.
 - Inside a stage, your PC asks the VPS once a minute for its disk (`fleet-worker space`),

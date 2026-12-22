@@ -1175,7 +1175,7 @@ def cmd_jobs(cfg: Config, a) -> int:
 def one_node(cfg: Config, name: str) -> Node:
     nodes = resolve_targets(cfg, name, include_disabled=True)
     if len(nodes) != 1:
-        raise FleetError("name exactly one node")
+        raise FleetError("name exactly one VPS, like vps1")
     return nodes[0]
 
 
@@ -7381,6 +7381,8 @@ def niches_text(cfg: Config, d: dict, limit: int = 0) -> str:
     if last and last.get("errors"):
         lines.append("The last look had problems:")
         lines += [f"  {e}" for e in last["errors"][:5]]
+    if ranked:
+        lines.append(f"To make videos about one: fleet subject vps1 \"{ranked[0][1]['niche']}\"")
     return "\n".join(lines)
 
 
@@ -7683,7 +7685,8 @@ def niches_snapshot(cfg: Config, writable: bool) -> dict:
            "days": NICHE_DAYS, "small": NICHE_SMALL, "every_hours": NICHE_EVERY_HOURS, "at_hour": NICHE_AT,
            "most": NICHE_MAX, "by_hermes_most": NICHE_BY_HERMES_MAX, "rise": NICHE_RISE, "lengths": NICHE_LENGTHS,
            "starter": [name for name, _ in NICHE_STARTER], "tiktok_trends": TIKTOK_TRENDS_URL,
-           "channels": [{"channel": c, "subject": channel_subject(cfg, c), "on": made_on(cfg, c)} for c in plan_channels(cfg)]}
+           "channels": [{"channel": c, "subject": channel_subject(cfg, c), "on": made_on(cfg, c)} for c in plan_channels(cfg)],
+           "nodes": [{"name": n.name, "subject": n.subject, "language": n.language} for n in cfg.nodes.values() if n.enabled]}
     try:
         d = load_niches(cfg)
     except FleetError as e:
@@ -7713,6 +7716,23 @@ def niches_report(cfg: Config, since: float) -> dict:
             "problems": [str(e) for e in looks[-1].get("errors") or []][:2] if looks else []}
 
 
+def niche_subject(cfg: Config, name, vps: str) -> list:
+    """The owner gives a niche to a VPS: its next videos are about it (subject_set). The trend looker
+    then looks for the niche's words, unless the owner gave that channel words of their own."""
+    k = channel_key(niche_name(name))
+    n, node = load_niches(cfg)["niches"].get(k), one_node(cfg, vps)
+    if n is None:
+        raise FleetError(f"the scout does not look at {name!r} (fleet niches lists what it looks at)")
+    for ch in dedicated_channels(node) or [node.name]:
+        with contextlib.suppress(FleetError), trends_locked(cfg):
+            d = load_trends(cfg)
+            w = d["watch"].setdefault(channel_key(ch), {})
+            if not w.get("words"):  # they are for this subject: with another one, they rest
+                w.update({"channel": ch, "words": list(n["words"]), "for": n["niche"]})
+                save_trends(cfg, d)
+    return subject_set(cfg, node.name, n["niche"])
+
+
 def niches_post(cfg: Config, body: dict) -> dict:
     """One change from the scout's cabin: a look now, or a niche added, changed or removed. The
     owner's own, from its own page, with the lab's key."""
@@ -7733,7 +7753,9 @@ def niches_post(cfg: Config, body: dict) -> dict:
         return {"ok": True, "said": niche_remove(cfg, s("niche") or "")}
     if op == "starter":
         return {"ok": True, "said": niche_starter(cfg)}
-    raise FleetError("which change? look, add, remove or starter")
+    if op == "subject":
+        return {"ok": True, "said": "\n".join(niche_subject(cfg, s("niche") or "", s("vps") or ""))}
+    raise FleetError("which change? look, add, remove, starter or subject")
 
 
 # --------------------------------------------------------------------------- subjects
@@ -9470,11 +9492,18 @@ LAB_POST_MAX = 1_000_000  # bytes: a skill's text and more
 def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None, desk=None, cfg=None, looks=None,
                    signins=None):
     """The studio's answers. It reads for the board and the lot. Only the lab and the insides of
-    the stages, the zeppelin and the box office write: the lab's changes, the line to Hermes, a
-    stage's video deletes, the answers to pitches, and the box office's look and the keys and
-    sign-ins of its safe come as JSON posts from their own pages, with the key they got from this
+    the stages, the zeppelin, the box office and the biplane write: the lab's changes, the line to
+    Hermes, a stage's subject, changes and video deletes, the answers to pitches, the scout's list,
+    and the box office's look and the keys and sign-ins of its safe come as JSON posts from their own pages, with the key they got from this
     computer (studio_post_ok). What goes into the safe never comes out of it."""
     from http.server import BaseHTTPRequestHandler
+
+    def subjects_again() -> None:
+        """A new subject shows on the board and the lot at once, not with the next look."""
+        with lock:
+            state["snapshot"] = dict(state["snapshot"], nodes=[
+                dict(x, **studio_base(cfg.nodes[x["name"]])) if x.get("name") in cfg.nodes else x
+                for x in state["snapshot"].get("nodes") or []])
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "fleet-studio"
@@ -9592,18 +9621,18 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                     return self.json(200, lab_post(cfg, desk, body))
                 if path == "/api/stage":
                     out = stage_post(cfg, looks, body)
-                    if body.get("op") == "subject":  # the board and the lot show it at once
-                        with lock:
-                            state["snapshot"] = dict(state["snapshot"], nodes=[
-                                dict(x, **studio_base(cfg.nodes[x["name"]])) if x.get("name") in cfg.nodes else x
-                                for x in state["snapshot"].get("nodes") or []])
+                    if body.get("op") == "subject":
+                        subjects_again()
                     return self.json(200, out)
                 if path == "/api/zeppelin":
                     return self.json(200, zeppelin_post(cfg, body))
                 if path == "/api/boxoffice":
                     return self.json(200, boxoffice_post(cfg, body, self.local(), signins))
                 if path == "/api/niches":
-                    return self.json(200, niches_post(cfg, body))
+                    out = niches_post(cfg, body)
+                    if body.get("op") == "subject":
+                        subjects_again()
+                    return self.json(200, out)
                 link = desk.link
                 if path.startswith("/api/hermes/") and link is None:
                     return self.json(409, {"error": "Hermes is not installed on this computer"})

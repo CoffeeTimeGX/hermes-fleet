@@ -20,6 +20,8 @@ You can also:
 - **Type it in the studio.** Run `fleet studio`, go inside a stage, type in the **Subject**
   box at the top, and press **Save**. The language goes in the box beside it.
 - **Ask Hermes:** *"vps1 makes videos about old cars from now on."*
+- **Take a niche the scout found.** In the [biplane](studio.md#inside-the-biplane), press **Make
+  videos about it** on the niche, then the VPS.
 
 `fleet subject` alone lists the subject of every VPS. `fleet subject vps1 --clear` forgets
 the one of vps1: its videos are then about what each job says.

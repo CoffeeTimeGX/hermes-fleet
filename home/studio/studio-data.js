@@ -560,6 +560,7 @@
     "Geography", "Megaprojects", "How things work", "Science experiments", "Human body", "Psychology", "Unsolved mysteries",
     "Natural disasters", "Aviation", "Cars", "Rockets and space travel", "AI news", "Personal finance", "Easy recipes", "Life hacks",
     "Survival skills", "Weird history"];
+  const SUBJECTS = { vps1: "Space: planets, stars and missions", vps2: "Everyday life in the ancient world", vps3: "Easy recipes with few ingredients", vps4: "How animals live", vps5: "Unsolved mysteries" };
   function exampleNiches() {
     const t = Date.now(), hr = 3600000, iso = (back) => new Date(t - back).toISOString(), day = (k) => new Date(t - k * 86400000).toISOString().slice(0, 10);
     const ex = (title, by, subs, views, days) => ({ id: "ex-" + (title.length * 7919 % 99991), title, by, url: "", views, subs, days, vpd: Math.round(views / days),
@@ -611,6 +612,7 @@
       at_hour: 7, most: 60, by_hermes_most: 12, rise: 0.5, lengths: NICHE_LENGTHS, starter: NICHE_STARTER.slice(), tiktok_trends: "",
       channels: [{ channel: "Cooking", on: "vps3" }, { channel: "History", on: "vps2" }, { channel: "Mysteries", on: "vps5" }, { channel: "Nature", on: "vps4" },
         { channel: "Space Facts", on: "vps1" }],
+      nodes: Object.keys(SUBJECTS).map((name) => ({ name, subject: SUBJECTS[name], language: "" })),
       niches, last_look: new Date(last).toISOString(),
       looks: [[0, 9, 9, 0, []], [24, 9, 9, 0, []], [48, 10, 9, 0, ["Megaprojects: YouTube said HTTP 503: the service is busy, try again later"]], [72, 9, 9, 0, []]]
         .map(([back, searches, looked, waits, errors]) => ({ at: new Date(last - back * hr).toISOString(), searches, looked, waits, errors })),
@@ -641,7 +643,7 @@
       lab: { skills: 3, agents: 2, rules: 2, mcp: 1, tools_off: 2, harness: true,
         waiting: [{ n: 3, line: "turn off the tool WebSearch for Cooking", why: "Cooking jobs spent a third of their turns searching for recipes that are already in the brief", by: "Hermes" }] },
       nodes: [
-        { name: "vps1", subject: "Space: planets, stars and missions", channels: [SF], sessions: 1, reachable: true, status: status({ load1: 1.9 }),
+        { name: "vps1", subject: SUBJECTS.vps1, channels: [SF], sessions: 1, reachable: true, status: status({ load1: 1.9 }),
           jobs: [
             exampleJob(SF, { state: "running", title: "Saturn's rings in 60 seconds", submitted_at: iso(31 * min), started_at: iso(12 * min + 41000) }),
             exampleJob(SF, { state: "inbox", title: "Europa's hidden ocean", submitted_at: iso(31 * min) }),
@@ -650,7 +652,7 @@
             past(SF, "How comets get their tails", 660, 612), past(SF, "Why the Moon has phases", 935, 880),
             past(SF, "The coldest place in space", 1190, 1132), past(SF, "What is a light year?", 1420, 1365),
           ] },
-        { name: "vps2", subject: "Everyday life in the ancient world", channels: [HI], sessions: 1, reachable: true, status: status({ load1: 1.7, disk_free_gb: 68, disk_free_pct: 71, uptime_s: 3 * 86400 }),
+        { name: "vps2", subject: SUBJECTS.vps2, channels: [HI], sessions: 1, reachable: true, status: status({ load1: 1.7, disk_free_gb: 68, disk_free_pct: 71, uptime_s: 3 * 86400 }),
           jobs: [
             exampleJob(HI, { state: "running", title: "The Library of Alexandria", submitted_at: iso(52 * min), started_at: iso(47 * min + 5000), attempts: 2, limit_waits: 1 }),
             exampleJob(HI, { state: "inbox", title: "Who built the pyramids?", submitted_at: iso(52 * min) }),
@@ -659,7 +661,7 @@
             past(HI, "The Silk Road", 842, 800, { state: "failed", exit_code: 1, reason: "Claude Code exited with code 1" }),
             past(HI, "The first maps", 1075, 1012), past(HI, "Roman roads", 1330, 1270),
           ] },
-        { name: "vps3", subject: "Easy recipes with few ingredients", channels: [CO], sessions: 1, reachable: true,
+        { name: "vps3", subject: SUBJECTS.vps3, channels: [CO], sessions: 1, reachable: true,
           status: status({ load1: 0.05, uptime_s: 40 * 86400, limit: { provider: "claude", kind: "weekly", message: "You've hit your weekly limit", since: (t - 120 * min) / 1000, until: (t + 38 * 60 * min) / 1000 } }),
           jobs: [
             exampleJob(CO, { state: "inbox", title: "Bread in three ingredients", submitted_at: iso(180 * min), started_at: iso(140 * min), limit_waits: 1, reason: "usage limit: You've hit your weekly limit; continues after the reset" }),
@@ -667,14 +669,14 @@
             past(CO, "Knife skills for beginners", 480, 300, { state: "failed", exit_code: 124, reason: "timed out after 180m" }),
             past(CO, "Crispy roast potatoes", 900, 845), past(CO, "Tomato sauce from scratch", 1150, 1090), past(CO, "Fluffy pancakes", 1400, 1340),
           ] },
-        { name: "vps4", subject: "How animals live", channels: [NA], sessions: 1, reachable: true, status: status({ disk_free_gb: 74.9, disk_free_pct: 78, load1: 0.1, reboot_required: true,
+        { name: "vps4", subject: SUBJECTS.vps4, channels: [NA], sessions: 1, reachable: true, status: status({ disk_free_gb: 74.9, disk_free_pct: 78, load1: 0.1, reboot_required: true,
             schedule: { open: false, kind: "gap", reason: "pause after a video", until: (t + 35 * min) / 1000, tz: "UTC",
               summary: "works around the clock; a 1h pause after each video" } }),
           jobs: [
             past(NA, "How octopuses change colour", 120, 25, { pulled: false }), past(NA, "How whales sleep", 610, 560),
             past(NA, "The secret life of bees", 1000, 950), past(NA, "Why leaves change colour", 1260, 1205),
           ] },
-        { name: "vps5", subject: "Unsolved mysteries", channels: ["Mysteries"], sessions: 1, reachable: false, error: "ssh: connect to host vps5 port 22: Connection timed out" },
+        { name: "vps5", subject: SUBJECTS.vps5, channels: ["Mysteries"], sessions: 1, reachable: false, error: "ssh: connect to host vps5 port 22: Connection timed out" },
       ],
     };
     snap.screenings = [];

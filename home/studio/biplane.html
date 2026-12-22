@@ -108,6 +108,9 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
 .card .about { font-size: 13px; overflow-wrap: anywhere; }
 .card .meta, p.meta { font-size: 12px; color: var(--ink-soft); overflow-wrap: anywhere; }
 .card .acts { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.card .give { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; padding-top: 8px; border-top: 2px dashed var(--edge); }
+.card .give .about, .card .give .row { grid-column: 1 / -1; }
+.card .give .meta { overflow-wrap: anywhere; }
 .rank { font: 700 14px/1 var(--font-pixel); min-width: 24px; text-align: center; padding: 4px 5px 3px; background: var(--ink); color: var(--page); }
 .score { margin-left: auto; font: 700 22px/1 var(--font-pixel); color: var(--plane); white-space: nowrap; }
 .score small { font: 500 11px/1 var(--font-mono); color: var(--ink-soft); margin-left: 2px; }
@@ -338,6 +341,12 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       exampleRank(d);
       return "removed " + n.niche + " from the scout's list";
     }
+    if (b.op === "subject") {
+      const n = find(b.niche), v = (d.nodes || []).find((x) => x.name === b.vps);
+      if (!n || !v) throw new Error(n ? "there is no VPS " + b.vps : "the scout does not look at '" + b.niche + "' (fleet niches lists what it looks at)");
+      v.subject = n.niche;
+      return v.name + " makes videos about: " + n.niche + "\nIt counts from the next video sent there. A video already in its queue stays as it is.";
+    }
     if (b.op === "starter") {
       const added = [];
       let had = 0;
@@ -364,7 +373,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if (!take.length) return (waits ? "nothing was looked at; " + wait : "nothing was due: each niche is looked at once in " + (d.every_hours || 20) + " hours");
       return "looked at " + plural(take.length, "niche", "niches") + (wait ? "; " + wait : "");
     }
-    throw new Error("which change? look, add, remove or starter");
+    throw new Error("which change? look, add, remove, starter or subject");
   }
 
   // ---------------------------------------------------------------- talking to fleet studio
@@ -1258,8 +1267,21 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if ((n.examples || []).length) h += '<ul class="ex">' + n.examples.map(exampleLine).join("") + "</ul>";
       if ((n.nearby || []).length) h += '<p class="meta">' + esc("Its top videos also talk about: " + n.nearby.join(", ") + ".") + ' <a href="#" data-go="nearby">Try them</a></p>';
     }
-    h += '<div class="row"><span class="acts">' + act("edit", n.niche, "Change", "", "Change what it looks for, in the form under the list") + act("remove", n.niche, "Remove", "warn", "Take it off the scout's list") + "</span></div>";
+    const on = makers(n);
+    if (on.length) h += '<p class="about">' + esc(on.map((v) => v.name).join(" and ") + (on.length > 1 ? " make" : " makes") + " videos about it.") + "</p>";
+    h += '<div class="row"><span class="acts">' + (nodesOf().length ? act("give", n.niche, giving === keyOf(n.niche) ? "Not now" : "Make videos about it", "", "Choose the VPS whose next videos are about it") : "") + act("edit", n.niche, "Change", "", "Change what it looks for, in the form under the list") + act("remove", n.niche, "Remove", "warn", "Take it off the scout's list") + "</span></div>";
+    if (giving === keyOf(n.niche)) h += giveRow(n);
     return h + "</article>";
+  }
+  // "Make videos about it": the owner gives the niche to a VPS, as fleet subject does.
+  let giving = "";
+  const nodesOf = () => ((snap && snap.nodes) || []).filter((v) => v && v.name);
+  const makers = (n) => nodesOf().filter((v) => keyOf(v.subject) === keyOf(n.niche));
+  function giveRow(n) {
+    const now = (v) => (v.subject ? "now: " + v.subject : "no subject yet") + (v.language ? ", in " + v.language : "");
+    return '<div class="give"><p class="about">Which VPS makes videos about it from its next video on?</p>' + nodesOf().map((v) =>
+      (keyOf(v.subject) === keyOf(n.niche) ? '<span class="name">' + esc(v.name) + "</span>" : act("give-to", v.name + "|" + n.niche, v.name, "", "The next videos of " + v.name + " are about " + n.niche)) +
+      '<span class="meta">' + esc(now(v)) + "</span>").join("") + '<p class="about hint">Its finished videos and its channel stay as they are. You can change it again whenever you like.</p></div>';
   }
   let form = null;  // what the add form holds, as you type: a niche to change, or a new one
   const formHas = () => !!(form && form.niche && scout().rows.some((n) => keyOf(n.niche) === keyOf(form.niche)));
@@ -1453,6 +1475,12 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
       if (i) i.focus({ preventScroll: true });
       return;
     }
+    if (a === "give") { giving = giving === keyOf(arg) ? "" : keyOf(arg); renderConsole(true); return; }
+    if (a === "give-to") {
+      const at = arg.indexOf("|");
+      if (await change("give-to:" + arg, { op: "subject", vps: arg.slice(0, at), niche: arg.slice(at + 1) }, "board")) { giving = ""; renderConsole(true); }
+      return;
+    }
     if (a === "look") { await change("look:", { op: "look" }, "throttle"); return; }
     if (a === "starter") { await change("starter:", { op: "starter" }, "board"); return; }
     if (a === "add-near") { await change("add-near:" + arg, { op: "add", niche: cap(arg), words: arg }, "binoculars"); return; }
@@ -1472,10 +1500,11 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   function toast(msg, ok) {  // a short note at the foot of the console after a change
     let el = $("toast");
     if (!el) { el = document.createElement("p"); el.id = "toast"; el.setAttribute("role", "status"); el.style.cssText = "position:sticky;bottom:0;margin:12px 0 0;padding:8px 10px;background:var(--ink);color:var(--page);font-size:13px;z-index:2;overflow-wrap:anywhere;white-space:pre-line"; bodyEl.appendChild(el); }
-    el.textContent = cap(String(msg || "")) + (LIVE ? "" : "\n(The example: nothing really changed.)");
+    const said = String(msg || "");  // a VPS's name keeps its small letter
+    el.textContent = (nodesOf().some((v) => said.startsWith(v.name)) ? said : cap(said)) + (LIVE ? "" : "\n(The example: nothing really changed.)");
     el.style.background = ok ? "var(--ink)" : "var(--bad)";
     el.hidden = false;
-    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 6000 : 9000);
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, Math.max(ok ? 6000 : 9000, said.length * 45));
   }
 
   // ---------------------------------------------------------------- sound

@@ -1749,7 +1749,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     el.textContent = (m.startsWith(NAME) || /^[a-z0-9][a-z0-9-]*\//.test(m) ? m : cap(m)) + (LIVE ? "" : " (the example: nothing really changed)");
     el.style.background = ok ? "var(--ink)" : "var(--bad)";
     el.hidden = false;
-    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, ok ? 5000 : 9000);
+    clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, Math.max(ok ? 5000 : 9000, el.textContent.length * 45));
   }
 
   // ---------------------------------------------------------------- sound

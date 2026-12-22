@@ -102,7 +102,9 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   code or the docs to certain subjects. The channel is the account and the key of everything kept
   (plan, sign-ins, numbers, trends, lab, relay); without a name in `channels` it goes by the VPS's
   name, so a new subject loses nothing. `channel_subject` is the one place that says what a channel
-  is about, and `route_jobs` writes it into each job.
+  is about, and `route_jobs` writes it into each job. `language` works the same way
+  (`channel_language`); `language_code` turns the owner's words into the code YouTube wants. A
+  change to a video (`fix`) keeps what its video was made with.
 - **The glasses rule goes with every job.** `HOUSE_RULES` in `home/bin/fleet` is the lab's first
   standing order: every person and animal in every video wears glasses. The owner asked for it on
   every video; only they change it, in the lab.
@@ -141,7 +143,8 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   the PC gets (other devices use the `#key=` address). The zeppelin's answers are the
   owner's own, the same as "go 3", "shift 3" or "drop 3" to Hermes. The box office's safe
   keeps keys and sign-ins in `secrets_dir/publish` and never sends one back, to a page,
-  Hermes or a VPS. The biplane changes only the niche scout's list, on the PC. On the pixel lot, only the lot stands for the fleet: the town around it, its
+  Hermes or a VPS. The biplane changes only the niche scout's list, and a VPS's subject when the owner
+  gives it a niche, both on the PC. On the pixel lot, only the lot stands for the fleet: the town around it, its
   traffic and its passers-by stand for nothing.
 - **The lab changes only what the next jobs get.** Nothing in it connects to a VPS but
   the relay switchboard, when the owner starts or ends a relay: `lab_stamp` writes its

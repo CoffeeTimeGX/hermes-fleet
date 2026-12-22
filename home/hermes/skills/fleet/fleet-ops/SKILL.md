@@ -226,6 +226,7 @@ the nearby phrases their top videos share.
    niches (`--by hermes` refuses them).
 3. Never start a channel, plan a video or queue anything from the scout. What to make
    stays the owner's choice. With nothing worth saying, answer only `[SILENT]`.
+- "vps2 makes videos about that niche": `fleet subject vps2 "<niche>"`, only when they ask.
 - "Which niches work" or "what did the biplane see": `fleet niches`, and send what it
   prints. `fleet niches look` looks at the niches that are due (each once in 20 hours).
 - The owner's own niches: `fleet niches add "<niche>" --words "a, b"` (`--region US`,

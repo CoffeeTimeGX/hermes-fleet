@@ -5667,6 +5667,22 @@ class NichesTest(TempDirTest):
             with self.subTest(args=args, kw=kw), self.assertRaisesRegex(fleet.FleetError, msg):
                 self.niches("add", *args, **kw)
         self.assertNotIn("space", self.data()["niches"])
+        # the owner gives it to a VPS: its subject, and what the trend looker looks for
+        fleet.write_file(self.cfg.path, "[vps1]\nchannels = Space Facts\n[vps2]\nchannels = History\n[vps3]\n")
+        self.cfg.nodes = fleet.load_config(self.cfg.path).nodes
+        said = fleet.niches_post(self.cfg, {"op": "subject", "niche": "deep SEA", "vps": "vps3"})["said"]
+        self.assertTrue(said.startswith("vps3 makes videos about: Deep sea\nIts channel goes by the VPS's name, vps3"), said)
+        self.assertEqual({x["name"]: x["subject"] for x in fleet.niches_snapshot(self.cfg, True)["nodes"]},
+                         {"vps1": "", "vps2": "", "vps3": "Deep sea"})
+        words = lambda c: fleet.trend_watch(self.cfg, fleet.load_trends(self.cfg), c)["words"]  # noqa: E731
+        self.assertEqual(words("vps3"), ["deep sea", "ocean creatures"])
+        quietly(fleet.cmd_trends, self.cfg, fleet.parse_cli(["trends", "watch", "Space Facts", "--words", "rockets"]))
+        fleet.niches_post(self.cfg, {"op": "subject", "niche": "Deep sea", "vps": "vps1"})
+        self.assertEqual(fleet.load_trends(self.cfg)["watch"]["space-facts"]["words"], ["rockets"])  # the owner's own words stay
+        for body, why in (({"niche": "Knitting", "vps": "vps1"}, "does not look at 'Knitting'"), ({"niche": "Deep sea", "vps": "vps9"}, "unknown node"),
+                          ({"niche": "Deep sea"}, "VPS")):
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                fleet.niches_post(self.cfg, dict(body, op="subject"))
         self.assertEqual(self.niches("remove", "DEEP SEA")[1], "removed Deep sea from the scout's list\n")
         with self.assertRaisesRegex(fleet.FleetError, "does not look at 'Deep sea'"):
             self.niches("remove", "Deep sea")
@@ -5836,7 +5852,7 @@ class NichesTest(TempDirTest):
         self.assertEqual((code, doc["said"]), (200, "looked at 1 niche"))
         self.assertEqual(post({"op": "look"}), (200, {"ok": True, "said": "nothing was due: each niche is looked at once in 20 hours"}))
         self.assertTrue(post({"op": "starter"})[1]["said"].startswith("added 23 niche(s): Animal facts"))
-        for body, msg in (({"op": "fly"}, "which change? look, add, remove or starter"), ({"op": "add"}, "give the niche a name"),
+        for body, msg in (({"op": "fly"}, "which change? look, add, remove, starter or subject"), ({"op": "add"}, "give the niche a name"),
                           ({"op": "remove", "niche": "Nowhere"}, "does not look at 'Nowhere'")):
             code, doc = post(body)
             self.assertEqual(code, 409, body)
