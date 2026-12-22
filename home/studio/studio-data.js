@@ -67,6 +67,20 @@
     return detail ? verb + ": " + detail : verb;
   }
 
+  // Who does that on a film: each step of a session is someone's work in the crew.
+  function crewKind(a) {
+    if (!a) return "operator";
+    if (a.kind === "text") return "dp";
+    const n = a.name || "", d = String(a.detail || "");
+    if (n === "Bash") return /ffmpeg|render|encod|video|audio|mux|subtit|whisper|voice|tts|thumbnail/i.test(d) ? "editor" : "technician";
+    if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(n)) return "screenwriter";
+    if (/^(Read|Glob|Grep|LS)$/.test(n)) return "supervisor";
+    if (/^Web/.test(n)) return "researcher";
+    if (n === "TodoWrite") return "ad";
+    if (n === "Task" || n === "Agent") return "second";
+    return "technician";
+  }
+
   // ---------------------------------------------------------------- the fleet
   const jobsOf = (n) => (Array.isArray(n && n.jobs) ? n.jobs : []);
   const claudeOf = (st) => ((st && st.providers) || []).find((p) => p.provider === "claude") || ((st && st.providers) || [])[0] || null;
@@ -745,5 +759,5 @@
   }
 
   window.FleetStudio = { LIVE, POLL_MS, DAY_MS, now, setNow, when, ago, span, timecode, clock, localTimes, hueOf, stageNo, stageHue, STAGE_HUES, plural,
-    VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, makesOf, at, spans, strip, play, exampleLot, exampleBox, boxBest, boxSummary, boxZeppelin, exampleNiches, nicheSummary, watch };
+    VERBS, activityText, crewKind, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, makesOf, at, spans, strip, play, exampleLot, exampleSteps: (n) => busy({ nodes: [n] }), exampleBox, boxBest, boxSummary, boxZeppelin, exampleNiches, nicheSummary, watch };
 })();

@@ -354,7 +354,7 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
   "use strict";
   const FS = window.FleetStudio;
   const { LIVE, DAY_MS, when, ago, span, timecode, clock, localTimes, stageNo, plural,
-    activityText, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState, makesOf } = FS;
+    activityText, crewKind, jobsOf, claudeOf, limitOf, scheduleOf, finishedSince, stageState, makesOf } = FS;
   const stageHue = FS.stageHue || (() => "#a3322a");  // a stage's own colour: its number here, its inside
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // The lot's own clock: now, or the moment a replay shows.
@@ -2419,18 +2419,6 @@ html.lot-full .wrap > :not(.still), html.lot-full .caption { width: min(1328px, 
     if (reduced) return { a: 0, roll: 0 };
     const every = 7400, go = 1300, tt = t + (hash(st.key) % 5000), n = Math.floor(tt / every), u = tt - n * every, dir = n % 2 ? 1 : -1, k = u < go ? smooth(u / go) : 1;
     return { a: 0.5 * dir * (2 * k - 1), roll: u < go ? dir : 0, walk: k * 8 };
-  }
-  function crewKind(a) {
-    if (!a) return "operator";
-    if (a.kind === "text") return "dp";
-    const n = a.name || "", d = String(a.detail || "");
-    if (n === "Bash") return /ffmpeg|render|encod|video|audio|mux|subtit|whisper|voice|tts|thumbnail/i.test(d) ? "editor" : "technician";
-    if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(n)) return "screenwriter";
-    if (/^(Read|Glob|Grep|LS)$/.test(n)) return "supervisor";
-    if (/^Web/.test(n)) return "researcher";
-    if (n === "TodoWrite") return "ad";
-    if (n === "Task" || n === "Agent") return "second";
-    return "technician";
   }
   const CREW = {
     operator: { role: "Camera operator", hat: "cap", shirt: "#3b3f46", stands: "a session that has not taken its first step yet" },

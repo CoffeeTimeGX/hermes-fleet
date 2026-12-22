@@ -280,12 +280,13 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
+<script src="cast.js"></script>
 <script>
 (function () {
   "use strict";
   const FS = window.FleetStudio || {};
   const LIVE = FS.LIVE === true;
-  const AL = window.FleetAirlock || null;
+  const AL = window.FleetAirlock || null, FC = window.FleetCast;
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const $ = (id) => document.getElementById(id);
   const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -697,22 +698,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     steel: "#8d9ba2", steelD: "#5e6b72", dark: "#1d2428", wood: "#8a6a4a", wood2: "#6b4e34", wood3: "#a8845d",
     glass: "#bfeef2", holo: "#7ff3ff", amber: "#ffcf4a", red: "#ff5b4b", green: "#7dffb0",
   };
-  // The tools as icons on the pegboard, 7 x 7.
-  const ICONS = {
-    Bash: ["#######", "#.....#", "#.#...#", "#..#..#", "#.#.###", "#.....#", "#######"],
-    Read: [".###...", "#...#..", "#...#..", "#...#..", ".####..", "....##.", ".....##"],
-    Edit: [".....##", "....###", "...###.", "..###..", ".###...", "##.....", "#......"],
-    Write: ["#####..", "#...##.", "#.##..#", "#.....#", "#.###.#", "#.....#", "#######"],
-    WebSearch: ["..###..", ".#.#.#.", "#..#..#", "#######", "#..#..#", ".#.#.#.", "..###.."],
-    WebFetch: ["...#...", "...#...", ".#.#.#.", "..###..", "...#...", "#.....#", "#######"],
-    Agent: ["...#...", ".#####.", "#.....#", "#.#.#.#", "#.....#", ".#####.", ".#...#."],
-    Skill: [".#####.", "##...##", "##.#.##", "##...##", "##.#.##", "##...##", ".#####."],
-    Monitor: [".......", "..###..", ".#...#.", "#..#..#", ".#...#.", "..###..", "......."],
-    Workflow: ["..#.#..", ".#####.", "##...##", ".#.#.#.", "##...##", ".#####.", "..#.#.."],
-    NotebookEdit: ["######.", "#....##", "#.##.#.", "#....##", "#.##.#.", "#....##", "######."],
-    tag: ["...###.", "..#...#", ".#..#.#", "#.....#", "#....#.", ".#..#..", "..##..."],
-  };
-  function icon(g, rows, x, y, col) { for (let r = 0; r < rows.length; r++) for (let c = 0; c < rows[r].length; c++) if (rows[r][c] === "#") px(g, x + c, y + r, 1, 1, col); }
+  const ICONS = FC.ICONS, icon = FC.icon;  // Claude Code's tools as icons, 7 x 7, on the pegboard
 
   // The stations: the tab each opens, where it stands, its name on the tag.
   const STATIONS = {
@@ -730,7 +716,8 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     printer: { tab: "log", name: "The log printer", role: "What changed" },
     relay: { tab: "relay", name: "The relay switchboard", role: "Move a VPS's work" },
   };
-  let bgC, bgG, objs = [], hits = [], spots = {}, leds = [], pods = [], dronePads = [], holoAt = [0, 0], clockAt = [0, 0], alarmAt = null, jars = [], screenLines = [];
+  let bgC, bgG, objs = [], hits = [], spots = {}, blocks = [], leds = [], pods = [], dronePads = [], holoAt = [0, 0], clockAt = [0, 0], alarmAt = null, jars = [], screenLines = [];
+  let icons = [], orders = [], dials = [], ticks = [], fans = [], strip = null, tray = null, doorAt = null, dockAt = null;
   let board = { jacks: {}, hub: null, cables: [] };  // the relay switchboard: a jack for each VPS, this PC in the middle
   const parts = (kind) => ((snap && snap.parts) || []).filter((p) => p.kind === kind);
   function layer() { const [c, g] = mk(W, H); return { c, g }; }
@@ -738,14 +725,13 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
   function buildRoom() {
     [bgC, bgG] = mk(W, H);
     const g = bgG;
-    objs = []; hits = []; leds = []; pods = []; dronePads = []; jars = []; screenLines = [];
+    objs = []; hits = []; blocks = []; leds = []; pods = []; dronePads = []; jars = []; screenLines = []; icons = []; orders = []; dials = []; ticks = []; fans = [];
     // the floor: a slab with a tiled top and a light grid
     poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], C.slab);
     poly(g, [P(RW, 0, 0), P(RW, RD, 0), P(RW, RD, -7), P(RW, 0, -7)], C.slab2);
     for (let x = 0; x < RW; x++) for (let y = 0; y < RD; y++) flat(g, x, y, x + 1, y + 1, (x + y) % 2 ? C.floorA : C.floorB);
     for (let x = 2; x < RW; x += 2) seg(g, P(x, 0), P(x, RD), C.grid);
     for (let y = 2; y < RD; y += 2) seg(g, P(0, y), P(RW, y), C.grid);
-    // hazard lines around the hologram's circle
     // the walls
     poly(g, [P(0, 0, 0), P(0, RD, 0), P(0, RD, WALL), P(0, 0, WALL)], C.wallL);
     poly(g, [P(0, 0, 0), P(RW, 0, 0), P(RW, 0, WALL), P(0, 0, WALL)], C.wallR);
@@ -767,9 +753,11 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     // a pipe along the right wall, with a valve
     seg(g, P(0.2, 0.15, 58), P(RW, 0.15, 58), "#6d7b82"); seg(g, P(0.2, 0.15, 57), P(RW, 0.15, 57), "#4f5c62");
     const v = P(11.8, 0.15, 58); disc(g, v[0], v[1], 2, "#c0392b");
-    wallShelves(g); wallBoard(g); wallDoor(g); wallPegs(g); wallClock(g); wallScreen(g);
+    wallShelves(g); wallBoard(g); wallDoor(g); wallPegs(g); wallClock(g); wallVent(g); wallScreen(g);
     floorRack(); floorRig(); floorPad(); floorBay(); floorPods(); floorDesk(); floorPrinter(); floorRelay();
     objs.sort((a, b) => a.d - b.d);
+    const ways = FC.paths(RW, RD, blocks);  // nobody walks through the furniture
+    ast.room = ways; bot.room = ways;
   }
   function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
 
@@ -811,7 +799,8 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     const q = P(0.03, y1 - 0.3, top + 3);
     text(g, "SKILLS", q[0], q[1] - 2, "#d9f3f5", -1);
     hit("shelves", [P(0, y0 - 0.2, 0), P(0.95, y1 + 0.2, 0), P(0, y0, top + 9), P(0.95, y1 + 0.2, top)], 6);
-    spots.shelves = [1.6, (y0 + y1) / 2];
+    spots.shelves = [1.6, (y0 + y1) / 2, "-x"];
+    blocks.push([0, y0, 0.95, y1]);
   }
   function wallBoard(g) {  // the left wall: standing orders on a whiteboard
     const y0 = 6.3, y1 = 9.7, z0 = 22, z1 = 58;
@@ -825,32 +814,42 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       const col = !on ? "#9aa3a6" : some ? "#c78a10" : "#2e5fa3", len = Math.min(2.6, 0.9 + ((p.body || "").length % 9) * 0.2);
       const a = P(0.05, y1 - 0.35, z), b = P(0.05, y1 - 0.35 - len, z);
       px(g, a[0] - 1, a[1] - 1, 2, 2, col);
-      seg(g, [a[0] + 3, a[1] - 1], [b[0], b[1]], col);
-      if (!on) seg(g, [a[0] + 2, a[1] - 2], [b[0] - 1, b[1] - 1], "#c0392b");
+      orders.push({ a: [a[0] + 3, a[1] - 1], b, col, on });
     });
     if (!rs.length) { const q = P(0.05, y1 - 0.5, z1 - 22); text(g, "NONE", q[0], q[1], "#b0b8bb", -1); }
     box(g, 0, y0 + 0.2, 0.3, y1 - 0.2, z0 - 2, z0, "#a9b4b9", "#8d9ba2", "#6f7c83");
     const m = P(0.15, y0 + 1.1, z0); px(g, m[0], m[1] - 1, 4, 1, "#c0392b"); px(g, m[0] - 6, m[1] + 2, 4, 1, "#2e5fa3");
     hit("board", [P(0.04, y0, z0 - 2), P(0.04, y1, z0 - 2), P(0.04, y1, z1), P(0.04, y0, z1)], 6);
-    spots.board = [1.5, (y0 + y1) / 2];
+    spots.board = [1.5, (y0 + y1) / 2 + 0.6, "-x"];
   }
   function wallDoor(g) {  // the left wall, near the front: the airlock back to the lot
     const y0 = 10.4, y1 = 13.3, z1 = 46, mid = (y0 + y1) / 2;
     poly(g, [P(0.02, y0 - 0.25, 0), P(0.02, y1 + 0.25, 0), P(0.02, y1 + 0.25, z1 + 5), P(0.02, y0 - 0.25, z1 + 5)], "#f2c230");
     for (let y = y0 - 0.25; y < y1 + 0.2; y += 0.42) poly(g, [P(0.025, y, z1 + 5), P(0.025, y + 0.2, z1 + 5), P(0.025, y + 0.2 + 0.25, z1 - 2), P(0.025, y + 0.25, z1 - 2)], "#26241f");
     for (let z = 2; z < z1; z += 8) { poly(g, [P(0.025, y0 - 0.25, z), P(0.025, y0, z), P(0.025, y0, z + 4), P(0.025, y0 - 0.25, z + 4)], "#26241f"); poly(g, [P(0.025, y1, z + 4), P(0.025, y1 + 0.25, z + 4), P(0.025, y1 + 0.25, z + 8), P(0.025, y1, z + 8)], "#26241f"); }
-    poly(g, [P(0.04, y0, 0), P(0.04, y1, 0), P(0.04, y1, z1), P(0.04, y0, z1)], "#6f7d84");
-    poly(g, [P(0.045, y0 + 0.15, 2), P(0.045, mid - 0.04, 2), P(0.045, mid - 0.04, z1 - 2), P(0.045, y0 + 0.15, z1 - 2)], "#7f8d94");
-    poly(g, [P(0.045, mid + 0.04, 2), P(0.045, y1 - 0.15, 2), P(0.045, y1 - 0.15, z1 - 2), P(0.045, mid + 0.04, z1 - 2)], "#75838a");
-    seg(g, P(0.045, mid, 0), P(0.045, mid, z1), "#20272b");
-    const w = P(0.05, mid, 22);
-    ellipse(g, w[0], w[1], 6, 7, "#3a454b"); ellipse(g, w[0], w[1], 4, 5, "#7f8d94");
-    seg(g, [w[0] - 5, w[1]], [w[0] + 5, w[1]], "#3a454b"); seg(g, [w[0], w[1] - 6], [w[0], w[1] + 6], "#3a454b");
-    disc(g, w[0], w[1], 1, "#c9d4d8");
+    doorAt = { y0, y1, z1, mid };
+    drawDoor(g, 0);
     const e = P(0.03, mid + 0.8, z1 + 12);
     px(g, e[0] - 1, e[1] - 2, 19, 9, "#0d3b22"); text(g, "EXIT", e[0] + 1, e[1] - 4, C.green, -1);
     hit("door", [P(0.02, y0 - 0.3, 0), P(0.02, y1 + 0.3, 0), P(0.02, y1 + 0.3, z1 + 16), P(0.02, y0 - 0.3, z1 + 16)], 4);
-    spots.door = [1.4, mid];
+    spots.door = [1.4, mid, "-x"];
+  }
+  function drawDoor(g, k) {  // shut at 0; its wheel turns, then its two leaves slide into the wall and the day comes in
+    const { y0, y1, z1, mid } = doorAt, s = 1.05 * clamp01((k - 0.35) / 0.65), turn = clamp01(k / 0.5) * Math.PI * 0.75;
+    poly(g, [P(0.04, y0, 0), P(0.04, y1, 0), P(0.04, y1, z1), P(0.04, y0, z1)], s ? "#0b1114" : "#6f7d84");
+    if (s) {
+      poly(g, [P(0.04, mid - s, 0), P(0.04, mid + s, 0), P(0.04, mid + s, z1), P(0.04, mid - s, z1)], "#f7e8b4");
+      poly(g, [P(0.04, mid - s, 0), P(0.04, mid + s, 0), P(0.04, mid + s, 15), P(0.04, mid - s, 15)], "#b9c98a");
+    }
+    poly(g, [P(0.045, y0 + 0.15, 2), P(0.045, mid - 0.04 - s, 2), P(0.045, mid - 0.04 - s, z1 - 2), P(0.045, y0 + 0.15, z1 - 2)], "#7f8d94");
+    poly(g, [P(0.045, mid + 0.04 + s, 2), P(0.045, y1 - 0.15, 2), P(0.045, y1 - 0.15, z1 - 2), P(0.045, mid + 0.04 + s, z1 - 2)], "#75838a");
+    seg(g, P(0.045, mid - s, 0), P(0.045, mid - s, z1), "#20272b");
+    if (s) seg(g, P(0.045, mid + s, 0), P(0.045, mid + s, z1), "#20272b");
+    const w = P(0.05, mid - s, 22), c = Math.cos(turn), n = Math.sin(turn);
+    if (s > 0.6) return;  // the wheel went into the wall with its leaf
+    ellipse(g, w[0], w[1], 6, 7, "#3a454b"); ellipse(g, w[0], w[1], 4, 5, "#7f8d94");
+    seg(g, [w[0] - 5 * c, w[1] - 6 * n], [w[0] + 5 * c, w[1] + 6 * n], "#3a454b"); seg(g, [w[0] + 5 * n, w[1] - 6 * c], [w[0] - 5 * n, w[1] + 6 * c], "#3a454b");
+    disc(g, w[0], w[1], 1, "#c9d4d8");
   }
   function wallPegs(g) {  // the right wall: Claude Code's tools on a pegboard; a tool switched off leaves its outline
     const x0 = 1.0, x1 = 5.8, z0 = 14, z1 = 60;
@@ -867,11 +866,11 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       const col = (i % 5), rowN = Math.floor(i / 5), q = P(x0 + 0.45 + col * 0.92, 0.03, z1 - 12 - rowN * 12);
       const rows = ICONS[name] || ICONS.tag;
       if (off) { icon(g, rows, q[0] - 3, q[1] - 3, "#7d5634"); px(g, q[0] + 2, q[1] + 4, 3, 2, "#c0392b"); }
-      else { icon(g, rows, q[0] - 2, q[1] - 2, "#4a3420"); icon(g, rows, q[0] - 3, q[1] - 3, some ? "#ffd27a" : "#e6edf0"); }
+      else { icon(g, rows, q[0] - 2, q[1] - 2, "#4a3420"); icon(g, rows, q[0] - 3, q[1] - 3, some ? "#ffd27a" : "#e6edf0"); icons.push({ rows, x: q[0] - 3, y: q[1] - 3 }); }
       px(g, q[0], q[1] - 4, 1, 1, "#2b1d10");
     });
     hit("pegs", [P(x0, 0.03, z0), P(x1, 0.03, z0), P(x1, 0.03, z1), P(x0, 0.03, z1)], 6);
-    spots.pegs = [(x0 + x1) / 2, 1.6];
+    spots.pegs = [(x0 + x1) / 2, 1.6, "-y"];
   }
   function wallClock(g) {  // the right wall: Hermes' routines around a 24-hour clock
     const c = P(7.8, 0.04, 44);
@@ -879,17 +878,26 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     disc(g, c[0], c[1], 11, "#1d2428"); disc(g, c[0], c[1], 9, "#eef2ee");
     for (let h = 0; h < 24; h += 3) { const a = (h / 24) * Math.PI * 2 - Math.PI / 2; px(g, Math.round(c[0] + Math.cos(a) * 8), Math.round(c[1] + Math.sin(a) * 8), 1, 1, "#5e6b72"); }
     const rs = (snap && snap.hermes && snap.hermes.routines) || [];
+    let soon = null;
     rs.slice(0, 12).forEach((r) => {
       const t = Date.parse(r.next || ""), d = Number.isNaN(t) ? null : new Date(t);
       const a = d ? ((d.getHours() + d.getMinutes() / 60) / 24) * Math.PI * 2 - Math.PI / 2 : (hash(r.id) % 24) / 24 * Math.PI * 2;
-      px(g, Math.round(c[0] + Math.cos(a) * 10.5) - 1, Math.round(c[1] + Math.sin(a) * 10.5) - 1, 2, 2, r.on ? "#2fd39a" : "#8a9196");
+      const q = { x: Math.round(c[0] + Math.cos(a) * 10.5) - 1, y: Math.round(c[1] + Math.sin(a) * 10.5) - 1, at: t };
+      px(g, q.x, q.y, 2, 2, r.on ? "#2fd39a" : "#8a9196");
+      if (r.on && d && (!soon || t < soon.at)) soon = q;
     });
+    if (soon) ticks.push(soon);  // the routine that comes next: its dot pulses
     const t = P(6.0, 0.04, 29);
     text(g, "ROUTINES", t[0], t[1], "#d9f3f5", 1);
     const p0 = P(6.1, 0.04, 22);
     rs.slice(0, 6).forEach((r, i) => { const q = [p0[0] + i * 4, p0[1] + i * 2]; px(g, q[0], q[1], 3, 2, r.on ? "#1c6b4c" : "#3a3f42"); });
     hit("clock", [[c[0] - 12, c[1] - 12], [c[0] + 12, c[1] + 12], P(6.0, 0.04, 20), P(9.9, 0.04, 20)], 6);
-    spots.clock = [7.8, 1.6];
+    spots.clock = [7.8, 1.6, "-y"];
+  }
+  function wallVent(g) {  // the right wall, under the pipe: a fan that turns behind its grille
+    const c = P(10.55, 0.03, 45);
+    disc(g, c[0], c[1], 7, "#222b30"); disc(g, c[0], c[1], 6, "#0c1114");
+    fans.push({ x: c[0], y: c[1], r: 5, col: "#4c5a61", grille: "#2e393f", speed: 430 });
   }
   function wallScreen(g) {  // the right wall over the harness rig: the harness every channel gets
     const x0 = 13.6, x1 = 17.4, z0 = 28, z1 = 54;
@@ -903,10 +911,11 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     if (h.max_turns) lines.push(h.max_turns + " TURNS");
     if (h.timeout_minutes) lines.push(h.timeout_minutes + " MIN");
     if (lines.length === 1) lines.push("AS JOBS", "SAY");
-    lines.slice(0, 4).forEach((s, i) => { const q = P(x0 + 0.3, 0.04, z1 - 7 - i * 6); screenLines.push({ s: s.slice(0, 7), x: q[0], y: q[1], first: i === 0 }); });
+    lines.slice(0, 4).forEach((s, i) => { const q = P(x0 + 0.3, 0.04, z1 - 7 - i * (lines.length > 3 ? 6 : 7)); screenLines.push({ s: s.slice(0, 7), x: q[0], y: q[1], first: i === 0 }); });
     hit("rig", [P(x0, 0.03, z0), P(x1, 0.03, z0), P(x1, 0.03, z1), P(x0, 0.03, z1)], 7);
   }
-  function obj(key, d, f) { const L = layer(); f(L.g); objs.push({ key, d, c: L.c }); }
+  // A thing on the floor, from the back to the front: what is drawn once and what moves, in turn.
+  function obj(key, d, ...parts) { objs.push({ key, d, parts: parts.map((f, i) => { if (i % 2) return { live: f }; const L = layer(); f(L.g); return { c: L.c }; }) }); }
   function floorRack() {  // MCP servers: a unit with lights for each one
     const x0 = 11.6, x1 = 13.0, y0 = 0.2, y1 = 1.4, h = 42;
     obj("rack", (x0 + x1) / 2 + (y0 + y1) / 2, (g) => {
@@ -922,9 +931,11 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       }
       const t = P(x0 + 0.2, y1, h - 4);
       text(g, "MCP", t[0], t[1] - 1, "#8af7ea", 1);
+      for (let u = 0; u < ms.length && u < 5; u++) if (ms[u].on !== false) for (let k = 0; k < 4; k++) { const q = P(x0 + 0.25 + k * 0.16, y1, 6 + u * 6.6 + 3); leds.push({ x: q[0], y: q[1], on: true, seed: hash(ms[u].name + k), busy: true }); }
     });
+    blocks.push([x0, y0, x1, y1]);
     hit("rack", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, h), P(x1, y0, h), P(x0, y1, h)], 4);
-    spots.rack = [13.25, 2.2];  // beside it: the switchboard stands in front
+    spots.rack = [13.1, 2.2, "-y"];  // beside it: the switchboard stands in front
   }
   function floorRig() {  // the harness: a desk of dials, one for each setting
     const x0 = 13.5, x1 = 17.6, y0 = 0.5, y1 = 2.6;
@@ -933,15 +944,22 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       poly(g, [P(x0 + 0.1, y1 - 0.1, 15), P(x1 - 0.1, y1 - 0.1, 15), P(x1 - 0.1, y0 + 0.2, 21), P(x0 + 0.1, y0 + 0.2, 21)], "#5b6c74");
       const h = (snap && snap.harness && snap.harness.all) || {}, F = [["model", "#4fa3ff"], ["effort", "#b48cff"], ["max_budget_usd", "#2fd39a"], ["max_turns", "#ffcf4a"], ["timeout_minutes", "#7ff3ff"], ["permission_mode", "#ff8c7a"]];
       F.forEach(([f, col], i) => {
-        const q = P(x0 + 0.5 + i * 0.62, (y0 + y1) / 2, 18);
-        disc(g, q[0], q[1], 2, h[f] != null && h[f] !== "" ? col : "#2b353a");
-        px(g, q[0], q[1] - 2, 1, 2, "#e6edf0");
+        const q = P(x0 + 0.5 + i * 0.62, (y0 + y1) / 2, 18), set = h[f] != null && h[f] !== "";
+        disc(g, q[0], q[1], 2, set ? col : "#2b353a");
+        dials.push({ x: q[0], y: q[1], set, col, seed: hash(f + h[f]) });
       });
-      const lv = P(x1 - 0.5, y1 - 0.2, 15);
-      px(g, lv[0], lv[1] - 7, 1, 7, "#8d9ba2"); disc(g, lv[0], lv[1] - 8, 1, "#c0392b");
+    }, (g, t) => {
+      const work = at("rig") && !reduced;
+      for (const d of dials) {  // the hand of each dial: still when nothing sets it, trembling when something does
+        const a = d.set ? -1.6 + (d.seed % 100) / 45 + (reduced ? 0 : Math.sin(t / 210 + d.seed) * (work ? 0.9 : 0.16)) : -2.4;
+        line(g, d.x, d.y, d.x + Math.cos(a) * 2.2, d.y + Math.sin(a) * 2.2, "#f4f8fa");
+      }
+      const k = work ? 0.5 + 0.5 * Math.sin(t / 700) : 0, lv = P(x1 - 0.5, y1 - 0.2, 15);  // the lever
+      line(g, lv[0], lv[1], lv[0] - 1 - k * 4, lv[1] - 7 + k * 2, "#8d9ba2"); disc(g, lv[0] - 1 - k * 4, lv[1] - 8 + k * 2, 1, "#e0533d");
     });
+    blocks.push([x0, y0, x1, y1]);
     hit("rig", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 21), P(x1, y0, 21)], 5);
-    spots.rig = [(x0 + x1) / 2, 3.4];
+    spots.rig = [(x0 + x1) / 2, 3.4, "-y"];
   }
   function floorPad() {  // the hologram: Hermes
     const cx = 9.0, cy = 7.2, c = P(cx, cy, 0);
@@ -953,10 +971,15 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       ellipse(g, c[0], c[1] - 4, 21, 10, "#2aa198");
       ellipse(g, c[0], c[1] - 4, 18, 9, "#1d2a2f");
       ellipse(g, c[0], c[1] - 4, 7, 3, "#2a3a40");
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; px(g, Math.round(c[0] + Math.cos(a) * 22.5), Math.round(c[1] - 4 + Math.sin(a) * 11), 1, 1, "#e6f7f8"); }
+    }, (g, t) => {
+      for (let i = 0; i < 16; i++) {  // the lights round its edge, one after the other; quicker while Hermes works
+        const a = (i / 16) * Math.PI * 2, n = reduced ? 0 : (((t / (HS.busy ? 55 : 130)) - i) % 16 + 16) % 16;
+        px(g, c[0] + Math.cos(a) * 22.5, c[1] - 4 + Math.sin(a) * 11, 1, 1, n < 1 ? "#ffffff" : n < 3 ? "#8af7ea" : i % 2 ? "#4f8f8c" : "#cfe9ea");
+      }
     });
-    hit("holo", [[c[0] - 25, c[1] - 62], [c[0] + 25, c[1] + 12]], 3);
-    spots.holo = [cx + 1.2, cy + 2.6];
+    blocks.push([cx - 1.7, cy - 1.7, cx + 1.7, cy + 1.7]);
+    hit("holo", [[c[0] - 25, c[1] - 64], [c[0] + 25, c[1] + 12]], 3);
+    spots.holo = [cx + 1.2, cy + 2.6, "-y"];
   }
   function floorBay() {  // subagents: a drone on a pad for each; a switched-off one sits dark on its pad
     const x0 = 13.4, x1 = 17.4, y0 = 4.8, y1 = 9.6;
@@ -972,39 +995,52 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       const r = i % 3, k = Math.floor(i / 3);
       dronePads.push({ gx: x0 + 1.0 + k * 2.0, gy: y0 + 0.9 + r * 1.5, on: p.on !== false, some: (p.only || []).length || (p.except || []).length, name: p.name, seed: hash(p.name) });
     });
+    blocks.push([x0, y0, x1, y1]);
     hit("drones", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 22), P(x1, y0, 22), P(x0, y1, 22)], 6);
-    spots.drones = [x0 - 0.6, (y0 + y1) / 2];
+    spots.drones = [x0 - 0.7, (y0 + y1) / 2, "+x"];
   }
   function floorPods() {  // a glass pod for each channel: its agent, in its colour, and what it used this week
     const chans = ((snap && snap.channels) || []).slice(0, 6), gy = 11.7;
     const top = Math.max(1, ...chans.map((c) => ((snap.spend || {})[c] || {}).usd || 0));
     chans.forEach((ch, i) => {
-      const gx = 3.9 + i * 1.45, c = P(gx, gy, 0), col = hueOf(ch), kit = (snap.kits || {})[ch] || {};
-      pods.push({ gx, gy, ch, x: c[0], y: c[1] });
+      const gx = 3.9 + i * 1.45, c = P(gx, gy, 0), col = hueOf(ch), kit = (snap.kits || {})[ch] || {}, h = hash(ch);
+      const usd = ((snap.spend || {})[ch] || {}).usd || 0, hgt = Math.round(22 * usd / top), pod = { gx, gy, ch, x: c[0], y: c[1], col, flash: -1e9 };
+      const look = { skin: ["#f0c9a0", "#c68a5e", "#9c6640", "#e8b98f"][h % 4], hair: ["#2b1d14", "#6b4426", "#1c1c1c", "#a8703a"][(h >>> 3) % 4], style: ["short", "long", "bun", "short"][(h >>> 5) % 4], shirt: col, pants: shade(col, -0.45), goggles: "#8fe3ff" };
+      pods.push(pod);
+      blocks.push([gx - 0.6, gy - 0.6, gx + 0.8, gy + 0.6]);
       obj("pods", gx + gy, (g) => {
         ellipse(g, c[0], c[1] + 1, 8, 4, "#141b1e");
         for (let dz = 0; dz < 4; dz++) ellipse(g, c[0], c[1] - dz, 7, 3.5, "#56666e");
         ellipse(g, c[0], c[1] - 4, 7, 3.5, "#8d9ba2");
-        // the agent inside: a little figure in the channel's colour
-        px(g, c[0] - 2, c[1] - 14, 4, 8, col); px(g, c[0] - 1, c[1] - 18, 3, 3, "#f0c9a0"); px(g, c[0] - 2, c[1] - 19, 4, 1, shade(col, -0.4));
-        px(g, c[0] - 2, c[1] - 6, 1, 2, "#2b2b33"); px(g, c[0] + 1, c[1] - 6, 1, 2, "#2b2b33");
+        g.globalAlpha = 0.5; px(g, c[0] - 6, c[1] - 28, 13, 24, mix("#1c4a55", col, 0.22)); g.globalAlpha = 1;  // the water in the glass
+      }, (g, t) => {  // the agent inside, afloat in its diving goggles, and the bubbles that rise round it
+        const bob = reduced ? 0 : Math.round(Math.sin(t / 900 + i * 1.3) * 1.4);
+        FC.small(g, c[0], c[1] - 8 + bob, look, { act: "float", t, seed: h % 9973, flip: i % 2 === 1 });
+        if (!reduced) for (let k = 0; k < 4; k++) { const r = ((t / (1500 + (h >>> k) % 900)) + k / 4) % 1; px(g, c[0] - 4 + ((h >>> (k * 3)) % 9) + Math.round(Math.sin(t / 240 + k)), c[1] - 6 - r * 20, 1, 1, "#d9fbff"); }
+        px(g, c[0] - 6, c[1] - 28 + (reduced ? 0 : Math.round(Math.sin(t / 500 + i) * 0.6)), 13, 1, "#cff6fb");
+      }, (g) => {
         // the glass
-        g.globalAlpha = 0.28; px(g, c[0] - 6, c[1] - 30, 13, 26, "#bfeef2"); g.globalAlpha = 0.55;
-        px(g, c[0] - 6, c[1] - 30, 1, 26, "#e9fbfc"); px(g, c[0] - 4, c[1] - 28, 1, 20, "#ffffff"); g.globalAlpha = 1;
+        g.globalAlpha = 0.16; px(g, c[0] - 6, c[1] - 30, 13, 26, "#bfeef2"); g.globalAlpha = 0.55;
+        px(g, c[0] - 6, c[1] - 30, 1, 26, "#e9fbfc"); px(g, c[0] - 4, c[1] - 28, 1, 20, "#ffffff"); g.globalAlpha = 0.3; px(g, c[0] + 6, c[1] - 30, 1, 26, "#e9fbfc"); g.globalAlpha = 1;
         ellipse(g, c[0], c[1] - 31, 7, 3.5, "#5b6c74"); ellipse(g, c[0], c[1] - 32, 6, 3, "#8d9ba2");
         px(g, c[0] - 1, c[1] - 36, 3, 3, col);
         // what it gets from the lab: a light for each file, server and switched-off tool
         const n = Math.min(6, (kit.files || []).length + (kit.servers || []).length);
         for (let k = 0; k < n; k++) px(g, c[0] - 5 + k * 2, c[1] - 2, 1, 1, "#7dffb0");
         if ((kit.denied || []).length) px(g, c[0] + 5, c[1] - 2, 1, 1, "#ff5b4b");
-        // the spend meter beside it
-        const usd = ((snap.spend || {})[ch] || {}).usd || 0, hgt = Math.round(22 * usd / top);
         px(g, c[0] + 8, c[1] - 26, 3, 24, "#1d2428");
-        if (hgt) px(g, c[0] + 9, c[1] - 3 - hgt, 1, hgt, usd / top > 0.8 ? "#ffcf4a" : "#2fd39a");
+      }, (g, t) => {
+        // the spend meter beside it, filling as the lab wakes
+        const up = Math.round(hgt * awake(t, 300 + i * 120, 900)), hot = usd / top > 0.8;
+        if (up) { px(g, c[0] + 9, c[1] - 3 - up, 1, up, hot ? "#ffcf4a" : "#2fd39a"); px(g, c[0] + 9, c[1] - 3 - up, 1, 1, reduced || Math.floor(t / 420 + i) % 3 ? "#ffffff" : hot ? "#ffcf4a" : "#2fd39a"); }
+        // a ring of light that looks it over, up and down
+        if (reduced) return;
+        const y = c[1] - 7 - Math.round(20 * (0.5 - 0.5 * Math.cos(t / 1500 + i * 0.9)));
+        g.globalAlpha = 0.5; for (let x = -6; x <= 6; x++) px(g, c[0] + x, y + Math.round(2 * Math.sqrt(1 - (x * x) / 42)), 1, 1, shade(col, 0.5)); g.globalAlpha = 1;
       });
       hit("pod:" + ch, [[c[0] - 8, c[1] - 38], [c[0] + 11, c[1] + 5]], 2);
     });
-    spots.pods = [6.5, 10.0];
+    spots.pods = [6.5, 10.2, "+y"];
   }
   function floorDesk() {  // proposals from Hermes wait in the tray; the lamp turns when one does
     const x0 = 12.6, x1 = 15.8, y0 = 10.4, y1 = 11.9;
@@ -1013,26 +1049,37 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       box(g, x0, y0, x1, y1, 0, 13, "#a8845d", "#8a6a4a", "#6b4e34");
       box(g, x0 + 0.4, y0 + 0.2, x0 + 1.7, y1 - 0.2, 13, 15, "#c9d1d5", "#a9b4b9", "#8d9ba2");
       for (let k = 0; k < Math.min(5, waiting); k++) box(g, x0 + 0.5, y0 + 0.3, x0 + 1.6, y1 - 0.3, 15 + k, 16 + k, "#ffffff", "#e9e9e6", "#d5d5d0");
-      box(g, x0 + 2.0, y0 + 0.4, x0 + 2.4, y0 + 0.8, 13, 16, "#c0392b", "#a83226", "#8a2a20");
-      box(g, x0 + 2.05, y0 + 0.45, x0 + 2.35, y0 + 0.75, 16, 20, "#5b3d16", "#4a3212", "#3a280e");
       box(g, x1 - 0.6, y0 + 0.2, x1 - 0.2, y0 + 0.6, 13, 15, "#2d373d", "#20272b", "#171c1f");
+    }, (g, t) => {  // the stamp: it comes down on your answer
+      const k = (t - stampAt) / 620, z = k >= 0 && k < 1 ? (k < 0.25 ? 10 * k * 4 : k < 0.4 ? 10 * (1 - (k - 0.25) / 0.15) : 0) : 0, x = x0 + 2.0 - (k >= 0 && k < 1 ? 0.7 : 0);
+      if (k > 0.38 && k < 5) { const q = P(x0 + 1.55, y0 + 0.75, 16 + Math.min(5, waiting)); if (k < 4) px(g, q[0] - 2, q[1], 4, 2, "#e0533d"); }
+      box(g, x, y0 + 0.4, x + 0.4, y0 + 0.8, 13 + z, 16 + z, "#c0392b", "#a83226", "#8a2a20");
+      box(g, x + 0.05, y0 + 0.45, x + 0.35, y0 + 0.75, 16 + z, 20 + z, "#5b3d16", "#4a3212", "#3a280e");
+      if (waiting && !reduced) { const q = P(x0 + 1.6, y1 - 0.3, 16 + Math.min(5, waiting)), up = Math.sin(t / 520) > 0.55 ? 1 : 0; if (up) { px(g, q[0] - 4, q[1] - 2, 4, 1, "#ffffff"); px(g, q[0] - 2, q[1] - 3, 2, 1, "#f1f1ee"); } }  // the top sheet lifts in the draught
     });
+    blocks.push([x0, y0, x1, y1]);
+    tray = [x0 + 1.05, (y0 + y1) / 2, 16 + Math.min(5, waiting)];
     alarmAt = { p: P(x1 - 0.4, y0 + 0.4, 15), waiting };
     hit("desk", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 24), P(x1, y0, 24)], 4);
-    spots.desk = [(x0 + x1) / 2, y0 - 0.8];
+    spots.desk = [(x0 + x1) / 2, y0 - 0.8, "+y"];
   }
   function floorPrinter() {  // the log: what changed, on a strip of paper
     const x0 = 16.3, x1 = 17.6, y0 = 9.9, y1 = 11.3, n = ((snap && snap.history) || []).length;
     obj("printer", (x0 + x1) / 2 + (y0 + y1) / 2 + 0.6, (g) => {
       box(g, x0, y0, x1, y1, 0, 14, "#d5dde0", "#b9c4c9", "#9eabb1");
       seg(g, P(x0 + 0.2, y1 - 0.2, 14), P(x1 - 0.2, y1 - 0.2, 14), "#4f5c62");
-      const a = P(x0 + 0.5, y1, 13), b = P(x0 + 0.5, y1 + 1.4, 0);
+    }, (g, t) => {  // the paper: it rolls out a line at a time when something changed, and now and then a little
+      const a = P(x0 + 0.5, y1, 13), b = P(x0 + 0.5, y1 + 1.4, 0), since = t - strip.at, burst = since >= 0 && since < 2600;
+      const roll = reduced ? 0 : burst ? since / 200 : Math.floor(t / 9000) * 3 + Math.min(3, (t % 9000) / 260), on = burst || (!reduced && t % 9000 < 780), jerk = on && Math.floor(t / 70) % 2;
       poly(g, [a, [a[0] + 6, a[1] + 3], [b[0] + 6, b[1] + 3], b], "#f7f7f2");
-      for (let k = 0; k < Math.min(6, n); k++) { const t = (k + 1) / 7, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; px(g, q[0] + 1, q[1] + 1, 3 + (k % 2), 1, "#8a9196"); }
-      const l = P(x1 - 0.3, y0 + 0.3, 14); px(g, l[0], l[1] - 1, 2, 1, "#2fd39a");
+      for (let k = 0; k < 7; k++) { const f = ((k + (roll % 1)) + 0.4) / 7.4, m = Math.floor(roll) - k; if (k < Math.min(7, n) || burst) px(g, a[0] + (b[0] - a[0]) * f + 1, a[1] + (b[1] - a[1]) * f + 1, 2 + (((m * 7) % 3) + 3) % 3, 1, k === 0 && on ? "#2fa07a" : "#8a9196"); }
+      const h = P(x0 + 0.25 + (on ? 0.35 + 0.35 * Math.sin(t / 60) : 0), y1 - 0.2, 14); px(g, h[0], h[1] - 1 - jerk, 3, 2, "#3a454b");  // the head, to and fro
+      const l = P(x1 - 0.3, y0 + 0.3, 14); px(g, l[0], l[1] - 1, 2, 1, on && Math.floor(t / 90) % 2 ? "#ffffff" : "#2fd39a");
     });
+    blocks.push([x0, y0, x1, y1 + 1.3]);
+    if (!strip) strip = { n, at: -1e9 }; else if (n !== strip.n) strip = { n, at: performance.now() };
     hit("printer", [P(x0, y1 + 1.4, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 14), P(x1, y0, 14)], 4);
-    spots.printer = [x0 - 0.8, (y0 + y1) / 2];
+    spots.printer = [x0 - 0.7, y0 - 0.7, "+y"];
   }
 
   function floorRelay() {  // the relay switchboard: a jack for each VPS in its stage's colour, this PC in the middle
@@ -1064,41 +1111,100 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
         for (const v of r.to) if (board.jacks[v]) board.cables.push({ a: [h[0], h[1] + 4], b: [board.jacks[v].p[0], board.jacks[v].p[1] - 2], col: "#7dffb0", seed: hash(r.channel + v) });
       }
       for (const c of board.cables) seg(g, c.a, c.b, shade(c.col, -0.45));
-      const lv = P(x1 - 0.45, y1 - 0.3, 12); px(g, lv[0], lv[1] - 6, 1, 6, "#8d9ba2"); disc(g, lv[0], lv[1] - 7, 1, board.cables.length ? "#2fd39a" : "#c0392b");
+    }, (g, t) => {
+      const js = Object.values(board.jacks), on = board.cables.length > 0, k = at("relay") && !reduced ? Math.max(0, Math.sin(t / 800)) : on ? 1 : 0;
+      js.forEach((j, i) => { if (j.on && (reduced ? false : Math.floor(t / 320) % (js.length + 3) === i)) px(g, j.p[0] - 1, j.p[1] + 2, 3, 2, shade(j.col, 0.6)); });  // it calls round the VPSs, one by one
+      const lv = P(x1 - 0.45, y1 - 0.3, 12); line(g, lv[0], lv[1], lv[0] - k * 4, lv[1] - 6 + k * 2, "#8d9ba2"); disc(g, lv[0] - k * 4, lv[1] - 7 + k * 2, 1, on ? "#2fd39a" : "#c0392b");
     });
+    blocks.push([x0, y0, x1, y1]);
     hit("relay", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, top), P(x1, y0, top)], 4);
-    spots.relay = [(x0 + x1) / 2, y1 + 1.1];
+    spots.relay = [(x0 + x1) / 2, y1 + 0.75, "-y"];
   }
 
   // ---------------------------------------------------------------- moving things
-  // The lab assistant walks to the station you open. Drones hover, jars bubble, lights blink,
-  // the clock keeps the time, and Hermes stands on the pad: idle, thinking, talking, listening,
-  // or amber while a question waits for you.
-  const ast = { gx: 7.2, gy: 9.4, to: null, flip: false, t0: 0 };
-  function goTo(key) { const s = spots[key]; if (s) ast.to = s.slice(); }
-  const HOLO = [  // Hermes in his winged helmet; o eyes, m mouth, : shade
-    ".......#####.......",
-    ".....#########.....",
-    "#...###########...#",
-    "##..###########..##",
-    ".##.###########.##.",
-    "..###:#######:###..",
-    "...##:::::::::##...",
-    ".....#########.....",
-    ".....#########.....",
-    ".....##o###o##.....",
-    ".....#########.....",
-    ".....####:####.....",
-    "......#######......",
-    "......##mmm##......",
-    ".......#####.......",
-    "........###........",
-    "....###########....",
-    "..###############..",
-    ".#################.",
-    "###################",
-  ];
-  const [holoC, holoG] = mk(40, 44);
+  // The lab assistant comes in behind you, walks to the station you open and works there; left alone,
+  // the assistant goes round the lab. A cat rides the cleaning robot. Drones fly out over the lab and
+  // come home, the agents float in their pods, and a change you make runs along the floor as light,
+  // from its station to the pods. Hermes stands on the pad and looks where you point: idle, thinking,
+  // talking, listening, or amber while a question waits for you.
+  const WORK = {  // what the assistant does at each station
+    shelves: ["reach", "hold:flask", "reach", "write"], board: ["chalk", "chalk", "peer"], pegs: ["reach", "fix:wrench", "reach"], clock: ["peer", "write", "point"],
+    rack: ["fix:wrench", "press", "fix:wrench"], rig: ["press", "press", "pull"], holo: ["chat:clipboard", "write", "talk:clipboard"], drones: ["point", "write", "fix:wrench"],
+    pods: ["write", "peer", "point"], desk: ["write", "hold:script", "write"], printer: ["hold:script", "peer"], relay: ["press", "pull", "press"],
+  };
+  const ast = FC.walker({ gx: 1.5, gy: 11.85, seed: 41, speed: 3.1, acts: ["stand", "wave"], prop: "clipboard", look: { skin: "#e8b98f", hair: "#3b2a20", shirt: "#f2f4f5", coat: true, pants: "#2b2b33", goggles: "#7fd0ff", propC: "#7dffb0" },
+    tour: () => Object.keys(WORK).filter((k) => spots[k]).map((k) => [spots[k], WORK[k]]) });
+  const at = (key) => !ast.to && ast.at === WORK[key];  // the assistant is at work there
+  function goTo(key) { if (WORK[key]) ast.go(spots[key], WORK[key], 45000); }
+  const bot = FC.walker({ gx: 3.3, gy: 8.6, seed: 9, speed: 1.6, stay: 1500, pause: [700, 4200],
+    tour: () => [[3.2, 8.4], [3.3, 2.6], [6.4, 3.4], [6.1, 9.2], [11.6, 9.6], [12.2, 6.2], [15.5, 3.9], [9.2, 12.9], [15.0, 13.1], [2.6, 12.9]].map((x) => [x]) });
+  function drawBot(g, t) {  // the cleaning robot, and the lab's cat in its sunglasses
+    const [x, y] = P(bot.gx, bot.gy, 0), go = !!bot.to;
+    g.globalAlpha = 0.35; ellipse(g, x, y + 1, 7, 3.5, "#0d1214"); g.globalAlpha = 1;
+    ellipse(g, x, y - 1, 6, 3, "#39464d"); ellipse(g, x, y - 3, 6, 3, "#a9b6bc"); ellipse(g, x, y - 3, 4, 2, "#6d7b82");
+    px(g, x + (bot.flip ? -5 : 4), y - 2, 2, 1, go && Math.floor(t / 150) % 2 ? "#ffffff" : C.green);
+    if (go && !reduced) for (let k = 0; k < 3; k++) { const f = ((t / 420) + k / 3) % 1; g.globalAlpha = 0.45 * (1 - f); px(g, x + (bot.flip ? 6 + f * 5 : -6 - f * 5), y - 1 - f * 3 + (k % 2), 1, 1, "#aebcc2"); g.globalAlpha = 1; }
+    FC.cat(g, x, y - 4, t, { act: !go && bot.idle > 2600 ? "nap" : "sit", shades: true, flip: !bot.flip, coat: "#e08a3c" });
+  }
+  let wokeAt = null, doorK = 0, stampAt = -1e9, gaze = null, turn = 0;
+  const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
+  const awake = (t, wait, ms) => (reduced ? 1 : wokeAt == null ? 0 : smooth((t - wokeAt - wait) / ms));  // how far something is that starts as the lights come on
+  // Hermes in light: a bust made of round shapes, seen from a few sides, each worked out once when it is
+  // first needed. e: an egg (centre, radii); c: a stick with round ends (from, to, thickness).
+  const BUST = [["e", 0, -1, 0, 8, 9.6, 8.6], ["e", 0, 5, 1.6, 5.9, 6.6, 6.6], ["e", 0, 2.8, 8.7, 1.1, 2.9, 2.6], ["e", 0, -0.6, 7.3, 6, 1.1, 1.7], ["e", 0, 8.8, 6.6, 2.4, 1.6, 1.8],
+    ["e", 0, 13, -1, 4, 8, 4], ["e", 0, 27, -1.4, 17, 11.5, 8], ["e", 10, 18.4, 3.6, 1.7, 1.7, 1.2], ["e", 8, 1.6, -0.6, 1.3, 2.6, 1.8], ["e", -8, 1.6, -0.6, 1.3, 2.6, 1.8], ["e", 6.6, 3.4, -3, 2.6, 5, 4], ["e", -6.6, 3.4, -3, 2.6, 5, 4]];
+  const HELM = [["e", 0, -4.4, -0.4, 9.7, 9, 10.2]], BRIM = ["e", 0, -3.6, 0.6, 12, 1.2, 12.4];
+  const WINGS = [0, 1, 2, 3].flatMap((k) => [1, -1].map((s) => ["c", s * 9.6, -5.4 - k * 0.7, -0.5, s * (16.4 - k * 0.9), -8.2 - k * 3.3, -3.4 - k * 0.8, 1.35 - k * 0.12]));
+  const VW = 48, VH = 54, sides = new Map();
+  const shapeOf = (q, x, y, z) => {
+    if (q[0] === "e") { const a = (x - q[1]) / q[4], b = (y - q[2]) / q[5], c = (z - q[3]) / q[6], k0 = Math.hypot(a, b, c), k1 = Math.hypot(a / q[4], b / q[5], c / q[6]); return k0 < 1e-6 ? -1 : (k0 * (k0 - 1)) / k1; }
+    const dx = q[4] - q[1], dy = q[5] - q[2], dz = q[6] - q[3], h = Math.max(0, Math.min(1, ((x - q[1]) * dx + (y - q[2]) * dy + (z - q[3]) * dz) / (dx * dx + dy * dy + dz * dz)));
+    return Math.hypot(x - q[1] - dx * h, y - q[2] - dy * h, z - q[3] - dz * h) - q[7];
+  };
+  function far(x, y, z) {  // how far a point is from the bust
+    let d = 1e9;
+    for (const q of BUST) d = Math.min(d, shapeOf(q, x, y, z));
+    for (const q of HELM) d = Math.min(d, Math.max(shapeOf(q, x, y, z), y + 3.4));
+    d = Math.min(d, shapeOf(BRIM, x, y, z));
+    for (const q of WINGS) d = Math.min(d, shapeOf(q, x, y, z));
+    return d;
+  }
+  function side(n) {  // the bust turned n steps of 4 degrees, to the left (under 0) or to the right
+    if (sides.has(n)) return sides.get(n);
+    const a = n * 4 * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), [c, g] = mk(VW, VH), [c2, g2] = mk(VW, VH);
+    const at = (u, v, w) => far(u * ca - w * sa, v, u * sa + w * ca);
+    for (let j = 0; j < VH; j++) for (let i = 0; i < VW; i++) {
+      const u = i - VW / 2 + 0.5, v = j - 22;
+      let w = 20, d = 1;
+      for (let k = 0; k < 44 && w > -20 && d > 0.12; k++) { d = at(u, v, w); w -= Math.max(d * 0.9, 0.1); }
+      if (d > 0.3) continue;
+      const e = 0.35, nx = at(u + e, v, w) - at(u - e, v, w), ny = at(u, v + e, w) - at(u, v - e, w), nz = at(u, v, w + e) - at(u, v, w - e), l = Math.hypot(nx, ny, nz) || 1;
+      const face = nz / l, light = Math.max(0, (nx * 0.5 - ny * 0.45 + nz * 0.74) / l), rim = Math.pow(1 - Math.max(0, face), 1.8);
+      let tone = 0.2 + 0.6 * light + 0.42 * rim;
+      const mx = u * ca - w * sa, mz = u * sa + w * ca;
+      if (v > 15.5 && Math.hypot(mx - 10, v - 18.4) > 2.4 && Math.sin(Math.atan2(v - 18.4, mx - 10) * 13 + Math.hypot(mx - 10, v - 18.4) / 9) > 0.62) tone -= 0.2;  // the folds of the cloak, from its brooch
+      if (Math.abs(v + 4.6) < 0.6 && Math.abs(mx) < 12.5) tone += 0.25;  // the edge of the helmet's brim
+      tone = Math.round(Math.max(0.12, Math.min(1, tone)) * 6) / 6 * (1 - Math.max(0, v - 17) / 17);
+      g.globalAlpha = Math.min(1, tone * 1.05); g.fillStyle = "#ffffff"; g.fillRect(i, j, 1, 1);
+      if (tone > 0.78) { g2.globalAlpha = (tone - 0.7) * 1.9; g2.fillStyle = "#ffffff"; g2.fillRect(i, j, 1, 1); }
+    }
+    const spot = (x, y, z) => [Math.round(x * ca + z * sa + VW / 2 - 0.5), Math.round(y + 22), -x * sa + z * ca];
+    const s = { c, hi: c2, eyes: [spot(-3.2, 1.2, 7.6), spot(3.2, 1.2, 7.6)], mouth: spot(0, 7.2, 7.6), col: "", lit: null };
+    sides.set(n, s);
+    return s;
+  }
+  function inColour(s, col) {  // that side in a colour, kept until the colour changes
+    if (s.col === col) return s.lit;
+    const [c, g] = mk(VW, VH);
+    g.drawImage(s.c, 0, 0); g.globalCompositeOperation = "source-atop"; g.fillStyle = col; g.fillRect(0, 0, VW, VH); g.drawImage(s.hi, 0, 0);
+    s.col = col; s.lit = c;
+    return c;
+  }
+  (function ahead(n) {  // the other sides are worked out one at a time, between two pictures
+    if (n > 9 || reduced) return;
+    setTimeout(() => { side(n); setTimeout(() => { side(-n); ahead(n + 1); }, 60); }, 60);
+  })(0);
+  const [holoC, holoG] = mk(VW, VH);
   const HS = { busy: false, talkAt: 0, asks: 0, listening: false, errAt: 0, mode: "" };
   function holoCol() {
     if (HS.asks) return C.amber;
@@ -1109,73 +1215,154 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
   }
   function drawHolo(g, t, boot) {
     if (boot <= 0) return;
-    const [x, y] = holoAt, col = holoCol(), talking = Date.now() - HS.talkAt < 700;
-    holoG.clearRect(0, 0, 40, 44);
-    for (let r = 0; r < HOLO.length; r++) for (let c = 0; c < HOLO[r].length; c++) {
-      const ch = HOLO[r][c];
-      if (ch === ".") continue;
-      let k = ch === ":" ? 0.55 : 1, cc = col;
-      if (ch === "o") { cc = "#ffffff"; }
-      if (ch === "m") { cc = talking && Math.floor(t / 110) % 2 ? "#ffffff" : col; k = talking ? 1 : 0.7; }
-      holoG.globalAlpha = k * (1 - r / 60);
-      holoG.fillStyle = cc;
-      holoG.fillRect(1 + c * 2, 1 + r * 2, 2, 2);
+    const [x, y] = holoAt, col = holoCol(), talking = Date.now() - HS.talkAt < 700, m = reduced ? 0 : t;
+    // where Hermes looks: at your pointer while it moves over the lab, else slowly about
+    const want = gaze && t - gaze.t < 5000 ? Math.max(-1, Math.min(1, (gaze.x - x) / 70)) : reduced ? 0 : 0.7 * Math.sin(t / 2700) * (Math.sin(t / 7100) > -0.2 ? 1 : 0);
+    turn += (want - turn) * (reduced ? 1 : 0.07);
+    const v = side(Math.round(turn * 9)), lit = inColour(v, col), wing = reduced ? 0 : talking ? Math.sin(m / 95) * 1.6 : Math.sin(m / 640) * 0.9, blink = !reduced && t % 4300 < 130, half = VW / 2;
+    holoG.clearRect(0, 0, VW, VH);
+    holoG.drawImage(lit, 0, 19, VW, VH - 19, 0, 19, VW, VH - 19);
+    holoG.drawImage(lit, half - 10, 0, 20, 19, half - 10, 0, 20, 19);
+    for (let i = 0; i < half - 10; i++) {  // the wings on the hat beat: the further out, the more they move
+      const dy = Math.round((wing * (half - 10 - i)) / 6);
+      holoG.drawImage(lit, i, 0, 1, 19, i, dy, 1, 19); holoG.drawImage(lit, VW - 1 - i, 0, 1, 19, VW - 1 - i, dy, 1, 19);
     }
+    for (const e of v.eyes) if (e[2] > 1.5) { holoG.fillStyle = "#ffffff"; holoG.fillRect(e[0] - (e === v.eyes[0] ? 1 : 0), e[1] + (blink ? 1 : 0), 2, blink ? 1 : 2); }
+    const open = talking && Math.floor(t / 110) % 2;
+    holoG.globalAlpha = 0.85; holoG.fillStyle = open ? "#ffffff" : shade(col, -0.72); holoG.fillRect(v.mouth[0] - 1, v.mouth[1], 4, open ? 2 : 1);
     holoG.globalAlpha = 1;
     // scanlines, and a bright band running up
     holoG.globalCompositeOperation = "destination-out";
-    for (let yy = 0; yy < 44; yy += 2) { holoG.globalAlpha = 0.5; holoG.fillRect(0, yy, 40, 1); }
+    for (let yy = 0; yy < VH; yy += 2) { holoG.globalAlpha = 0.3; holoG.fillRect(0, yy, VW, 1); }
     holoG.globalAlpha = 1; holoG.globalCompositeOperation = "source-over";
-    const band = reduced ? -10 : 43 - Math.floor((t / 40) % 60);
-    holoG.globalCompositeOperation = "source-atop"; holoG.globalAlpha = 0.5; holoG.fillStyle = "#ffffff"; holoG.fillRect(0, band, 40, 2);
+    const band = reduced ? -10 : VH - 1 - Math.floor((t / 40) % 90);
+    holoG.globalCompositeOperation = "source-atop"; holoG.globalAlpha = 0.5; holoG.fillStyle = "#ffffff"; holoG.fillRect(0, band, VW, 2);
+    holoG.globalAlpha = 0.22; holoG.fillRect(0, band + 2, VW, 3);
     holoG.globalAlpha = 1; holoG.globalCompositeOperation = "source-over";
-    const bob = reduced ? 0 : Math.round(Math.sin(t / 650) * 1.5), top = y - 56 + bob;
-    const flick = reduced ? 1 : (hash(Math.floor(t / 90)) % 23 === 0 ? 0.45 : 0.88 + 0.12 * Math.sin(t / 37));
-    // the light cone from the pad
+    const bob = reduced ? 0 : Math.round(Math.sin(t / 650) * 1.5), top = y - 63 + bob;
+    const flick = reduced ? 1 : (hash(Math.floor(t / 90)) % 31 === 0 ? 0.55 : 0.92 + 0.08 * Math.sin(t / 37));
+    // the light from the pad: a cone, rings that rise in it, and specks of dust
     g.save(); g.globalCompositeOperation = "lighter";
-    g.globalAlpha = 0.12 * boot; poly(g, [[x - 19, y - 4], [x + 19, y - 4], [x + 13, top + 14], [x - 13, top + 14]], col);
-    g.globalAlpha = 0.1 * boot; poly(g, [[x - 12, y - 4], [x + 12, y - 4], [x + 8, top + 20], [x - 8, top + 20]], col);
+    g.globalAlpha = 0.12 * boot; poly(g, [[x - 19, y - 4], [x + 19, y - 4], [x + 16, top + 40], [x - 16, top + 40]], col);
+    g.globalAlpha = 0.1 * boot; poly(g, [[x - 12, y - 4], [x + 12, y - 4], [x + 9, top + 30], [x - 9, top + 30]], col);
+    if (!reduced) {
+      for (let k = 0; k < 3; k++) { const f = ((t / (HS.busy ? 1100 : 3000)) + k / 3) % 1; g.globalAlpha = 0.55 * boot * Math.sin(f * Math.PI); ellipseLine(g, x, y - 5 - f * 13, 19 - f * 2, (19 - f * 2) * 0.45, col); }
+      g.globalAlpha = boot; FC.dust(g, t, 12, x - 22, top + 6, 44, 52, shade(col, 0.4), "holo");
+      // the light it throws on the floor round the pad
+      g.globalAlpha = 0.07 * boot * flick; ellipse(g, x, y, 44, 21, col); ellipse(g, x, y, 34, 16, col);
+    }
     g.restore();
-    // the figure, booting from the pad up
-    const shown = Math.round(44 * clamp01(boot));
+    // the figure, booting from the pad up; now and then a few of its lines slip sideways
+    const shown = Math.round(VH * clamp01(boot)), slip = !reduced && hash(Math.floor(t / 120)) % 23 === 0, coming = !reduced && boot < 1;
     g.save(); g.globalAlpha = flick * (0.35 + 0.65 * boot);
-    const glitch = !reduced && hash(Math.floor(t / 140)) % 17 === 0 ? 2 : 0;
-    g.drawImage(holoC, 0, 44 - shown, 40, shown, x - 20 + glitch, top + 44 - shown, 40, shown);
+    for (let yy = VH - shown; yy < VH; yy += 3) { const h = Math.min(3, VH - yy), o = (slip || coming) && hash(yy + ":" + Math.floor(t / 60)) % 3 === 0 ? (hash(yy) % 2 ? 3 : -3) : 0; g.drawImage(holoC, 0, yy, VW, h, x - half + o, top + yy, VW, h); }
     g.restore();
-    // thinking: two sparks circling; listening: rings from the pad; a question: a "!" above
-    if (HS.busy && !talking) for (let k = 0; k < 2; k++) { const a = t / 260 + k * Math.PI; px(g, Math.round(x + Math.cos(a) * 16), Math.round(top + 16 + Math.sin(a) * 5), 2, 2, col); }
-    if (HS.listening) for (let k = 0; k < 3; k++) { const f = ((t / 900) + k / 3) % 1; g.globalAlpha = 1 - f; ellipseLine(g, x, y - 4, 18 + f * 18, 9 + f * 9, col); g.globalAlpha = 1; }
-    if (HS.asks && Math.floor(t / 400) % 2) { px(g, x - 1, top - 10, 3, 6, C.amber); px(g, x - 1, top - 3, 3, 2, C.amber); }
-    if (talking) for (let k = 0; k < 5; k++) { const hh = 1 + (hash(Math.floor(t / 90) + k) % 5); px(g, x - 9 + k * 4, y - 8 - hh, 2, hh, col); }
+    // thinking: sparks circling the head, behind it and before it; listening: rings from the pad; a question: a "!" above
+    if (HS.busy && !talking) for (let k = 0; k < 3; k++) { const a = m / 300 + (k * Math.PI * 2) / 3; for (let q = 0; q < 4; q++) { g.globalAlpha = 1 - q * 0.25; px(g, x + Math.cos(a - q * 0.16) * 21, top + 23 + Math.sin(a - q * 0.16) * 7, q ? 1 : 2, q ? 1 : 2, q ? col : "#ffffff"); } g.globalAlpha = 1; }
+    if (HS.listening) for (let k = 0; k < 3; k++) { const f = ((m / 900) + k / 3) % 1; g.globalAlpha = 1 - f; ellipseLine(g, x, y - 4, 18 + f * 18, 9 + f * 9, col); g.globalAlpha = 1; }
+    if (HS.asks) { const up = reduced ? 0 : Math.round(Math.abs(Math.sin(t / 260)) * 3); px(g, x - 1, top - 5 - up, 3, 6, C.amber); px(g, x - 1, top + 2 - up, 3, 2, C.amber); }
+    if (talking) for (let k = 0; k < 9; k++) { const hh = 1 + (hash(Math.floor(t / 80) + ":" + k) % (6 - Math.abs(k - 4))); px(g, x - 13 + k * 3, y - 7 - hh, 2, hh, col); }
   }
   function ellipseLine(g, cx, cy, rx, ry, col) { for (let i = 0; i < 48; i++) { const a = (i / 48) * Math.PI * 2; px(g, Math.round(cx + Math.cos(a) * rx), Math.round(cy + Math.sin(a) * ry), 1, 1, col); } }
-  function drawDrone(g, t, d) {
-    const base = P(d.gx, d.gy, 3), hov = d.on ? 9 + (reduced ? 0 : Math.round(Math.sin(t / 380 + d.seed) * 2)) : 0;
-    const x = base[0], y = base[1] - hov;
-    if (d.on) { g.globalAlpha = 0.35; ellipse(g, base[0], base[1], 4, 2, "#0d1214"); g.globalAlpha = 1; }
+  // A drone on its rounds: it hovers over its pad, flies off to something in the lab, looks it over under
+  // its light and comes home. Where it is follows from the clock alone. While Hermes works, they circle
+  // the hologram instead.
+  function trips() { return [[2.0, 3.3, 66], [1.6, 8.0, 62], [12.4, 1.6, 58], [14.2, 11.2, 34], [11.3, 3.6, 50], [16.9, 10.6, 32]].concat(pods.map((p) => [p.gx, p.gy + 0.15, 50])); }
+  function droneAt(t, d) {
+    const home = { gx: d.gx, gy: d.gy, z: d.on ? 12 : 3, vx: 0, on: null };
+    if (!d.on || reduced) return home;
+    const len = 19000 + (d.seed % 9000), tt = t + (d.seed % 60011), n = Math.floor(tt / len), k = tt - n * len, away = 9000 + (d.seed % 3000), leg = 2700;
+    home.z += Math.sin(t / 380 + d.seed) * 2;
+    if (k > away) return home;
+    const all = trips(), a = t / 900 + d.seed, goal = HS.busy ? [9 + Math.cos(a) * 2.6, 7.2 + Math.sin(a) * 2.6, 44] : all[hash(d.seed + ":" + n) % all.length];
+    const q = smooth(k < leg ? k / leg : k > away - leg ? (away - k) / leg : 1), arc = Math.sin(q * Math.PI) * 16, fast = q > 0.02 && q < 0.98 ? (k < leg ? 1 : -1) : 0;
+    return { gx: d.gx + (goal[0] - d.gx) * q, gy: d.gy + (goal[1] - d.gy) * q, z: home.z + (goal[2] - 12) * q + arc, vx: fast * Math.sign(goal[0] - goal[1] - (d.gx - d.gy)), on: q > 0.99 && !HS.busy ? goal : null };
+  }
+  function drawDrone(g, t, d, w) {
+    const f = P(w.gx, w.gy, 0), b = P(w.gx, w.gy, w.z), x = b[0], y = b[1], lean = w.vx;
+    if (d.on) { g.globalAlpha = Math.max(0.12, 0.36 - w.z / 220); ellipse(g, f[0], f[1], 4, 2, "#0d1214"); g.globalAlpha = 1; }
+    const L = lean < 0 ? 1 : 0, R = lean > 0 ? 1 : 0;  // it leans the way it flies
     px(g, x - 4, y - 4, 9, 4, d.on ? "#c9d4d8" : "#56636a"); px(g, x - 3, y - 5, 7, 1, d.on ? "#e6edf0" : "#6b777d");
-    px(g, x - 1, y - 3, 3, 2, d.on ? (d.some ? C.amber : "#1d2428") : "#2b3338");
-    if (d.on) px(g, x, y - 3, 1, 1, Math.floor(t / 300 + d.seed) % 4 ? C.holo : "#ffffff");
-    const spin = d.on && !reduced ? Math.floor(t / 60) % 2 : 0;
-    px(g, x - 6, y - 6, spin ? 4 : 2, 1, d.on ? "#e6edf0" : "#4f5a60"); px(g, x + 3, y - 6, spin ? 4 : 2, 1, d.on ? "#e6edf0" : "#4f5a60");
-    px(g, x - 5, y - 5, 1, 1, "#3a454b"); px(g, x + 4, y - 5, 1, 1, "#3a454b");
+    px(g, x - 3, y, 1, 1, "#3a454b"); px(g, x + 3, y, 1, 1, "#3a454b");
+    px(g, x - 1 + lean, y - 3, 3, 2, d.on ? (d.some ? C.amber : "#1d2428") : "#2b3338");
+    if (d.on) px(g, x + lean, y - 3, 1, 1, Math.floor(t / 300 + d.seed) % 4 ? C.holo : "#ffffff");
+    px(g, x - 5, y - 5 + L, 1, 1, "#3a454b"); px(g, x + 5, y - 5 + R, 1, 1, "#3a454b");
+    const s = d.on && !reduced ? Math.floor(t / 45) % 3 : 0, w0 = [3, 5, 1][s], rc = d.on ? "#e6edf0" : "#4f5a60";
+    px(g, x - 5 - (w0 >> 1), y - 6 + L, w0, 1, rc); px(g, x + 5 - (w0 >> 1), y - 6 + R, w0, 1, rc);
+    if (d.on) px(g, x, y - 6, 1, 1, Math.floor(t / 500 + d.seed) % 2 ? C.red : "#5a2320");
   }
-  function drawAst(g, t) {  // the lab assistant, in a white coat
-    const p = P(ast.gx, ast.gy, 0), x = p[0], y = p[1], moving = !!ast.to, step = moving && !reduced ? Math.floor(t / 160) % 2 : 0, f = ast.flip ? -1 : 1;
-    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0d1214"); g.globalAlpha = 1;
-    px(g, x - 2, y - 4, 2, 4 - step, "#2b2b33"); px(g, x + 1, y - 4, 2, 3 + step, "#2b2b33");
-    px(g, x - 3, y - 12, 7, 9, "#f2f4f5"); px(g, x - 3, y - 12, 1, 9, "#cfd8dc"); px(g, x, y - 11, 1, 6, "#cfd8dc");
-    px(g, x - 2, y - 17, 5, 5, "#e8b98f"); px(g, x - 2, y - 18, 5, 2, "#3b2a20"); px(g, x + (f > 0 ? 2 : -2), y - 15, 1, 1, "#1d1a15");
-    px(g, x + (f > 0 ? 1 : -3), y - 15, 3, 1, "#7fd0ff");
-    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 3, "#e8b98f");
-    px(g, x + (f > 0 ? 4 : -6), y - 11, 2, 3, "#a8845d");
+  function drawBeam(g, t, d, w) {  // the light it looks things over with
+    if (!w.on) return;
+    const b = P(w.gx, w.gy, w.z), r = 9, z = Math.max(12, w.z - 22), f = [b[0], b[1] + z], s = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(t / 340);
+    g.globalAlpha = 0.16; poly(g, [[b[0] - 1, b[1]], [b[0] + 2, b[1]], [f[0] + r, f[1]], [f[0] - r, f[1]]], C.holo);
+    g.globalAlpha = 0.6; const yy = b[1] + 4 + (z - 5) * s, half = ((yy - b[1]) / z) * r; px(g, b[0] - half, yy, Math.max(1, half * 2), 1, C.holo);
+    g.globalAlpha = 0.14; ellipse(g, f[0], f[1], r, r / 2, C.holo); g.globalAlpha = 1;
   }
-  function moveAst(dt) {
-    if (!ast.to) return;
-    const dx = ast.to[0] - ast.gx, dy = ast.to[1] - ast.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
-    if (d <= v || reduced) { ast.gx = ast.to[0]; ast.gy = ast.to[1]; ast.to = null; return; }
-    ast.gx += dx / d * v; ast.gy += dy / d * v;
-    ast.flip = (dx - dy) < 0;
+  // Light that runs along the grid in the floor: from what you changed to every pod, since the next
+  // jobs of those channels get it, and now and then a faint one to the hologram.
+  let pulses = [], pulseAt = 0;
+  function pulse(from, to, t0, col, power2, pod) {
+    const x = Math.round(from[0]), y = Math.round(from[1]), way = [[from[0], from[1]], [x, y], [Math.round(to[0]), y], [Math.round(to[0]), Math.round(to[1])], [to[0], to[1]]];
+    const len = way.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - way[i][0], p[1] - way[i][1]), 0);
+    pulses.push({ way, len, t0, col, k: power2, pod });
+  }
+  function along(way, d) {
+    for (let i = 1; i < way.length; i++) { const l = Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]); if (d <= l || i === way.length - 1) { const f = l ? Math.min(1, d / l) : 1; return [way[i - 1][0] + (way[i][0] - way[i - 1][0]) * f, way[i - 1][1] + (way[i][1] - way[i - 1][1]) * f]; } d -= l; }
+    return way[0];
+  }
+  function drawPulses(g, t) {
+    if (reduced) return;
+    if (wokeAt != null && t > pulseAt) {
+      const list = Object.keys(WORK).filter((k) => spots[k] && k !== "holo"), k = list[hash(Math.floor(t)) % list.length];
+      if (k) pulse(spots[k], [9, 7.2], t, HS.busy ? C.holo : "#3fb8c4", HS.busy ? 0.9 : 0.5);
+      pulseAt = t + (HS.busy ? 420 : 2300);
+    }
+    g.save(); g.globalCompositeOperation = "lighter";
+    pulses = pulses.filter((p) => {
+      const d = ((t - p.t0) / 1000) * 9;
+      if (d < 0) return true;
+      for (let q = 0; q < 14; q++) { const e = d - q * 0.12; if (e < 0 || e > p.len) continue; const a = along(p.way, e), s = P(a[0], a[1], 0); g.globalAlpha = p.k * (1 - q / 14); px(g, s[0], s[1], 1, 1, p.col); if (!q) { g.globalAlpha = p.k * 0.5; px(g, s[0] - 1, s[1], 3, 1, p.col); } }
+      if (d >= p.len && p.pod && p.pod.flash < p.t0) p.pod.flash = t;
+      return d < p.len + 1.7;
+    });
+    g.restore();
+  }
+  // What hangs on the walls and moves: the lines on the orders board, the tools catching the light, the
+  // clock's hands, the fan, steam from the pipe, and the door when you point at it.
+  function drawWalls(g, t) {
+    const last = orders.length - 1, hand = at("board") && !reduced ? smooth((t % 7000) / 3600) : 1;  // the assistant writes the last line again
+    orders.forEach((o, i) => {
+      const k = Math.min(awake(t, 500 + i * 380, 460), i === last ? hand : 1);
+      if (k <= 0) return;
+      const e = [o.a[0] + (o.b[0] - o.a[0]) * k, o.a[1] + (o.b[1] - o.a[1]) * k];
+      seg(g, o.a, e, o.col);
+      if (!o.on && k === 1) seg(g, [o.a[0] - 1, o.a[1] - 1], [e[0] - 1, e[1] - 1], "#c0392b");
+    });
+    if (icons.length && !reduced) {  // a glint runs over one tool, then over another
+      const n = Math.floor(t / 1500), i = icons[hash("glint" + n) % icons.length], k = ((t % 1500) / 420) * 14;
+      for (let r = 0; r < i.rows.length; r++) for (let c = 0; c < i.rows[r].length; c++) if (i.rows[r][c] === "#" && Math.abs(c + r - k) < 1.6) px(g, i.x + c, i.y + r, 1, 1, "#ffffff");
+    }
+    hands(g, t);
+    for (const f of fans) {
+      const a = reduced ? 0.4 : t / (HS.busy ? f.speed / 2.4 : f.speed);
+      for (let k = 0; k < 4; k++) for (const o of [0, 0.35]) line(g, f.x, f.y, f.x + Math.cos(a + (k * Math.PI) / 2 + o) * f.r, f.y + Math.sin(a + (k * Math.PI) / 2 + o) * f.r, o ? shade(f.col, -0.25) : f.col);
+      px(g, f.x - f.r, f.y, f.r * 2 + 1, 1, f.grille); px(g, f.x, f.y - f.r, 1, f.r * 2 + 1, f.grille); px(g, f.x - 1, f.y - 1, 3, 3, "#8d9ba2");
+    }
+    if (!reduced) {  // steam: a sigh from the valve every few seconds
+      const v = P(11.8, 0.15, 58), k = (t % 8200) / 1700;
+      if (k < 1) for (let i = 0; i < 12; i++) { const f = k * 1.5 - i * 0.05; if (f < 0 || f > 1) continue; g.globalAlpha = 0.5 * (1 - f); const r = 1 + Math.round(f * 2); px(g, v[0] + 2 + f * (9 + (i % 4) * 2), v[1] - f * (10 + (i % 5) * 2) + (i % 3) - 1, r, r, "#dbe6ea"); }
+      g.globalAlpha = 1;
+    }
+    if (doorK > 0.01 && doorAt) drawDoor(g, doorK);
+  }
+  // Paper from Hermes: a new proposal flies from the hologram to the tray on the desk.
+  let sheets = [];
+  function drawSheets(g, t) {
+    sheets = sheets.filter((s) => t - s < 1500);
+    for (const s of sheets) {
+      const k = smooth((t - s) / 1500), a = P(9, 7.2, 40), b = P(tray[0], tray[1], tray[2]), x = a[0] + (b[0] - a[0]) * k, y = a[1] + (b[1] - a[1]) * k - Math.sin(k * Math.PI) * 26, w = 3 + Math.round(2 * Math.abs(Math.cos(t / 90)));
+      px(g, x - (w >> 1), y - 2, w, 4, "#ffffff"); px(g, x - (w >> 1) + 1, y - 1, w - 2, 1, "#9aa3a6"); px(g, x - (w >> 1) + 1, y + 1, w - 2, 1, "#9aa3a6");
+    }
   }
   // Light: dark until the lab powers up, then the lamps; the glows add onto it.
   const power = { t0: 0, on: true };
@@ -1190,10 +1377,35 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
   const bootAt = () => (power.on ? (power.holoT == null ? (power.holoT = performance.now()) : power.holoT) : null);
   function glows(g, t, L) {
     g.save(); g.globalCompositeOperation = "lighter";
-    for (let x = 3; x < RW; x += 5) { const q = P(x, 0.02, 70); g.globalAlpha = 0.5 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.06 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#bff8ff"); }
-    for (let y = 3; y < RD; y += 5) { const q = P(0.02, y, 70); g.globalAlpha = 0.5 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.06 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#bff8ff"); }
-    g.globalAlpha = 0.85; for (const s of screenLines) text(g, s.s, s.x, s.y, s.first ? "#8af7ea" : "#2fd39a", 1);
-    for (const l of leds) { const on = l.on && (reduced || (Math.floor(t / (180 + l.seed % 220)) + l.seed) % 5 !== 0); g.globalAlpha = 1; px(g, l.x, l.y, 2, 1, !l.on ? "#3a1414" : on ? (l.some ? C.amber : C.green) : "#1d4030"); }
+    const lamps = [];
+    for (let x = 3; x < RW; x += 5) lamps.push(P(x, 0.02, 70));
+    for (let y = 3; y < RD; y += 5) lamps.push(P(0.02, y, 70));
+    lamps.forEach((q, i) => {  // one of them stutters now and then
+      const bad = !reduced && hash("lamp" + Math.floor(t / 7000) + i) % 7 === 0 && t % 7000 < 620, k = L * (bad ? [0.3, 1, 0.15, 0.8, 0.4, 1][Math.floor((t % 7000) / 104)] : 1);
+      g.globalAlpha = 0.5 * k; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.06 * k; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#bff8ff");
+    });
+    g.globalAlpha = 0.7 * L; FC.dust(g, t, 18, 30, 60, 230, 120, "#cfeff2", "lab");
+    // the screen over the rig types its lines as the lab wakes, then waits with a cursor and a trace
+    let typed = 0;
+    g.globalAlpha = 0.85;
+    for (const s of screenLines) {
+      const n = reduced ? 99 : wokeAt == null ? 0 : Math.max(0, Math.floor((t - wokeAt - 700) / 55) - typed), str = s.s.slice(0, n);
+      typed += s.s.length + 4;
+      text(g, str, s.x, s.y, s.first ? "#8af7ea" : "#2fd39a", 1);
+      const end = n < s.s.length || (s === screenLines[screenLines.length - 1]);
+      if (n > 0 && end && !reduced && Math.floor(t / 420) % 2) px(g, s.x + str.length * 4, s.y + Math.round(str.length * 2) + 1, 2, 4, "#2fd39a");
+    }
+    if (screenLines.length < 3) { const q = P(13.9, 0.04, 34); for (let i = 0; i < 26; i++) { const v = Math.sin(i / 2.6 + (reduced ? 0 : t / 260)) * Math.sin(i / 7 + t / 1900) * 3; px(g, q[0] + i, q[1] + i / 2 - v, 1, 1, "#2fd39a"); } }
+    for (const l of leds) {
+      const on = l.on && (reduced || (l.busy ? hash(l.seed + ":" + Math.floor(t / 140)) % 3 === 0 : (Math.floor(t / (180 + l.seed % 220)) + l.seed) % 5 !== 0));
+      g.globalAlpha = 1; px(g, l.x, l.y, l.busy ? 1 : 2, 1, !l.on ? "#3a1414" : on ? (l.some ? C.amber : l.busy ? "#58e0ff" : C.green) : "#1d4030");
+    }
+    for (const q of ticks) { g.globalAlpha = reduced ? 0.6 : 0.35 + 0.35 * Math.sin(t / 420); px(g, q.x - 1, q.y - 1, 4, 4, C.green); }
+    for (const p of pods) {  // the lamp on each pod, and the flash as a change of yours gets there
+      const f = (t - p.flash) / 900;
+      g.globalAlpha = reduced ? 0.5 : 0.35 + 0.3 * Math.sin(t / 700 + p.gx * 2); px(g, p.x - 2, p.y - 37, 5, 5, p.col);
+      if (f < 1) { g.globalAlpha = 0.55 * (1 - f); px(g, p.x - 6, p.y - 30, 13, 26, C.green); g.globalAlpha = 1; FC.ring(g, p.x, p.y, f, C.green, 16); }
+    }
     for (const j of jars) { if (reduced) break; const k = ((t / 1400) + (j.seed % 100) / 100) % 1; g.globalAlpha = 0.9 * (1 - k); px(g, j.p[0] + (j.seed % 3) - 1, Math.round(j.p[1] - k * j.h), 1, 1, j.col); }
     for (const c of board.cables) {  // work on its way: always into this PC first, then out to the VPS that takes it
       g.globalAlpha = 0.95; seg(g, c.a, c.b, c.col);
@@ -1202,14 +1414,20 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
       g.globalAlpha = 1; px(g, c.a[0] + (c.b[0] - c.a[0]) * k - 1, c.a[1] + (c.b[1] - c.a[1]) * k - 1, 2, 2, "#ffffff");
     }
     if (board.cables.length && board.hub) { g.globalAlpha = reduced || Math.floor(t / 500) % 2 ? 0.9 : 0.35; px(g, board.hub[0] - 4, board.hub[1] + 3, 9, 1, C.green); }
-    if (alarmAt && alarmAt.waiting) { const on = reduced || Math.floor(t / 350) % 2; g.globalAlpha = on ? 0.9 : 0.25; disc(g, alarmAt.p[0], alarmAt.p[1] - 2, 2, C.red); g.globalAlpha = on ? 0.18 : 0.05; disc(g, alarmAt.p[0], alarmAt.p[1] - 2, 9, C.red); }
+    if (alarmAt && alarmAt.waiting) {  // a proposal waits: the lamp turns, its two beams sweeping the lab
+      const x = alarmAt.p[0], y = alarmAt.p[1] - 2, a = reduced ? 0.5 : t / 420;
+      g.globalAlpha = 0.9; disc(g, x, y, 2, C.red); g.globalAlpha = 0.16; disc(g, x, y, 9, C.red);
+      if (!reduced) for (const o of [0, Math.PI]) { const c = Math.cos(a + o), n = Math.sin(a + o) * 0.5, wx = -n * 14, wy = c * 7; g.globalAlpha = 0.13; poly(g, [[x, y], [x + c * 58 + wx, y + n * 58 + wy], [x + c * 58 - wx, y + n * 58 - wy]], C.red); g.globalAlpha = 0.16; poly(g, [[x, y], [x + c * 30 + wx / 3, y + n * 30 + wy / 3], [x + c * 30 - wx / 3, y + n * 30 - wy / 3]], "#ff8c7a"); }
+    }
     else if (alarmAt) { g.globalAlpha = 0.6; px(g, alarmAt.p[0] - 1, alarmAt.p[1] - 3, 3, 2, "#2fd39a"); }
     g.restore();
   }
   function hands(g, t) {
     const d = new Date(), c = clockAt, a = ((d.getHours() + d.getMinutes() / 60) / 24) * Math.PI * 2 - Math.PI / 2, m = (d.getMinutes() / 60) * Math.PI * 2 - Math.PI / 2;
+    const s = ((d.getSeconds() - (d.getMilliseconds() < 70 ? 0.35 : 0)) / 60) * Math.PI * 2 - Math.PI / 2;  // it ticks, and shivers as it does
     line(g, c[0], c[1], c[0] + Math.cos(a) * 5, c[1] + Math.sin(a) * 5, "#1d2428");
-    line(g, c[0], c[1], c[0] + Math.cos(m) * 7, c[1] + Math.sin(m) * 7, "#c0392b");
+    line(g, c[0], c[1], c[0] + Math.cos(m) * 7, c[1] + Math.sin(m) * 7, "#4a555b");
+    if (!reduced) line(g, c[0], c[1], c[0] + Math.cos(s) * 8, c[1] + Math.sin(s) * 8, "#e0533d");
     px(g, c[0], c[1], 1, 1, "#1d2428");
   }
   function arrow(g, x, y, t) {  // over the station you opened
@@ -1220,28 +1438,40 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     for (let i = 0; i < 3; i++) px(g, x - 3 + i, y - 6 + i, 7 - 2 * i, 1, "#f2c230");
   }
   let sparks = [];
-  function zap(key) {  // a change was made: sparks fly from its station
-    const r = hits.find((h) => h.key === key || h.key.startsWith(key + ":"));
+  function zap(key) {  // a change was made: sparks fly from its station, and its light runs along the floor to the pods
+    const r = hits.find((h) => h.key === key || h.key.startsWith(key + ":")), now = performance.now();
     if (!r || reduced) return;
+    if (key === "desk") stampAt = now;
+    if (key !== "clock" && spots[key]) pods.forEach((p, i) => pulse(key === "pods" ? [9, 7.2] : spots[key], [p.gx, p.gy], now + 150 + i * 130 + (key === "desk" ? 350 : 0), C.green, 1, p));
+    if (!ast.to) cheerTill = now + 1300;
     for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: i % 3 ? "#7dffb0" : "#ffffff" });
   }
-  let last = 0, hover = null, picked = null;
+  let last = 0, hover = null, picked = null, cheerTill = 0;
+  const pointer = FC.pointer("#8af7ea");
   function frame(t) {
     const dt = last ? Math.min(100, t - last) : 16;
     last = t;
-    moveAst(dt);
     const L = lightAt(t);
+    if (power.on && wokeAt == null) wokeAt = t;
+    if (wokeAt != null) { ast.move(dt); bot.move(dt); }
+    const near = ast.to && Math.hypot(ast.gx - spots.door[0], ast.gy - spots.door[1]) < 1.5, open = hover === "door" || near ? 1 : 0;
+    doorK += Math.max(-dt / 420, Math.min(dt / 420, open - doorK));
     ctx.clearRect(0, 0, W, H);
     if (bgC) ctx.drawImage(bgC, 0, 0);
-    hands(ctx, t);
-    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
-    const b0 = bootAt(), boot = b0 == null ? 0 : clamp01((t - b0) / 800);
+    drawWalls(ctx, t);
+    drawPulses(ctx, t);
+    const things = objs.map((o) => ({ d: o.d, f: () => { for (const p of o.parts) { if (p.c) ctx.drawImage(p.c, 0, 0); else p.live(ctx, t); } } }));
+    const b0 = bootAt(), boot = b0 == null ? 0 : clamp01((t - b0) / 1100), flying = dronePads.map((d) => [d, droneAt(t, d)]);
     things.push({ d: 16.25, f: () => drawHolo(ctx, t, boot) });
-    for (const d of dronePads) things.push({ d: d.gx + d.gy + 0.1, f: () => drawDrone(ctx, t, d) });
-    things.push({ d: ast.gx + ast.gy, f: () => drawAst(ctx, t) });
+    for (const [d, w] of flying) things.push({ d: w.gx + w.gy + 0.1, f: () => drawDrone(ctx, t, d, w) });
+    things.push({ d: ast.gx + ast.gy, f: () => ast.draw(ctx, P, t, null, t < cheerTill && !ast.to ? { act: "cheer", back: false, prop: null } : null) });
+    things.push({ d: bot.gx + bot.gy, f: () => drawBot(ctx, t) });
     things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
+    if (sheets.length) drawSheets(ctx, t);
     if (L < 1) { ctx.globalAlpha = (1 - L) * 0.9; ctx.fillStyle = "#020506"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     glows(ctx, t, L);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; for (const [d, w] of flying) drawBeam(ctx, t, d, w); ctx.restore();
+    pointer.draw(ctx, t, picked);
     const sel = picked && hits.find((h) => h.key === picked);
     if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
     sparks = sparks.filter((s) => (s.t += dt) < 900);
@@ -1287,8 +1517,10 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     return { name: st.name, role };
   }
   cv.addEventListener("pointermove", (e) => {
-    const h = pickAt(e), t = tagFor(h);
+    const h = pickAt(e), t = tagFor(h), r = cv.getBoundingClientRect();
     hover = h && h.key;
+    pointer.over(t ? h : null);
+    gaze = { x: ((e.clientX - r.left) / r.width) * W, t: performance.now() };
     cv.classList.toggle("point", !!t);
     if (!t) { tagEl.hidden = true; return; }
     tagEl.innerHTML = esc(t.name) + " <span>· " + esc(t.role) + "</span>";
@@ -1296,9 +1528,10 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
     tagEl.style.top = h.y * scale + "px";
     tagEl.hidden = false;
   });
-  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); hover = null; gaze = null; pointer.over(null); });
   cv.addEventListener("click", (e) => {
-    const h = pickAt(e);
+    const h = pickAt(e), r = cv.getBoundingClientRect();
+    pointer.click(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H, !!h);
     if (!h) return;
     if (h.key === "door") return leave();
     const st = STATIONS[h.key];
@@ -2280,7 +2513,7 @@ pre.plan .bad { color: #ff9c8c; } pre.plan .some { color: #ffcf4a; } pre.plan .s
   function draw() {
     if (!snap) return;
     const waiting = (snap.proposals || []).filter((x) => x.status === "waiting").length;
-    if (waitingSeen != null && waiting > waitingSeen) sfx("ask");  // a proposal came in
+    if (waitingSeen != null && waiting > waitingSeen) { sfx("ask"); if (!reduced) sheets.push(performance.now()); }  // a proposal came in
     waitingSeen = waiting;
     const sig = JSON.stringify([snap.parts, snap.switches, snap.harness, snap.channels, snap.kits, snap.proposals && snap.proposals.map((x) => x.status), (snap.history || []).length, snap.relays, snap.nodes,
       snap.hermes && [snap.hermes.skills, snap.hermes.routines, snap.hermes.found], snap.vps_skills, snap.tools && snap.tools.length, snap.spend]);

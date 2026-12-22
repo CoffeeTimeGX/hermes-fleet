@@ -234,12 +234,13 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
+<script src="cast.js"></script>
 <script>
 (function () {
   "use strict";
   const FS = window.FleetStudio || {};
   const LIVE = FS.LIVE === true;
-  const AL = window.FleetAirlock || null;
+  const AL = window.FleetAirlock || null, FC = window.FleetCast;
   const reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -443,6 +444,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       if (!example) example = exampleStage(NAME);
       if (!example) { const e = new Error("there is no " + NAME + " in the example lot"); e.code = 404; throw e; }
       example.generated_at = new Date().toISOString();
+      if (example.live && example.live.reachable && FS.exampleSteps) FS.exampleSteps(example.live);  // its sessions take a new step now and then
       return example;
     }
     const r = await fetch("api/stage?vps=" + encodeURIComponent(NAME), { cache: "no-store", headers: keyed() });
@@ -580,6 +582,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     }
   }
   const textW = (s) => String(s).length * 4 - 1;
+  const latin = (s) => String(s || "").normalize("NFD").toUpperCase().split("").filter((c) => F3[c]).join("").replace(/\s+/g, " ").trim();  // what these letters can write of a title
   // Big letters painted on the right wall: each pixel of a letter is s x s, slanted with the wall.
   function wallBig(g, str, gx, z, s, col) {
     let cx = 0;
@@ -621,21 +624,25 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     desk: { tab: "now", name: "The editing desk" },
     bin: { tab: "bin", name: "The bin" },
   };
-  let bgC = null, objs = [], hits = [], spots = {}, leds = [], dials = {}, scr = null, onair = null, relayBox = null, monitors = [], lamps = [], tallyAt = null, doorLamp = null, deskD = 0;
+  let bgC = null, objs = [], hits = [], spots = {}, blocks = [], leds = [], dials = {}, scr = null, onair = null, relayBox = null, monitors = [], lamps = [], tallyAt = null, doorLamp = null, doorAt = null, binAt = null, reels = [], slots = [], flags = [];
   function layer() { const [c, g] = mk(W, H); return { c, g }; }
-  function obj(key, d, f) { const L = layer(); f(L.g); objs.push({ key, d, c: L.c }); }
+  // A thing on the floor, from the back to the front: what is drawn once and what moves, in turn.
+  function obj(key, d, ...parts) { objs.push({ key, d, parts: parts.map((f, i) => { if (i % 2) return { live: f }; const L = layer(); f(L.g); return { c: L.c }; }) }); }
   function hit(key, pts, pri) { hits.push(Object.assign(bbox(pts), { key, pri: pri || 5 })); }
 
   function buildRoom() {
     let g;
     [bgC, g] = mk(W, H);
-    objs = []; hits = []; leds = []; monitors = []; lamps = []; dials = {};
-    // the floor: dark boards, and the camera's marks in tape of the stage's colour
+    const was = dials;
+    objs = []; hits = []; blocks = []; leds = []; monitors = []; lamps = []; dials = {}; reels = []; slots = []; flags = [];
+    // the floor: dark boards, the camera's track, and marks in tape of the stage's colour
     poly(g, [P(0, RD, 0), P(RW, RD, 0), P(RW, RD, -7), P(0, RD, -7)], C.slab);
     poly(g, [P(RW, 0, 0), P(RW, RD, 0), P(RW, RD, -7), P(RW, 0, -7)], C.slab2);
     for (let x = 0; x < RW; x++) for (let y = 0; y < RD; y++) flat(g, x, y, x + 1, y + 1, (x + y) % 2 ? C.floorA : C.floorB);
-    flat(g, 9.2, 10.6, 10.6, 10.75, shade(SC, -0.1)); flat(g, 9.83, 10.75, 9.97, 11.5, shade(SC, -0.1));
     flat(g, 5.6, 7.35, 6.6, 7.5, shade(SC, -0.1));
+    for (let x = 8.3; x < 12; x += 0.6) flat(g, x, 9.2, x + 0.2, 10.35, "#3a2e23");  // the track: sleepers, and two rails
+    seg(g, P(8.1, 9.35), P(12.0, 9.35), "#8d9ba2"); seg(g, P(8.1, 10.15), P(12.0, 10.15), "#8d9ba2");
+    CABLE.forEach((q, i) => { if (i) seg(g, P(CABLE[i - 1][0], CABLE[i - 1][1]), P(q[0], q[1]), "#14161a"); });  // a cable, from the camera to the editing desk
     // the walls, with a band in the stage's colour
     poly(g, [P(0, 0, 0), P(0, RD, 0), P(0, RD, WALL), P(0, 0, WALL)], C.wallL);
     poly(g, [P(0, 0, 0), P(RW, 0, 0), P(RW, 0, WALL), P(0, 0, WALL)], C.wallR);
@@ -658,10 +665,15 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     for (let x = 3; x < RW; x += 5) { const q = P(x, 0.02, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); lamps.push(q); }
     for (let y = 3; y < RD; y += 5) { const q = P(0.02, y, 70); px(g, q[0] - 3, q[1], 7, 2, "#c9d4d8"); lamps.push(q); }
     wallIdent(g); wallScreen(g); wallMachine(g); wallVault(g); wallMeters(g); wallDoor(g);
-    floorSet(); floorCamera(); floorLights(); floorDesk(); floorBin();
+    floorSet(); floorCamera(); floorLights(); floorDesk(); floorWriter(); floorBin();
     objs.sort((a, b) => a.d - b.d);
+    for (const k of Object.keys(was)) if (dials[k]) dials[k].v = was[k].v;  // the needles stay where they were
+    const ways = FC.paths(RW, RD, blocks);  // nobody walks through the set or the desks
+    for (const w of Object.values(crew)) w.room = ways;
+    dress();
   }
 
+  const CABLE = [[10.2, 10.35], [10.9, 11.1], [12.3, 11.2], [13.0, 10.4], [13.1, 9.6]];
   function wallIdent(g) {  // the right wall, left: the stage's number, big, in its colour, and the ON AIR sign over it
     const x0 = 0.8, x1 = 4.4, z0 = 10, z1 = 55, y = 0.03;
     poly(g, wallR(x0 - 0.12, x1 + 0.12, z0 - 1, z1 + 1, y), shade(SC, -0.3));
@@ -675,11 +687,11 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const nm = NAME.toUpperCase().slice(0, 7), q = P(x0 + (x1 - x0 - textW(nm) / 8) / 2, y, 17);
     text(g, nm, q[0], q[1], "#d9dee6", 1);
     hit("ident", wallR(x0, x1, z0, z1, y), 6);
-    spots.ident = [2.6, 1.6];
+    spots.ident = [2.6, 1.6, "-y"];
     onair = { x0: 1.0, x1: 4.2, z0: 57, z1: 64 };
     poly(g, wallR(0.9, 4.3, 56, 65, y), "#0d0f12");
     hit("onair", wallR(0.9, 4.3, 56, 65, y), 5);
-    spots.onair = [2.6, 1.6];
+    spots.onair = [2.6, 1.6, "-y"];
   }
   function wallScreen(g) {  // the right wall: a tall screen (the videos are shorts) that shows the newest one
     const x0 = 5.2, x1 = 9.2, z0 = 6, z1 = 62, y = 0.03;
@@ -690,7 +702,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     scr = { gx: x0 + 0.25, y, z: z1 - 2, w, h, c, g: sg };
     box(g, x0 + 0.4, 0, x1 - 0.4, 0.45, z0 - 5, z0 - 3, "#3a3f48", "#2a2e35", "#202329");  // the shelf under it
     hit("screen", wallR(x0, x1, z0, z1, y), 4);
-    spots.screen = [7.4, 2.3];
+    spots.screen = [7.4, 2.3, "-y"];
   }
   function wallMachine(g) {  // the right wall, right: a window on the machine room, its lights blinking with the load
     const x0 = 10.2, x1 = 17.4, z0 = 10, z1 = 50, y = 0.03;
@@ -699,7 +711,8 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     for (let k = 0; k < 3; k++) {
       const a = x0 + 0.45 + k * 2.3, b = a + 1.75;
       poly(g, wallR(a, b, z0 + 2, z1 - 3, y), "#1a2127");
-      for (let r = 0; r < 9; r++) {
+      if (k === 1) for (const dx of [0.5, 1.27]) { const q = P(a + dx, y, z1 - 9); disc(g, q[0], q[1], 3, "#0d1114"); reels.push({ x: q[0], y: q[1] }); }
+      for (let r = k === 1 ? 2 : 0; r < 9; r++) {
         const zz = z1 - 6 - r * 3.7;
         poly(g, wallR(a + 0.1, b - 0.1, zz - 2, zz, y), "#27313a");
         for (const [dx, k2] of [[0.3, 0], [0.62, 1], [1.3, 2]]) { const q = P(a + dx, y, zz - 0.6); leds.push({ x: q[0], y: q[1], seed: hash(NAME + ":" + k + ":" + r + ":" + k2), k: k2 }); }
@@ -715,7 +728,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     poly(g, wallR(14.8, 17.6, 53, 62, y), "#0d0f12");
     hit("machine", wallR(x0, x1, z0, z1, y), 5);
     hit("relay", wallR(14.8, 17.6, 53, 62, y), 4);
-    spots.machine = [13.8, 2.0]; spots.relay = [16.2, 2.0];
+    spots.machine = [12.6, 1.7, "-y"]; spots.relay = [16.2, 1.7, "-y"];
   }
   function wallVault(g) {  // the left wall: the vault, a reel for each video, the newest at the top
     const y0 = 0.9, y1 = 5.7, zs = [40, 24, 8], top = 56;
@@ -725,9 +738,10 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     vs.slice(0, 21).forEach((v, i) => {
       const z = zs[Math.floor(i / 7)], gy = y1 - 0.45 - (i % 7) * 0.66;
       const col = v.state === "failed" ? "#6b6f72" : hueOf(v.channel || ""), c = P(0.5, gy, z + 3);
+      slots.push({ id: v.id, x: c[0], y: c[1], col });
       disc(g, c[0], c[1], 2, v.on_vps === false ? shade(col, -0.5) : col);  // a reel only this computer has is dark
       px(g, c[0], c[1], 1, 1, "#14110e");
-      if (v.on_vps === true && !v.pulled) px(g, c[0] - 1, c[1] - 5, 3, 2, C.red);  // not on this computer yet
+      if (v.on_vps === true && !v.pulled) flags.push([c[0] - 1, c[1] - 5]);  // not on this computer yet
     });
     if (vs.length > 21) { const q = P(0.95, y0 + 0.2, zs[2] + 1); text(g, "+" + (vs.length - 21), q[0] - 2, q[1] - 6, "#e9f4f5"); }
     if (!vs.length) { const q = P(0.5, y1 - 0.6, zs[1] + 2); text(g, "EMPTY", q[0], q[1] - 4, "#8a929c", -1); }
@@ -736,7 +750,8 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const q = P(0.03, y1 - 0.4, top + 7);
     text(g, "VAULT", q[0], q[1] - 2, shade(SC, 0.35), -1);
     hit("vault", [P(0, y0 - 0.2, 0), P(0.95, y1 + 0.2, 0), P(0, y0, top + 9), P(0.95, y1 + 0.2, top)], 6);
-    spots.vault = [1.6, 3.3];
+    spots.vault = [1.6, 3.6, "-x"];
+    blocks.push([0, y0, 0.95, y1]);
   }
   const dialAngle = (f) => Math.PI * (0.75 + 1.5 * clamp01(f));  // from down-left (empty), round over the top, to down-right (full)
   function wallMeters(g) {  // the left wall: a meter for the disk and one for the memory
@@ -751,7 +766,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       text(g, label, d.x - (textW(label) >> 1), d.y + d.r + 3, "#cfd6dd");
     }
     hit("meters", wallL(y0, y1, z0, z1, 0.04), 5);
-    spots.meters = [1.6, 7.9];
+    spots.meters = [1.6, 7.9, "-x"];
   }
   function wallDoor(g) {  // the left wall, near the front: the stage door back to the lot. Not the lab's airlock:
     // a padded door, so no sound gets in while a video is made, in a frame of the stage's colour. Over
@@ -760,7 +775,34 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     poly(g, wallL(fa, fb, 0, z1 + 3, 0.02), shade(SC, -0.3));  // the frame
     poly(g, wallL(fa, fb, z1 + 2, z1 + 3, 0.022), shade(SC, 0.08));  // its top catches the light
     poly(g, wallL(y0 - 0.08, y1 + 0.08, 0, z1 + 1, 0.03), "#120b0c");  // the gap around the door
-    poly(g, wallL(y0, y1, 0, z1, 0.04), "#5c2326");  // the door, in oxblood leather
+    doorAt = { y0, y1, z1 };
+    drawDoor(g, 0);
+    // over the door: one box with the exit sign and the red light
+    const s0 = z1 + 6, s1 = z1 + 14, ex = fb - 0.12, ea = fa + 1.12;
+    poly(g, wallL(fa, fb, s0, s1, 0.03), "#0b0d0f");
+    poly(g, wallL(ea, ex, s0 + 1, s1 - 1, 0.032), "#0d3b22");
+    poly(g, wallL(fa + 0.12, fa + 1.0, s0 + 1, s1 - 1, 0.032), "#1c0a09");
+    const e = P(0.034, ex - (ex - ea - textW("EXIT") / 8) / 2, s1 - 1.5);
+    text(g, "EXIT", e[0], e[1], C.green, -1);
+    doorLamp = P(0.034, fa + 0.56, s0 + 4);
+    disc(g, doorLamp[0], doorLamp[1], 2, "#4d1411");
+    px(g, doorLamp[0] - 1, doorLamp[1] - 1, 1, 1, "#7a2a22");
+    hit("door", [P(0.02, fa, 0), P(0.02, fb, 0), P(0.02, fb, s1 + 2), P(0.02, fa, s1 + 2)], 4);
+    spots.door = [1.4, mid, "-x"];
+  }
+  function drawDoor(g, k) {  // the padded door: shut at 0; at 1 it stands open into the stage, and the day comes in
+    const { y0, y1, z1 } = doorAt;
+    if (k > 0.02) {
+      const a = k * 1.25, w = y1 - y0, x = 0.04 + Math.sin(a) * w, y = y0 + Math.cos(a) * w, at = (f, z) => P(0.04 + (x - 0.04) * f, y0 + (y - y0) * f, z);
+      poly(g, wallL(y0, y1, 0, z1, 0.04), "#f3e4b2");
+      poly(g, wallL(y0, y1, 0, 14, 0.04), "#b9c98a");
+      const quad = (f0, f1, za, zb, col) => poly(g, [at(f0, za), at(f1, za), at(f1, zb), at(f0, zb)], col);
+      quad(0, 1, 0, z1, "#6b2a2d"); quad(0, 1, 0, 5, "#94784a");
+      for (let r = 0; r < 8; r++) for (let q = 0; q < 4; q++) { const b = at(0.16 + q * 0.23 + (r % 2 ? 0.1 : 0), z1 - 4 - r * 5); px(g, b[0], b[1], 1, 1, "#220a0c"); }
+      seg(g, at(0.86, 14), at(0.86, 31), "#e3e7e9"); seg(g, at(1, 0), at(1, z1), "#2c1012");
+      return;
+    }
+    poly(g, wallL(y0, y1, 0, z1, 0.04), "#5c2326");  // in oxblood leather
     // buttoned in diamonds: the leather is pulled in at each button and puffs up between them
     const B = [];
     for (let r = 0, z = z1 - 4; z > 8; z -= 5, r++) for (let y = y1 - (r % 2 ? 0.62 : 0.3); y > y0 + 0.15; y -= 0.64) B.push([y, z]);
@@ -774,52 +816,68 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     seg(g, [h0[0] + 1, h0[1]], [h1[0] + 1, h1[1]], "#240c0e");
     seg(g, h0, h1, "#e3e7e9");
     px(g, h0[0] - 1, h0[1] - 1, 3, 2, "#8d9ba2"); px(g, h1[0] - 1, h1[1], 3, 2, "#8d9ba2");
-    // over the door: one box with the exit sign and the red light
-    const s0 = z1 + 6, s1 = z1 + 14, ex = fb - 0.12, ea = fa + 1.12;
-    poly(g, wallL(fa, fb, s0, s1, 0.03), "#0b0d0f");
-    poly(g, wallL(ea, ex, s0 + 1, s1 - 1, 0.032), "#0d3b22");
-    poly(g, wallL(fa + 0.12, fa + 1.0, s0 + 1, s1 - 1, 0.032), "#1c0a09");
-    const e = P(0.034, ex - (ex - ea - textW("EXIT") / 8) / 2, s1 - 1.5);
-    text(g, "EXIT", e[0], e[1], C.green, -1);
-    doorLamp = P(0.034, fa + 0.56, s0 + 4);
-    disc(g, doorLamp[0], doorLamp[1], 2, "#4d1411");
-    px(g, doorLamp[0] - 1, doorLamp[1] - 1, 1, 1, "#7a2a22");
-    hit("door", [P(0.02, fa, 0), P(0.02, fb, 0), P(0.02, fb, s1 + 2), P(0.02, fa, s1 + 2)], 4);
-    spots.door = [1.4, mid];
   }
-  function floorSet() {  // the set: a riser, a backdrop in the stage's colour, and the presenter's desk
-    const x0 = 3.4, x1 = 8.6, y0 = 3.6, y1 = 7.0;
+  const RISER = { x0: 3.4, x1: 8.6, y0: 3.6, y1: 7.0, z: 3 };
+  const PZ = (gx, gy, z) => P(gx, gy, (z || 0) + (gx > RISER.x0 && gx < RISER.x1 && gy > RISER.y0 && gy < RISER.y1 ? RISER.z : 0));  // a step up, onto the riser
+  function floorSet() {  // the set: a riser, a backdrop in the stage's colour with a line of lights, and the presenter's desk
+    const { x0, x1, y0, y1 } = RISER, a0 = x0 + 0.1, a1 = x1 - 0.1, [tc, tg] = mk(Math.round((a1 - a0 - 0.5) * 8), 7);
     obj("set", 7.0, (g) => {
       box(g, x0, y0, x1, y1, 0, 3, "#4a3b2e", "#3a2e23", "#2e241b");
       for (let x = x0 + 0.55; x < x1; x += 0.6) seg(g, P(x, y0, 3), P(x, y1, 3), "#43352a");
     });
-    obj("set", 7.6, (g) => {
-      box(g, x0 + 0.1, y0, x1 - 0.1, y0 + 0.2, 3, 27, shade(SC, -0.2), shade(SC, -0.42), shade(SC, -0.6));
-      for (let k = 0; k < 4; k++) { const a = x0 + 0.5 + k * 1.25; poly(g, [P(a + 0.5, y0 + 0.21, 26), P(a + 0.8, y0 + 0.21, 26), P(a + 0.3, y0 + 0.21, 4), P(a, y0 + 0.21, 4)], shade(SC, -0.32)); }
-      const q = P(x0 + 1.4, y0 + 0.21, 22);  // its name, in cream with a shadow, to read on any colour
-      text(g, "STAGE " + (NO || "?"), q[0] + 1, q[1] + 1, "#0b0a09", 1);
-      text(g, "STAGE " + (NO || "?"), q[0], q[1], "#fff4dc", 1);
+    obj("set", 7.6, (g) => box(g, a0, y0, a1, y0 + 0.2, 3, 27, shade(SC, -0.2), shade(SC, -0.42), shade(SC, -0.6)), (g, t) => {
+      const on = lampNow.state === "rolling", go = on && !reduced ? (t / 2400) % 1 : 0, y = y0 + 0.21, in1 = (x) => Math.max(a0, Math.min(a1, x));
+      for (let k = -1; k < 4; k++) { const a = x0 + 0.5 + (k + go) * 1.25; poly(g, [P(in1(a + 0.5), y, 26), P(in1(a + 0.8), y, 26), P(in1(a + 0.3), y, 4), P(in1(a), y, 4)], shade(SC, -0.32)); }
+      // the line of lights over it runs the title of the video being made, or the stage's name
+      const title = on ? latin((runningJob() || {}).title) : "", word = title ? "NOW MAKING  " + title + "    " : "", w = textW(word) + 1;
+      tg.fillStyle = "#0b0a09"; tg.fillRect(0, 0, tc.width, 7);
+      if (word && !reduced) { const o = Math.floor((t / 62) % w); text(tg, word, -o, 1, "#fff4dc"); text(tg, word, w - o, 1, "#fff4dc"); }
+      else { const nm = title ? title.slice(0, 9) : "STAGE " + (NO || "?"); text(tg, nm, Math.max(1, (tc.width - textW(nm)) >> 1), 1, "#fff4dc"); }
+      slant(g, tc, a0 + 0.25, y, 24);
+      for (let i = 0; i < 12; i++) { const q = P(a0 + 0.2 + i * 0.42, y0 + 0.1, 28), lit = on && (reduced || (Math.floor(t / 150) + i) % 3 === 0); px(g, q[0], q[1], 2, 1, lit ? "#fff3cf" : on ? "#b98a3a" : "#5a4a34"); }
     });
     obj("set", 11.4, (g) => {
       box(g, 5.0, 5.0, 7.2, 5.8, 3, 11, "#e4ddcc", shade(SC, -0.12), shade(SC, -0.4));
       poly(g, wallR(5.0, 7.2, 7, 8, 5.81), shade(SC, 0.35));
     });
+    blocks.push([x0, y0 - 0.2, x1, y0 + 0.3], [5.0, 5.0, 7.2, 5.8]);
     hit("set", [P(x0, y1, 0), P(x1, y1, 0), P(x1, y0, 0), P(x0, y0, 27), P(x1, y0, 27)], 6);
-    spots.set = [6.2, 8.2];
+    spots.set = [6.6, 8.1, "-y"];
   }
-  function floorCamera() {  // a studio camera on its tripod, looking at the set; its light is red while it records
-    const gx = 9.9, gy = 9.7;
-    obj("camera", gx + gy, (g) => {
-      const top = P(gx, gy, 13);
-      for (const [dx, dy] of [[-0.7, 0.5], [0.7, 0.3], [0.1, -0.8]]) seg(g, top, P(gx + dx, gy + dy, 0), "#1b1e23");
-      box(g, gx - 0.95, gy - 0.75, gx - 0.4, gy - 0.25, 14, 18, "#2a2e35", "#1f2228", "#16181c");  // the lens, toward the set
-      box(g, gx - 0.45, gy - 0.35, gx + 0.5, gy + 0.4, 12, 19, "#4a505a", "#383d46", "#2a2e35");  // the body
-      box(g, gx + 0.1, gy + 0.4, gx + 0.45, gy + 0.55, 14, 18, "#15171a", "#0c0d0f", "#0c0d0f");  // the viewfinder
-      seg(g, P(gx + 0.5, gy + 0.1, 15), P(gx + 1.2, gy + 0.5, 13), "#596270");  // the handle
-    });
-    tallyAt = P(gx - 0.1, gy, 20);
-    hit("camera", [P(gx - 1, gy + 0.6, 0), P(gx + 0.8, gy + 0.6, 0), P(gx - 1, gy - 0.8, 20), P(gx + 0.8, gy - 0.8, 20)], 5);
-    spots.camera = [10.9, 10.7];
+  // The studio camera rides its dolly along the track, looking at the set; its film turns and its light
+  // is red while it records. Its operator goes with it.
+  const cam = { x: 9.9, y: 9.75, v: 0, dist: 0, hit: null };
+  function floorCamera() {
+    hit("camera", [P(8.9, 10.4, 0), P(10.9, 10.4, 0), P(8.9, 8.9, 27), P(10.9, 8.9, 27)], 5);
+    cam.hit = hits[hits.length - 1]; cam.box = Object.assign({}, cam.hit);
+    blocks.push([8.1, 9.1, 12.0, 10.5]);
+    spots.camera = [8.9, 11.5, "-y"];
+  }
+  function moveCamera(t, dt) {
+    const rolling = lampNow.state === "rolling" && crew.operator.here && !crew.operator.to, n = Math.floor(t / 7000), want = reduced || !rolling ? cam.x : [9.0, 9.7, 10.4, 11.0][hash(NAME + n) % 4];
+    const pull = Math.max(-0.55, Math.min(0.55, want - cam.x));  // it starts and stops softly
+    cam.v += (pull - cam.v) * Math.min(1, dt / 700);
+    if (Math.abs(cam.v) < 0.004) cam.v = 0;
+    cam.x += (cam.v * dt) / 1000; cam.dist += (cam.v * dt * 9) / 1000;
+    const dx = (cam.x - 9.9) * 8; cam.hit.x = cam.box.x + dx; cam.hit.y = cam.box.y + dx / 2;
+    tallyAt = P(cam.x - 0.5, cam.y - 0.1, 23);
+  }
+  function drawCamera(g, t) {
+    const gx = cam.x, gy = cam.y, on = lampNow.state === "rolling", a = on && !reduced ? t / 300 : 0.4;
+    g.globalAlpha = 0.3; ellipse(g, P(gx, gy, 0)[0], P(gx, gy, 0)[1] + 1, 13, 6, "#0b0c0e"); g.globalAlpha = 1;
+    for (const [dx, dy] of [[-0.75, 0.45], [0.75, 0.45], [0.75, -0.4]]) { const w = P(gx + dx, gy + dy, 1); px(g, w[0] - 1, w[1] - 1, 3, 3, "#101216"); px(g, w[0] + (Math.floor(Math.abs(cam.dist) / 2) % 2), w[1], 1, 1, "#8d9ba2"); }
+    box(g, gx - 0.9, gy - 0.5, gx + 0.9, gy + 0.5, 2, 4, "#4b525c", "#383e47", "#2a2f36");
+    const top = P(gx, gy, 17);
+    for (const [dx, dy] of [[-0.6, 0.35], [0.6, 0.3], [0.1, -0.4]]) seg(g, top, P(gx + dx, gy + dy, 4), "#1b1e23");
+    box(g, gx - 0.95, gy - 0.75, gx - 0.4, gy - 0.25, 18, 22, "#2a2e35", "#1f2228", "#16181c");  // the lens, toward the set
+    box(g, gx - 0.45, gy - 0.35, gx + 0.5, gy + 0.4, 16, 23, "#4a505a", "#383d46", "#2a2e35");  // the body
+    box(g, gx + 0.1, gy + 0.4, gx + 0.45, gy + 0.55, 18, 22, "#15171a", "#0c0d0f", "#0c0d0f");  // the viewfinder
+    seg(g, P(gx + 0.5, gy + 0.1, 19), P(gx + 1.0, gy + 0.6, 17), "#596270");  // the handle
+    for (const [dx, k] of [[-0.24, 1], [0.32, -1]]) {  // the two film reels on top
+      const q = P(gx + dx, gy, 27), n = a * k;
+      disc(g, q[0], q[1], 3, "#2a2e35"); disc(g, q[0], q[1], 2, "#6a737d");
+      for (let i = 0; i < 3; i++) px(g, q[0] + Math.cos(n + i * 2.1) * 1.6, q[1] + Math.sin(n + i * 2.1) * 1.6, 1, 1, "#15171a");
+    }
   }
   const LIGHTS = [[11.3, 4.3], [4.3, 10.1]];  // where the two lights stand
   function floorLights() {  // two lights on stands, aimed at the set; they shine while a video is made
@@ -830,14 +888,14 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
         box(g, gx - 0.38, gy - 0.38, gx + 0.38, gy + 0.38, 24, 31, "#30353d", "#22262c", "#191c21");
         px(g, P(gx, gy, 31)[0] - 1, P(gx, gy, 31)[1] - 3, 3, 2, "#596270");
       });
+      blocks.push([gx - 0.3, gy - 0.3, gx + 0.3, gy + 0.3]);
       hit("lights", [P(gx - 0.5, gy + 0.5, 0), P(gx + 0.5, gy - 0.5, 0), P(gx - 0.5, gy - 0.5, 32), P(gx + 0.5, gy + 0.5, 32)], 6);
     }
-    spots.lights = [10.4, 6.0];
+    spots.lights = [11.9, 5.6, "-y"];
   }
   function floorDesk() {  // the editing desk: three monitors, where a video is cut together
     const x0 = 12.4, x1 = 16.6, y0 = 8.4, y1 = 9.6;
-    deskD = (x0 + x1) / 2 + (y0 + y1) / 2;
-    obj("desk", deskD, (g) => {
+    obj("desk", (x0 + x1) / 2 + (y0 + y1) / 2, (g) => {
       box(g, x0, y0, x1, y1, 0, 10, "#4a5058", "#3a3f47", "#2c3036");
       for (let k = 0; k < 3; k++) {
         const a = x0 + 0.22 + k * 1.37, b = a + 1.24;
@@ -846,36 +904,65 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
         monitors.push({ gx: a + 0.08, gy: y0 + 0.46, z: 19, k, c: mk(Math.round((b - a - 0.16) * 8), 6) });
       }
       flat(g, 13.6, 9.0, 15.0, 9.35, "#22262c", 10);  // the keyboard
+      box(g, 15.7, 9.0, 15.95, 9.25, 10, 13, "#6b4a32", "#f1ede2", "#cfc9ba");  // a mug
+    }, (g, t) => {
+      if (awake(t, 0, 300) > 0.5) drawMonitors(g, t, lampNow);
+      if (reduced || !crew.editor.here) return;
+      for (let i = 0; i < 4; i++) { const f = ((t / 1700) + i / 4) % 1, q = P(15.8, 9.1, 14 + f * 9); g.globalAlpha = 0.4 * (1 - f); px(g, q[0] + Math.round(Math.sin(f * 7 + i) * 1.3), q[1], 1, 1, "#e9edf2"); }  // it steams
+      g.globalAlpha = 1;
     });
-    obj("desk", 25.2, (g) => {  // the chair
-      box(g, 14.1, 10.0, 14.9, 10.7, 6, 8, "#3a3f48", "#2a2e35", "#202329");
-      box(g, 14.1, 10.55, 14.9, 10.75, 8, 16, "#3a3f48", "#2a2e35", "#202329");
-      seg(g, P(14.5, 10.35, 6), P(14.5, 10.35, 0), "#15171a");
-    });
+    obj("desk", 24.2, (g) => { box(g, 14.1, 10.0, 14.9, 10.7, 5, 7, "#3a3f48", "#2a2e35", "#202329"); seg(g, P(14.5, 10.35, 5), P(14.5, 10.35, 0), "#15171a"); });  // the chair's seat, and its back
+    obj("desk", 25.2, (g) => box(g, 14.1, 10.55, 14.9, 10.75, 7, 14, "#3a3f48", "#2a2e35", "#202329"));
+    blocks.push([x0, y0, x1, y1], [14.0, 9.6, 15.0, 10.8]);
     hit("desk", [P(x0, y1 + 1.2, 0), P(x1, y1, 0), P(x0, y0, 20), P(x1, y0, 20)], 5);
-    spots.desk = [14.6, 11.2];
+    spots.desk = [13.2, 11.0, "-y"];
+  }
+  function floorWriter() {  // the writers' corner: a typewriter under a lamp, and two crates to sit on
+    const x0 = 12.9, x1 = 14.9, y0 = 4.7, y1 = 5.5;
+    for (const k of ["supervisor", "researcher"]) { const [x, y] = HELP[k].spot; obj("writer", x + y - 0.3, (g) => box(g, x - 0.35, y - 0.35, x + 0.35, y + 0.35, 0, 5, "#8a6a4a", "#6b4e34", "#543c27")); blocks.push([x - 0.3, y - 0.3, x + 0.3, y + 0.3]); }
+    obj("writer", (x0 + x1) / 2 + (y0 + y1) / 2, (g) => {
+      box(g, x0, y0, x1, y1, 8, 10, "#8a6a4a", "#6b4e34", "#543c27");
+      for (const [a, c] of [[x0 + 0.1, y1 - 0.1], [x1 - 0.1, y1 - 0.1], [x1 - 0.1, y0 + 0.1]]) seg(g, P(a, c, 8), P(a, c, 0), "#543c27");
+      box(g, x0 + 0.15, y0 + 0.2, x0 + 0.65, y1 - 0.15, 10, 12, "#f7f4ea", "#e2dccb", "#cbc4b1");  // the pages so far
+      seg(g, P(x1 - 0.2, y0 + 0.2, 10), P(x1 - 0.2, y0 + 0.2, 17), "#2a2e35"); const l = P(x1 - 0.35, y0 + 0.3, 17); px(g, l[0] - 2, l[1] - 1, 5, 2, "#2f7a55");
+    }, (g, t) => {
+      const w = crew.screenwriter, busy = w && w.here && !w.to && !reduced, k = busy ? (Math.floor(t / 130) % 12) / 12 : 0.4, x = (x0 + x1) / 2 - 0.35 - k * 0.3;
+      box(g, 13.6, y0 + 0.2, 14.3, y1 - 0.15, 10, 13, "#3f464f", "#2a2e35", "#202329");  // the typewriter: its carriage goes along, and back with every line
+      box(g, x, y0 + 0.25, x + 0.75, y0 + 0.4, 13, 15, "#8d9ba2", "#6a737d", "#4f5862");
+      const q = P(x + 0.35, y0 + 0.3, 15), up = busy ? 2 + (Math.floor(t / 1560) % 4) : 4; px(g, q[0] - 2, q[1] - up, 5, up, "#f7f4ea");
+    });
+    blocks.push([x0, y0, x1, y1]);
   }
   function floorBin() {  // the bin: the videos you delete wait in it, on this computer, for 30 days
     const gx = 16.9, gy = 11.9, n = ((snap && snap.bin) || []).length;
     obj("bin", gx + gy, (g) => {
-      box(g, gx - 0.5, gy - 0.5, gx + 0.5, gy + 0.5, 0, 9, "#8a949e", "#68727d", "#4f5862");
+      box(g, gx - 0.5, gy - 0.5, gx + 0.5, gy + 0.5, 0, 9, "#1c2025", "#68727d", "#4f5862");
       for (let k = 0; k < 3; k++) seg(g, P(gx - 0.35 + k * 0.35, gy + 0.51, 1), P(gx - 0.35 + k * 0.35, gy + 0.51, 8), "#59636d");
-      box(g, gx - 0.56, gy - 0.56, gx + 0.56, gy + 0.56, 9, 10, "#a8b1b9", "#8a949e", "#68727d");
       for (let i = 0; i < Math.min(6, n * 2); i++) {  // film and reels poking out of the top
         const h = hash(NAME + "bin" + i), q = P(gx - 0.35 + (h % 7) / 10, gy - 0.3 + ((h >> 3) % 6) / 10, 10);
         px(g, q[0], q[1] - 2 - (h % 3), 2, 2 + (h % 3), i % 2 ? "#2a2520" : hueOf(String(h)));
       }
       const m = P(gx, gy + 0.52, 5); px(g, m[0] - 1, m[1] - 1, 3, 3, SC);
+    }, (g) => {  // its lid: ajar on what is in it, and wide open while something goes in
+      const up = (n ? 2 : 0) + binK * 7, z = 9 + up;
+      if (up < 1) { box(g, gx - 0.56, gy - 0.56, gx + 0.56, gy + 0.56, 9, 10, "#a8b1b9", "#8a949e", "#68727d"); return; }
+      poly(g, [P(gx - 0.56, gy - 0.56, z), P(gx + 0.56, gy - 0.56, z), P(gx + 0.56, gy - 0.5 + 0.9 * (1 - binK), z - up * 0.7), P(gx - 0.56, gy - 0.5 + 0.9 * (1 - binK), z - up * 0.7)], "#a8b1b9");
+      const e = [P(gx - 0.56, gy - 0.5 + 0.9 * (1 - binK), z - up * 0.7), P(gx + 0.56, gy - 0.5 + 0.9 * (1 - binK), z - up * 0.7)]; seg(g, e[0], e[1], "#68727d");
     });
+    blocks.push([gx - 0.5, gy - 0.5, gx + 0.5, gy + 0.5]);
+    binAt = P(gx, gy, 10);
     hit("bin", [P(gx - 0.6, gy + 0.6, 0), P(gx + 0.6, gy - 0.6, 0), P(gx - 0.6, gy - 0.6, 13), P(gx + 0.6, gy + 0.6, 13)], 4);
-    spots.bin = [15.7, 12.6];
+    spots.bin = [15.6, 12.4, "+x"];
   }
 
   // ---------------------------------------------------------------- what moves
   // The ON AIR sign says what the stage does, as the lot's doors do. While a video is made, the
-  // presenter talks on the set, the camera's light is red, the lights shine and the editing
-  // monitors run. The screen shows the newest video (its picture, if it left one), the meters point
-  // at the disk and the memory, and the machine room blinks as fast as the VPS works.
+  // presenter works the set in sunglasses, the camera rides its dolly with its light red, the lights
+  // shine, the editing monitors run, and whoever does what the session does now, as on the lot, is at
+  // work under a bubble: a technician at the machines, a screenwriter at the typewriter, a researcher...
+  // At a usage limit the crew has its coffee; paused, one lamp burns on the set. The screen shows the
+  // newest video (its picture, if it left one), the meters point at the disk and the memory, and the
+  // machine room blinks as fast as the VPS works.
   const LIGHT = { rolling: 1, standby: 0.95, pending: 0.85, trouble: 0.85, hold: 0.72, dark: 0.62, off: 0.62, offline: 0.5, empty: 0.5 };
   let lampNow = { state: "pending", sign: "Checking", note: "looking at it now" };
   function lamp() {
@@ -920,33 +1007,43 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       s.fillStyle = "#0b0c0e"; s.fillRect(0, 0, w, h);
       for (let i = 0; i < 70; i++) { const k = hash((reduced ? 1 : Math.floor(t / 90)) * 977 + i); s.fillStyle = k % 3 ? "#262a30" : "#4a4f57"; s.fillRect(k % w, (k >>> 8) % h, 1, 1); }
       text(s, "NO", (w - textW("NO")) >> 1, 19, "#8a929c"); text(s, "SIGNAL", (w - textW("SIGNAL")) >> 1, 27, "#8a929c");
-    } else if (ls.state === "rolling") {  // the camera's picture: the set, the presenter, REC and the take's time
+    } else if (ls.state === "rolling") {  // the camera's picture: the presenter, near or nearer, cut like a short, with its captions; REC and the take's time
+      const n = Math.floor((t + hash(NAME)) / 3300), cut = reduced ? 0 : hash("cut" + n) % 4, since = reduced ? 9e3 : (t + hash(NAME)) % 3300, k = cut === 1 ? 3 : 2, slide = reduced ? 0 : Math.floor((t / 90) % 14);
       s.fillStyle = shade(SC, -0.5); s.fillRect(0, 0, w, h);
-      s.fillStyle = shade(SC, -0.3); for (let k = 0; k < 4; k++) s.fillRect(2 + k * 7, 0, 2, h);
-      const bob = reduced ? 0 : Math.round(Math.sin(t / 500));
-      s.fillStyle = "#2b2f45"; s.fillRect(8, 24 + bob, 12, 14);
-      s.fillStyle = "#f2f2f2"; s.fillRect(12, 24 + bob, 4, 5);
-      s.fillStyle = "#e8b98f"; s.fillRect(10, 15 + bob, 8, 9);
-      s.fillStyle = "#3b2a20"; s.fillRect(10, 14 + bob, 8, 3);
-      if (!reduced && Math.floor(t / 140) % 2) { s.fillStyle = "#7a3b2a"; s.fillRect(13, 21 + bob, 2, 1); }
-      s.fillStyle = "#e4ddcc"; s.fillRect(2, 36, w - 4, 10); s.fillStyle = SC; s.fillRect(2, 40, w - 4, 2);
+      if (cut === 3) {  // a cutaway: rings of the stage's colour
+        const c0 = [w / 2, 22 + Math.sin(t / 600) * 3];
+        for (let r = 5; r >= 0; r--) disc(s, c0[0], c0[1], r * 5 + ((t / 70) % 5), r % 2 ? shade(SC, 0.12) : shade(SC, -0.35));
+        disc(s, c0[0], c0[1], 4, "#fff4dc");
+      } else {
+        s.fillStyle = shade(SC, -0.3); for (let i = -1; i < 3; i++) s.fillRect(i * 14 + slide, 0, 5, h);
+        const p = crew.presenter, a0 = p.here && !p.to ? p.act(t) : { act: "talk" };
+        shotG.clearRect(0, 0, 28, 30);
+        FC.tall(shotG, 13, 26, LOOKS.presenter(), Object.assign({ t, seed: p.seed, shadow: false, flip: !!(hash("way" + n) % 2) }, a0));
+        s.drawImage(shotC, 0, 0, 28, 30, Math.round(w / 2 - 14 * k), (k === 3 ? 42 : 45) - 26 * k + (k === 3 ? 28 : 6), 28 * k, 30 * k);
+      }
+      const word = Math.floor(t / 360), c1 = 5 + (hash("w" + word) % 9), c2 = 4 + (hash("x" + word) % 7);  // the captions, a word at a time
+      s.fillStyle = "rgba(0,0,0,.55)"; s.fillRect(((w - c1 - c2 - 2) >> 1) - 1, h - 17, c1 + c2 + 4, 5);
+      s.fillStyle = "#ffffff"; s.fillRect((w - c1 - c2 - 2) >> 1, h - 16, c1, 3); s.fillStyle = "#ffe14d"; s.fillRect(((w - c1 - c2 - 2) >> 1) + c1 + 2, h - 16, c2, 3);
+      if (since < 70) { s.fillStyle = "rgba(255,255,255,.75)"; s.fillRect(0, 0, w, h); }  // the flash of a cut
       if (reduced || Math.floor(t / 600) % 2) { s.fillStyle = "#ff3b30"; s.fillRect(2, 3, 3, 3); }
       text(s, "REC", 7, 2, "#ffffff");
       const j = runningJob(), st = j && Date.parse(j.started_at || "");
       if (st) { const sec = Math.max(0, Math.floor((Date.now() - st) / 1000)), tc = String(Math.floor(sec / 60) % 100).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); text(s, tc, w - textW(tc) - 2, h - 6, "#ffffff"); }
     } else if (poster && poster.naturalWidth) {
-      const r = Math.max(w / poster.naturalWidth, h / poster.naturalHeight), dw = poster.naturalWidth * r, dh = poster.naturalHeight * r;
-      s.imageSmoothingEnabled = true;
-      s.drawImage(poster, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      const zoom = reduced ? 1 : 1.06 + 0.06 * Math.sin(t / 5200), r = Math.max(w / poster.naturalWidth, h / poster.naturalHeight) * zoom, dw = poster.naturalWidth * r, dh = poster.naturalHeight * r;
+      s.imageSmoothingEnabled = true;  // the camera of its trailer moves in and out, slowly
+      s.drawImage(poster, (w - dw) / 2 + (reduced ? 0 : Math.sin(t / 3900) * (dw - w) * 0.4), (h - dh) / 2, dw, dh);
       s.imageSmoothingEnabled = false;
-      s.fillStyle = "rgba(0,0,0,.55)"; s.fillRect(w - 9, h - 9, 7, 7);
-      s.fillStyle = "#ffffff"; for (let k = 0; k < 3; k++) s.fillRect(w - 7 + k, h - 8 + k, 1, 5 - 2 * k);
+      s.fillStyle = "rgba(0,0,0,.55)"; s.fillRect(w - 9, h - 12, 7, 7); s.fillRect(2, h - 3, w - 4, 1);
+      s.fillStyle = "#ffffff"; for (let k = 0; k < 3; k++) s.fillRect(w - 7 + k, h - 11 + k, 1, 5 - 2 * k);
+      s.fillStyle = "#ff3b30"; s.fillRect(2, h - 3, Math.round((w - 4) * (reduced ? 0.4 : (t / 21000) % 1)), 1);
     } else {  // colour bars
       const cols = ["#c0c0c0", "#c0c000", "#00c0c0", "#00c000", "#c000c0", "#c00000", "#0000c0"], bw = w / 7;
       cols.forEach((c, i) => { s.fillStyle = c; s.fillRect(Math.round(i * bw), 0, Math.ceil(bw), Math.round(h * 0.66)); });
       ["#0000c0", "#131313", "#c000c0", "#131313", "#00c0c0", "#131313", "#c0c0c0"].forEach((c, i) => { s.fillStyle = c; s.fillRect(Math.round(i * bw), Math.round(h * 0.66), Math.ceil(bw), Math.round(h * 0.08)); });
       s.fillStyle = "#0e0e10"; s.fillRect(0, Math.round(h * 0.74), w, h);
       const tag = "N" + (NO || "?"); text(s, tag, (w - textW(tag)) >> 1, h - 9, SC);
+      if (!reduced) { s.globalAlpha = 0.16; s.fillStyle = "#000000"; const y = Math.floor((t / 55) % (h + 16)) - 12; s.fillRect(0, y, w, 9); s.globalAlpha = 0.3; s.fillStyle = "#ffffff"; s.fillRect(0, y + 9, w, 1); s.globalAlpha = 1; }  // the picture rolls
     }
     if (ls.state === "hold" || ls.state === "dark" || ls.state === "off") { s.fillStyle = "rgba(0,0,0,.5)"; s.fillRect(0, 0, w, h); }
     slant(g, scr.c, scr.gx, scr.y, scr.z);
@@ -980,7 +1077,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       const d = dials[key];
       if (!d) continue;
       d.v += ((v == null ? 0 : clamp01(v)) - d.v) * k;
-      const a = dialAngle(d.v);
+      const a = dialAngle(d.v + (v == null || reduced ? 0 : Math.sin(performance.now() / 170 + d.y) * 0.006 + (lampNow.state === "rolling" ? Math.sin(performance.now() / 61 + d.y) * 0.008 : 0)));
       line(g, d.x, d.y, d.x + Math.cos(a) * (d.r - 2), d.y + Math.sin(a) * (d.r - 2), v != null && v >= 0.9 ? "#c0392b" : "#1d2428");
       px(g, d.x, d.y, 1, 1, "#c0392b");
     }
@@ -999,35 +1096,121 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       slant(g, c, mo.gx, mo.gy, mo.z);
     }
   }
-  function drawPresenter(g, t) {  // on the set while a video is made
-    if (lampNow.state !== "rolling") return;
-    const p = P(6.1, 4.55, 3), x = p[0], y = p[1], talk = !reduced && Math.floor(t / 130) % 3 !== 0, arm = reduced ? 0 : Math.floor(t / 900) % 2;
-    px(g, x - 3, y - 13, 7, 9, "#2b2f45");  // the jacket
-    px(g, x - 1, y - 13, 3, 4, "#f2f2f2");
-    px(g, x - 2, y - 19, 5, 6, "#e8b98f");  // the head
-    px(g, x - 2, y - 20, 5, 2, "#3b2a20");
-    px(g, x - 1, y - 17, 1, 1, "#1d1a15"); px(g, x + 1, y - 17, 1, 1, "#1d1a15");
-    px(g, x - 1, y - 15, 3, 1, talk ? "#7a3b2a" : "#c98f6a");
-    if (arm) { px(g, x + 4, y - 15, 1, 4, "#2b2f45"); px(g, x + 4, y - 16, 1, 1, "#e8b98f"); }
+  // Everyone's looks: the same for a stage each time, other people on another stage.
+  const SKINS = ["#f0c9a0", "#c68a5e", "#e8b98f", "#9c6640", "#dba57c"], HAIRS = ["#2b1d14", "#6b4426", "#1c1c1c", "#a8703a", "#3b2a20"], STYLES = ["short", "long", "short", "bun", "short"];
+  const looks = new Map();
+  function look(k, o) {
+    const key = k + NAME + SC;
+    if (!looks.has(key)) { const h = hash(NAME + ":" + k); looks.set(key, Object.assign({ skin: SKINS[h % 5], hair: HAIRS[(h >>> 4) % 5], style: STYLES[(h >>> 8) % 5], pants: "#22252b" }, o)); }
+    return looks.get(key);
   }
-  const crew = { gx: 13.6, gy: 11.4, to: null, flip: true };
-  function goTo(key) { const s = spots[key]; if (s) crew.to = s.slice(); }
-  function drawCrew(g, t) {  // a crew member in the stage's colour, with a headset
-    const p = P(crew.gx, crew.gy, 0), x = p[0], y = p[1], step = crew.to && !reduced ? Math.floor(t / 160) % 2 : 0, f = crew.flip ? -1 : 1;
-    g.globalAlpha = 0.35; ellipse(g, x, y, 4, 2, "#0b0c0e"); g.globalAlpha = 1;
-    px(g, x - 2, y - 4, 2, 4 - step, "#22252b"); px(g, x + 1, y - 4, 2, 3 + step, "#22252b");
-    px(g, x - 3, y - 12, 7, 9, SC); px(g, x - 3, y - 12, 1, 9, shade(SC, -0.25));
-    px(g, x - 2, y - 17, 5, 5, "#c99a74"); px(g, x - 2, y - 18, 5, 2, "#2a1f18");
-    px(g, x + (f > 0 ? 2 : -2), y - 15, 1, 1, "#1d1a15");
-    px(g, x + (f > 0 ? -3 : 3), y - 17, 1, 3, "#15171a"); px(g, x + (f > 0 ? -2 : 1), y - 14, 3, 1, "#15171a");  // the headset
-    px(g, x + (f > 0 ? 4 : -4), y - 10, 1, 3, "#c99a74");
+  const LOOKS = {
+    presenter: () => look("presenter", { shirt: "#2b2f45", tie: SC, shades: true }), main: () => look("main", { shirt: SC, hat: "headset" }), operator: () => look("operator", { shirt: "#3b3f46", hat: "cap", hatC: "#20242c" }),
+    boom: () => look("boom", { shirt: "#59626e", hat: "headset" }), editor: () => look("editor", { shirt: "#5b3f6e", hat: "headset" }), dp: () => look("dp", { shirt: "#2c2f38", hat: "beret", hatC: "#8a2f3a", scarf: SC }),
+    technician: () => look("technician", { shirt: "#2f5d73", hat: "cap", hatC: "#c78a10" }), screenwriter: () => look("screenwriter", { shirt: "#8a3b2f", hat: "beret", hatC: "#22252b" }), supervisor: () => look("supervisor", { shirt: "#3f6b4a" }),
+    researcher: () => look("researcher", { shirt: "#6b5a2f" }), ad: () => look("ad", { shirt: "#2f4a7a", hat: "headset" }), second: () => look("second", { shirt: "#4a4f57", hat: "cap", hatC: "#2f7a55" }),
+  };
+  const HELP = {  // whoever does what the session does now (FS.crewKind), and where
+    dp: { spot: [11.2, 7.5, "-x"], acts: ["talk", "peer", "point"] }, technician: { spot: [11.3, 1.7, "-y"], acts: ["press", "fix:wrench", "press"] }, screenwriter: { spot: [13.95, 4.15, "+y"], acts: ["type"] },
+    supervisor: { spot: [12.1, 5.9, "+y"], acts: ["read:script"] }, researcher: { spot: [15.7, 5.6, "+y"], acts: ["read:tablet", "phone", "read:tablet"] }, ad: { spot: [2.6, 9.7, "+x"], acts: ["write:clipboard", "point", "write:clipboard"] },
+    second: { spot: [2.9, 8.5, "-y"], acts: ["film:camera"] },
+  };
+  const WORK = {  // what the stage hand does at each part you open
+    vault: ["reach", "write:clipboard", "reach"], screen: ["point", "chat"], ident: ["peer", "point"], onair: ["reach", "point"], machine: ["press", "peer", "fix:wrench"], relay: ["reach", "press"], meters: ["peer", "write:clipboard"],
+    set: ["sweep", "point", "write:clipboard"], camera: ["fix:wrench", "peer"], lights: ["reach", "point", "reach"], desk: ["point", "talk", "peer"], bin: ["peer", "sweep"], door: ["wave"],
+  };
+  const crew = {
+    main: FC.walker({ gx: 1.6, gy: 11.85, seed: 17, speed: 3.1, prop: "clipboard", acts: ["stand", "wave"], here: true, tour: () => Object.keys(WORK).filter((k) => k !== "door" && spots[k]).map((k) => [spots[k], WORK[k]]) }),
+    presenter: FC.walker({ seed: 101, speed: 2.4, pause: [5200, 5200], tour: () => MARKS }), operator: FC.walker({ seed: 211 }), boom: FC.walker({ seed: 307, prop: "boom" }), editor: FC.walker({ seed: 401 }),
+  };
+  for (const k of Object.keys(HELP)) crew[k] = FC.walker({ seed: hash(k) % 9973 });
+  const MARKS = [[[6.1, 4.45, "+y"], ["talk", "point", "talk", "wave"]], [[4.25, 5.7, "+x"], ["talk", "point"]], [[6.1, 6.3, "+y"], ["dance", "talk", "cheer"]], [[7.85, 5.4, "+y"], ["talk", "wave", "talk"]]];  // where the presenter stands on the set
+  const CHAIR = [14.5, 10.25, "-y"];
+  function goTo(key) { if (spots[key]) crew.main.go(spots[key], WORK[key], 45000); }
+  let settled = false, active = null, wokeAt = null, doorK = 0, binK = 0, litK = 0, cheerTill = 0, hover = "";
+  const smooth = (k) => { k = clamp01(k); return k * k * (3 - 2 * k); };
+  const awake = (t, wait, ms) => (reduced ? 1 : wokeAt == null ? 0 : smooth((t - wokeAt - wait) / ms));
+  // Someone is wanted: they walk over from where they are, or come in by the stage door. When the page
+  // opens, everyone is at their post already.
+  function call(w, spot, acts, stay) {
+    const key = spot.join() + acts.join(), from = settled ? spots.door : spot;
+    if (!w.here) Object.assign(w, { here: true, gx: from[0], gy: from[1], to: null, post: "" });
+    if (w.post === key) return;
+    w.post = key; w.leaving = false; w.go(spot, acts, stay || 1e12);
   }
-  function moveCrew(dt) {
-    if (!crew.to) return;
-    const dx = crew.to[0] - crew.gx, dy = crew.to[1] - crew.gy, d = Math.hypot(dx, dy), v = 2.6 * dt / 1000;
-    if (d <= v || reduced) { crew.gx = crew.to[0]; crew.gy = crew.to[1]; crew.to = null; return; }
-    crew.gx += dx / d * v; crew.gy += dy / d * v;
-    crew.flip = (dx - dy) < 0;
+  function dismiss(w) { if (!w.here || w.leaving) return; w.leaving = true; w.post = ""; w.go(spots.door, null, 1e12); }
+  function dress() {  // who is here, where, and what they do: from what the stage does now
+    if (!spots.door) return;
+    const s = lampNow.state, j = runningJob(), a = (j && snap.live.activity && snap.live.activity[j.id]) || null, kind = s === "rolling" ? FS.crewKind(a) : "", now = performance.now(), want = {};
+    if (s === "rolling") {
+      Object.assign(want, { presenter: [...MARKS[0], 4200], operator: [[cam.x + 0.95, 10.75, "-y"], ["film"]], boom: [[8.95, 5.0, "-x"], ["hold:boom"]], editor: [CHAIR, kind === "editor" ? ["type"] : ["type", "sit", "type"]] });
+      if (HELP[kind]) want[kind] = [HELP[kind].spot, HELP[kind].acts];
+    } else if (s === "hold") Object.assign(want, { presenter: [[9.6, 7.6, "+y"], ["sip", "chat", "talk"], 1e12], operator: [[8.5, 8.3, "+x"], ["chat", "sip", "chat"]], editor: [CHAIR, ["sleep"]], technician: [[10.4, 6.6, "+y"], ["sip", "phone"]] });
+    else if (s === "standby" || s === "pending") Object.assign(want, { operator: [[cam.x + 0.95, 10.75, "-y"], ["hold:brush", "fix:brush", "peer"]], editor: [CHAIR, ["sit", "type", "read:book"]] });
+    else if (s === "trouble") Object.assign(want, { technician: [[11.3, 1.7, "-y"], ["fix:wrench", "peer", "hammer"]], editor: [CHAIR, ["type"]] });
+    for (const k of Object.keys(crew)) {
+      if (k === "main") continue;
+      const w = crew[k];
+      if (want[k]) { call(w, ...want[k]); w.till = now + 14000; }
+      else if (HELP[k] && w.here && !w.leaving && now < (w.till || 0) && s === "rolling") continue;  // a helper stays a little: the session may need them again
+      else dismiss(w);
+    }
+    active = s === "rolling" && a ? { w: crew[HELP[kind] ? kind : kind === "editor" ? "editor" : "operator"], tool: a.kind === "text" ? "" : a.name } : null;
+    settled = true;
+  }
+  function moveCrew(t, dt) {
+    for (const w of Object.values(crew)) if (w.here) { w.move(dt); if (w.leaving && !w.to) w.here = w.leaving = false; }
+    moveCamera(t, dt);
+    const o = crew.operator;
+    if (o.here && !o.to && !o.leaving && lampNow.state !== "hold") { o.gx = cam.x + 0.95; o.gy = 10.75; }  // the operator goes where the camera goes
+  }
+  function drawPerson(g, t, k) {
+    const w = crew[k], more = {};
+    if (t < cheerTill && !w.to) Object.assign(more, { act: k === "editor" ? "sit" : "cheer", prop: null, back: false });
+    else if (k === "operator" && !w.to && Math.abs(cam.v) > 0.03) Object.assign(more, { act: "walk", dist: cam.dist, prop: null });
+    if (k === "boom" && !w.to && t >= cheerTill && crew.presenter.here) more.flip = true;
+    w.draw(g, PZ, t, LOOKS[k](), more);
+  }
+  // Things in flight: a video's reel, from the machines to the vault as it is pulled, to the bin and
+  // back, and from the desk to the vault when a video is done; confetti; and words over the set.
+  let flights = [], party = [], banner = null;
+  function fly(from, to, col, wait, kind) { if (!reduced) flights.push({ from, to, col, t0: performance.now() + (wait || 0), kind }); }
+  function drawFlights(g, t) {
+    flights = flights.filter((f) => t - f.t0 < 1000);
+    for (const f of flights) {
+      const k = (t - f.t0) / 1000;
+      if (k < 0) continue;
+      const q = smooth(k), x = f.from[0] + (f.to[0] - f.from[0]) * q, y = f.from[1] + (f.to[1] - f.from[1]) * q - Math.sin(q * Math.PI) * 34;
+      if (f.kind === "dust") { g.globalAlpha = 0.6 * (1 - k); disc(g, x, y, 1 + Math.round(k * 4), "#cfd6dd"); g.globalAlpha = 1; continue; }
+      disc(g, x, y, 3, "#14110e"); disc(g, x, y, 2, f.col); px(g, x + Math.round(Math.cos(t / 60)), y + Math.round(Math.sin(t / 60)), 1, 1, "#ffffff");
+    }
+    party = party.filter((p) => (p.t += 16) < p.life);
+    for (const p of party) { p.x += p.vx + Math.sin(p.t / 180 + p.life) * 0.25; p.y += p.vy; p.vy = Math.min(0.7, p.vy + 0.02); px(g, p.x, p.y, Math.floor(p.t / 90 + p.life) % 2 ? 2 : 1, 1, p.col); }
+    if (banner && t - banner.t0 < 2600) {
+      const k = (t - banner.t0) / 2600, up = Math.round((1 - smooth(k / 0.12)) * 8), w = textW(banner.word) * 2, c = PZ(6, 4.4, 40), x = c[0] - (w >> 1), y = c[1] - 14 + up;
+      g.globalAlpha = k > 0.85 ? (1 - k) / 0.15 : 1;
+      px(g, x - 5, y - 4, w + 10, 18, "#0d0f12"); px(g, x - 4, y - 3, w + 8, 16, banner.col);
+      g.save(); g.translate(x, y); g.scale(2, 2); text(g, banner.word, 0, 0, "#ffffff"); g.restore(); g.globalAlpha = 1;
+    }
+  }
+  function event(kind) {  // a video starts, is done, or failed: everyone sees it
+    if (reduced) return;
+    const now = performance.now();
+    if (kind === "start") { banner = { word: "ACTION!", col: "#2a2e35", t0: now + 1500 }; crew.main.go([7.7, 7.9, "-y"], ["slate"], 5200); return; }
+    banner = { word: kind === "done" ? "WRAP!" : "CUT!", col: kind === "done" ? shade(SC, -0.25) : "#7a1f17", t0: now };
+    if (kind !== "done") return;
+    cheerTill = now + 3200;
+    const c = PZ(6, 5, 60);
+    for (let i = 0; i < 90; i++) party.push({ x: c[0] + (hash("a" + i) % 90) - 45, y: c[1] - (hash("b" + i) % 34), vx: ((hash("c" + i) % 100) - 50) / 220, vy: 0.1 + (hash("d" + i) % 40) / 120, t: 0, life: 2300 + (hash("e" + i) % 1500), col: [SC, "#ffffff", C.amber, "#5aa0ff", C.green][i % 5] });
+    if (slots[0]) fly(P(14.5, 9, 18), [slots[0].x, slots[0].y], slots[0].col, 500);
+  }
+  function moved(op, slot, waiting) {  // what you asked for in the console, seen in the room
+    const win = P(13.8, 0.03, 30), col = (slot && slot.col) || SC, vault = slot ? [slot.x, slot.y] : P(0.5, 3.3, 44);
+    if (op === "pull") waiting.slice(0, 7).forEach((q, i) => fly(win, [q[0] + 1, q[1] + 5], SC, i * 170));
+    else if (op === "free") fly(vault, vault, col, 0, "dust");
+    else if (op === "delete") fly(vault, binAt, col);
+    else if (op === "restore") fly(binAt, slots[0] ? [slots[0].x, slots[0].y] : vault, col);
+    else if (op === "purge" || op === "empty-bin") for (let i = 0; i < 5; i++) fly(binAt, [binAt[0] + (i - 2) * 5, binAt[1] - 4], col, i * 90, "dust");
   }
   // Light: dark until the stage powers up as its doors open, then its lamps; what shines adds onto it.
   const power = { t0: 0, on: true };
@@ -1039,23 +1222,44 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     power.on = true;
     return 1;
   }
-  function glows(g, t, L, ls) {
+  function glows(g, t, L0, ls) {
+    const L = L0;
     const rolling = ls.state === "rolling", lit = ls.state !== "offline" && ls.state !== "empty";
     g.save(); g.globalCompositeOperation = "lighter";
-    for (const q of lamps) { g.globalAlpha = 0.45 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.05 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#fff3d6"); }
+    for (const [i, q] of lamps.entries()) { const L = L0 * (!reduced && hash("lamp" + Math.floor(t / 9000) + i) % 9 === 0 && t % 9000 < 520 ? [0.3, 1, 0.2, 0.8, 1][Math.floor((t % 9000) / 105)] : 1); g.globalAlpha = 0.45 * L; px(g, q[0] - 3, q[1], 7, 2, "#ffffff"); g.globalAlpha = 0.05 * L; poly(g, [[q[0] - 3, q[1] + 2], [q[0] + 4, q[1] + 2], [q[0] + 14, q[1] + 60], [q[0] - 12, q[1] + 60]], "#fff3d6"); }
     if (rolling && L > 0.3) {  // the lights on the set, and the ON AIR sign's glow
-      const aim = P(6.1, 4.8, 12);
-      for (const [gx, gy] of LIGHTS) { const h = P(gx, gy, 28); g.globalAlpha = 0.09 * L; poly(g, [[h[0] - 2, h[1] - 2], [h[0] + 2, h[1] + 2], [aim[0] + 14, aim[1] + 10], [aim[0] - 14, aim[1] - 6]], "#fff1c9"); g.globalAlpha = 0.8; px(g, h[0] - 1, h[1] - 1, 3, 3, "#fff6dd"); }
-      g.globalAlpha = 0.16; poly(g, wallR(onair.x0 - 0.6, onair.x1 + 0.6, onair.z0 - 4, onair.z1 + 4, 0.03), "#c62f22");
+      const p = crew.presenter, at = p.here ? PZ(p.gx, p.gy, 10) : P(6.1, 4.8, 12);  // they follow the presenter
+      aim[0] += (at[0] - aim[0]) * 0.04; aim[1] += (at[1] - aim[1]) * 0.04;
+      LIGHTS.forEach(([gx, gy], i) => {
+        const h = P(gx, gy, 28), k = L * Math.max(0, Math.min(1, litK * 2.2 - i * 0.9));
+        g.globalAlpha = 0.1 * k; poly(g, [[h[0] - 2, h[1] - 2], [h[0] + 2, h[1] + 2], [aim[0] + 14, aim[1] + 10], [aim[0] - 14, aim[1] - 6]], "#fff1c9");
+        g.globalAlpha = 0.09 * k; poly(g, [[h[0] - 1, h[1] - 1], [h[0] + 1, h[1] + 1], [aim[0] + 8, aim[1] + 6], [aim[0] - 8, aim[1] - 3]], "#fff1c9"); g.globalAlpha = 0.85 * k; px(g, h[0] - 1, h[1] - 1, 3, 3, "#fff6dd");
+      });
+      g.globalAlpha = 0.12 * L * litK; ellipse(g, aim[0], aim[1] + 10, 22, 10, "#fff1c9");
+      g.globalAlpha = 0.8 * L * litK; FC.dust(g, t, 22, 95, 96, 90, 62, "#fff6dd", "set");
+      g.globalAlpha = reduced ? 0.16 : 0.13 + 0.06 * Math.sin(t / 480); poly(g, wallR(onair.x0 - 0.6, onair.x1 + 0.6, onair.z0 - 4, onair.z1 + 4, 0.03), "#c62f22");
+      if (!reduced) {  // the picture on its way down the cable, from the camera to the editing desk
+        for (let k = 0; k < 3; k++) { const f = ((t / 1900) + k / 3) % 1, i = Math.min(CABLE.length - 2, Math.floor(f * (CABLE.length - 1))), u = f * (CABLE.length - 1) - i, q = P(CABLE[i][0] + (CABLE[i + 1][0] - CABLE[i][0]) * u, CABLE[i][1] + (CABLE[i + 1][1] - CABLE[i][1]) * u); g.globalAlpha = 0.9; px(g, q[0], q[1], 2, 1, SC); }
+      }
     }
     if (doorLamp && rolling) {  // the red light over the stage door flashes: a video is being made, keep out
       if (reduced || Math.floor(t / 500) % 2 === 0) {
         g.globalAlpha = 1; disc(g, doorLamp[0], doorLamp[1], 2, "#ff3b30"); px(g, doorLamp[0] - 1, doorLamp[1] - 1, 1, 1, "#ffd9d4");
-        g.globalAlpha = 0.22; disc(g, doorLamp[0], doorLamp[1], 7, "#ff3b30"); g.globalAlpha = 0.07; disc(g, doorLamp[0], doorLamp[1] + 14, 16, "#ff3b30");
+        FC.glow(g, doorLamp[0], doorLamp[1], 11, "#ff3b30", 0.5); FC.glow(g, doorLamp[0], doorLamp[1] + 14, 20, "#ff3b30", 0.16);
       }
     }
-    if (tallyAt) { const on = rolling && (reduced || Math.floor(t / 700) % 4 !== 0); g.globalAlpha = on ? 1 : 0.5; px(g, tallyAt[0] - 1, tallyAt[1], 2, 2, on ? "#ff3b30" : "#3a1412"); if (on) { g.globalAlpha = 0.25; disc(g, tallyAt[0], tallyAt[1], 4, "#ff3b30"); } }
+    if (tallyAt) { const on = rolling && (reduced || Math.floor(t / 700) % 4 !== 0); g.globalAlpha = on ? 1 : 0.5; px(g, tallyAt[0] - 1, tallyAt[1], 2, 2, on ? "#ff3b30" : "#3a1412"); if (on) { g.globalAlpha = 1; FC.glow(g, tallyAt[0], tallyAt[1], 6, "#ff3b30", 0.5); } }
+    if (crew.screenwriter.here && !crew.screenwriter.to) { const q = P(14.55, 5.0, 16); g.globalAlpha = 0.16; poly(g, [[q[0] - 1, q[1]], [q[0] + 2, q[1]], [q[0] + 11, q[1] + 12], [q[0] - 12, q[1] + 12]], "#ffe6a8"); g.globalAlpha = 0.9; px(g, q[0] - 1, q[1], 3, 1, "#fff1c9"); }  // the lamp over the typewriter
+    if (ls.state === "dark" || ls.state === "off") {  // the lamp that stays lit on an empty stage
+      const q = PZ(6.3, 6.2, 17), k = reduced ? 1 : 0.92 + 0.08 * Math.sin(t / 130) * Math.sin(t / 47);
+      g.globalAlpha = k; FC.glow(g, q[0], q[1], 46, "#ffd58a", 0.42); FC.glow(g, q[0], q[1], 13, "#ffe6a8", 0.6); g.globalAlpha = 1; disc(g, q[0], q[1], 1, "#fffbe8");
+    }
     const m = machine(), busy = m.load == null ? 0 : clamp01(m.load / m.cpus);
+    if (lit) for (const r of reels) {  // the tapes turn while the VPS works
+      const a = reduced ? 0.5 : t / (rolling ? 210 : 1500);
+      g.globalAlpha = 1; for (let i = 0; i < 3; i++) line(g, r.x, r.y, r.x + Math.cos(a + i * 2.1) * 2.4, r.y + Math.sin(a + i * 2.1) * 2.4, "#7d8d98"); px(g, r.x, r.y, 1, 1, "#e9edf2");
+    }
+    g.globalAlpha = reduced ? 1 : 0.55 + 0.45 * Math.sin(t / 330); for (const q of flags) px(g, q[0], q[1], 3, 2, C.red);  // these wait to be pulled
     for (const l of leds) {  // faster the harder the VPS works; dark when it cannot be reached
       g.globalAlpha = 1;
       if (!lit) { px(g, l.x, l.y, 1, 1, "#3a1414"); continue; }
@@ -1078,23 +1282,35 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     for (let i = 0; i < 18; i++) sparks.push({ x: r.x + r.w / 2, y: r.y + r.h / 3, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 2.2 - 0.4, t: 0, col: i % 3 ? SC : "#ffffff" });
   }
   let last = 0, picked = null;
+  const pointer = FC.pointer("#ffe39a"), [shotC, shotG] = mk(28, 30), aim = P(6.1, 4.8, 12);
   function frame(t) {
     const dt = last ? Math.min(100, t - last) : 16;
     last = t;
-    moveCrew(dt);
     const ls = lampNow, L = lightAt(t), S = LIGHT[ls.state] || 0.9;
+    if (power.on && wokeAt == null) wokeAt = t;
+    if (wokeAt != null) moveCrew(t, dt);
+    const ease = (v, to, ms) => v + Math.max(-dt / ms, Math.min(dt / ms, to - v)), near = Object.values(crew).some((w) => w.here && w.to && spots.door && Math.hypot(w.gx - spots.door[0], w.gy - spots.door[1]) < 1.7);
+    doorK = ease(doorK, hover === "door" || near ? 1 : 0, 380);
+    binK = ease(binK, hover === "bin" || flights.some((f) => f.to === binAt || f.from === binAt) ? 1 : 0, 220);
+    litK = ease(litK, ls.state === "rolling" ? 1 : 0, 900);
     ctx.clearRect(0, 0, W, H);
     if (bgC) ctx.drawImage(bgC, 0, 0);
     if (L > 0.05) { drawScreen(ctx, t, ls); drawOnAir(ctx, t, ls); drawRelayBox(ctx, t); }
     drawDials(ctx, dt);
-    const things = objs.map((o) => ({ d: o.d, f: () => ctx.drawImage(o.c, 0, 0) }));
-    things.push({ d: deskD + 0.01, f: () => { if (L > 0.05) drawMonitors(ctx, t, ls); } });
-    things.push({ d: 10.65, f: () => drawPresenter(ctx, t) });
-    things.push({ d: crew.gx + crew.gy, f: () => drawCrew(ctx, t) });
+    if (doorK > 0.02 && doorAt) drawDoor(ctx, doorK);
+    const things = objs.map((o) => ({ d: o.d, f: () => { for (const p of o.parts) { if (p.c) ctx.drawImage(p.c, 0, 0); else p.live(ctx, t); } } }));
+    things.push({ d: cam.x + cam.y, f: () => drawCamera(ctx, t) });
+    for (const k of Object.keys(crew)) if (crew[k].here) things.push({ d: crew[k].gx + crew[k].gy, f: () => drawPerson(ctx, t, k) });
+    if (ls.state === "dark" || ls.state === "off") things.push({ d: 12.5, f: () => { const a = PZ(6.3, 6.2, 0), b = PZ(6.3, 6.2, 17); seg(ctx, a, b, "#6a737d"); px(ctx, a[0] - 2, a[1], 5, 1, "#4b525c"); } });
+    if (ls.state === "dark" || ls.state === "off" || ls.state === "hold") things.push({ d: 11.45, f: () => { const q = P(6.1, 5.4, 11); FC.cat(ctx, q[0], q[1], t, { act: "nap", shades: true, coat: "#3d424b" }); } });  // the stage's cat keeps the set warm
     things.sort((a, b) => a.d - b.d).forEach((x) => x.f());
     const dark = 1 - L * S;
     if (dark > 0.01) { ctx.globalAlpha = Math.min(0.94, dark * 0.95); ctx.fillStyle = "#030405"; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     glows(ctx, t, L, ls);
+    if (active && active.w && active.w.here && !active.w.to && L > 0.5 && t >= cheerTill) { const w = active.w, q = PZ(w.gx, w.gy, w === crew.editor || w === crew.supervisor || w === crew.researcher || w === crew.screenwriter ? 19 : 22); FC.bubble(ctx, q[0], q[1], t, active.tool, shade(SC, -0.35)); }  // what the session does right now
+    if (ls.state === "hold" && crew.editor.here && !crew.editor.to) { const q = PZ(crew.editor.gx, crew.editor.gy, 18); FC.zzz(ctx, q[0], q[1], t); }
+    drawFlights(ctx, t);
+    pointer.draw(ctx, t, picked);
     const sel = picked && hits.find((h) => h.key === picked);
     if (sel) arrow(ctx, sel.x + sel.w / 2, sel.y - 3, t);
     sparks = sparks.filter((s) => (s.t += dt) < 900);
@@ -1143,6 +1359,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   }
   cv.addEventListener("pointermove", (e) => {
     const h = pickAt(e), t = tagFor(h);
+    hover = h ? h.key : ""; pointer.over(t ? h : null);
     cv.classList.toggle("point", !!t);
     if (!t) { tagEl.hidden = true; return; }
     tagEl.innerHTML = esc(t.name) + (t.role ? " <span>· " + esc(t.role) + "</span>" : "");
@@ -1150,9 +1367,10 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     tagEl.style.top = h.y * scale + "px";
     tagEl.hidden = false;
   });
-  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); });
+  cv.addEventListener("pointerleave", () => { tagEl.hidden = true; cv.classList.remove("point"); hover = ""; pointer.over(null); });
   cv.addEventListener("click", (e) => {
-    const h = pickAt(e);
+    const h = pickAt(e), r = cv.getBoundingClientRect();
+    pointer.click(((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H, !!h);
     if (!h) return;
     if (h.key === "door") return leave("back");
     if (!snap) return;
@@ -1423,11 +1641,13 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     armed.delete(k);
     busy.set(k, BUSY[a] || "…");
     renderConsole();
+    const slot = slots.find((x) => x.id === id), waiting = flags.slice();
     try {
       const said = await post({ op: a, id });
       busy.delete(k);
       toast(said, true);
       zap(OP_PART[a] || "vault");
+      moved(a, slot, waiting);
       sfx(a);
     } catch (err) {
       busy.delete(k);
@@ -1634,20 +1854,22 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
   }
   let built = "", seen = null, lastState = "";
   function draw() {
+    let news = "";
     lampNow = lamp();
     if (snap) {  // what happened since the last look, to be heard: a video starts, one is done or failed
       const vs = snap.videos || [], fresh = (v) => Date.now() - (Date.parse(v.finished_at || "") || 0) < 15 * 60000;
       if (seen) {
-        if (vs.some((v) => !seen.has(v.id) && v.state === "done" && fresh(v))) sfx("done");
-        else if (vs.some((v) => !seen.has(v.id) && v.state === "failed" && fresh(v))) sfx("fail");
+        if (vs.some((v) => !seen.has(v.id) && v.state === "done" && fresh(v))) { sfx("done"); news = "done"; }
+        else if (vs.some((v) => !seen.has(v.id) && v.state === "failed" && fresh(v))) { sfx("fail"); news = "failed"; }
       }
       seen = new Set(vs.map((v) => v.id).concat(seen ? Array.from(seen) : []));
-      if (lastState && lastState !== "rolling" && lampNow.state === "rolling") sfx("arm");
+      if (lastState && lastState !== "rolling" && lampNow.state === "rolling") { sfx("arm"); news = news || "start"; }
       lastState = lampNow.state;
       posterFor();
     }
     const sig = JSON.stringify([NO, SC, snap && (snap.videos || []).slice(0, 21).map((v) => [v.id, v.state, v.on_vps, v.pulled, v.channel]), snap && (snap.videos || []).length, snap && (snap.bin || []).length]);
-    if (sig !== built) { built = sig; buildRoom(); }
+    if (sig !== built) { built = sig; buildRoom(); } else dress();
+    if (news) event(news);
     chrome();
     renderConsole();
   }
