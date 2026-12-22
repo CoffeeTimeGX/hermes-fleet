@@ -2,7 +2,7 @@
   <img src="docs/assets/readme/title.png" width="100%" alt="HERMES FLEET, in pixel letters over the studio's pixel lot at sunset: five sound stages around the director's office, the lab's glass dome, and the zeppelin over the lot. Under the title: one Hermes agent on your PC directs five VPSs that make videos.">
 </p>
 
-One [Hermes Agent](https://hermes-agent.nousresearch.com/) on your home PC runs a fleet
+One [Hermes Agent](https://hermesagent.com/) on your home PC runs a fleet
 of five Hostinger VPSs. Each VPS runs Claude Code sessions that make videos about its own
 subject: anything you like, changed whenever you like. You talk to Hermes in the terminal or on Telegram. It queues each video on
 its channel's VPS, watches the VPSs, collects the finished videos and tells you what

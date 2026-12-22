@@ -1196,6 +1196,59 @@ class SecretsTest(TempDirTest):
             remote.assert_not_called()
 
 
+class LockdownTest(TempDirTest):
+    """fleet lockdown runs a script as root on the VPS, so it must be this computer's own copy."""
+
+    def test_it_sends_its_own_copy_of_the_script(self):
+        cfg = make_cfg(self.tmp, "vps1")
+        for argv, tail in ((["lockdown", "vps1"], ""), (["lockdown", "vps1", "--undo"], " --undo")):
+            with self.subTest(argv=argv), mock.patch.object(fleet, "remote", return_value=ran(3)) as remote:
+                self.assertEqual(fleet.cmd_lockdown(cfg, fleet.parse_cli(argv)), 3)
+            (_, node, command), kw = remote.call_args
+            self.assertEqual((node.name, kw["user"]), ("vps1", "root"))
+            self.assertEqual(command, 'bash -c "$(cat)" lockdown.sh' + tail)
+            self.assertEqual(kw["stdin"], (REPO / "vps" / "lockdown.sh").read_bytes().replace(b"\r\n", b"\n"))
+
+    @unittest.skipUnless(POSIX and shutil.which("bash"), "needs bash")
+    def test_the_script_runs_when_it_comes_that_way(self):
+        box = self.tmp / "bin"  # the only commands it finds: stand-ins that write down what it asked for
+        box.mkdir()
+        for name in ("bash", "cat"):
+            os.symlink(shutil.which(name), box / name)
+        for name, says in (("id", "echo 0"), ("ufw", "echo Status: active"), ("rm", ":")):
+            (box / name).write_text(f'#!/bin/sh\necho {name} "$@" >> "{self.tmp}/log"\n{says}\n', encoding="utf-8")
+            (box / name).chmod(0o755)
+        with mock.patch.object(fleet, "remote", return_value=ran()) as remote:
+            fleet.cmd_lockdown(make_cfg(self.tmp, "vps1"), fleet.parse_cli(["lockdown", "vps1", "--undo"]))
+        p = subprocess.run([shutil.which("bash"), "-c", remote.call_args[0][2]], input=remote.call_args[1]["stdin"],
+                           env={"PATH": str(box)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(p.returncode, 0, p.stdout)
+        self.assertIn(b"public SSH re-opened", p.stdout)
+        self.assertEqual((self.tmp / "log").read_text(encoding="utf-8").splitlines(),
+                         ["id -u", "ufw limit 22/tcp", "rm -f /etc/fleet/locked-down", "ufw status"])
+
+
+class FindHermesTest(TempDirTest):
+    def look(self, *made, on_path=None, windows=True):
+        for f in made:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text("", encoding="utf-8")
+        with mock.patch.object(fleet, "IS_WINDOWS", windows), mock.patch.object(fleet, "HOME", self.tmp / "home"), \
+                mock.patch.object(fleet.shutil, "which", return_value=on_path), \
+                mock.patch.dict(os.environ, {"LOCALAPPDATA": str(self.tmp / "local")}):
+            return fleet.find_hermes()
+
+    def test_where_the_installer_puts_it(self):
+        folder = self.tmp / "local" / "hermes" / "bin"
+        home = self.tmp / "home" / ".local" / "bin" / "hermes"
+        self.assertIsNone(self.look())
+        self.assertEqual(self.look(folder / "hermes.cmd"), str(folder / "hermes.cmd"))
+        self.assertEqual(self.look(folder / "hermes.exe"), str(folder / "hermes.exe"))  # the .exe first
+        self.assertIsNone(self.look(windows=False))
+        self.assertEqual(self.look(home, windows=False), str(home))
+        self.assertEqual(self.look(on_path="C:/x/hermes.exe"), "C:/x/hermes.exe")
+
+
 class SkillsTest(TempDirTest):
     """vps/skills/skills.json: the Claude Code skills every VPS installs (fleet skills)."""
 

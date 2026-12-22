@@ -233,7 +233,7 @@ step "Done"
 cat <<EOF
 node:          $FLEET_NODE
 tailscale:     $(tailscale ip -4 2>/dev/null | head -n1 || true) ($(ts_state))
-worker:        $(systemctl is-active fleet-worker) (version $("$FLEET_ROOT/app/worker/fleet-worker" version))
+worker:        $(systemctl is-active fleet-worker) (version $("$SRC_DIR/worker/fleet-worker" version))
 parallel jobs: $MAX_PARALLEL
 public ssh:    $([[ -f /etc/fleet/locked-down ]] && echo closed || echo 'open, keys only and rate limited, until fleet lockdown')
 reboot needed: $([[ -f /var/run/reboot-required ]] && echo 'yes (fleet reboot from the home machine)' || echo no)

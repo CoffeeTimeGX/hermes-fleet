@@ -86,7 +86,7 @@ accounts, and the director hands them the work through the `fleet` command.
 
 1. Pick a provider and create an account there. Nous Portal is the one Hermes
    recommends; OpenRouter, OpenAI, Google Gemini, DeepSeek, Kimi and GLM work too, and
-   the [Hermes providers page](https://hermes-agent.nousresearch.com/docs/integrations/providers) lists every one. Set a monthly spend limit
+   the [Hermes providers page](https://hermesagent.com/docs/integrations/providers) lists every one. Set a monthly spend limit
    with the provider if it offers one.
 2. Run the model wizard for the director and answer its questions:
 

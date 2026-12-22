@@ -5,7 +5,9 @@
 #   fleet lockdown <node> --undo    re-open public SSH (keys only, rate limited)
 #
 # Locked out? Open the VPS in Hostinger hPanel, click "Web console" on the
-# Overview page, and run:  bash /home/fleet/fleet/app/lockdown.sh --undo
+# Overview page, and run:  bash /root/fleet-bootstrap/lockdown.sh --undo
+# As root, use only that copy, or the one "fleet lockdown" sends: the one in
+# /home/fleet belongs to the fleet user, which runs the jobs.
 set -euo pipefail
 umask 022
 [[ "$(id -u)" -eq 0 ]] || { echo "lockdown.sh must run as root" >&2; exit 1; }

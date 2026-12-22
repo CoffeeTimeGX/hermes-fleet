@@ -13,7 +13,9 @@ password guessers on the internet find nothing to talk to.
 
 ## What it does
 
-`fleet lockdown` logs in as root over Tailscale and runs `lockdown.sh` on the VPS, which:
+`fleet lockdown` logs in as root over Tailscale and runs `vps/lockdown.sh` there. It sends your
+computer's own copy of the script each time, so nothing that a job changed on the VPS ever runs
+as root. The script:
 
 1. refuses to do anything unless Tailscale is running on the VPS and has an address,
 2. refuses if your own connection does not come from a Tailscale address, so you cannot
@@ -47,7 +49,7 @@ still runs its jobs; you just cannot talk to it. To get back in:
 2. Run:
 
     ```bash
-    bash /home/fleet/fleet/app/lockdown.sh --undo
+    bash /root/fleet-bootstrap/lockdown.sh --undo
     ```
 
 3. From your PC, reach the VPS over its public address and repair Tailscale, for

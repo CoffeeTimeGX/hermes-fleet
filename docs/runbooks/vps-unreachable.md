@@ -107,7 +107,7 @@ auth keys expire after at most 90 days: if yours has, make a new one first
 1. If the VPS is locked down, open public SSH again from the Web Console:
 
     ```bash
-    bash /home/fleet/fleet/app/lockdown.sh --undo
+    bash /root/fleet-bootstrap/lockdown.sh --undo
     ```
 
 2. In the Tailscale admin console, remove the old `vps3` machine, so the VPS gets its

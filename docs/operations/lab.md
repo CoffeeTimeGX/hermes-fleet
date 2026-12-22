@@ -314,7 +314,7 @@ hermes -p director acp --check
 ```
 
 It prints `OK` when the support is there. Hermes' Windows installer includes it. If it is
-missing, add it as [Hermes' ACP guide](https://hermes-agent.nousresearch.com/docs/user-guide/features/acp)
+missing, add it as [Hermes' ACP guide](https://hermesagent.com/docs/user-guide/features/acp)
 says. On Linux and macOS:
 
 ```

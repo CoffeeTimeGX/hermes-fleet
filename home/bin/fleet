@@ -7870,9 +7870,11 @@ def cmd_bootstrap(cfg: Config, a) -> int:
 
 def cmd_lockdown(cfg: Config, a) -> int:
     n = one_node(cfg, a.node)
-    flag = " --undo" if a.undo else ""
-    return remote(cfg, n, f"bash {shlex.quote(root_of(cfg, n))}/app/lockdown.sh{flag}", user="root",
-                  capture=False).returncode
+    # As root, so it runs this computer's own copy, sent along with the command: never the one in
+    # the fleet user's folder, that a job could have changed.
+    script = (REPO_ROOT / "vps" / "lockdown.sh").read_bytes().replace(b"\r\n", b"\n")
+    return remote(cfg, n, 'bash -c "$(cat)" lockdown.sh' + (" --undo" if a.undo else ""), stdin=script,
+                  user="root", capture=False).returncode
 
 
 def push_first(cfg: Config, nodes: list) -> tuple:
@@ -7977,14 +7979,16 @@ def cmd_forget_host(cfg: Config, a) -> int:
 # --------------------------------------------------------------------------- home setup
 
 def find_hermes():
+    """The hermes command: on the PATH, or where its installer puts it, for a window opened before
+    the install. On Windows it is hermes.exe, or hermes.cmd where Hermes could not make one."""
     exe = shutil.which("hermes")
-    if not exe and IS_WINDOWS:
-        cand = Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "bin" / "hermes.exe"
-        exe = str(cand) if cand.exists() else None
-    if not exe:
-        cand = HOME / ".local" / "bin" / "hermes"
-        exe = str(cand) if cand.exists() else None
-    return exe
+    if exe:
+        return exe
+    cands = [HOME / ".local" / "bin" / "hermes"]
+    if IS_WINDOWS:
+        folder = Path(os.environ.get("LOCALAPPDATA", str(HOME / "AppData" / "Local"))) / "hermes" / "bin"
+        cands = [folder / "hermes.exe", folder / "hermes.cmd"] + cands
+    return next((str(c) for c in cands if c.exists()), None)
 
 
 def hermes_home() -> Path:

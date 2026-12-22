@@ -166,7 +166,7 @@ echo "== lockdown"
 out="$(F lockdown vps1 2>&1 || true)"
 grep -q "not a Tailscale address" <<<"$out" && pass "lockdown refuses over a non-Tailscale connection" || fail "lockdown guard: $out"
 grep -qE "^22/tcp +LIMIT" <<<"$(VO ufw status)" || fail "public SSH rule vanished"
-VX bash /home/fleet/fleet/app/lockdown.sh >/dev/null && pass "lockdown from a Tailscale session closes public SSH" || fail "lockdown"
+VX bash /root/fleet-bootstrap/lockdown.sh >/dev/null && pass "lockdown from a Tailscale session closes public SSH" || fail "lockdown"
 grep -qE "^22(/tcp)?( \(v6\))? " <<<"$(VO ufw status)" && fail "a port 22 rule is still there" || pass "no port 22 rule left (IPv4 and IPv6)"
 VX test -f /etc/fleet/locked-down && pass "lockdown is remembered" || fail "flag"
 F bootstrap vps1 --skip-upgrade >"$T/bootstrap2.txt" 2>&1 || { tail -n 40 "$T/bootstrap2.txt"; fail "second bootstrap"; }

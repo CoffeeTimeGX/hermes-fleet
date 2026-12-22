@@ -22,7 +22,7 @@ flowchart TB
   phone["Telegram on your phone"] <--> hermes
 ```
 
-**Hermes, the director.** [Hermes Agent](https://hermes-agent.nousresearch.com/) by Nous
+**Hermes, the director.** [Hermes Agent](https://hermesagent.com/) by Nous
 Research runs on your home PC, in its own Hermes profile named `director`. It is the one
 you talk to. It runs on a model you choose from another provider, not on Claude. It has a
 personality file (`home/hermes/SOUL.md`) that tells it it directs a video fleet, and two
