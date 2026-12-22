@@ -45,6 +45,7 @@ and Hermes tells you when one climbs into the top three or rises fast.
 | *"Show me what vps3 is doing."* | `fleet logs vps3 <job-id>` |
 | *"Collect the finished videos."* | `fleet pull` |
 | *"Make the captions bigger in that one."* | `fleet fix vps1 <job-id> "Make the captions bigger"` |
+| *"Ask vps2 which voices it has."* | `fleet ask vps2 "Which voices do you have?" --wait` |
 | *"Stop that job."* | `fleet cancel vps3 <job-id>` |
 | *"Try that one again on vps4."* | `fleet retry vps3 <job-id> --to vps4` |
 | *"Move vps2's waiting jobs to vps4."* | `fleet handover vps2 vps4` |
@@ -214,6 +215,9 @@ are in `output/` inside each job's folder. See [Results](results.md).
 - **Change a finished video:** `fleet fix vps1 <job-id> "Make the captions bigger"` changes only
   that, in a copy, and leaves the first video as it is. It also finishes a job that failed
   halfway. See [Change a video](changes.md).
+- **Only a question?** `fleet ask vps1 "Why did the last video take so long?" --wait` asks the
+  Claude of vps1 and prints its answer. It is not a video and is not counted as one. See
+  [Ask a VPS a question](questions.md).
 - **Stop it:** `fleet cancel vps1 <job-id>`. A waiting job is removed from the queue; a
   running one is stopped and filed as `failed` with the note `cancelled`.
 - **Run it again from the start:** `fleet retry vps3 <job-id>` queues a fresh copy on the same VPS,

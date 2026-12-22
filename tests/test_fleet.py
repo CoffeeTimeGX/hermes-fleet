@@ -2969,6 +2969,168 @@ class LabStudioTest(TempDirTest):
         self.assertEqual(self.post(port, "/api/stage", {"op": "look", "vps": "vps9"})[0], 409)
 
 
+# --------------------------------------------------------------------------- a question is not a video
+
+class QuestionTest(TempDirTest):
+    """fleet ask: a question for the Claude of a VPS is a job there, but never a video: no video check,
+    no place among the videos or in their counts, and no relay moves it."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2")
+        self.cfg.nodes["vps1"].channels = "Space Facts"
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.queued = []   # (VPS, the job, first)
+        self.jobs = []     # what vps1's worker lists
+        self.features = ["question"]
+
+    def answered(self, jid, answer="Inter and Noto Sans.", state="done", node="vps1") -> Path:
+        d = self.cfg.results_dir / node / jid
+        (d / "output").mkdir(parents=True, exist_ok=True)
+        (d / "job.json").write_text(json.dumps({"id": jid, "kind": "question", "channel": "Space Facts", "prompt": "Which fonts?",
+                                                "title": "Which fonts?", "submitted_at": "2026-12-01T10:00:00Z"}), encoding="utf-8")
+        (d / "status.json").write_text(json.dumps({"state": state, "finished_at": "2026-12-01T10:01:00Z"}), encoding="utf-8")
+        (d / "output" / "SUMMARY.txt").write_text(answer, encoding="utf-8")
+        return d
+
+    def faked(self, fn, *args, **kw):
+        def fake_pull(c, n, only=""):
+            j = next((x for x in self.jobs if x["id"] == only), None)
+            if j and j["state"] in ("done", "failed") and not j.get("pulled"):
+                self.answered(only, state=j["state"])
+                j["pulled"] = True
+                return [{"id": only}]
+            return []
+        with mock.patch.object(fleet, "fetch_status", return_value=healthy(features=self.features)), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, job, first=False: self.queued.append((n.name, job, first))), \
+                mock.patch.object(fleet, "fetch_jobs", side_effect=lambda c, nodes, state="": ([dict(j, node="vps1") for j in self.jobs], [])), \
+                mock.patch.object(fleet, "pull_node", side_effect=fake_pull):
+            return fn(*args, **kw)
+
+    def ask(self, *words):
+        return self.faked(quietly, fleet.cmd_ask, self.cfg, fleet.parse_cli(["ask", *words]))
+
+    def test_a_job_says_what_kind_it_is(self):
+        self.assertFalse(fleet.is_question(fleet.validate_job({"prompt": "make a video"})))
+        self.assertTrue(fleet.is_question(fleet.validate_job({"prompt": "which fonts?", "kind": "question"})))
+        fleet.validate_job({"prompt": "x", "kind": "video"})
+        with self.assertRaisesRegex(fleet.FleetError, '"kind" must be one of video, question'):
+            fleet.validate_job({"prompt": "x", "kind": "chat"})
+        with self.assertRaisesRegex(fleet.FleetError, "a question changes no video"):
+            fleet.validate_job({"prompt": "x", "kind": "question", "fix": {"of": "abc"}})
+
+    def test_asking_queues_a_question_first_on_that_vps(self):
+        rc, out, _ = self.ask("vps1", "Which fonts do you have?", "-20% is fine")
+        self.assertEqual(rc, 0)
+        (node, job, first), = self.queued
+        self.assertEqual((node, first, job["kind"], job["prompt"]), ("vps1", True, "question", "Which fonts do you have? -20% is fine"))
+        self.assertEqual((job["channel"], job["checks"], job["max_retries"], job["timeout_minutes"]),
+                         ("Space Facts", False, 0, fleet.ASK_MINUTES))  # its VPS's own channel, and no video check
+        self.assertNotIn("channel_open", job)
+        self.assertIn(f"asked vps1 (question {job['id']}, first in its queue)", out)
+        self.assertIn(f"fleet answer vps1 {job['id']}", out)
+        for words, why in ((("vps1",), "what is the question"), (("vps1", "x" * (fleet.ASK_MAX + 1)), "characters at most"),
+                           (("vps1,vps2", "hi"), "name exactly one VPS")):
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                self.ask(*words)
+        self.features = ["relay"]  # a worker from before questions would make a video of it
+        with self.assertRaisesRegex(fleet.FleetError, "cannot tell a question from a video yet: run fleet sync vps1"):
+            self.ask("vps1", "hello?")
+        self.assertEqual(len(self.queued), 1)
+
+    def test_waiting_prints_the_answer(self):
+        def upload(c, n, job, first=False):
+            self.jobs.append({"id": job["id"], "kind": "question", "state": "done", "title": job["title"]})
+        with mock.patch.object(fleet, "ASK_POLL_SECONDS", 0):
+            with mock.patch.object(fleet, "fetch_status", return_value=healthy(features=["question"])), \
+                    mock.patch.object(fleet, "upload_job", side_effect=upload):
+                rc, out, _ = self.faked_wait()
+        self.assertEqual((rc, out.strip()), (0, "Inter and Noto Sans."))
+
+    def faked_wait(self):
+        def fake_pull(c, n, only=""):
+            self.answered(only)
+            return [{"id": only}]
+        with mock.patch.object(fleet, "fetch_jobs", side_effect=lambda c, nodes, state="": ([dict(j, node="vps1") for j in self.jobs], [])), \
+                mock.patch.object(fleet, "pull_node", side_effect=fake_pull):
+            return quietly(fleet.cmd_ask, self.cfg, fleet.parse_cli(["ask", "vps1", "--wait", "Which fonts?"]))
+
+    def test_the_answer_comes_home_when_asked_for(self):
+        self.jobs = [{"id": "q1", "kind": "question", "state": "done", "title": "Which fonts?"},
+                     {"id": "q2", "kind": "question", "state": "inbox", "title": "And voices?", "reason": "paused"},
+                     {"id": "v1", "state": "done", "title": "Black holes"}]
+        answer = lambda *w: self.faked(quietly, fleet.cmd_answer, self.cfg, fleet.parse_cli(["answer", "vps1", *w]))  # noqa: E731
+        rc, out, _ = answer("q1")
+        self.assertEqual((rc, out.strip()), (0, "Inter and Noto Sans."))
+        rc, out, _ = answer("q2")
+        self.assertEqual(rc, 3)
+        self.assertIn("vps1/q2 waits in the queue (paused)", out)
+        with self.assertRaisesRegex(fleet.FleetError, "vps1 has no question v1"):  # a video is not a question
+            answer("v1")
+        rc, out, _ = answer()
+        self.assertIn("[answered] q1  Which fonts?\n    Inter and Noto Sans.", out)
+        self.assertIn("[in the queue] q2  And voices?", out)
+        self.assertNotIn("v1", out)
+
+    def test_a_question_is_not_among_the_videos(self):
+        pulled_job(self.cfg, "made")
+        self.answered("asked")
+        space = {"jobs": [{"id": "made", "state": "done", "pulled": True, "kb": 3},
+                          {"id": "asked", "kind": "question", "state": "done", "pulled": True, "kb": 1},
+                          {"id": "asked-2", "kind": "question", "state": "done", "pulled": False, "kb": 1}]}
+        self.assertEqual([v["id"] for v in fleet.stage_videos(self.cfg, "vps1", space)], ["made"])
+        self.assertEqual([v["id"] for v in fleet.stage_videos(self.cfg, "vps1", None)], ["made"])
+        live = [{"id": "asked-2", "kind": "question", "state": "done", "title": "And voices?", "submitted_at": "2026-12-02T10:00:00Z"},
+                {"id": "v9", "state": "running", "title": "A video"}]
+        qs = fleet.node_questions(self.cfg, "vps1", live)
+        self.assertEqual([(q["id"], q["here"], q["answer"]) for q in qs],
+                         [("asked-2", False, ""), ("asked", True, "Inter and Noto Sans.")])
+
+    def test_the_studio_counts_videos_only(self):
+        status = {"queue": {"inbox": 2, "running": 1, "done": 3, "failed": 1, "unpulled": 2}, "max_parallel": 1}
+        jobs = [{"id": "v1", "state": "inbox"}, {"id": "q1", "kind": "question", "state": "inbox"},
+                {"id": "q2", "kind": "question", "state": "running"}, {"id": "v2", "state": "done", "pulled": False},
+                {"id": "q3", "kind": "question", "state": "done", "pulled": False}, {"id": "q4", "kind": "question", "state": "failed", "pulled": True}]
+        videos, questions = fleet.videos_only(status, jobs)
+        self.assertEqual(([j["id"] for j in videos], [j["id"] for j in questions]), (["v1", "v2"], ["q1", "q2", "q3", "q4"]))
+        self.assertEqual(status["queue"], {"inbox": 1, "running": 0, "done": 2, "failed": 0, "unpulled": 1})
+        same = {"queue": {"inbox": 1, "running": 0}}
+        self.assertEqual(fleet.videos_only(same, [{"id": "v1", "state": "inbox"}]), ([{"id": "v1", "state": "inbox"}], []))
+
+    def test_the_stage_asks_and_brings_the_answer(self):
+        post = lambda body: self.faked(fleet.stage_post, self.cfg, None, body)  # noqa: E731
+        got = post({"vps": "vps1", "op": "ask", "say": "Which fonts?"})
+        (node, job, first), = self.queued
+        self.assertEqual((got["id"], job["kind"], first, got["said"]), (job["id"], "question", True, "asked vps1: its answer shows here"))
+        with self.assertRaisesRegex(fleet.FleetError, "what is the question"):
+            post({"vps": "vps1", "op": "ask"})
+        self.jobs = [{"id": "q1", "kind": "question", "state": "done", "title": "Which fonts?"}]
+        got = post({"vps": "vps1", "op": "answer", "id": "q1"})
+        self.assertEqual((got["said"], got["question"]["answer"]), ("the answer is here", "Inter and Noto Sans."))
+        snap = self.faked(fleet.stage_snapshot, self.cfg, "vps1", {"nodes": [{"name": "vps1", "questions": self.jobs}]}, None, True)
+        self.assertEqual(([q["id"] for q in snap["questions"]], snap["videos"], snap["ask_max"]), (["q1"], [], fleet.ASK_MAX))
+        self.assertTrue(snap["questions"][0]["here"])
+
+    def test_the_report_and_the_relay_leave_questions_out(self):
+        now = fleet.now_iso()
+        jobs = [{"node": "vps1", "id": "a", "state": "done", "finished_at": now, "check": {"ok": True}},
+                {"node": "vps1", "id": "q", "kind": "question", "state": "done", "finished_at": now},
+                {"node": "vps1", "id": "q2", "kind": "question", "state": "inbox"},
+                {"node": "vps1", "id": "q3", "kind": "question", "state": "failed", "finished_at": now, "reason": "timed out"}]
+        with mock.patch.object(fleet, "parallel", return_value={"vps1": healthy(), "vps2": healthy()}), \
+                mock.patch.object(fleet, "fetch_jobs", return_value=(jobs, [])):
+            d = fleet.report_data(self.cfg, 24)
+        n = d["nodes"][0]
+        self.assertEqual((n["made"], n["answered"], n["queued"], n["failed"]), (1, 1, 0, 1))
+        out = fleet.report_text(d)
+        self.assertIn("vps1 (Space Facts): 1 video(s) made, 1 question(s) answered, 1 failed", out)
+        self.assertIn('- vps1 q3: timed out. Ask again: fleet ask vps1 "..."', out)
+        move, stay = fleet.sort_out([{"id": "q2", "node": "vps1", "kind": "question", "state": "inbox"},
+                                     {"id": "v", "node": "vps1", "state": "inbox"}])
+        self.assertEqual(([j["id"] for j in move], [(j["id"], j["why"]) for j in stay]),
+                         (["v"], [("q2", "it is a question for that VPS")]))
+
+
 # --------------------------------------------------------------------------- the relay
 
 class RelayTest(TempDirTest):

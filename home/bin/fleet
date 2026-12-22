@@ -107,7 +107,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.18.0"
+VERSION = "1.20.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -783,6 +783,16 @@ def make_job_id(channel: str) -> str:
     return f"{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}-{slug}-{rnd}"
 
 
+# A job makes a video unless it says otherwise. A question (`fleet ask`) is a job too, because the
+# Claude of a VPS answers it there, but it is no video: no video check, no place among the VPS's
+# videos or in their count, and the schedule's pauses and caps do not count it.
+JOB_KINDS = ("video", "question")
+
+
+def is_question(j) -> bool:
+    return isinstance(j, dict) and j.get("kind") == "question"
+
+
 def validate_job(job: dict, where: str = "job") -> dict:
     def bad(msg):
         raise FleetError(f"{where}: {msg}")
@@ -821,7 +831,11 @@ def validate_job(job: dict, where: str = "job") -> dict:
         bad("\"allowed_tools\" must be a string or a list of strings")
     if "checks" in job and job["checks"] is not False and not isinstance(job["checks"], dict):
         bad("\"checks\" must be false or an object like {\"min_seconds\": 45, \"vertical\": true}")
+    if job.get("kind", "video") not in JOB_KINDS:
+        bad(f"\"kind\" must be one of {', '.join(JOB_KINDS)}")
     fix = job.get("fix")
+    if is_question(job) and fix is not None:
+        bad("a question changes no video: leave \"fix\" out")
     if fix is not None and not (isinstance(fix, dict) and ID_RE.match(str(fix.get("of", "")))):
         bad("\"fix\" must be an object that names the job it changes, like {\"of\": \"<job id>\"}")
     files = job.get("files", [])
@@ -1161,7 +1175,8 @@ def cmd_jobs(cfg: Config, a) -> int:
         return rc
     rows = [("NODE", "STATE", "ID", "CHANNEL", "STARTED", "FINISHED", "NOTE")]
     for j in all_jobs:
-        note = " ".join(x for x in (f"[change: {' '.join(str(j.get('fix_say') or '').split())[:60]}]" if j.get("fix_of") else "",
+        note = " ".join(x for x in ("[question]" if is_question(j) else "",
+                                    f"[change: {' '.join(str(j.get('fix_say') or '').split())[:60]}]" if j.get("fix_of") else "",
                                     j.get("reason") or "", check_line(j.get("check")),
                                     "(pulled)" if j.get("pulled") else "") if x)
         rows.append((j["node"], j["state"], j["id"], j.get("channel") or "-", j.get("started_at") or "-",
@@ -1219,6 +1234,191 @@ def cmd_retry(cfg: Config, a) -> int:
     for key in ("handed_over_from", "handed_over_at", "handover"):
         job.pop(key, None)
     return dispatch_jobs(cfg, [validate_job(job, a.job_id)], a.to or n.name, False, False)
+
+
+# A question for the Claude of a VPS: "which fonts do you have?", "why did the last video take so
+# long?". It runs there as a job, since that is where that Claude, its files and its tools are, but
+# it is no video (JOB_KINDS): its answer is the session's last message, output/SUMMARY.txt.
+ASK_MAX = 4000              # characters for a question
+ASK_MINUTES = 30            # a question's time limit
+ASK_TURNS = 80
+ASK_WAIT_MINUTES = 15       # how long `fleet ask --wait` waits for the answer
+ANSWER_MAX = 20000          # characters of an answer that are shown
+
+
+def question_job(words: str) -> dict:
+    words = words.strip()
+    if not words:
+        raise FleetError("what is the question? For example: fleet ask vps1 \"which fonts do you have?\"")
+    if len(words) > ASK_MAX:
+        raise FleetError(f"ask in {ASK_MAX} characters at most (it is {len(words)})")
+    return {"kind": "question", "prompt": words, "title": " ".join(words.split())[:160], "checks": False,
+            "timeout_minutes": ASK_MINUTES, "max_turns": ASK_TURNS, "max_retries": 0, "channel_open": True}
+
+
+def ask_send(cfg: Config, n: Node, words: str) -> tuple:
+    """Queue a question on this VPS, first in its queue: (its job id, what the dispatch warned about)."""
+    job = validate_job(question_job(words), "question")
+    st = fetch_status(cfg, n)
+    if isinstance(st, dict) and st.get("reachable") and "question" not in (st.get("features") or []):
+        raise FleetError(f"{n.name}'s worker ({st.get('worker_version') or 'old'}) cannot tell a question from a video yet: "
+                         f"run fleet sync {n.name} first")
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        dispatch_jobs(cfg, [job], n.name, False, True, first=True)
+    queued = last_json(out.getvalue().encode("utf-8"), [])
+    said = [re.sub(r"^(fleet|warning): ", "", x.strip()) for x in err.getvalue().splitlines()
+            if x.strip() and not x.startswith("note: ")]
+    if not queued:
+        raise FleetError("the question was not sent: " + ("; ".join(said) or f"{n.name} did not take it"))
+    return queued[0]["id"], said
+
+
+def answer_here(cfg: Config, name: str, jid: str):
+    """A question's answer on this computer, once it was pulled: {id, state, question, answer, ...}, else None."""
+    d = cfg.results_dir / name / jid
+    job, st = read_json(d / "job.json", {}), read_json(d / "status.json", {})
+    if not isinstance(job, dict) or not is_question(job):
+        return None
+    st = st if isinstance(st, dict) else {}
+    try:
+        answer = (d / "output" / "SUMMARY.txt").read_text(encoding="utf-8", errors="replace").strip()[:ANSWER_MAX]
+    except OSError:
+        answer = ""
+    return {"id": jid, "node": name, "state": st.get("state") or "done", "question": str(job.get("prompt") or "")[:ASK_MAX],
+            "answer": answer, "asked_at": job.get("submitted_at"), "finished_at": st.get("finished_at"),
+            "reason": st.get("reason") or None}
+
+
+def answer_fetch(cfg: Config, n: Node, jid: str):
+    """A question as it stands: its answer when it is finished (pulled now if this computer does not
+    have it yet), else where it is in the VPS's queue. None when the VPS has no such question."""
+    got = answer_here(cfg, n.name, jid)
+    if got:
+        return got
+    jobs, silent = fetch_jobs(cfg, [n])
+    if silent:
+        raise FleetError(f"{n.name} did not answer")
+    j = next((x for x in jobs if x.get("id") == jid), None)
+    if j is None or not is_question(j):
+        return None
+    if j.get("state") in ("done", "failed"):
+        cfg.results_dir.mkdir(parents=True, exist_ok=True)
+        bad = [x for x in pull_node(cfg, n, only=jid) if x.get("pull_error")]
+        if bad:
+            raise FleetError(f"{n.name}/{jid}: the answer could not come: {bad[0]['pull_error'][:200]}")
+        got = answer_here(cfg, n.name, jid)
+        if got:
+            return got
+    return {"id": jid, "node": n.name, "state": j.get("state"), "question": str(j.get("title") or ""), "answer": "",
+            "asked_at": j.get("submitted_at"), "finished_at": j.get("finished_at"), "reason": j.get("reason") or None}
+
+
+def answer_lines(q: dict) -> list:
+    state, where = q.get("state"), f"{q['node']}/{q['id']}"
+    if state == "done":
+        return [q.get("answer") or f"{where} finished without a word (fleet logs {q['node']} {q['id']})"]
+    if state == "failed":
+        return [f"{where} could not be answered: {q.get('reason') or 'it failed'}"] + ([q["answer"]] if q.get("answer") else [])
+    words = {"running": "is being answered now", "inbox": "waits in the queue" + (f" ({q['reason']})" if q.get("reason") else "")}
+    return [f"{where} {words.get(state, 'is ' + str(state))}. Read the answer later: fleet answer {q['node']} {q['id']}"]
+
+
+def cmd_ask(cfg: Config, a) -> int:
+    """Ask the Claude of a VPS a question. It answers there; no video is made or counted."""
+    n = one_node(cfg, a.node)
+    if not n.enabled:
+        raise FleetError(f"{n.name} is not enabled")
+    words = " ".join(a.words)
+    if a.dry_run:
+        return dispatch_jobs(cfg, [validate_job(question_job(words), "question")], n.name, True, a.json, first=True)
+    jid, said = ask_send(cfg, n, words)
+    if not a.wait:
+        if a.json:
+            print(json.dumps({"node": n.name, "id": jid, "state": "inbox"}))
+        else:
+            print(f"asked {n.name} (question {jid}, first in its queue)" + (f" ({'; '.join(said)})" if said else ""))
+            print(f"  read the answer with: fleet answer {n.name} {jid}")
+        return 0
+    if said and not a.json:
+        print("note: " + "; ".join(said), file=sys.stderr)
+    end, q = time.time() + ASK_WAIT_MINUTES * 60, None
+    while True:
+        try:
+            q = answer_fetch(cfg, n, jid)
+        except FleetError:
+            q = q or None  # out of reach for a moment: look again
+        if (q and q.get("state") in ("done", "failed", "moved")) or time.time() >= end:
+            break
+        time.sleep(ASK_POLL_SECONDS)
+    q = q or {"id": jid, "node": n.name, "state": "inbox", "answer": "", "reason": f"{n.name} does not answer now"}
+    print(json.dumps(q, indent=2) if a.json else "\n".join(answer_lines(q)))
+    return 0 if q.get("state") == "done" else 1 if q.get("state") == "failed" else 3
+
+
+ASK_POLL_SECONDS = 5
+
+
+def node_questions(cfg: Config, name: str, live=None) -> list:
+    """The questions asked of a VPS, newest first: the ones in its queue or just finished (live: its
+    jobs as the VPS lists them) and the answers this computer has."""
+    rows = {}
+    for j in live or []:
+        if is_question(j) and ID_RE.match(str(j.get("id", ""))) and j.get("state") != "moved":
+            rows[j["id"]] = {"id": j["id"], "node": name, "state": j.get("state"), "question": str(j.get("title") or ""),
+                             "answer": "", "asked_at": j.get("submitted_at"), "finished_at": j.get("finished_at"),
+                             "reason": j.get("reason") or None, "here": False}
+    try:
+        found = sorted((x for x in (cfg.results_dir / name).iterdir() if ID_RE.match(x.name)), reverse=True)
+    except OSError:
+        found = []
+    for d in found:
+        key = str(d)
+        if key not in _question_seen and (d / "job.json").is_file():  # a job's kind never changes: read it once
+            if len(_question_seen) > 8000:
+                _question_seen.clear()
+            _question_seen[key] = is_question(read_json(d / "job.json", {}))
+        if _question_seen.get(key):
+            got = answer_here(cfg, name, d.name)
+            if got:
+                rows[d.name] = dict(got, here=True)
+    return sorted(rows.values(), key=lambda q: (str(q.get("asked_at") or q.get("finished_at") or ""), q["id"]),
+                  reverse=True)[:QUESTIONS_SHOWN]
+
+
+QUESTIONS_SHOWN = 30
+_question_seen: dict = {}
+
+
+def cmd_answer(cfg: Config, a) -> int:
+    """Read the answer to a question (`fleet ask`); without an id, list the questions asked of that VPS."""
+    n = one_node(cfg, a.node)
+    if a.job_id:
+        if not ID_RE.match(a.job_id):
+            raise FleetError("invalid job id")
+        q = answer_fetch(cfg, n, a.job_id)
+        if q is None:
+            raise FleetError(f"{n.name} has no question {a.job_id} (fleet answer {n.name} lists them)")
+        print(json.dumps(q, indent=2) if a.json else "\n".join(answer_lines(q)))
+        return 0 if q.get("state") == "done" else 1 if q.get("state") == "failed" else 3
+    jobs, silent = fetch_jobs(cfg, [n]) if n.enabled and not never_set_up(cfg, n) else ([], [])
+    for name in silent:
+        print(f"{name}: unreachable; only the answers on this computer show", file=sys.stderr)
+    qs = node_questions(cfg, n.name, jobs)
+    if a.json:
+        print(json.dumps(qs, indent=2))
+        return 0
+    if not qs:
+        print(f"no question was asked of {n.name} yet (fleet ask {n.name} \"...\")")
+        return 0
+    words = {"done": "answered", "failed": "FAILED", "running": "being answered", "inbox": "in the queue"}
+    for q in qs:
+        print(f"[{words.get(q['state'], q['state'])}] {q['id']}  {' '.join(q['question'].split())[:120]}")
+        if q.get("answer"):
+            print("    " + " ".join(q["answer"].split())[:300])
+        elif q["state"] == "done":
+            print(f"    read it with: fleet answer {n.name} {q['id']}")
+    return 0
 
 
 # A change to a finished video. It is a job of its own, on the same VPS: its worker copies the
@@ -1305,6 +1505,9 @@ def fix_job(cfg: Config, n: Node, jid: str, say: str, anyway: bool = False) -> t
                     "made again as a new job")
         raise FleetError(f"{n.name}: {why}")
     old, state = d["job"], str(d.get("state"))
+    if is_question(old):
+        raise FleetError(f"{jid} is a question, not a video, so there is nothing to change. Ask again: "
+                         f"fleet ask {n.name} \"...\"")
     chk = d["check"] if isinstance(d.get("check"), dict) else {}
     problems = [" ".join(str(p).split())[:200] for p in chk.get("problems") or []] if chk.get("ok") is False else []
     if state == "done" and not say and not problems:
@@ -1860,7 +2063,8 @@ def pull_node(cfg: Config, n: Node, only: str = "") -> list:
             continue
         remote(cfg, n, f"{worker(cfg, n)} mark-pulled {jid}", timeout=60)
         summary = dest / "output" / "SUMMARY.txt"
-        j["summary"] = summary.read_text(encoding="utf-8", errors="replace")[:600] if summary.exists() else ""
+        most = ANSWER_MAX if is_question(j) else 600  # a question's summary is its answer
+        j["summary"] = summary.read_text(encoding="utf-8", errors="replace")[:most] if summary.exists() else ""
         with _index_lock, (cfg.results_dir / "index.jsonl").open("a", encoding="utf-8") as idx:
             idx.write(json.dumps(dict(j, pulled_at=now_iso())) + "\n")
         pulled.append(j)
@@ -1880,7 +2084,7 @@ def cmd_pull(cfg: Config, a) -> int:
             status = {"failed": "FAILED", "moved": "MOVED"}.get(j.get("state"), "done")
             reason = f" ({j['reason']})" if j.get("reason") else ""
             err = f"\n    could not download: {j['pull_error']}" if j.get("pull_error") else ""
-            summary = " ".join(j.get("summary", "").split())[:300]
+            summary = " ".join(j.get("summary", "").split())[:1500 if is_question(j) else 300]
             if status == "FAILED" and not summary and j.get("log_tail"):
                 summary = "log: " + " | ".join(j["log_tail"].splitlines())[:300]
             chk = j.get("check") if isinstance(j.get("check"), dict) else {}
@@ -1890,6 +2094,8 @@ def cmd_pull(cfg: Config, a) -> int:
                 verdict = check_line(chk)
             changed = (f"\n    a change to {j['fix_of']}: {' '.join(str(j.get('fix_say') or '').split())[:200]}"
                        if j.get("fix_of") else "")
+            if is_question(j):
+                status = "FAILED question" if status == "FAILED" else "answer"
             lines.append(f"[{status}] {name}/{j['id']}  channel: {j.get('channel')}{reason}{err}\n"
                          f"    {j['path']}{changed}" + (f"\n    {summary}" if summary else "")
                          + (f"\n    {verdict}" if verdict else ""))
@@ -1992,6 +2198,8 @@ def put_right(j: dict) -> str:
     nothing (it never started, no credentials, a job file that cannot run), run it again."""
     if j.get("being_fixed"):
         return f"Being fixed: {j['being_fixed']}"
+    if is_question(j):
+        return f"Ask again: fleet ask {j['node']} \"...\""
     if j.get("state") == "failed" and (not j.get("started_at") or j.get("exit_code") in (64, 65, 78, 127)):
         return f"Again: fleet retry {j['node']} {j['id']}"
     return f"{'Finish' if j.get('state') == 'failed' else 'Fix'} it: fleet fix {j['node']} {j['id']}"
@@ -2033,12 +2241,13 @@ def report_data(cfg: Config, hours: float) -> dict:
             "channels": own or (["any channel"] if "all" in {channel_key(c) for c in channel_names(n)} else []),
             "makes": makes_words(n),
             "reachable": isinstance(st, dict) and bool(st.get("reachable")) and n.name not in silent,
-            "made": sum(1 for j in done if not j.get("fix_of")),
+            "made": sum(1 for j in done if not j.get("fix_of") and not is_question(j)),
             "changed": sum(1 for j in done if j.get("fix_of")),
             "made_ok": sum(1 for j in done if (j.get("check") or {}).get("ok") is True),
+            "answered": sum(1 for j in done if is_question(j)),
             "failed": sum(1 for j in recent if j["node"] == n.name and j["state"] == "failed"),
-            "running": sum(1 for j in mine if j["state"] == "running"),
-            "queued": sum(1 for j in mine if j["state"] in ("inbox", "outgoing")),
+            "running": sum(1 for j in mine if j["state"] == "running" and not is_question(j)),
+            "queued": sum(1 for j in mine if j["state"] in ("inbox", "outgoing") and not is_question(j)),
             "limit_until": active_limit(st).get("until") if isinstance(st, dict) else None,
             "off_duty": schedule_hold(st).get("reason") or None,
         })
@@ -2100,6 +2309,7 @@ def report_text(d: dict) -> str:
             continue
         parts = [f"{n['made']} video(s) made"]
         parts += [f"{n['changed']} changed or finished"] if n.get("changed") else []
+        parts += [f"{n['answered']} question(s) answered"] if n.get("answered") else []
         parts += [f"{n['failed']} failed"] if n["failed"] else []
         parts += [f"{n['running']} running"] if n["running"] else []
         parts += [f"{n['queued']} queued"] if n["queued"] else []
@@ -4057,7 +4267,9 @@ def sort_out(jobs: list) -> tuple:
     move, stay = [], []
     for j in jobs:
         state = j.get("state")
-        if state == "inbox" and j.get("fix_of"):
+        if state == "inbox" and is_question(j):
+            stay.append(dict(j, why="it is a question for that VPS"))
+        elif state == "inbox" and j.get("fix_of"):
             stay.append(dict(j, why="it changes a video whose files are there"))
         elif state == "inbox" and not (j.get("started_at") or j.get("attempts") or j.get("limit_waits")):
             move.append(j)
@@ -8853,6 +9065,22 @@ def parse_studio(out: bytes):
     return status, jobs, activity
 
 
+def videos_only(status: dict, jobs: list) -> tuple:
+    """(the jobs that make videos, the questions): the studio counts and shows videos, so a question
+    (`fleet ask`) leaves the job list, and the VPS's own counts of what is queued, running, done and
+    failed lose it too. The stage shows the questions in a list of their own."""
+    questions = [j for j in jobs if is_question(j)]
+    if questions and isinstance(status.get("queue"), dict):
+        q = status["queue"] = dict(status["queue"])
+        for key, state in (("inbox", "inbox"), ("running", "running"), ("done", "done"), ("failed", "failed")):
+            if isinstance(q.get(key), int):
+                q[key] = max(0, q[key] - sum(1 for j in questions if j.get("state") == state))
+        if isinstance(q.get("unpulled"), int):
+            q["unpulled"] = max(0, q["unpulled"] - sum(1 for j in questions if j.get("state") in ("done", "failed", "moved")
+                                                       and not j.get("pulled")))
+    return [j for j in jobs if not is_question(j)], questions
+
+
 def studio_base(n: Node) -> dict:
     return {"name": n.name, "subject": n.subject, "language": n.language, "channels": channel_names(n), "sessions": n.sessions}
 
@@ -8868,7 +9096,8 @@ def studio_node(cfg: Config, n: Node) -> dict:
             "worker returned no status (run fleet sync)"
         return dict(studio_base(n), reachable=False, error=why)
     status["reachable"] = True
-    return dict(studio_base(n), reachable=True, status=status, jobs=jobs, activity=activity)
+    jobs, questions = videos_only(status, jobs)
+    return dict(studio_base(n), reachable=True, status=status, jobs=jobs, questions=questions, activity=activity)
 
 
 def studio_snapshot(cfg: Config, every: int) -> dict:
@@ -9077,7 +9306,8 @@ def pc_video(name: str, d: Path) -> dict:
     chk = st.get("check") if isinstance(st.get("check"), dict) else {}
     relay = job.get("relay") if isinstance(job.get("relay"), dict) else {}
     fix = job["fix"] if isinstance(job.get("fix"), dict) else {}
-    row = {"id": d.name, "title": job_title(job, d), "channel": job.get("channel") or st.get("channel"),
+    row = {"id": d.name, "kind": "question" if is_question(job) else "video",
+           "title": job_title(job, d), "channel": job.get("channel") or st.get("channel"),
            "state": st.get("state") or "done", "finished_at": st.get("finished_at"), "relay_from": relay.get("from"),
            "fix_of": fix.get("of"), "fix_say": " ".join(str(fix.get("say") or "").split())[:300] or None,
            "videos": len(videos), "video": media_url(name, d.name, best[0]) if best else None,
@@ -9100,10 +9330,11 @@ def pc_videos(cfg: Config, name: str) -> dict:
 
 
 def stage_videos(cfg: Config, name: str, space) -> list:
-    """Every finished job of a VPS, newest first: on the VPS (its space report), on this computer, or both."""
-    pc, rows = pc_videos(cfg, name), {}
+    """Every finished video job of a VPS, newest first: on the VPS (its space report), on this computer, or
+    both. A question (`fleet ask`) is no video: node_questions lists those."""
+    pc, rows = {k: v for k, v in pc_videos(cfg, name).items() if v.get("kind") != "question"}, {}
     for j in (space or {}).get("jobs") or []:
-        if not isinstance(j, dict) or not ID_RE.match(str(j.get("id", ""))):
+        if not isinstance(j, dict) or not ID_RE.match(str(j.get("id", ""))) or is_question(j):
             continue
         jid = j["id"]
         row = dict(pc.get(jid) or {"id": jid, "title": " ".join(str(j.get("title") or "").split())[:160],
@@ -9398,6 +9629,7 @@ def stage_snapshot(cfg: Config, name: str, studio: dict, looks, writable: bool) 
             "relays": {"in": [r for r in relays if name in r["to"]], "out": [r for r in relays if name in r["from"]]},
             "space": look["space"], "space_at": stamp_at(look["at"]) if look["at"] else None, "space_error": look["error"],
             "looking": look["busy"], "videos": videos, "bin": binned, "bin_days": BIN_DAYS,
+            "questions": node_questions(cfg, name, (live or {}).get("questions")), "ask_max": ASK_MAX,
             "pc": {"bytes": sum(v.get("pc_bytes") or 0 for v in videos if v.get("on_pc")), "bin_bytes": sum(b["bytes"] for b in binned),
                    "disk": disk_of(cfg.results_dir), "folder": str(cfg.results_dir / name)}}
 
@@ -9432,6 +9664,20 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
             raise FleetError(f"{name} is not enabled")
         said = said_by(cmd_fix, cfg, argparse.Namespace(node=name, job_id=jid, words=[body["say"]], anyway=False,
                                                         dry_run=False, json=False))
+    elif op == "ask":  # a question for the Claude of this VPS: it answers, and makes no video
+        if not isinstance(body.get("say"), str):
+            raise FleetError("what is the question?")
+        if not n.enabled:
+            raise FleetError(f"{name} is not enabled")
+        jid, warned = ask_send(cfg, n, body["say"])
+        return {"ok": True, "id": jid, "said": f"asked {name}: its answer shows here" + (f" ({'; '.join(warned)})" if warned else "")}
+    elif op == "answer":  # bring a finished question's answer to this computer
+        if not ID_RE.match(jid):
+            raise FleetError("which question?")
+        q = answer_fetch(cfg, n, jid)
+        if q is None:
+            raise FleetError(f"{name} has no question {jid}")
+        return {"ok": True, "said": "the answer is here" if q.get("answer") else "no answer yet", "question": q}
     elif op == "restore":
         said = video_restore(cfg, name, jid)
     elif op == "purge":
@@ -10715,6 +10961,16 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("cancel", help="cancel a job")
     s.add_argument("node")
     s.add_argument("job_id")
+    s = sp.add_parser("ask", help="ask the Claude of a VPS a question: it answers, and no video is made or counted")
+    s.add_argument("node")
+    s.add_argument("words", nargs="*", metavar="QUESTION", help="in your own words, between quotes")
+    s.add_argument("--wait", action="store_true", help=f"wait for the answer (up to {ASK_WAIT_MINUTES} minutes) and print it")
+    s.add_argument("--dry-run", action="store_true", help="print the job, queue nothing")
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("answer", help="read the answer to a question, or list the questions asked of a VPS")
+    s.add_argument("node")
+    s.add_argument("job_id", nargs="?", metavar="QUESTION_ID")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("fix", help="change a finished video, or finish a failed one, without making it all again")
     s.add_argument("node")
     s.add_argument("job_id")
@@ -10961,7 +11217,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 COMMANDS = {
     "list": cmd_list, "subject": cmd_subject, "ping": cmd_ping, "status": cmd_status, "health": cmd_health, "dispatch": cmd_dispatch,
-    "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "fix": cmd_fix, "retry": cmd_retry, "handover": cmd_handover,
+    "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "ask": cmd_ask, "answer": cmd_answer, "fix": cmd_fix, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
     "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio, "sounds": cmd_sounds,
@@ -11045,6 +11301,9 @@ def parse_cli(argv: list) -> argparse.Namespace:
         argv = argv[:i + 1] + ["check"] + argv[i + 1:]  # `fleet skills vps1` checks vps1's skills
     if i is not None and argv[i] == "fix" and "--" not in argv:  # "-20% volume" is what to change, not an option
         opts = [x for x in argv[i + 1:] if x in ("--anyway", "--dry-run", "--json", "-h", "--help")]
+        argv = argv[:i + 1] + opts + ["--"] + [x for x in argv[i + 1:] if x not in opts]
+    if i is not None and argv[i] == "ask" and "--" not in argv:  # the question's own words are never options
+        opts = [x for x in argv[i + 1:] if x in ("--wait", "--dry-run", "--json", "-h", "--help")]
         argv = argv[:i + 1] + opts + ["--"] + [x for x in argv[i + 1:] if x not in opts]
     parser = build_parser()
     subs = next(x for x in parser._actions if isinstance(x, argparse._SubParsersAction)).choices

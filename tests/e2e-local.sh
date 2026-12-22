@@ -71,7 +71,7 @@ start_worker() {
 
 echo "== inventory, code and credentials"
 check "list shows the inventory" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' list | grep -q vps3"
-[[ "$(F sync | grep -c 'synced worker 1.18.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
+[[ "$(F sync | grep -c 'synced worker 1.20.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
 for n in vps1 vps2 vps3; do printf 'ANTHROPIC_API_KEY=sk-test\n# CLAUDE_CODE_OAUTH_TOKEN=\n' >"$T/secrets/$n/claude.env"; done
 chmod 600 "$T"/secrets/*/claude.env
 chmod 644 "$T/secrets/vps1/claude.env"
@@ -452,6 +452,24 @@ wait_for 20 J --arg id "$twice" '.[] | select(.id == $id) | .state == "done"' ||
 [[ "$(head -n 1 "$W1/work/$twice/output/SUMMARY.txt")" == "Rendered 1 video for: TWICE" ]] \
   && grep -qx "The render is done." "$W1/work/$twice/output/SUMMARY.txt" \
   && pass "the summary keeps Claude's full answer when it answers again after a background render" || fail "summary of two answers"
+
+echo "== a question is not a video"
+starts_before="$(wc -l <"$W1/.starts")"; end_before="$(cat "$W1/.last-end")"
+qid="$(F ask vps1 "which fonts do you have" --json | jq -r '.id')"
+wait_for 20 J --arg id "$qid" '.[] | select(.id == $id) | .state == "done"' || { F jobs vps1; fail "the question was not answered"; }
+check "a question is listed as a question, and gets no video check" J --arg id "$qid" '.[] | select(.id == $id) | .kind == "question" and .check == null'
+check "its session is told to answer, not to make a video" grep -q "question from the owner, not a video" "$W1/work/$qid/logs/stub-args.txt"
+[[ "$(wc -l <"$W1/.starts")" == "$starts_before" && "$(cat "$W1/.last-end")" == "$end_before" ]] \
+  && pass "the schedule does not count it as a video" || fail "the schedule counted the question"
+check "the studio leaves it out of the videos and lists it as a question" S --arg id "$qid" \
+  '.nodes[] | select(.name == "vps1") | ([.jobs[] | select(.id == $id)] | length == 0) and ([.questions[] | select(.id == $id)] | length == 1)'
+out="$(F answer vps1 "$qid")"
+[[ "$out" == "Rendered 1 video for: which fonts do you have" ]] && pass "fleet answer brings the answer home and prints it" || fail "answer: $out"
+check "the answer is with the results" test -s "$T/results/vps1/$qid/output/SUMMARY.txt"
+has "answered\] $qid" F answer vps1 && pass "fleet answer lists the questions of a VPS" || fail "answer list"
+has "is a question, not a video" F fix vps1 "$qid" "make it longer" && pass "a question cannot be changed like a video" || fail "fix of a question"
+out="$(F ask vps1 --wait "and which voices")"
+[[ "$out" == "Rendered 1 video for: and which voices" ]] && pass "fleet ask --wait prints the answer" || fail "ask --wait: $out"
 
 echo "== video check"
 if command -v ffmpeg >/dev/null 2>&1; then

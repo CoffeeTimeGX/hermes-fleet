@@ -164,6 +164,8 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
 .ask label { font: 700 14px/1.1 var(--font-pixel); }
 .ask textarea { font: 500 14px/1.4 var(--font-mono); width: 100%; min-height: 74px; padding: 8px 10px; border: 2px solid var(--ink); background: var(--panel); color: var(--ink); resize: vertical; }
 .ask textarea:focus-visible { outline: 3px solid var(--stage); outline-offset: 0; }
+.ask.own { padding-top: 0; border-top: 0; margin-bottom: 10px; }
+.card .answer { font: 500 13px/1.45 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 280px; overflow: auto; padding: 8px 10px; background: var(--hole); }
 /* Now: the stage's lamp, as on the lot's doors. */
 .lamp { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border: 2px solid var(--ink); background: var(--page); }
 .lamp i { width: 16px; height: 16px; background: var(--off); flex: none; border: 2px solid var(--ink); }
@@ -203,7 +205,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     <div>
       <p class="eyebrow" id="eyebrow">Hermes Fleet Studio · a stage</p>
       <h1 id="h1">A stage</h1>
-      <p class="lede">The videos this VPS made, what it is making now, its memory and its disk. Ask for a change to a video without making it all again. Delete a video here: its VPS lets it go once this computer has it, and this computer keeps its copy in the bin for 30 days.</p>
+      <p class="lede">The videos this VPS made, what it is making now, its memory and its disk. Ask for a change to a video without making it all again. Ask its Claude a question under Now: an answer is not a video, and is not counted as one. Delete a video here: its VPS lets it go once this computer has it, and this computer keeps its copy in the bin for 30 days.</p>
     </div>
     <nav class="views" aria-label="Views">
       <a href="index.html" id="to-board">Board</a>
@@ -244,7 +246,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       <div class="body" id="body"><div class="pane" id="pane" role="tabpanel"></div></div>
     </section>
   </div>
-  <p class="foot" id="foot">The same works with the <code>fleet videos</code> and <code>fleet fix</code> commands on your PC. A video leaves its VPS only once this computer has it, and this computer keeps a deleted video in the bin for 30 days.</p>
+  <p class="foot" id="foot">The same works with the <code>fleet videos</code>, <code>fleet fix</code> and <code>fleet ask</code> commands on your PC. A video leaves its VPS only once this computer has it, and this computer keeps a deleted video in the bin for 30 days.</p>
 </div>
 <script src="studio-data.js"></script>
 <script src="airlock.js"></script>
@@ -382,7 +384,9 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     };
     if (name === "vps1") binOld("Why stars twinkle (first cut)", "Space Facts", 3, 1);
     if (name === "vps2") { binOld("The Silk Road (too long)", "History", 9, 1); binOld("Roman roads, take one", "History", 2, 2); }
-    const d = { example: true, generated_at: iso(0), fleet_version: "1.18.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
+    const questions = name === "vps5" ? [] : [{ id: exampleId(95, "question", 1), node: name, state: "done", here: true, asked_at: iso(95), finished_at: iso(93),
+      question: "Which fonts do you have for the captions?", answer: "Three families are installed here: Inter, Noto Sans (with Arabic) and DejaVu.\nThe captions use Inter Bold. Noto Sans is the one to pick for a video in Arabic." }];
+    const d = { example: true, questions, ask_max: 4000, generated_at: iso(0), fleet_version: "1.20.0", writable: true, name, no: FS.stageNo ? FS.stageNo(name, i) : String(i + 1),
       enabled: true, subject: n.subject || "", subject_max: 200, language: n.language || "", language_max: 60, channels: n.channels || [], makes, sessions: n.sessions || 1, live: n, relays, space,
       space_at: st ? iso(0.4) : null, space_error: st ? null : n.error || "out of reach", looking: false, videos, bin, bin_days: 30,
       pc: { bytes: 0, bin_bytes: 0, disk: { total: 512 * GB, used: 301 * GB, free: 211 * GB }, folder: "fleet-results/" + name } };
@@ -433,6 +437,13 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       while (used.includes(base + "-f" + k)) k++;
       if (d.live && d.live.jobs) d.live.jobs.push({ id: base + "-f" + k, channel: v.channel, state: "inbox", title: v.title, submitted_at: new Date().toISOString(), fix_of: v.id, fix_say: say });
       said = "queued " + base + "-f" + k + " on " + name + ", first in its queue\nit " + (v.state === "failed" ? "finishes" : "changes") + " \"" + v.title + "\" (" + v.id + "): " + say;
+    } else if (b.op === "ask") {
+      const words = String(b.say || "").trim();
+      if (!words) throw new Error("what is the question?");
+      d.questions.unshift({ id: exampleId(0, "question", d.questions.length + 2), node: name, state: "done", here: true, asked_at: new Date().toISOString(), finished_at: new Date().toISOString(),
+        question: words, answer: "This is the example, so nobody was asked. In your own studio, the Claude of " + name + " answers here, and no video is made or counted." });
+      said = "asked " + name + ": its answer shows here";
+    } else if (b.op === "answer") { said = "the answer is here";
     } else if (b.op === "delete") {
       if (!v) throw new Error("there is no such video on " + name);
       const first = v.on_vps === true && !v.pulled ? "pulled it first; " : "", freed = v.vps_bytes, bytes = v.pc_bytes || Math.max(MB, v.vps_bytes - MB);
@@ -512,6 +523,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       schedule();
     })();
     try { await refreshing; } finally { refreshing = null; }
+    bringAnswers();
   }
   document.addEventListener("visibilitychange", () => { if (!document.hidden && LIVE && NAME) refresh(); });
   async function post(body) {  // one change, then a fresh look; the answer says what was done
@@ -523,7 +535,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       let d = {};
       try { d = await r.json(); } catch (e) { d = {}; }
       if (!r.ok) throw new Error(d.error || "fleet studio said HTTP " + r.status);
-      said = d.said;
+      said = d.said; post.id = d.id || "";
     }
     await refresh();
     return said;
@@ -1574,6 +1586,61 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
       '<details class="body-text"><summary>Details</summary><pre>' + esc(more.join("\n")) + "</pre></details>" +
       '<div class="row"><span class="acts">' + acts.join("") + "</span></div>" + (asking && asking.id === v.id ? askForm(v) : "") + "</article>";
   }
+  // A question for the Claude of this VPS (fleet ask). It answers there, and it is no video: it is
+  // not in the list of videos, not in their count, and the stage does not light up for it.
+  const Q = { say: "", sent: new Map(), asked: new Set() };
+  const qIn = () => paneEl.querySelector("#q-in");
+  function questionsNow() {
+    const list = (snap.questions || []).slice();
+    for (const [id, x] of Q.sent) {
+      if (list.some((q) => q.id === id) || Date.now() - x.at > 90000) Q.sent.delete(id);
+      else list.unshift({ id, state: "inbox", question: x.say, answer: "", asked_at: new Date(x.at).toISOString() });
+    }
+    return list;
+  }
+  function bringAnswers() {  // a finished question's answer comes to this computer by itself, once
+    if (!LIVE || !snap || !writable()) return;
+    for (const q of snap.questions || []) {
+      if (q.here || (q.state !== "done" && q.state !== "failed") || Q.asked.has(q.id)) continue;
+      Q.asked.add(q.id);
+      post({ op: "answer", id: q.id }).catch(() => { setTimeout(() => Q.asked.delete(q.id), 30000); });
+    }
+  }
+  function paneAsk(acts) {
+    const qs = questionsNow(), b = busy.get("q-send:");
+    let h = sec("Ask Claude on " + esc(NAME), "ask");
+    h += '<form class="ask own"><label for="q-in">A question, not a video</label>' +
+      '<textarea id="q-in" rows="3" dir="auto" maxlength="' + (snap.ask_max || 4000) + '" placeholder="For example: which fonts do you have for the captions?"' + (writable() ? "" : " disabled") + ">" + esc(Q.say) + "</textarea>" +
+      '<p class="hint">The Claude of ' + esc(NAME) + " answers here, first in its queue. No video is made, checked or counted.</p>" +
+      '<div class="row"><span class="acts"><button type="button" class="btn small go" data-act="q-send" data-id=""' + (b || !writable() ? " disabled" : "") + ">" + esc(b || "Ask") + "</button></span></div></form>";
+    if (!qs.length) return h + empty("No question yet.");
+    const word = { done: "", failed: "failed", running: "being answered", inbox: "in the queue", outgoing: "being handed over" };
+    return h + '<div class="list">' + qs.slice(0, 12).map((q) => {
+      const meta = [q.state === "done" ? "answered " + whenIso(q.finished_at) : q.state === "failed" ? "failed " + whenIso(q.finished_at) : q.asked_at ? "asked " + agoIso(q.asked_at) : "", q.reason || ""].filter(Boolean).join(" · ");
+      const doing = q.state === "running" && acts[q.id] && FS.activityText ? FS.activityText(acts[q.id]) : "";
+      return '<article class="card" data-card="q:' + esc(q.id) + '"><div class="row"><span class="dot" style="--c:' + SC + '"></span><span class="name">' + esc(q.question || q.id) + "</span>" +
+        (word[q.state] ? '<span class="state ' + (q.state === "failed" ? "bad" : "off") + '">' + word[q.state] + "</span>" : "") + '</div><p class="meta">' + esc(meta) + "</p>" +
+        (doing ? '<p class="about">' + esc(doing) + "</p>" : "") +
+        (q.answer ? '<p class="answer" dir="auto">' + esc(q.answer) + "</p>" : q.state === "done" || q.state === "failed" ? '<p class="hint">' + (q.here ? "It left no answer." : "Its answer is on its way to this computer…") + "</p>" : "") + "</article>";
+    }).join("") + "</div>";
+  }
+  async function sendQuestion() {
+    const say = Q.say.trim();
+    if (!say) { toast("What is the question?", false); const t = qIn(); if (t) t.focus(); return; }
+    busy.set("q-send:", "Asking…");
+    if (document.activeElement === qIn()) qIn().blur();
+    renderConsole();
+    try {
+      post.id = "";
+      const said = await post({ op: "ask", say });
+      if (LIVE && post.id) Q.sent.set(post.id, { say, at: Date.now() });
+      Q.say = "";
+      toast(said, true);
+      sfx("fix");
+    } catch (err) { toast(err.message, false); sfx("no"); }
+    busy.delete("q-send:");
+    renderConsole();
+  }
   function paneNow() {
     const ls = lampNow, live = snap.live, jobs = (live && live.jobs) || [], acts = (live && live.activity) || {}, st = (live && live.status) || {};
     let h = "<h2>Now <small>What stage " + esc(NO || "?") + " is doing</small></h2>";
@@ -1589,6 +1656,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     h += sec("Next in the queue");
     h += waiting.length ? '<div class="list">' + waiting.slice(0, 12).map((j) => job(j, j.reason ? j.reason : j.submitted_at ? "sent " + agoIso(j.submitted_at) : "")).join("") + "</div>" +
       (waiting.length > 12 ? '<p class="hint">And ' + (waiting.length - 12) + " more.</p>" : "") : empty("The queue is empty.");
+    h += paneAsk(acts);
     if (out.length) h += sec("Being handed over") + '<div class="list">' + out.map((j) => job(j, j.reason || "")).join("") + "</div>";
     const own = snap.channels || [], extra = (snap.makes || []).filter((c) => !own.includes(c)), any = own.some((c) => c.toLowerCase() === "all");
     const named = own.filter((c) => c.toLowerCase() !== "all").map((c) => '<span class="vps" style="--c:' + hueOf(c) + '">' + esc(c) + "</span>").join(" ");
@@ -1678,6 +1746,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (NAME && !snap && !failed) { paneEl.innerHTML = empty("Looking at " + esc(NAME) + "…"); return; }
     if (!NAME || !snap) { paneEl.innerHTML = panePicker(); return; }
     if (asking && tab === "videos" && askIn() && document.activeElement === askIn()) return;  // nothing moves under what is being typed
+    if (tab === "now" && qIn() && document.activeElement === qIn()) return;
     const keep = document.activeElement && paneEl.contains(document.activeElement) ? document.activeElement : null;
     const sig = keep ? [keep.dataset.act, keep.dataset.id, keep.dataset.f].join("|") : null;
     const opened = Array.from(paneEl.querySelectorAll("details[open]")).map((d) => (d.closest("[data-card]") || { dataset: {} }).dataset.card);
@@ -1703,6 +1772,7 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     if (a === "watch") { watch(id); return; }
     if (a === "ask") { asking = { id, say: "" }; renderConsole(); const t = askIn(); if (t) t.focus(); return; }
     if (a === "ask-close") { closeAsk(); return; }
+    if (a === "q-send") { sendQuestion(); return; }
     if (asking && asking.id === id && a !== "fix") asking = null;
     if (SURE[a] && !((armed.get(k) || 0) > Date.now())) {  // a second press within 4 seconds does it
       armed.set(k, Date.now() + 4000);
@@ -1737,9 +1807,14 @@ details.body-text pre { margin: 6px 0 0; max-height: 220px; overflow: auto; whit
     const b = id && paneEl.querySelector('[data-act="ask"][data-id="' + CSS.escape(id) + '"]');
     if (b) b.focus({ preventScroll: true });
   }
-  paneEl.addEventListener("input", (e) => { if (asking && e.target.id === "ask-in") asking.say = e.target.value; });
+  paneEl.addEventListener("input", (e) => { if (asking && e.target.id === "ask-in") asking.say = e.target.value; else if (e.target.id === "q-in") Q.say = e.target.value; });
   paneEl.addEventListener("submit", (e) => e.preventDefault());
   paneEl.addEventListener("keydown", (e) => {
+    if (e.target.id === "q-in") {
+      if (e.key === "Escape") { e.stopPropagation(); e.target.blur(); }
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); sendQuestion(); }
+      return;
+    }
     if (!asking || e.target.id !== "ask-in") return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeAsk(); }
     else if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); const b = paneEl.querySelector('[data-act="fix"]'); if (b) { b.focus(); b.click(); } }

@@ -141,17 +141,30 @@ not create a file with that name yourself. You have $minutes minutes in all, so 
 the finished files in ./output/ well before that. A shell command is stopped after \
 $(( BASH_DEFAULT_TIMEOUT_MS / 60000 )) minutes unless you give it a longer timeout: give a long render one, and wait \
 until it is done before you end."
-if [[ -n "$subject" ]]; then
+# A question (`fleet ask` on the home machine) is not a video to make: Claude answers it, and its
+# last message, kept as output/SUMMARY.txt, is the answer the owner reads.
+kind="$(field kind)"
+if [[ "$kind" == "question" ]]; then
+  system_note="You are a Claude session running unattended on fleet node ${FLEET_NODE:-unknown}, \
+which makes the videos of the channel '${channel:-unspecified}'. Job id: ${FLEET_JOB_ID:-unknown}. This job is a \
+question from the owner, not a video to make: answer it, and make no video, thumbnail or other deliverable unless \
+the question asks for one in so many words. You may look at this machine and at its files to answer; change \
+nothing outside $WD, and leave the other jobs' folders as they are. Nobody can answer questions during the run. \
+Your last message is the answer the owner reads: plain text, the answer first, short unless the question needs \
+more. It is saved as ./output/SUMMARY.txt, so do not create a file with that name yourself. You have $minutes \
+minutes in all."
+fi
+if [[ -n "$subject" && "$kind" != "question" ]]; then
   system_note+=" The owner chose what this channel's videos are about: $subject. The job says what this video \
 is; whatever it leaves open, choose within that subject."
 fi
-if [[ -n "$language" ]]; then
+if [[ -n "$language" && "$kind" != "question" ]]; then
   system_note+=" This channel's videos are in this language: $language. That goes for what is said, the words on \
 screen and on the thumbnail, the title, the description and the tags, even when the job itself is written in another \
 language, unless it asks for another one in so many words."
 fi
 # The lab's standing orders for this channel (.claude/rules/lab-<name>.md, which Claude Code loads by itself).
-if compgen -G ".claude/rules/lab-*.md" >/dev/null; then
+if [[ "$kind" != "question" ]] && compgen -G ".claude/rules/lab-*.md" >/dev/null; then
   system_note+=" The files .claude/rules/lab-*.md are the owner's standing orders for every video: follow each one \
 from the first plan on, and check the finished video and thumbnail against each one before you end."
 fi

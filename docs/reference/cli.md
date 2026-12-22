@@ -131,6 +131,31 @@ fleet cancel NODE JOB_ID
 Removes a waiting job from the queue (also one that is `outgoing`), or stops a running
 one. Either way it is filed as `failed` with the reason `cancelled`.
 
+### fleet ask
+
+```
+fleet ask NODE "QUESTION" [--wait] [--dry-run] [--json]
+```
+
+Asks the Claude of one VPS a question. It answers there, first in the queue. No video is made,
+checked or counted. See [Ask a VPS a question](../operations/questions.md).
+
+| Option | Meaning |
+| --- | --- |
+| `"QUESTION"` | In your own words, 4000 characters at most. |
+| `--wait` | Wait for the answer, up to 15 minutes, and print it. Exit code 0 with an answer, 1 when it failed, 3 when it is not ready yet. |
+| `--dry-run` | Print the job. Queues nothing. |
+| `--json` | Print JSON: the question's node, id and state, and its answer with `--wait`. |
+
+### fleet answer
+
+```
+fleet answer NODE [QUESTION_ID] [--json]
+```
+
+Prints the answer to a question, and brings it to this computer first when it is not here yet.
+Without an id, it lists the questions asked of that VPS, the newest first.
+
 ### fleet fix
 
 ```
