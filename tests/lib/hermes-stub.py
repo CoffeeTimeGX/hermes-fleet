@@ -10,6 +10,10 @@ no network. HERMES_HOME is its home (the director profile is HERMES_HOME/profile
   hermes -p director chat -Q -q TEXT  one whole answer (basic mode), its session id on stderr;
                                       with --resume ID it says it resumed ID
   hermes -p director cron pause|resume|run ID
+  hermes gateway service-status --json   whether the login service is installed (gateway-service/ exists)
+  hermes gateway install                 installs it; HERMES_STUB_NO_INSTALL makes it fail
+  hermes gateway ensure|start            "starts" the gateway: writes gateway_state.json as a running one
+                                         does; HERMES_STUB_NO_START makes it fail
 
 Words in a message to the ACP agent: ASK makes it ask before a command (and say what the
 answer was), SLOW streams for 30 seconds (to try Stop), EDIT adds a file change and a step that fails. Each message is answered in chunks,
@@ -154,7 +158,41 @@ class Agent:
                 self.write({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"no method {m}"}})
 
 
+def gateway(argv):
+    service = HOME / "gateway-service"
+    if argv[:1] == ["service-status"]:
+        print(json.dumps({"available": True, "backend": "stub", "installed": service.is_dir(), "enabled": service.is_dir(),
+                          "choice": None, "managed": False, "reason": None}))
+        return 0
+    if argv[:1] == ["install"]:
+        if os.environ.get("HERMES_STUB_NO_INSTALL"):
+            print("Scheduled Task install blocked", file=sys.stderr)
+            return 1
+        service.mkdir(parents=True, exist_ok=True)
+        print("Gateway service installed")
+        if "--start-now" not in argv:
+            return 0
+    if argv[:1] in (["install"], ["ensure"], ["start"]):
+        if os.environ.get("HERMES_STUB_NO_START"):
+            if argv[:1] == ["ensure"]:
+                print(json.dumps({"state": "inaccessible", "reason_code": "conflict", "detail": "stub refuses", "endpoint": None}))
+                return 7
+            print("could not start", file=sys.stderr)
+            return 1
+        HOME.mkdir(parents=True, exist_ok=True)
+        (HOME / "gateway_state.json").write_text(json.dumps({
+            "pid": os.getpid(), "gateway_state": "running",
+            "updated_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}), encoding="utf-8")
+        if argv[:1] == ["ensure"]:
+            print(json.dumps({"state": "ready", "reason_code": None, "detail": None, "endpoint": None}))
+        return 0
+    print(f"hermes stub: no gateway {' '.join(argv)}", file=sys.stderr)
+    return 2
+
+
 def main(argv):
+    if argv[:1] == ["gateway"]:
+        return gateway(argv[1:])
     if argv[:2] == ["-p", "director"]:
         argv = argv[2:]
     if argv[:3] == ["profile", "show", "director"]:

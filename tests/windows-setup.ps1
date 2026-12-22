@@ -5,7 +5,8 @@
 .DESCRIPTION
   Runs home\install.ps1, then the commands of the guides: the fleet command in a new window,
   lists with a comma, subjects in any language, Git Bash (Hermes runs its commands with it) and
-  a Windows user name with an accent. No VPS, no Tailscale and no Hermes: this PC's side only.
+  a Windows user name with an accent. No VPS, no Tailscale and no Hermes (a stand-in keeps the
+  gateway's place): this PC's side only.
 
   It is for CI. It writes into your own profile (the inventory, the SSH key, the PATH) like the
   installer does, so on your own PC it asks for -OnThisPC.
@@ -67,6 +68,36 @@ Check 'and so does cmd' { cmd /c 'fleet list' } 'vps1 +vps1 '
 $open = (Get-Acl (Join-Path $HOME '.config\fleet\secrets')).Access |
   Where-Object { "$($_.IdentityReference)" -match 'Users$|Everyone|Authenticated' }
 Check 'only you can open the secrets folder' { cmd /c exit 0; "others: $open" } '^others: $'
+
+# The Hermes gateway, with a stand-in for Hermes where its installer puts the real one, and the
+# fleet's watch as a real scheduled task. Never on a PC that has Hermes: it would write into its folder.
+$hh = Join-Path $env:LOCALAPPDATA 'hermes'
+if ($env:CI -and -not (Test-Path $hh)) {
+  New-Item -ItemType Directory -Force -Path "$hh\bin" | Out-Null
+  $py = (py -3 -c "import sys; print(sys.executable)")
+  Set-Content -Encoding ASCII "$hh\bin\hermes.cmd" "@echo off`r`nset HERMES_HOME=$hh`r`n`"$py`" `"$repo\tests\lib\hermes-stub.py`" %*"
+  Check 'the gateway is not kept yet' { fleet gateway } `
+    '(?s)running now: +NO.*starts when you log in: +NO.*watched every 10 minutes: +NO.*fleet gateway keep' 1
+  Check 'fleet gateway keep installs it, starts it and watches it' { fleet gateway keep } `
+    '(?s)scheduled task Fleet_Gateway_Watch.*running now: +yes.*starts when you log in: +yes.*watched every 10 minutes: +yes'
+  Check 'Windows holds the watch as the fleet wrote it' { schtasks /Query /TN Fleet_Gateway_Watch /XML } `
+    '(?s)^(?=.*<Interval>PT10M</Interval>)(?=.*<StopIfGoingOnBatteries>false)(?=.*<StartWhenAvailable>true)(?=.*pythonw\.exe)(?=.*gateway watch)'
+  Check 'fleet doctor sees a gateway that comes back by itself' { fleet doctor } `
+    '(?s)\[  ok\] the Hermes gateway is running.*\[  ok\] the Hermes gateway comes back by itself' 1
+  Remove-Item "$hh\gateway_state.json"
+  Check 'the watch starts a gateway that is gone' { fleet gateway watch; fleet gateway } `
+    '(?s)running now: +yes.*The watch started it again'
+  # Windows runs the task itself, without a window: python has no output to write to there.
+  Remove-Item "$hh\gateway_state.json"
+  Check 'Windows runs the watch, and it starts the gateway' {
+    schtasks /Run /TN Fleet_Gateway_Watch | Out-Null
+    foreach ($i in 1..30) { if (Test-Path "$hh\gateway_state.json") { break }; Start-Sleep -Seconds 2 }
+    fleet gateway
+  } 'running now: +yes'
+  Check 'fleet gateway off removes the watch' { fleet gateway off; fleet gateway } `
+    '(?s)The watch is off.*watched every 10 minutes: +NO' 1
+  Check 'and Windows no longer has it' { schtasks /Query /TN Fleet_Gateway_Watch } '.' 1
+}
 
 # A Windows user name with an accent and a space: the fleet folder of that user holds them too.
 $zoe = Join-Path $env:SystemDrive "Users\Zo$e Test"

@@ -41,19 +41,21 @@ profile too.
 
 ## 4. Keep the gateway running
 
-One Hermes gateway serves every profile, the director included, so these commands have
-no `-p director`:
+One Hermes gateway serves every profile, the director included. Install it, start it
+and have it watched with one command:
 
 ```
-hermes gateway install
-hermes gateway start
-hermes gateway status
+fleet gateway keep
 ```
 
-- **Windows:** `install` registers a scheduled task named `Hermes_Gateway` that starts
-  the gateway when you log in. It stops when you log out, so stay logged in (a locked
-  screen is fine). See [Keep it running](always-on.md).
-- **Linux and macOS:** `install` sets up a background service for your user.
+- **Windows:** Hermes starts the gateway when you log in, and the fleet's watch starts it
+  again within 10 minutes if it stops. It stops when you log out, so stay logged in (a
+  locked screen is fine).
+- **Linux and macOS:** Hermes sets up a background service for your user, which restarts
+  by itself.
+
+`fleet gateway` shows whether it runs. See
+[Keep it running](always-on.md#keep-the-gateway-running).
 
 The gateway also runs Hermes' scheduled jobs, so the [scheduled checks](../operations/scheduled-checks.md)
 only work while it runs.

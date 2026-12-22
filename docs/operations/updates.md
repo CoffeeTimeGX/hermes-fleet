@@ -44,14 +44,24 @@ Two things are not covered by `fleet sync`:
 
 ### From version 1.18 to 1.19
 
-With version 1.19 the lab's conversation with Hermes shows more and goes further:
+Version 1.19 keeps the Hermes gateway running. After `git pull`, run this once on your PC:
+
+```powershell
+fleet gateway keep
+```
+
+It installs the gateway so that it starts when you log in, starts it now and, on Windows,
+has it watched every 10 minutes. See
+[Keep it running](../home/always-on.md#keep-the-gateway-running).
+
+The lab's conversation with Hermes also shows more and goes further:
 
 - Each answer keeps [what Hermes did for it](lab.md#talk-with-hermes): click a step to see
   what it ran and what came back.
 - You can send the next message while Hermes still works. It waits for its turn.
 - The conversation can come to [your phone, with Telegram](lab.md#on-your-phone-with-telegram).
 
-`git pull` is all it needs. Then stop `fleet studio` with Ctrl+C and start it again. The
+Stop `fleet studio` with Ctrl+C and start it again, to get the lab's new page. The
 VPSs' code is the same but for its version number: run `fleet sync` when it suits you, so
 that the numbers match.
 
