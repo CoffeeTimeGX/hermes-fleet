@@ -52,6 +52,10 @@ Hermes gateway (it runs the scheduled checks, Telegram and the lab's chat)
 It also lists the gateway's last stops that nothing announced, with how long it stayed
 off, and each time the watch started it again. `fleet doctor` has the same two checks.
 
+One thing is not in the gateway: the lab's own Telegram bot. It lives in `fleet studio`, so
+the lab's conversation [on your phone](../operations/lab.md#on-your-phone-with-telegram)
+works only while the studio runs. Your chat with the director's bot does not need the studio.
+
 ### Why the gateway stops
 
 A gateway that was never installed does not come back by itself:

@@ -116,6 +116,7 @@ for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change v
    queued job of `<from>` to `<to>`; add job ids to move only those. Show the owner
    `fleet handover <from> <to> --dry-run` first when they did not name the jobs.
    - A change to a video stays too: only its own VPS has the files it works on.
+   - A question stays as well: the owner asked that VPS. To ask the other one: `fleet ask <to> "..."`.
    - Running jobs stay. To move one anyway: `fleet cancel <from> <id>`, then
      `fleet retry <from> <id> --to <to>`, with the owner's yes.
    - A job that had started on `<from>` starts over on `<to>`; what it made comes home
@@ -304,6 +305,8 @@ old. It never posts.
   after you queue several videos that should be made in a certain order. Show the lines it
   prints. A job it calls "not waiting" already started or ended: say so, do not retry.
 - The order stays inside one VPS. It never moves a job to another VPS.
+- A question (`fleet ask`) waits in the same queue, in front, and `fleet queue` marks it
+  `[question]`. It takes one session while it is answered. Do not count it as a video.
 
 ## Work schedules, only when the owner asks
 - `fleet schedule` shows every VPS's schedule and what it says now.

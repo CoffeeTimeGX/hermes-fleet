@@ -150,6 +150,14 @@ class SessionsAndQueueTest(TempDirTest):
         rc, out, _ = self.run_cmd(fleet.cmd_queue, node="vps1", job_ids=[])
         self.assertEqual((rc, self.asked, out), (0, [("vps1", "queue --json")], "vps1: no job is waiting\n"))
 
+    def test_queue_says_which_waiting_job_is_a_question(self):
+        self.answer = lambda node, cmd: (0, json.dumps([
+            {"position": 1, "id": "q-1", "kind": "question", "channel": "History", "title": "Which fonts?"},
+            {"position": 2, "id": "a-1", "kind": "video", "channel": "History", "title": "Rome"}]), "")
+        rc, out, _ = self.run_cmd(fleet.cmd_queue, node="vps1", job_ids=[])
+        self.assertEqual(rc, 0)  # a question takes a session and goes first, but it is no video
+        self.assertIn("  1. q-1  [question] History | Which fonts?\n  2. a-1  History | Rome\n", out)
+
 
 # --------------------------------------------------------------------------- jobs
 
@@ -1214,6 +1222,15 @@ class HandoverTest(TempDirTest):
         self.assertIn("vps2 does not offer provider 'other'", err)
         self.assertIn("running jobs stay on vps1: r1", err)
         self.assertIn("note: only these jobs moved. New Space Facts jobs still go to the VPS", out)
+
+    def test_a_question_stays_on_the_vps_it_was_asked_of(self):
+        listing = self.listing[:1] + [{"id": "ask1", "kind": "question", "state": "inbox", "channel": "Space Facts", "provider": "claude"}]
+        rc, moved, _, err = self.handover(listing)
+        self.assertEqual((rc, moved), (0, ["q1"]))  # every queued video moves; the question is not one
+        self.assertIn("note: ask1 stays on vps1: it is a question for that VPS", err)
+        rc, moved, _, err = self.handover(listing, ids=["ask1"])
+        self.assertEqual((rc, moved), (1, []))  # named: it says no
+        self.assertIn('fleet: ask1 stays on vps1: it is a question for that VPS. To ask vps2 too: fleet ask vps2 "..."', err)
 
     def test_named_jobs(self):
         rc, moved, _, err = self.handover(self.listing, ids=["q2", "r1", "d1", "zz"])
@@ -3299,6 +3316,18 @@ class QuestionTest(TempDirTest):
         snap = self.faked(fleet.stage_snapshot, self.cfg, "vps1", {"nodes": [{"name": "vps1", "questions": self.jobs}]}, None, True)
         self.assertEqual(([q["id"] for q in snap["questions"]], snap["videos"], snap["ask_max"]), (["q1"], [], fleet.ASK_MAX))
         self.assertTrue(snap["questions"][0]["here"])
+
+    def test_the_stage_asks_one_at_a_time(self):
+        """ask_send catches what the dispatch prints by swapping sys.stdout, which the whole studio shares:
+        the stage holds the same lock as its other commands (said_by), so two cannot swap it at once."""
+        held = []
+
+        def fake_ask(cfg, n, words):
+            held.append(fleet.QUIET_LOCK.locked())
+            return "q9", []
+        with mock.patch.object(fleet, "ask_send", side_effect=fake_ask):
+            got = fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "ask", "say": "Which fonts?"})
+        self.assertEqual((held, got["id"], fleet.QUIET_LOCK.locked()), ([True], "q9", False))
 
     def test_the_report_and_the_relay_leave_questions_out(self):
         now = fleet.now_iso()

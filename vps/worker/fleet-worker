@@ -1128,10 +1128,13 @@ cmd_queue() {
       [[ -n "$f" ]] || continue
       n=$((n + 1))
       jq -c --arg id "$(basename "$f" .json)" --argjson n "$n" \
-        '{position:$n, id:$id, channel:(.channel // null), title:(.title // null), submitted_at:(.submitted_at // null)}' \
+        '{position:$n, id:$id, kind:(if .kind? == "question" then "question" else "video" end),
+          channel:(.channel // null), title:(.title // null), submitted_at:(.submitted_at // null)}' \
         "$f" 2>/dev/null || true
     done < <(inbox_in_order)
-  } | if [[ "$sub" == "--json" ]]; then jq -sc .; else jq -r '"\(.position)  \(.id)  \(.channel // "-")  \(.title // "")"'; fi
+  } | if [[ "$sub" == "--json" ]]; then jq -sc .; else
+        jq -r '"\(.position)  \(.id)  \(.channel // "-")  \(if .kind == "question" then "[question] " else "" end)\(.title // "")"'
+      fi
 }
 
 # schedule [show [--json] | set]: see app/worker/fleet-schedule. `set` reads a JSON object of

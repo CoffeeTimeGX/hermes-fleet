@@ -40,7 +40,8 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   asks for one, in a stage or through Hermes.
 - A question for a VPS's Claude (`fleet ask`, `"kind": "question"`) is a job but never a video: no
   video check, no place among the videos or in their counts, nothing for the schedule to count,
-  and no relay moves it. Anything that counts or lists videos leaves questions out.
+  and no relay or handover moves it. Anything that counts or lists videos leaves questions out;
+  what lists jobs (`fleet jobs`, `fleet queue`) marks them `[question]`.
 - Provider adapters follow `vps/providers/README.md`: exit 0, 75 (usage limit, with
   `logs/limit.json`), 78 (no credentials), anything else is a failure.
 - Hermes runs on a model the owner picks with `hermes -p director model`, never on Claude:

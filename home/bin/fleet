@@ -15,6 +15,9 @@ Everyday
   fleet jobs [TARGETS] [--state S] [--json]
   fleet logs NODE JOB_ID [-f]              a job's provider log
   fleet cancel NODE JOB_ID                 cancel a queued or running job
+  fleet ask NODE "a question" [--wait]     ask the Claude of a VPS a question: it answers there, and
+                                           no video is made or counted
+  fleet answer NODE [QUESTION_ID]          read an answer, or list the questions asked of a VPS
   fleet fix NODE JOB_ID ["what to change"] change a finished video, or finish a failed one, from a
                                            copy of its project: quicker than making it again
   fleet retry NODE JOB_ID [--to T]         make a finished or failed job again from the start
@@ -1262,8 +1265,8 @@ def queue_lines(name: str, rows: list) -> list:
     if not rows:
         return [f"{name}: no job is waiting"]
     out = [f"{name}: {len(rows)} waiting, in the order they start"]
-    for j in rows:
-        out.append(f"  {j.get('position')}. {j.get('id')}  " + " | ".join(
+    for j in rows:  # a question (fleet ask) waits here too and takes a session, but it is no video: say so
+        out.append(f"  {j.get('position')}. {j.get('id')}  " + ("[question] " if is_question(j) else "") + " | ".join(
             str(x) for x in (j.get("channel"), j.get("title")) if x))
     return out
 
@@ -1781,6 +1784,11 @@ def cmd_handover(cfg: Config, a) -> int:
         j = jobs.get(jid)
         state = (j or {}).get("state")
         if state in ("inbox", "outgoing"):
+            if is_question(j):  # the owner asked this VPS: another one would answer about itself
+                print(f"{'fleet' if a.job_ids else 'note'}: {jid} stays on {frm.name}: it is a question for that VPS. "
+                      f"To ask {to.name} too: fleet ask {to.name} \"...\"", file=sys.stderr)
+                rc = rc or (1 if a.job_ids else 0)
+                continue
             if j.get("fix_of"):
                 print(f"{'fleet' if a.job_ids else 'note'}: {jid} stays on {frm.name}: it changes a video whose files are "
                       f"there", file=sys.stderr)
@@ -8881,7 +8889,7 @@ ALLOW_DENY = ("*fleet*exec*rm -r*", "*fleet*exec*rm -fr*", "*fleet*exec*mkfs*", 
               "*fleet*exec*shred *", "*fleet*exec*userdel*", "*fleet*videos*bin*--empty*")
 ALLOW_GUARD = ("*fleet*allow everything*", "*fleet*allow on*")
 ALLOW_BY = "allow everything mode"
-ALLOW_KEEPS = ("Deleting a video (fleet videos delete, free, bin --empty): Hermes asks you for that video first.",
+ALLOW_KEEPS = ("Deleting a video (fleet videos delete, free): Hermes asks you for that video first.",
                "Rebuilding, restoring, stopping or deleting a VPS at Hostinger: a card asks you each time.",
                "A command that wipes files on a VPS, or empties the bin: Hermes cannot run one. That stays with you.",
                "Posting a video, and taking a proposal that removes something or changes a standing order.")
@@ -10302,7 +10310,8 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
             raise FleetError("what is the question?")
         if not n.enabled:
             raise FleetError(f"{name} is not enabled")
-        jid, warned = ask_send(cfg, n, body["say"])
+        with QUIET_LOCK:  # ask_send catches what the dispatch prints, as said_by does: one at a time
+            jid, warned = ask_send(cfg, n, body["say"])
         return {"ok": True, "id": jid, "said": f"asked {name}: its answer shows here" + (f" ({'; '.join(warned)})" if warned else "")}
     elif op == "answer":  # bring a finished question's answer to this computer
         if not ID_RE.match(jid):

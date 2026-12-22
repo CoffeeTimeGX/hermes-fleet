@@ -41,8 +41,8 @@ tools are. But it is marked as a question (`"kind": "question"`), and so:
   up for it. The report says "1 question(s) answered" instead.
 - **The [work schedule](schedule.md) does not count it.** It uses up none of the videos
   allowed per day, and the pause after a video does not start after it.
-- **It stays on its VPS.** A [relay](relay.md) moves a channel's waiting videos, never a
-  question: you asked that VPS.
+- **It stays on its VPS.** A [relay](relay.md) or a `fleet handover` moves waiting videos,
+  never a question: you asked that VPS.
 - **It cannot be changed or published.** `fleet fix` says so. Ask again instead.
 
 `fleet jobs` still lists it, with the note `[question]`, and `fleet pull` brings its answer
@@ -52,7 +52,9 @@ home under `[answer]`.
 
 - A question goes first in the VPS's queue, but it waits like any job while that VPS is
   paused, at its [usage limit](usage-limits.md), outside its work schedule, or while every
-  session there is busy with a video.
+  session there is busy with a video. `fleet queue vps1` lists it with the note `[question]`.
+- While its Claude answers, a question takes one of the VPS's sessions. On a VPS that makes
+  one video at a time, the next video starts after the answer.
 - It uses the VPS's Claude account, so it uses a little of its usage limit.
 - Claude has 30 minutes for a question. It may look at the machine and at its files to
   answer. It is told to make no video, and to change nothing outside the question's own folder.

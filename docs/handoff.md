@@ -126,7 +126,10 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   (`JOB_KINDS`). The worker skips the video check for it and keeps it out of `.starts` and
   `.last-end`, so the schedule does not count it. The adapter gives it other instructions: answer,
   make no video. `videos_only` takes questions out of what the studio counts and shows, and
-  `node_questions` lists them for the stage, where the owner asks (`op: "ask"`) and reads.
+  `node_questions` lists them for the stage, where the owner asks (`op: "ask"`) and reads. A
+  question stays on the VPS it was asked of: a relay (`sort_out`) and a handover (`cmd_handover`)
+  leave it there. It waits in the VPS's queue and takes one of its sessions, so `fleet queue`
+  lists it, marked `[question]`.
 - **A change to a video is a job of its own, in a copy.** `fleet fix` never touches the video it
   starts from, so a change that goes wrong loses nothing. The worker's `copy_project` copies the
   workspace on the VPS that made the video, because the PC only has the finished files
@@ -181,6 +184,16 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   Hermes never approves one, never changes a schedule and never posts to Instagram
   (public at once) unless the owner asks. YouTube uploads are private and TikTok uploads
   wait in the owner's inbox.
+- **Allow everything mode is the owner's standing yes, and theirs alone.**
+  `fleet allow everything` sets Hermes' `approvals.mode` to `off` and writes `allow.json`
+  beside `fleet.ini`. While `allow_on` says so, `plan_add_items` approves a topic as it is
+  added, and `fleet lab propose` and `fleet relay propose` are made at once; `allow_covers`
+  keeps out a proposal that removes something or touches a standing order. What cannot be
+  undone stays out: `ALLOW_ASK` has Hermes ask for the Hostinger calls that rebuild, restore,
+  stop or delete a VPS, `ALLOW_DENY` refuses a command that wipes one or empties the bin, and
+  deleting a video or posting one is still the owner's word each time. `ALLOW_GUARD`, which `fleet init` sets, blocks
+  the command for Hermes. It matches the command as typed, and Hermes runs as the owner's
+  user: a guardrail, not a lock. `fleet allow off` puts back only what the mode changed.
 - **Publishing uses the platforms' official APIs only**, with the owner's own apps and
   accounts. The sign-ins stay in `secrets/publish/` on the PC and never reach a VPS.
 - **The niche scout only reads, on the PC.** `fleet niches` reads public YouTube numbers
@@ -268,6 +281,7 @@ before relying on them.
 | Hermes ACP: `hermes acp`; install the `acp` extra; `hermes acp --check`; approvals are allow once, allow for session, allow always and deny; an unanswered request is denied after `approvals.timeout` (default 300 s); the session's `cwd` is where its file and terminal tools work | [Hermes ACP](https://hermesagent.com/docs/user-guide/features/acp) |
 | Hermes' `all` extra includes `acp` (hermes-agent 0.19.0), and its Windows installer installs `all` | The package metadata, [Hermes on Windows](https://hermesagent.com/docs/user-guide/windows-native) |
 | `HERMES_EXEC_ASK=1` makes a non-interactive `hermes chat` hold a dangerous command for approval instead of running it | Hermes source, `tools/approval.py` |
+| Hermes approvals: `approvals.mode` is `smart` (the default), `manual` or `off`; `approvals.deny` is a list of fnmatch globs, matched whatever the case against a terminal command, and it blocks the command even with approvals off or `--yolo`; `approvals.tools` gives a tool, by name or glob such as `mcp__gmail__*send*`, the rule `allow`, `ask` or `deny`, and an `ask` rule asks even with approvals off; a change to these holds at once, with no restart | [Hermes security](https://hermesagent.com/docs/user-guide/security) |
 | `SpeechRecognition.processLocally` = `true` requires recognition on the device; it needs a one-time language pack; otherwise the browser decides, and some send the audio to an online service | [MDN processLocally](https://developer.mozilla.org/docs/Web/API/SpeechRecognition/processLocally), [MDN Using the Web Speech API](https://developer.mozilla.org/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API), [Edge on-device speech](https://learn.microsoft.com/en-us/microsoft-edge/web-platform/speech-recognition-api) |
 | The Brave Search MCP server is `@brave/brave-search-mcp-server` on npm, stdio by default, with `BRAVE_API_KEY` | [brave/brave-search-mcp-server](https://github.com/brave/brave-search-mcp-server) |
 

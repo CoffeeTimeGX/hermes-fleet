@@ -623,6 +623,15 @@ F queue vps2 "${q[2]}" >/dev/null
   && pass "a new order keeps the earlier one behind it" || fail "queue order twice"
 if F queue vps2 "$id1" >/dev/null 2>"$T/err.txt"; then fail "ordered a job that is not waiting"; fi
 check "it says when a job is not waiting there" grep -q "$id1 is not waiting there" "$T/err.txt"
+ask_id="$(F ask vps2 "which voices do you have" --json 2>/dev/null | jq -r '.id')"
+[[ "$(F queue vps2 --json | jq -r '.order[0] | "\(.id) \(.kind)"')" == "$ask_id question" ]] \
+  && has "1. $ask_id  \[question\] " F queue vps2 \
+  && pass "a waiting question goes before the ordered videos, and the queue says it is a question" || fail "a question in the queue"
+out="$(F handover vps2 vps1 --dry-run 2>&1 || true)"
+grep -q "$ask_id stays on vps2: it is a question for that VPS" <<<"$out" && ! grep -q "would move $ask_id" <<<"$out" \
+  && grep -q "would move ${q[0]} " <<<"$out" \
+  && pass "a handover moves the waiting videos and leaves a question on the VPS it was asked of" || fail "handover of a question: $out"
+F cancel vps2 "$ask_id" >/dev/null
 if F sessions vps2 4 >/dev/null 2>"$T/err.txt"; then fail "more than 3 videos at the same time"; fi
 check "a VPS makes 3 videos at the same time at most" grep -q "from 1 to 3 videos at the same time" "$T/err.txt"
 has "vps2: makes up to 3 videos at the same time now" F sessions vps2 3 && [[ "$(grep -A2 '^\[vps2\]' "$T/fleet.ini" | grep -cx "sessions = 3")" == 1 ]] \

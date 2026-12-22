@@ -38,6 +38,7 @@ each one separately: one unreachable VPS never stops the others.
 | `0` | Success. |
 | `1` | Something failed, or one of the VPSs did. The message says what. |
 | `2` | `fleet health` found problems, or `fleet check` found problems in a video. |
+| `3` | `fleet ask --wait` or `fleet answer`: the answer is not ready yet. |
 | `130` | You pressed Ctrl+C. |
 
 `fleet exec` returns the exit code of the remote command (the first non-zero one when it
@@ -205,6 +206,8 @@ next videos too, use `fleet relay`.
   same id, the moved one gets `-h1` at the end (then `-h2`, and so on).
 - Running jobs stay on FROM. To move one anyway: `fleet cancel FROM JOB_ID`, then
   `fleet retry FROM JOB_ID --to TO`.
+- A [question](../operations/questions.md) stays on FROM too: you asked that VPS. So does a
+  [change to a video](../operations/changes.md), whose files are there.
 - A job that had already started on FROM, for example one that waits for a usage limit,
   starts over on TO. What it made on FROM is filed as `moved` and comes home with the
   next `fleet pull`, marked `[MOVED]`.
@@ -333,6 +336,9 @@ fleet queue vps1 20261124-090012-space-facts-k2m9q 20261124-090040-space-facts-p
 A job that a usage limit put back, and one sent with `--first`, keep their place in front
 unless you name them. A job that already started, ended or sits on another VPS is not
 waiting, so it gets no place: the command says so and exits with 1.
+
+A [question](../operations/questions.md) waits in the same queue, in front, and the list marks
+it `[question]`. It takes one of the VPS's sessions while its Claude answers.
 
 ### fleet schedule
 

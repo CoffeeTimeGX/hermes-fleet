@@ -42,34 +42,45 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
-### From version 1.19 to 1.20
+### From version 1.18 to 1.20
 
-With version 1.20 you can [ask a VPS a question](questions.md) without it counting as a video.
-After `git pull`, run `fleet sync`: each VPS needs the new worker to tell a question from a
-video. Then run `fleet init` once, so that Hermes learns to send questions as questions.
-
-### From version 1.18 to 1.19
-
-Version 1.19 keeps the Hermes gateway running. After `git pull`, run this once on your PC:
+Versions 1.19 and 1.20 came together. After `git pull`, run these on your PC:
 
 ```powershell
+fleet sync
+fleet init
 fleet gateway keep
 ```
 
-It installs the gateway so that it starts when you log in, starts it now and, on Windows,
-has it watched every 10 minutes. See
-[Keep it running](../home/always-on.md#keep-the-gateway-running).
+- `fleet sync` brings the new worker to the VPSs. Questions, `fleet sessions` and `fleet queue`
+  need it. Running jobs go on.
+- `fleet init` gives Hermes its new instructions, and the rule that keeps it from running
+  `fleet allow everything` itself. It keeps your inventory, secrets and SSH key.
+- `fleet gateway keep` installs the Hermes gateway so that it starts when you log in, starts it
+  now and, on Windows, has it watched every 10 minutes. See
+  [Keep it running](../home/always-on.md#keep-the-gateway-running).
 
-The lab's conversation with Hermes also shows more and goes further:
+Then stop `fleet studio` with Ctrl+C and start it again, to get its new pages.
 
-- Each answer keeps [what Hermes did for it](lab.md#talk-with-hermes): click a step to see
-  what it ran and what came back.
-- You can send the next message while Hermes still works. It waits for its turn.
-- The conversation can come to [your phone, with Telegram](lab.md#on-your-phone-with-telegram).
+What is new:
 
-Stop `fleet studio` with Ctrl+C and start it again, to get the lab's new page. The
-VPSs' code is the same but for its version number: run `fleet sync` when it suits you, so
-that the numbers match.
+- **Questions.** [Ask a VPS a question](questions.md) without it counting as a video:
+  `fleet ask vps1 "which fonts do you have?" --wait`, or the **Ask** box inside a stage.
+- **Three videos at once.** A VPS can make
+  [up to 3 videos at the same time](everyday.md#three-videos-at-the-same-time), in the order of
+  its queue: `fleet sessions vps1 3`, and `fleet queue vps1` to see or give the order. Three is
+  the most: a `sessions` above 3 in your inventory now counts as 3.
+- **Allow everything mode.** `fleet allow everything` makes Hermes stop asking you for a yes,
+  except for what cannot be undone. You type it yourself: Hermes does not turn it on. See
+  [Allow everything mode](allow-everything.md).
+- **The gateway stays up.** `fleet gateway` says whether the Hermes gateway runs and whether it
+  comes back by itself. `fleet doctor` checks it too.
+- **The lab's conversation with Hermes** shows more and goes further:
+    - Each answer keeps [what Hermes did for it](lab.md#talk-with-hermes): click a step to see
+      what it ran and what came back.
+    - You can send the next message while Hermes still works. It waits for its turn.
+    - The conversation can come to [your phone, with Telegram](lab.md#on-your-phone-with-telegram).
+      It needs a bot of its own, and it works while `fleet studio` runs.
 
 ### From version 1.17 to 1.18
 
