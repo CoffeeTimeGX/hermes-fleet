@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Pixelify+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+25&text=0123456789&display=swap">
 <style>
 /* Inside a stage: one VPS's videos, what it makes now, its machine, and a bin. Every stage is the
    same room: only its colour and its number change, the same as on the lot. Nothing here starts
@@ -18,7 +19,7 @@
   --page: #e8e2d4; --panel: #fbf8f0; --ink: #1d1a15; --ink-soft: #5e574b; --edge: #bcb19c;
   --film: #0d1214; --hole: #efe7d3; --gold: #e3b54b;
   --on: #2e9a5e; --off: #757a76; --some: #c78a10; --bad: #d6402f; --stage: #3b82d6;
-  --font-pixel: "Pixelify Sans", "Courier New", monospace;
+  --font-pixel: "Jersey 25", "Pixelify Sans", "Courier New", monospace;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
@@ -30,6 +31,7 @@
 }
 * { box-sizing: border-box; }
 * { font-variant-ligatures: none !important; }  /* Pixelify Sans draws "fl" as one odd glyph */
+* { font-synthesis: none; }  /* its 2 and 5 read as 8, so the digits are Jersey 25, which has one weight: no false bold */
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 var(--font-mono); }
 h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }

@@ -76,7 +76,7 @@
   box-shadow: 0 0 0 8px #2a3136; }
 .al-l .al-emblem { right: -130px; } .al-r .al-emblem { left: -130px; }
 .al-emblem::after { content: ""; position: absolute; inset: 26px; border-radius: 50%; background: #1b2226; box-shadow: inset 0 0 0 4px #3a444a; }
-.al-word { position: absolute; top: 50%; z-index: 1; font: 700 64px/1 "Pixelify Sans", "Courier New", monospace; color: #7dffb0; letter-spacing: .06em; text-shadow: 0 0 14px rgba(125,255,176,.55); white-space: nowrap; }
+.al-word { position: absolute; top: 50%; z-index: 1; font: 700 64px/1 "Jersey 25", "Pixelify Sans", "Courier New", monospace; color: #7dffb0; letter-spacing: .06em; text-shadow: 0 0 14px rgba(125,255,176,.55); white-space: nowrap; }
 .al-l .al-word { right: 0; transform: translate(50%, -50%); } .al-r .al-word { left: 0; transform: translate(-50%, -50%); }
 .al-bolt { position: absolute; left: 50%; width: 96px; height: 20px; margin-left: -48px; z-index: 2; background: linear-gradient(180deg, #c7d0d5 0 30%, #8e999f 30% 70%, #5b666c 70%); border: 2px solid #20272b; transform: translateX(64px); opacity: 0; transition: transform .12s steps(3), opacity .1s; }
 .airlock.locked .al-bolt { transform: none; opacity: 1; }
@@ -84,7 +84,7 @@
 .al-bolt.b2, .al-bolt.b4 { transition-delay: .07s; }
 .al-plate { position: absolute; left: 50%; bottom: 7%; z-index: 3; transform: translateX(-50%); min-width: min(440px, 86vw); padding: 12px 18px 14px; background: #0c1114; border: 3px solid #3a444a; box-shadow: 0 0 0 3px #0c1114, 0 0 32px rgba(0,0,0,.6); text-align: center; opacity: 0; transition: opacity .15s; }
 .airlock.locked .al-plate { opacity: 1; }
-.al-say { margin: 0; font: 700 22px/1.1 "Pixelify Sans", "Courier New", monospace; letter-spacing: .12em; color: #ffcf4a; text-transform: uppercase; }
+.al-say { margin: 0; font: 700 22px/1.1 "Jersey 25", "Pixelify Sans", "Courier New", monospace; letter-spacing: .12em; color: #ffcf4a; text-transform: uppercase; }
 .al-say.ok { color: #7dffb0; text-shadow: 0 0 12px rgba(125,255,176,.6); }
 .al-say canvas { display: block; margin: 2px auto; image-rendering: pixelated; }
 .al-say.ok canvas { filter: drop-shadow(0 0 6px rgba(125,255,176,.6)); }
