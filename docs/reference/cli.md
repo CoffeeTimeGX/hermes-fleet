@@ -270,6 +270,45 @@ fleet resume TARGETS
 the queue again, and also ends a usage-limit wait early. It does not override the VPS's
 [work schedule](../operations/schedule.md). Both need `TARGETS`; use `all` for every VPS.
 
+### fleet sessions
+
+```
+fleet sessions [TARGETS] [--json]
+fleet sessions TARGETS N
+```
+
+How many videos each VPS makes at the same time: from 1 to 3. Without a number, it shows
+every VPS's number. With one, it sets it, on the VPS and in `fleet.ini`:
+
+```powershell
+fleet sessions vps1 3
+fleet sessions all 2
+```
+
+It holds from the next job on. Nothing restarts, and a lower number stops no running video:
+the VPS only starts fewer next. Three videos at once use the VPS's memory and its Claude
+account's usage limit three times as fast, so start with 2 on a small VPS.
+
+### fleet queue
+
+```
+fleet queue VPS [--json]
+fleet queue VPS JOB_ID [JOB_ID ...]
+```
+
+Without job ids, it shows the VPS's waiting jobs in the order they start. With job ids, it
+gives the order: these jobs start first, in the order you wrote them, and the other waiting
+jobs follow in the order they had.
+
+```powershell
+fleet queue vps1
+fleet queue vps1 20261124-090012-space-facts-k2m9q 20261124-090040-space-facts-p7x2c
+```
+
+A job that a usage limit put back, and one sent with `--first`, keep their place in front
+unless you name them. A job that already started, ended or sits on another VPS is not
+waiting, so it gets no place: the command says so and exits with 1.
+
 ### fleet schedule
 
 ```

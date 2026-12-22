@@ -82,6 +82,9 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   Its searches stay within `niche_searches` a day, counted before each call: Google's 100
   searches a day are shared with the trend looker. Hermes only adds niches (`--by hermes`,
   12 at most) and never changes the owner's; nothing from the scout queues a video.
+- A VPS makes 3 videos at the same time at most (`sessions`, `fleet sessions`), in the order of
+  its queue, which Hermes may give with `fleet queue`. Only the owner changes `sessions`. A
+  change stops no running job.
 - One Claude account per VPS, used openly. Do not add anything that hides the link
   between accounts or switches accounts to get around usage limits.
 - Bump `VERSION` in `home/bin/fleet` and `WORKER_VERSION` in `vps/worker/fleet-worker`

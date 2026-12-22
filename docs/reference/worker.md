@@ -78,8 +78,9 @@ Every 5 seconds the worker:
 2. checks whether it may start jobs: not while the VPS is paused, has less than 3 GB
    free, waits for a usage limit, or is outside its
    [work schedule](../operations/schedule.md),
-3. claims the oldest job in the inbox while fewer jobs run than `MAX_PARALLEL`, and
-   starts it in a process session of its own, under a time limit.
+3. claims the first job of the queue while fewer jobs run than the VPS's `sessions` (3 at
+   most), and starts it in a process session of its own, under a time limit. The queue's
+   order is the oldest job first, unless `fleet queue` gave another.
 
 At start, and about every 5 minutes, it looks for running jobs whose process is gone. After a
 reboot, such a job goes back to the inbox and goes on with the same Claude session; that uses up no
@@ -140,6 +141,8 @@ fleet exec vps1 -- fleet-worker status
 | `fleet-worker jobs [--json] [--state S]` | The jobs on this VPS. |
 | `fleet-worker logs ID [-f] [-n LINES]` | A job's provider log. |
 | `fleet-worker cancel ID` | Cancel a waiting, outgoing or running job. |
+| `fleet-worker sessions [N]` | How many jobs run at the same time here, or set it, from 1 to 3. It holds from the next job on, with no restart. `fleet sessions` runs it. |
+| `fleet-worker queue [--json]`, `queue order ID...` | The waiting jobs in the order they start, or the order to start them in: the named ones first, the others after. `fleet queue` runs them. |
 | `fleet-worker release ID NODE`, `released ID`, `unrelease ID` | The three steps of a handover: take a waiting job out of the queue for NODE, let it go once NODE has it, or put it back. `fleet handover` runs them. |
 | `fleet-worker project ID` | What `fleet fix` needs of a finished job, as JSON: its state, its video's title, its reason, its check, the size of its project, its changes and its job file. |
 | `fleet-worker finished [--json]` | Finished jobs that are not pulled yet. |
@@ -172,7 +175,7 @@ fleet restart vps1
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `MAX_PARALLEL` | `sessions` from your inventory | Jobs that run at the same time. Change `sessions` in your inventory and re-run `fleet bootstrap <vps> --skip-upgrade` rather than setting it here. |
+| `MAX_PARALLEL` | `sessions` from your inventory | Jobs that run at the same time, 3 at most. Use `fleet sessions <vps> N` rather than setting it here: the worker then follows that number at once. |
 | `DEFAULT_TIMEOUT_MINUTES` | `180` | Time limit of a job that sets no `timeout_minutes`. |
 | `DEFAULT_MAX_RETRIES` | `1` | Retries after a lost process, for a job that sets no `max_retries`. |
 | `MIN_FREE_GB` | `3` | Below this much free disk, no new job starts. |

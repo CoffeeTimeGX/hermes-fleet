@@ -71,7 +71,7 @@ start_worker() {
 
 echo "== inventory, code and credentials"
 check "list shows the inventory" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' list | grep -q vps3"
-[[ "$(F sync | grep -c 'synced worker 1.18.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
+[[ "$(F sync | grep -c 'synced worker 1.19.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
 for n in vps1 vps2 vps3; do printf 'ANTHROPIC_API_KEY=sk-test\n# CLAUDE_CODE_OAUTH_TOKEN=\n' >"$T/secrets/$n/claude.env"; done
 chmod 600 "$T"/secrets/*/claude.env
 chmod 644 "$T/secrets/vps1/claude.env"
@@ -583,6 +583,43 @@ sleep 3
 [[ "$(state_of "$bad_id")" == "inbox" ]] && pass "and starts nothing" || fail "an unreadable schedule started a job"
 F schedule set vps1 24/7 >/dev/null
 wait_for 20 J --arg id "$bad_id" '.[] | select(.id == $id) | .state == "done"' && pass "setting it again mends it" || fail "mend"
+
+echo "== three videos at the same time, in the order Hermes gives"
+W2="$T/nodes/vps2"
+in_dir() { find "$W2/jobs/$1" -maxdepth 1 -name '*.json' | wc -l; }
+three_run() { [[ "$(in_dir running)" == 3 ]]; }
+none_left() { [[ "$(in_dir running)$(in_dir inbox)" == 00 ]]; }
+F pause vps2 >/dev/null
+q=()
+for t in one two three four; do
+  q+=("$(F dispatch --prompt "queue $t SLEEP" --channel History --to vps2 --json 2>/dev/null | jq -r '.[0].id')")
+  sleep 1.1   # a second apart, so the order they were sent in is the order they wait in
+done
+[[ "$(F queue vps2 --json | jq -r '[.order[].id] | join(" ")')" == "${q[*]}" ]] \
+  && pass "fleet queue shows the waiting jobs, the oldest first" || fail "queue show"
+has "1. ${q[3]}  History" F queue vps2 "${q[3]}" "${q[1]}" \
+  && [[ "$(F queue vps2 --json | jq -r '[.order[].id] | join(" ")')" == "${q[3]} ${q[1]} ${q[0]} ${q[2]}" ]] \
+  && pass "fleet queue orders them: the named ones first, the others after" || fail "queue order"
+F queue vps2 "${q[2]}" >/dev/null
+[[ "$(F queue vps2 --json | jq -r '[.order[].id] | join(" ")')" == "${q[2]} ${q[3]} ${q[1]} ${q[0]}" ]] \
+  && pass "a new order keeps the earlier one behind it" || fail "queue order twice"
+if F queue vps2 "$id1" >/dev/null 2>"$T/err.txt"; then fail "ordered a job that is not waiting"; fi
+check "it says when a job is not waiting there" grep -q "$id1 is not waiting there" "$T/err.txt"
+if F sessions vps2 4 >/dev/null 2>"$T/err.txt"; then fail "more than 3 videos at the same time"; fi
+check "a VPS makes 3 videos at the same time at most" grep -q "from 1 to 3 videos at the same time" "$T/err.txt"
+has "vps2: makes up to 3 videos at the same time now" F sessions vps2 3 && [[ "$(grep -A2 '^\[vps2\]' "$T/fleet.ini" | grep -cx "sessions = 3")" == 1 ]] \
+  && pass "fleet sessions sets it on the VPS and in fleet.ini" || fail "sessions set"
+F status --json | jq -e '.[] | select(.node == "vps2") | .max_parallel == 3' >/dev/null \
+  && pass "the worker takes it without a restart" || fail "sessions live"
+F resume vps2 >/dev/null
+wait_for 30 three_run || fail "three jobs never ran together"
+sleep 3
+[[ "$(in_dir running)" == 3 && "$(in_dir inbox)" == 1 && -e "$W2/jobs/inbox/${q[0]}.json" ]] \
+  && pass "three run together, the fourth waits, and they started in the given order" || fail "three at a time"
+F sessions vps2 1 >/dev/null
+[[ "$(in_dir running)" == 3 ]] && pass "a lower number stops no running job" || fail "sessions down"
+for i in 0 1 2 3; do F cancel vps2 "${q[$i]}" >/dev/null 2>&1 || true; done
+wait_for 20 none_left || fail "the queue test's jobs did not end"
 
 echo "== health"
 F health --changes-only >"$T/h1.txt"

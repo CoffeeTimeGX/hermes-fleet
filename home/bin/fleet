@@ -21,6 +21,9 @@ Everyday
   fleet handover FROM TO [JOB_ID ...]      move queued jobs to another VPS (only when you ask)
   fleet relay [WHAT to TARGETS | end WHAT] move a VPS's or a channel's work to other VPSs from its
                                            next video on, through this computer (only when you ask)
+  fleet sessions [TARGETS [N]]             how many videos each VPS makes at the same time: 1 to 3
+  fleet queue VPS [JOB_ID ...]             a VPS's waiting jobs in the order they start, or the
+                                           order to start them in: these first, the others after
   fleet pull [TARGETS] [--quiet]           download finished jobs into results_dir
   fleet videos [TARGETS]                   each VPS's finished videos: on the VPS, here, their size
   fleet videos delete|free VPS JOB_ID --yes
@@ -107,7 +110,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -124,6 +127,7 @@ TOKEN_WARN_DAYS = 330  # `claude setup-token` tokens last one year
 HERMES_PROFILE = "director"  # the Hermes profile that directs the fleet: `hermes -p director`
 LIMIT_ALERT_HOURS = 6  # usage-limit holds longer than this (weekly limits) are health problems
 SUBJECT_MAX = 200
+SESSIONS_MAX = 3  # videos a VPS makes at the same time, at most (the worker's MAX_SESSIONS)
 LANGUAGE_MAX = 60
 
 
@@ -204,7 +208,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
                 port=int(s.get("port", d.get("port", "22"))),
                 hostinger_account=s.get("hostinger_account", "").strip(),
                 providers=[p.strip() for p in s.get("providers", "claude").split(",") if p.strip()],
-                sessions=max(1, int(s.get("sessions", "1"))),
+                sessions=min(SESSIONS_MAX, max(1, int(s.get("sessions", "1")))),
                 channels=s.get("channels", "all").strip(),
                 subject=" ".join(s.get("subject", "").split()),
                 language=" ".join(s.get("language", "").split()),
@@ -1171,6 +1175,105 @@ def cmd_jobs(cfg: Config, a) -> int:
     else:
         print("no jobs")
     return rc
+
+
+def worker_says(r) -> str:
+    """Why a worker command failed, for the owner: an older worker does not know the newer commands."""
+    err = text(r.stderr)
+    if "unknown command" in err:
+        return "its worker is older than this fleet: run fleet sync first"
+    return err.replace("fleet-worker: ", "")[-300:] or f"exit {r.returncode}"
+
+
+def sessions_set(cfg: Config, n: Node, count: int) -> dict:
+    """Tell a VPS how many videos to make at the same time. No running job stops, and nothing
+    restarts. cmd_sessions then keeps it in fleet.ini: only what the VPS took."""
+    r = remote(cfg, n, f"{worker(cfg, n)} sessions {int(count)}", timeout=60)
+    if r.returncode != 0:
+        raise FleetError(worker_says(r))
+    got = last_json(r.stdout, {})
+    return got if isinstance(got, dict) else {}
+
+
+def cmd_sessions(cfg: Config, a) -> int:
+    words = [x for w in a.args for x in w.split(",") if x.strip()]
+    count = None
+    if words and re.match(r"^\d+$", words[-1]):
+        count = int(words.pop())
+        if not 1 <= count <= SESSIONS_MAX:
+            raise FleetError(f"a VPS makes from 1 to {SESSIONS_MAX} videos at the same time, so: fleet sessions "
+                             f"{' '.join(words) or 'vps1'} {SESSIONS_MAX}")
+    if count is None:
+        nodes = resolve_targets(cfg, words, include_disabled=True) if words else list(cfg.nodes.values())
+        rows = [{"node": n.name, "sessions": n.sessions, "enabled": n.enabled} for n in nodes]
+        if a.json:
+            print(json.dumps(rows, indent=2))
+            return 0
+        print_table([("NODE", "VIDEOS AT THE SAME TIME")] + [
+            (r["node"] + ("" if r["enabled"] else " (off)"), r["sessions"]) for r in rows])
+        print(f"\nChange one (1 to {SESSIONS_MAX}):  fleet sessions vps1 {SESSIONS_MAX}")
+        return 0
+    if not words:
+        raise FleetError(f"name the VPSs (or all), for example: fleet sessions vps1 {count}")
+    nodes = resolve_targets(cfg, words, note=True)
+    res = parallel(nodes, lambda n: sessions_set(cfg, n, count))
+    took = [k for k, v in res.items() if not isinstance(v, Exception)]
+    if took:
+        with file_lock(cfg.path.with_name("fleet.lock"), "fleet.ini"):
+            for k in sorted(took):
+                ini_set(cfg.path, k, {"sessions": str(count)})
+    if a.json:
+        print(json.dumps([{"node": k, "sessions": None if isinstance(v, Exception) else count,
+                           "running": None if isinstance(v, Exception) else v.get("running"),
+                           "error": str(v) if isinstance(v, Exception) else None} for k, v in res.items()], indent=2))
+    rc = 0
+    for name in sorted(res):
+        v = res[name]
+        if isinstance(v, Exception):
+            print(f"{name}: FAILED {v}", file=sys.stderr)
+            rc = 1
+        elif not a.json:
+            print(f"{name}: makes up to {count} video{'s' if count != 1 else ''} at the same time now, in the order of "
+                  f"its queue ({v.get('running', 0)} running). See the order: fleet queue {name}")
+    return rc
+
+
+def queue_lines(name: str, rows: list) -> list:
+    if not rows:
+        return [f"{name}: no job is waiting"]
+    out = [f"{name}: {len(rows)} waiting, in the order they start"]
+    for j in rows:
+        out.append(f"  {j.get('position')}. {j.get('id')}  " + " | ".join(
+            str(x) for x in (j.get("channel"), j.get("title")) if x))
+    return out
+
+
+def cmd_queue(cfg: Config, a) -> int:
+    n = one_node(cfg, a.node)
+    ids = [x for w in a.job_ids for x in w.split(",") if x]
+    if any(not ID_RE.match(i) for i in ids):
+        raise FleetError("invalid job id")
+    if not ids:
+        r = remote(cfg, n, f"{worker(cfg, n)} queue --json", timeout=60)
+        if r.returncode != 0:
+            raise FleetError(f"{n.name}: {worker_says(r)}")
+        rows = last_json(r.stdout, [])
+        print(json.dumps({"node": n.name, "order": rows}, indent=2, ensure_ascii=False) if a.json
+              else "\n".join(queue_lines(n.name, rows)))
+        return 0
+    r = remote(cfg, n, f"{worker(cfg, n)} queue order {' '.join(ids)}", timeout=60)
+    if r.returncode != 0:
+        raise FleetError(f"{n.name}: {worker_says(r)}")
+    got = last_json(r.stdout, {})
+    missing = got.get("missing") or []
+    if a.json:
+        print(json.dumps({"node": n.name, "order": got.get("order") or [], "missing": missing}, indent=2, ensure_ascii=False))
+    else:
+        print("\n".join(queue_lines(n.name, got.get("order") or [])))
+    for i in missing:
+        print(f"{n.name}: {i} is not waiting there (it started, it ended, or it is on another VPS), so it has no place "
+              f"in the order", file=sys.stderr)
+    return 1 if missing else 0
 
 
 def one_node(cfg: Config, name: str) -> Node:
@@ -10756,6 +10859,15 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--reason", default="")
     s = sp.add_parser("resume", help="start queued jobs again")
     s.add_argument("targets", nargs="+", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all")
+    s = sp.add_parser("sessions", help="how many videos each VPS makes at the same time: 1 to 3",
+                      usage="fleet sessions [TARGETS [N]] [--json]")
+    s.add_argument("args", nargs="*", metavar="TARGETS N", help="nothing: every VPS's number; VPS names (or all) and a number from 1 to 3: set it")
+    s.add_argument("--json", action="store_true")
+    s = sp.add_parser("queue", help="a VPS's waiting jobs in the order they start, or the order to start them in",
+                      usage="fleet queue VPS [JOB_ID ...] [--json]")
+    s.add_argument("node", metavar="VPS")
+    s.add_argument("job_ids", nargs="*", metavar="JOB_ID", help="these waiting jobs start first, in this order; the others follow")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("schedule", help="when each VPS may start jobs: 24/7, your hours, pauses, random start times")
     s.add_argument("action", nargs="?", default="show", choices=["show", "set", "open", "close"],
                    help="show (the default); set; open: work now for a while, whatever the schedule says; "
@@ -10964,7 +11076,7 @@ COMMANDS = {
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "fix": cmd_fix, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
-    "resume": cmd_resume, "schedule": cmd_schedule, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio, "sounds": cmd_sounds,
+    "resume": cmd_resume, "schedule": cmd_schedule, "sessions": cmd_sessions, "queue": cmd_queue, "pull": cmd_pull, "check": cmd_check, "report": cmd_report, "plan": cmd_plan, "ideas": cmd_ideas, "lab": cmd_lab, "trends": cmd_trends, "publish": cmd_publish, "boxoffice": cmd_boxoffice, "niches": cmd_niches, "studio": cmd_studio, "sounds": cmd_sounds,
     "exec": cmd_exec,
     "sync": cmd_sync, "restart": cmd_restart, "reboot": cmd_reboot, "bootstrap": cmd_bootstrap,
     "lockdown": cmd_lockdown, "provider": cmd_provider, "skills": cmd_skills, "secrets": cmd_secrets, "ssh-config": cmd_ssh_config,

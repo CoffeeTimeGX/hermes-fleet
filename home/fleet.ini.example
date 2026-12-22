@@ -14,8 +14,9 @@
 ; hostinger_account
 ;           a label so you remember which Hostinger login owns this VPS.
 ; providers which LLM tools this VPS runs (comma separated). Today: claude.
-; sessions  how many Claude sessions run at the same time on this VPS. Start with 1;
-;           video work is heavy (KVM 2: 1, KVM 4: 2, KVM 8: 3 or 4).
+; sessions  how many videos this VPS makes at the same time: 1, 2 or 3, never more.
+;           Start with 1; video work is heavy (KVM 2: 1, KVM 4: 2, KVM 8: 3).
+;           `fleet sessions vps1 3` changes it here and on the VPS at once.
 ; channels  the name of the channel its videos go to, such as Coffee Time. Leave it empty
 ;           and the channel goes by the VPS's name, vps1. `fleet dispatch` sends a
 ;           channel's jobs only to its VPS, and they wait there when it is busy or at

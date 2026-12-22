@@ -1,7 +1,7 @@
 ---
 name: fleet-ops
 description: Run the video fleet (up to 5 VPSs) from the home machine with the `fleet` CLI. Check health, set what each VPS's videos are about (its subject), queue Claude jobs on each channel's VPS, follow logs, change a finished video (bigger captions, another ending), cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
-version: 1.18.0
+version: 1.19.0
 metadata:
   hermes:
     tags: [fleet, vps, ssh, video, claude]
@@ -278,6 +278,19 @@ old. It never posts.
   `fleet publish --login youtube|tiktok|instagram --channel "<channel>"` to run
   themselves. Never ask for a token, code or password in chat. `fleet publish --accounts`
   lists who is signed in. Setup steps: `docs/operations/publishing.md`.
+
+## Three videos at once, in your order
+- A VPS makes 1 video at a time unless the owner says otherwise, and 3 at most.
+  `fleet sessions` shows each VPS's number. Change it only when the owner asks:
+  `fleet sessions <vps> 3` (`all` or `vps1,vps3` for several). It holds from the next job
+  on, and stops no running video. Three at once use that VPS's usage limit three times as
+  fast: say so when you set it.
+- The VPS starts its waiting jobs in the order of its queue: `fleet queue <vps>` shows it.
+  To give the order: `fleet queue <vps> <job-id> <job-id> ...`. Those start first, in that
+  order, and the others follow as they were. Use it when the owner names an order, and
+  after you queue several videos that should be made in a certain order. Show the lines it
+  prints. A job it calls "not waiting" already started or ended: say so, do not retry.
+- The order stays inside one VPS. It never moves a job to another VPS.
 
 ## Work schedules, only when the owner asks
 - `fleet schedule` shows every VPS's schedule and what it says now.
