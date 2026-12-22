@@ -53,8 +53,9 @@ jobs:
       - run: python -m unittest discover -s tests -v
 
   installer-windows:
-    name: Windows installer parses
+    name: Windows set-up (installer, PowerShell 5.1)
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Parse with PowerShell 7
@@ -69,6 +70,9 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD\home\install.ps1", [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors | Format-List; exit 1 }
+      - name: Set this PC up and type the guide's commands
+        shell: powershell
+        run: .\tests\windows-setup.ps1
 
   e2e:
     name: End to end (local)

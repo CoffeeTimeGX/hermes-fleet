@@ -86,6 +86,7 @@
   // What a stage is doing, in the words on its door.
   function stageState(n) {
     if (n.pending) return { state: "pending", sign: "Checking", note: "looking at it now" };
+    if (n.not_set_up) return { state: "empty", sign: "Not set up", note: "no VPS here yet" };
     if (!n.reachable) return { state: "offline", sign: "No contact", note: "your PC cannot reach it" };
     const st = n.status || {};
     const q = st.queue || {};
@@ -106,6 +107,17 @@
     const more = !sch || !sch.until ? "" : sch.kind === "extra" ? ", extra time until " + clock(Number(sch.until))
       : sch.note && sch.note !== "working" ? ", on duty until " + clock(Number(sch.until)) : "";
     return { state: "standby", sign: "Standing by", note: "ready for the next job" + more };
+  }
+
+  // What a VPS makes: its subject, in the owner's words (`fleet subject`), and the channels that have
+  // names of their own. A channel named after the VPS says nothing new, so it is left out.
+  function makesOf(n, most) {
+    const cut = (s) => (most && s.length > most ? s.slice(0, most - 1).trimEnd() + "\u2026" : s);
+    const all = (n.channels || []).map(String), subject = String(n.subject || ""), any = all.some((c) => c.toLowerCase() === "all");
+    const chans = all.filter((c) => c.toLowerCase() !== "all" && c !== n.name);
+    const names = chans.join(", ") || (all.includes(n.name) ? n.name : "");
+    return { subject, chans, any, short: cut(subject || names || (any ? "any channel" : "no subject yet")),
+      words: subject ? subject + (chans.length ? " (" + chans.join(", ") + ")" : "") : names || (any ? "any channel" : "no subject yet") };
   }
 
   // ---------------------------------------------------------------- the past
@@ -447,7 +459,7 @@
     const chans = [];
     for (const n of lot.nodes || []) for (const ch of n.channels || []) chans.push([ch, n.name]);
     if (!chans.length) chans.push(["Space Facts", "vps1"]);
-    const out = { example: true, generated_at: iso(0), fleet_version: "1.15.0", writable: true, local: true, every_hours: 3, young_hours: 48,
+    const out = { example: true, generated_at: iso(0), fleet_version: "1.16.0", writable: true, local: true, every_hours: 3, young_hours: 48,
       kept_in: "~/.config/fleet/secrets/publish", keys: { youtube: true, tiktok_app: true }, tiktok_redirect: "http://127.0.0.1:8741/callback/",
       last_look: iso(1.2), quota: { used: 36, most: 600 }, channels: [], looks: [] };
     for (const [ch, on] of chans) {
@@ -581,7 +593,7 @@
     niches.push({ key: "unsolved-mysteries", rank: null, niche: "Unsolved mysteries", words: ["unsolved mysteries", "unexplained"], region: "", language: "",
       length: "short", by: "owner", why: "", looked_at: null, change: null, rising: false, stats: null, history: [], examples: [], nearby: [], error: "" });
     const last = t - 2 * hr;
-    return { example: true, generated_at: iso(0), fleet_version: "1.15.0", writable: true, youtube_key: true, days: 14, small: 100000, every_hours: 20,
+    return { example: true, generated_at: iso(0), fleet_version: "1.16.0", writable: true, youtube_key: true, days: 14, small: 100000, every_hours: 20,
       at_hour: 7, most: 60, by_hermes_most: 12, rise: 0.5, lengths: NICHE_LENGTHS, starter: NICHE_STARTER.slice(), tiktok_trends: "",
       channels: [{ channel: "Cooking", on: "vps3" }, { channel: "History", on: "vps2" }, { channel: "Mysteries", on: "vps5" }, { channel: "Nature", on: "vps4" },
         { channel: "Space Facts", on: "vps1" }],
@@ -605,17 +617,17 @@
     const claude = [{ provider: "claude", installed: true, ok: true, version: "2.1.300 (Claude Code)", auth: "oauth-token", credential_age_days: 23 }];
     const status = (o) => Object.assign({ service: "active", heartbeat_age_s: 2, paused: false, limit: null, low_disk: false,
       disk_free_gb: 71.3, disk_free_pct: 74, min_free_gb: 5, load1: 0.4, cpus: 2, mem_available_mb: 6100, mem_total_mb: 7900,
-      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.15.0",
+      uptime_s: 12 * 86400 + 3 * 3600, max_parallel: 1, stuck_handovers: 0, reboot_required: false, worker_version: "1.16.0",
       providers: claude, queue: {} }, o);
     const SF = "Space Facts", HI = "History", CO = "Cooking", NA = "Nature";
     const snap = {
-      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.15.0",
+      demo: true, generated_at: iso(6000), every: 20, fleet_version: "1.16.0",
       ideas: IDEAS.map((i) => Object.assign({}, i)), ideas_starter: true,
       trends: exampleTrends(t, iso),
       lab: { skills: 3, agents: 2, rules: 2, mcp: 1, tools_off: 2, harness: true,
         waiting: [{ n: 3, line: "turn off the tool WebSearch for Cooking", why: "Cooking jobs spent a third of their turns searching for recipes that are already in the brief", by: "Hermes" }] },
       nodes: [
-        { name: "vps1", channels: [SF], sessions: 1, reachable: true, status: status({ load1: 1.9 }),
+        { name: "vps1", subject: "Space: planets, stars and missions", channels: [SF], sessions: 1, reachable: true, status: status({ load1: 1.9 }),
           jobs: [
             exampleJob(SF, { state: "running", title: "Saturn's rings in 60 seconds", submitted_at: iso(31 * min), started_at: iso(12 * min + 41000) }),
             exampleJob(SF, { state: "inbox", title: "Europa's hidden ocean", submitted_at: iso(31 * min) }),
@@ -624,7 +636,7 @@
             past(SF, "How comets get their tails", 660, 612), past(SF, "Why the Moon has phases", 935, 880),
             past(SF, "The coldest place in space", 1190, 1132), past(SF, "What is a light year?", 1420, 1365),
           ] },
-        { name: "vps2", channels: [HI], sessions: 1, reachable: true, status: status({ load1: 1.7, disk_free_gb: 68, disk_free_pct: 71, uptime_s: 3 * 86400 }),
+        { name: "vps2", subject: "Everyday life in the ancient world", channels: [HI], sessions: 1, reachable: true, status: status({ load1: 1.7, disk_free_gb: 68, disk_free_pct: 71, uptime_s: 3 * 86400 }),
           jobs: [
             exampleJob(HI, { state: "running", title: "The Library of Alexandria", submitted_at: iso(52 * min), started_at: iso(47 * min + 5000), attempts: 2, limit_waits: 1 }),
             exampleJob(HI, { state: "inbox", title: "Who built the pyramids?", submitted_at: iso(52 * min) }),
@@ -633,7 +645,7 @@
             past(HI, "The Silk Road", 842, 800, { state: "failed", exit_code: 1, reason: "Claude Code exited with code 1" }),
             past(HI, "The first maps", 1075, 1012), past(HI, "Roman roads", 1330, 1270),
           ] },
-        { name: "vps3", channels: [CO], sessions: 1, reachable: true,
+        { name: "vps3", subject: "Easy recipes with few ingredients", channels: [CO], sessions: 1, reachable: true,
           status: status({ load1: 0.05, uptime_s: 40 * 86400, limit: { provider: "claude", kind: "weekly", message: "You've hit your weekly limit", since: (t - 120 * min) / 1000, until: (t + 38 * 60 * min) / 1000 } }),
           jobs: [
             exampleJob(CO, { state: "inbox", title: "Bread in three ingredients", submitted_at: iso(180 * min), started_at: iso(140 * min), limit_waits: 1, reason: "usage limit: You've hit your weekly limit; continues after the reset" }),
@@ -641,14 +653,14 @@
             past(CO, "Knife skills for beginners", 480, 300, { state: "failed", exit_code: 124, reason: "timed out after 180m" }),
             past(CO, "Crispy roast potatoes", 900, 845), past(CO, "Tomato sauce from scratch", 1150, 1090), past(CO, "Fluffy pancakes", 1400, 1340),
           ] },
-        { name: "vps4", channels: [NA], sessions: 1, reachable: true, status: status({ disk_free_gb: 74.9, disk_free_pct: 78, load1: 0.1, reboot_required: true,
+        { name: "vps4", subject: "How animals live", channels: [NA], sessions: 1, reachable: true, status: status({ disk_free_gb: 74.9, disk_free_pct: 78, load1: 0.1, reboot_required: true,
             schedule: { open: false, kind: "gap", reason: "pause after a video", until: (t + 35 * min) / 1000, tz: "UTC",
               summary: "works around the clock; a 1h pause after each video" } }),
           jobs: [
             past(NA, "How octopuses change colour", 120, 25, { pulled: false }), past(NA, "How whales sleep", 610, 560),
             past(NA, "The secret life of bees", 1000, 950), past(NA, "Why leaves change colour", 1260, 1205),
           ] },
-        { name: "vps5", channels: ["Mysteries"], sessions: 1, reachable: false, error: "ssh: connect to host vps5 port 22: Connection timed out" },
+        { name: "vps5", subject: "Unsolved mysteries", channels: ["Mysteries"], sessions: 1, reachable: false, error: "ssh: connect to host vps5 port 22: Connection timed out" },
       ],
     };
     snap.screenings = [];
@@ -733,5 +745,5 @@
   }
 
   window.FleetStudio = { LIVE, POLL_MS, DAY_MS, now, setNow, when, ago, span, timecode, clock, localTimes, hueOf, stageNo, stageHue, STAGE_HUES, plural,
-    VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, at, spans, strip, play, exampleLot, exampleBox, boxBest, boxSummary, boxZeppelin, exampleNiches, nicheSummary, watch };
+    VERBS, activityText, jobsOf, claudeOf, limitOf, scheduleOf, offNote, finishedSince, stageState, makesOf, at, spans, strip, play, exampleLot, exampleBox, boxBest, boxSummary, boxZeppelin, exampleNiches, nicheSummary, watch };
 })();

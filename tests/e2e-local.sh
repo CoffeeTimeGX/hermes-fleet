@@ -71,7 +71,7 @@ start_worker() {
 
 echo "== inventory, code and credentials"
 check "list shows the inventory" bash -c "python3 '$REPO/home/bin/fleet' --config '$T/fleet.ini' list | grep -q vps3"
-[[ "$(F sync | grep -c 'synced worker 1.15.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
+[[ "$(F sync | grep -c 'synced worker 1.16.0')" == 3 ]] && pass "sync installs the worker on all 3 nodes" || fail "sync"
 for n in vps1 vps2 vps3; do printf 'ANTHROPIC_API_KEY=sk-test\n# CLAUDE_CODE_OAUTH_TOKEN=\n' >"$T/secrets/$n/claude.env"; done
 chmod 600 "$T"/secrets/*/claude.env
 chmod 644 "$T/secrets/vps1/claude.env"
@@ -180,7 +180,11 @@ check "the lab's harness reaches Claude Code" bash -c "grep -qx 42 '$LW/logs/stu
 check "a VPS skill switched off is not named to the session" bash -c "! grep -q lumina-sfx '$LW/logs/stub-args.txt'"
 check "the job keeps a note of what the lab gave" jq -e '.lab.gave | index("tool-off:WebSearch") != null' \
   "$T/nodes/vps2/jobs/done/$lab_id.json"
-check "another channel's job gets nothing from the lab" test ! -e "$T/nodes/vps2/work/$other_id/.claude"
+OW="$T/nodes/vps2/work/$other_id"
+check "every channel's jobs get the glasses standing order" grep -q "goggles or a dive mask" "$OW/.claude/rules/lab-glasses.md"
+check "and the session is told to follow the standing orders" grep -q "the owner's standing orders for every video" "$OW/logs/stub-args.txt"
+[[ "$(cd "$OW/.claude" && find . -type f)" == ./rules/lab-glasses.md ]] \
+  && pass "another channel's job gets nothing else from the lab" || fail "the lab gave more: $(find "$OW/.claude" -type f)"
 
 echo "== cancel and retry"
 wait_for 20 J --arg id "$slow_id" '.[] | select(.id == $id) | .state == "running"' || fail "slow job never started"
@@ -353,6 +357,26 @@ has " on vps1 " FC dispatch --prompt "home again" --channel "Space Facts" && pas
 F resume vps2 >/dev/null
 FC lab remove mcp brave >/dev/null
 
+echo "== subjects: any text for each VPS, changed any day"
+sed '/^\[vps1\]/,$d' "$T/fleet-ch.ini" >"$T/fleet-su.ini"
+printf '[vps1]\nhost = vps1\n[vps2]\nhost = vps2\n' >>"$T/fleet-su.ini"
+FS() { python3 "$REPO/home/bin/fleet" --config "$T/fleet-su.ini" "$@"; }
+has "^vps2 makes videos about: Deep sea creatures$" FS subject vps2 "Deep sea creatures" \
+  && grep -qx "subject = Deep sea creatures" "$T/fleet-su.ini" \
+  && pass "fleet subject writes what a VPS makes videos about into the inventory" || fail "subject"
+s1="$(FS dispatch --prompt "about the giant squid" --channel vps2 --json | jq -r '.[0].id')"
+has "^vps2 makes videos about: old cars, from the 1950s$" FS subject vps2 "old cars, from the 1950s" \
+  && pass "and changes it any day" || fail "new subject"
+s2="$(FS dispatch --prompt "about the first tail fins" --to vps2 --json | jq -r '.[0].id')"
+wait_for 30 J --arg a "$s1" --arg b "$s2" '[.[] | select((.id == $a or .id == $b) and .state == "done")] | length == 2' \
+  || { F jobs; fail "the subjects' jobs did not finish"; }
+check "the session knows what its VPS makes videos about" \
+  grep -q "this channel's videos are about: Deep sea creatures\\. " "$W2/work/$s1/logs/stub-args.txt"
+check "a new subject counts from the next video" \
+  grep -q "this channel's videos are about: old cars, from the 1950s\\. " "$W2/work/$s2/logs/stub-args.txt"
+check "the channel keeps the VPS's name, whatever the subject" J --arg a "$s1" --arg b "$s2" \
+  '[.[] | select((.id == $a or .id == $b) and .channel == "vps2")] | length == 2'
+
 echo "== videos: where each one is, its VPS's disk and memory, and deletes that never lose one"
 F pull vps2 >/dev/null
 out="$(F videos vps2 2>&1)"
@@ -411,7 +435,7 @@ if command -v ffmpeg >/dev/null 2>&1; then
     and any(.check.problems[]; test("thumbnail"))'
   check "the verdict is kept with the job" jq -e '.ok == true and .facts.width == 360' "$T/nodes/vps1/work/$good/logs/check.json"
   out="$(F pull vps1)"
-  grep -A3 "vps1/$bad" <<<"$out" | grep -q "CHECK: .*silent" && grep -A3 "vps1/$good" <<<"$out" | grep -q "video ok" \
+  grep -q "CHECK: .*silent" < <(grep -A3 "vps1/$bad" <<<"$out") && grep -q "video ok" < <(grep -A3 "vps1/$good" <<<"$out") \
     && pass "pull says what the check found" || { echo "$out"; fail "pull check lines"; }
   has "the video looks right" F check vps1 "$good" && pass "fleet check looks again" || fail "fleet check"
   if F check vps1 "$bad" >/dev/null 2>&1; then fail "fleet check exits 0 for a bad video"; fi

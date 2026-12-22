@@ -6,6 +6,8 @@ use it by hand too. Every VPS is reached over SSH, normally through Tailscale.
 Standard library only; runs on Windows, Linux and macOS with Python 3.9+.
 
 Everyday
+  fleet subject [VPS "what its videos are about"]
+                                           each VPS's subject: any text you like, changed any day
   fleet status [TARGETS] [--json]          worker, queue, disk and provider state
   fleet health [--quiet|--changes-only]    problems only (scheduled checks use this)
   fleet dispatch JOB.json [...] [--to T]   queue jobs on their channel's VPS
@@ -34,7 +36,7 @@ Everyday
                                            Hermes' skills and routines; Hermes proposes, you approve
   fleet trends [look|go N|shift N|drop N|watch|key]
                                            the trend looker: what is rising on YouTube in each
-                                           channel's niche; "go N" makes a pitch next on its VPS,
+                                           channel's subject; "go N" makes a pitch next on its VPS,
                                            "shift N" also turns today's other videos to it
   fleet publish NODE JOB_ID --to youtube[,tiktok,instagram]
                                            a YouTube private draft, the TikTok inbox, or (with
@@ -66,7 +68,7 @@ Setup and maintenance
   fleet exec TARGETS [--root] -- CMD...    run a shell command
   fleet forget-host NODE                   drop a rebuilt VPS's old SSH host key
 
-TARGETS is "all" (default), a node name such as vps1, or a list: vps1,vps3.
+TARGETS is "all" (default), a node name such as vps1, or a list: vps1,vps3 (vps1 vps3 works too).
 Config: $FLEET_CONFIG or ~/.config/fleet/fleet.ini
 """
 from __future__ import annotations
@@ -81,6 +83,7 @@ import hashlib
 import hmac
 import io
 import json
+import locale
 import math
 import os
 import random
@@ -100,7 +103,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 IS_WINDOWS = os.name == "nt"
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path.home()
@@ -116,6 +119,7 @@ PERMISSION_MODES = {"", "bypassPermissions", "dontAsk", "acceptEdits"}
 TOKEN_WARN_DAYS = 330  # `claude setup-token` tokens last one year
 HERMES_PROFILE = "director"  # the Hermes profile that directs the fleet: `hermes -p director`
 LIMIT_ALERT_HOURS = 6  # usage-limit holds longer than this (weekly limits) are health problems
+SUBJECT_MAX = 200
 
 
 class FleetError(Exception):
@@ -135,6 +139,7 @@ class Node:
     providers: list = field(default_factory=lambda: ["claude"])
     sessions: int = 1
     channels: str = "all"
+    subject: str = ""  # what its videos are about, in the owner's own words (`fleet subject`)
     enabled: bool = True
 
 
@@ -157,11 +162,25 @@ def _expand(v: str) -> Path:
     return Path(os.path.expandvars(str(v))).expanduser()
 
 
+def ini_text(path: Path) -> str:
+    """fleet.ini as text. A Windows editor may save it with a mark in front (a BOM), or accented
+    letters in the PC's own older encoding: both are fine."""
+    raw = path.read_bytes()
+    for enc in ("utf-16",) if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", locale.getpreferredencoding(False)):
+        with contextlib.suppress(UnicodeDecodeError, LookupError):
+            return raw.decode(enc)
+    raise FleetError(f"{path} is not saved as UTF-8. In Notepad: File > Save as, Encoding: UTF-8")
+
+
 def load_config(path: Path = DEFAULT_CONFIG) -> Config:
     if not path.exists():
         raise FleetError(f"no config at {path}. Run `fleet init` (the installers do) or copy home/fleet.ini.example there.")
     cp = configparser.ConfigParser(inline_comment_prefixes=(";", "#"), interpolation=None)
-    cp.read(path, encoding="utf-8")
+    try:
+        cp.read_string(ini_text(path), source=str(path))
+    except configparser.Error as e:  # edited by hand: say what is wrong and where, in one line
+        raise FleetError(f"{path} cannot be read: {' '.join(str(e).split())}. Each VPS needs its [name] line once, and "
+                         "under it one line for each setting, like: public_ip = 203.0.113.10") from None
     d = cp["defaults"] if cp.has_section("defaults") else {}
     nodes = {}
     for sec in cp.sections():
@@ -181,6 +200,7 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
                 providers=[p.strip() for p in s.get("providers", "claude").split(",") if p.strip()],
                 sessions=max(1, int(s.get("sessions", "1"))),
                 channels=s.get("channels", "all").strip(),
+                subject=" ".join(s.get("subject", "").split()),
                 enabled=s.getboolean("enabled", True),
             )
         except ValueError as e:
@@ -214,19 +234,79 @@ def load_config(path: Path = DEFAULT_CONFIG) -> Config:
     )
 
 
-def resolve_targets(cfg: Config, spec, include_disabled: bool = False) -> list:
-    if not spec or spec == "all":
+def target_names(spec) -> list:
+    """The VPS names in a TARGETS value: "vps1,vps3", or the words vps1 vps3, which is what
+    PowerShell makes of an unquoted vps1,vps3. Empty for all of them."""
+    words = spec if isinstance(spec, (list, tuple)) else [spec or ""]
+    names = [x.strip() for w in words for x in str(w).split(",") if x.strip()]
+    return [] if "all" in names else list(dict.fromkeys(names))
+
+
+def resolve_targets(cfg: Config, spec, include_disabled: bool = False, note: bool = False) -> list:
+    """The VPSs a command works on. all (or nothing): the enabled ones, without those that were
+    never set up, which could only fail; note: say which were left out."""
+    names = target_names(spec)
+    if not names:
         out = [n for n in cfg.nodes.values() if n.enabled or include_disabled]
         if not out:
             raise FleetError("no enabled nodes in the inventory")
-        return out
+        if include_disabled:
+            return out
+        up, waiting = split_set_up(cfg, out)
+        if not up:
+            raise FleetError(f"no VPS is set up yet: {NOT_SET_UP_HINT.format(name=waiting[0].name, path=cfg.path)}")
+        if note and waiting:
+            print(f"note: {not_set_up_words(waiting)}, so left out", file=sys.stderr)
+        return up
     out = []
-    for name in str(spec).split(","):
-        name = name.strip()
+    for name in names:
         if name not in cfg.nodes:
             raise FleetError(f"unknown node '{name}' (known: {', '.join(cfg.nodes) or 'none'})")
         out.append(cfg.nodes[name])
     return out
+
+
+# A fleet may have fewer VPSs than fleet.ini lists: one that was never set up is left out of "all",
+# and it is no problem for `fleet health`. It has no public_ip, this computer has nothing from it,
+# and its name leads nowhere (Tailscale gives a VPS its name when it joins).
+NOT_SET_UP_HINT = "fill in public_ip for [{name}] in {path}, then: fleet bootstrap {name} --public"
+_host_looks: dict = {}
+
+
+def host_found(host: str) -> bool:
+    """Whether a name leads anywhere: by itself, or through what ~/.ssh/config says of it."""
+    def leads(h):
+        try:
+            return bool(socket.getaddrinfo(h, None))
+        except (OSError, UnicodeError):
+            return False
+    seen = _host_looks.get(host)
+    if seen and (seen[1] or time.time() - seen[0] < 60):
+        return seen[1]
+    ok = leads(host)
+    if not ok:
+        with contextlib.suppress(FleetError, OSError, subprocess.TimeoutExpired):
+            r = subprocess.run([ssh_binary(), "-G", host], capture_output=True, stdin=subprocess.DEVNULL, timeout=15)
+            said = dict(x.split(None, 1) for x in text(r.stdout).splitlines() if " " in x)
+            to, via = said.get("hostname", host), said.get("proxyjump") or said.get("proxycommand") or "none"
+            ok = (to != host and leads(to)) or via != "none"
+    _host_looks[host] = (time.time(), ok)
+    return ok
+
+
+def never_set_up(cfg: Config, n: Node) -> bool:
+    return (cfg.transport != "local" and not n.public_ip and not (cfg.results_dir / n.name).is_dir()
+            and not host_found(n.host))
+
+
+def split_set_up(cfg: Config, nodes: list) -> tuple:
+    """(the VPSs that were set up, the ones that never were)."""
+    new = {k for k, v in parallel(nodes, lambda n: never_set_up(cfg, n)).items() if v is True}
+    return [n for n in nodes if n.name not in new], [n for n in nodes if n.name in new]
+
+
+def not_set_up_words(nodes: list) -> str:
+    return f"{', '.join(n.name for n in nodes)} {'is' if len(nodes) == 1 else 'are'} not set up yet"
 
 
 def channel_key(name) -> str:
@@ -236,20 +316,25 @@ def channel_key(name) -> str:
 
 
 def channel_names(n: Node) -> list:
-    """The channels a VPS makes videos for, as fleet.ini lists them. "all" means any channel."""
-    return [c.strip() for c in n.channels.split(",") if c.strip()]
+    """The channels a VPS makes videos for, as fleet.ini lists them. "all" means any channel. A
+    VPS with a subject and no channel of its own has one that goes by the VPS's name, so the
+    subject can change while its plans, numbers and sign-ins stay together."""
+    names = [c.strip() for c in n.channels.split(",") if c.strip()]
+    if n.subject and all(channel_key(c) == "all" for c in names):
+        return [n.name] + names
+    return names
 
 
 def serves(n: Node, channel: str) -> bool:
-    keys = {channel_key(c) for c in channel_names(n)}
+    keys = {channel_key(c) for c in channel_names(n)} | {n.name}
     return channel_key(channel) in keys or "all" in keys
 
 
 def channel_home(pool: list, channel: str):
     """Where a channel's jobs go, as (nodes, dedicated): the VPSs whose `channels` list
-    names it (dedicated), else the VPSs with `channels = all`."""
+    names it (dedicated), or the VPS that goes by that name, else the VPSs with `channels = all`."""
     key = channel_key(channel)
-    own = [n for n in pool if key in {channel_key(c) for c in channel_names(n)}]
+    own = [n for n in pool if key in {channel_key(c) for c in channel_names(n)}] or [n for n in pool if n.name == key]
     if own:
         return own, True
     return [n for n in pool if "all" in {channel_key(c) for c in channel_names(n)}], False
@@ -257,6 +342,28 @@ def channel_home(pool: list, channel: str):
 
 def dedicated_channels(n: Node) -> list:
     return [c for c in channel_names(n) if channel_key(c) != "all"]
+
+
+def channel_subject(cfg: Config, channel: str, node=None) -> str:
+    """What a channel's videos are about: the "subject" in its own file (channels/<channel>.json),
+    else the `subject` of its VPS in fleet.ini. Several VPSs may share a channel, and a channel may
+    have none of its own: then it is the subject of the VPS that makes the video (node)."""
+    with contextlib.suppress(FleetError):  # who needs the channel's file says what is wrong with it
+        own = (channel_file(cfg, channel) or {}).get("subject")
+        if isinstance(own, str) and own.strip():
+            return " ".join(own.split())[:SUBJECT_MAX]
+    home, dedicated = channel_home([n for n in cfg.nodes.values() if n.enabled], channel)
+    if node is not None and (not dedicated or (node in home and node.subject)):
+        return node.subject
+    return next((n.subject for n in home if n.subject), "") if dedicated else ""
+
+
+def makes_words(n: Node) -> str:
+    """What a VPS makes, in a few words: its channels, and its subject."""
+    own = [c for c in dedicated_channels(n) if c != n.name]
+    if n.subject:
+        return f"{', '.join(own)}, about {n.subject}" if own else n.subject
+    return ", ".join(own or dedicated_channels(n)) or ("any channel" if channel_names(n) else "")
 
 
 # --------------------------------------------------------------------------- transport
@@ -417,6 +524,9 @@ def private_file(path: Path) -> bool:
 def fetch_status(cfg: Config, n: Node) -> dict:
     r = remote(cfg, n, f"{worker(cfg, n)} status --json", timeout=60)
     if r.returncode != 0:
+        if never_set_up(cfg, n):
+            return {"node": n.name, "reachable": False, "not_set_up": True,
+                    "error": "not set up yet: " + NOT_SET_UP_HINT.format(name=n.name, path=cfg.path)}
         return {"node": n.name, "reachable": False, "error": text(r.stderr)[-300:] or f"exit {r.returncode}"}
     try:
         st = last_json(r.stdout)
@@ -429,8 +539,16 @@ def fetch_status(cfg: Config, n: Node) -> dict:
     return st
 
 
+def enabled_nodes(cfg: Config) -> list:
+    """Every VPS that is switched on in fleet.ini, set up yet or not."""
+    out = [n for n in cfg.nodes.values() if n.enabled]
+    if not out:
+        raise FleetError("no enabled nodes in the inventory")
+    return out
+
+
 def cmd_status(cfg: Config, a) -> int:
-    nodes = resolve_targets(cfg, a.targets)
+    nodes = resolve_targets(cfg, a.targets) if target_names(a.targets) else enabled_nodes(cfg)
     res = parallel(nodes, lambda n: fetch_status(cfg, n))
     if a.json:
         print(json.dumps(list(res.values()), indent=2, default=str))
@@ -439,6 +557,9 @@ def cmd_status(cfg: Config, a) -> int:
     for name, st in res.items():
         if isinstance(st, Exception) or not st.get("reachable"):
             err = st if isinstance(st, Exception) else st.get("error")
+            if isinstance(st, dict) and st.get("not_set_up"):
+                rows.append((name, "NOT SET UP") + ("-",) * 7 + (f"fleet bootstrap {name} --public",))
+                continue
             rows.append((name, "UNREACHABLE", "-", "-", "-", "-", "-", "-", "-", str(err).replace("\n", " ")[:70]))
             continue
         q = st["queue"]
@@ -494,7 +615,7 @@ HEALTH_DEFAULTS = argparse.Namespace(min_disk_pct=15, max_backlog=25)
 
 
 def health_problems(cfg: Config, a=HEALTH_DEFAULTS, statuses=None) -> dict:
-    nodes = resolve_targets(cfg, None)
+    nodes = enabled_nodes(cfg)
     res = statuses if statuses is not None else parallel(nodes, lambda n: fetch_status(cfg, n))
     problems = {}
     try:
@@ -506,6 +627,8 @@ def health_problems(cfg: Config, a=HEALTH_DEFAULTS, statuses=None) -> dict:
         if isinstance(st, Exception):
             problems[f"{name}:check"] = f"{name}: health check crashed: {st}"
             continue
+        if st.get("not_set_up"):
+            continue  # fewer VPSs than fleet.ini lists: nothing is wrong
         if not st.get("reachable"):
             problems[f"{name}:unreachable"] = f"{name}: unreachable ({st.get('error', '')[:160]})"
             continue
@@ -568,7 +691,9 @@ def cmd_health(cfg: Config, a) -> int:
             print(f"Fleet health: {len(problems)} problem(s)\n- " + "\n- ".join(problems.values()))
             return 2
         if not a.quiet:
-            print(f"Fleet health: all {len(resolve_targets(cfg, None))} nodes OK")
+            up, waiting = split_set_up(cfg, enabled_nodes(cfg))
+            print((f"Fleet health: all {len(up)} nodes OK" if up else "Fleet health: no VPS to look at")
+                  + (f" ({not_set_up_words(waiting)})" if waiting else ""))
         return 0
     # --changes-only: alert on new and resolved problems, remind about open ones.
     STATE_DIR.mkdir(parents=True, exist_ok=True)
@@ -629,7 +754,7 @@ def validate_job(job: dict, where: str = "job") -> dict:
         bad(f"\"effort\" must be one of {', '.join(sorted(e for e in EFFORTS if e))}")
     if str(job.get("permission_mode", "")) not in PERMISSION_MODES:
         bad(f"\"permission_mode\" must be one of {', '.join(sorted(m for m in PERMISSION_MODES if m))}")
-    for key in ("title", "channel"):
+    for key in ("title", "channel", "subject"):
         if key in job and (not isinstance(job[key], str) or len(job[key]) > 200):
             bad(f"\"{key}\" must be text of at most 200 characters")
     if "template" in job and not NAME_RE.match(str(job["template"])):
@@ -691,6 +816,8 @@ def load_jobs(a) -> list:
                 job["channel"] = a.channel
             if a.provider:
                 job["provider"] = a.provider
+            if not job.get("channel"):
+                job["channel_open"] = True  # route_jobs: it is for the own channel of the VPS it is sent to
         out.append(validate_job(job, where))
     return out
 
@@ -724,6 +851,8 @@ LIMIT_WORDS = "at its usage limit"
 
 def node_readiness(st, provider: str):
     """None when the node can start a job for this provider right now, else why not."""
+    if isinstance(st, dict) and st.get("not_set_up"):
+        return "not set up yet"
     if not isinstance(st, dict) or not st.get("reachable"):
         return "unreachable"
     if st.get("service") not in ("active", "unknown"):
@@ -819,13 +948,21 @@ def route_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool,
     every VPS. A node list: the least busy ready node in the list (or, if none is
     ready, it still queues there and warns, because you asked for those nodes). first: each
     job starts before the others in its VPS's queue. Each job first gets what the lab has
-    for its channel (lab_stamp)."""
+    for its channel (lab_stamp), and the subject of its channel (channel_subject). A job that
+    names no channel but is sent to VPSs by name is for each VPS's own channel."""
     explicit = spec not in ("auto", "all")
-    pool = resolve_targets(cfg, spec if explicit else None)
+    pool = enabled_nodes(cfg) if spec == "auto" else resolve_targets(cfg, spec, note=True)
     lab = load_lab(cfg)  # a lab file that cannot be read stops the dispatch: its switches must hold
     relays = load_relays(cfg)["relays"]  # and so does the relay's: its work must not go to the VPS it left
-    jobs = [validate_job(lab_stamp(cfg, job, lab), str(job.get("id") or job.get("title") or job["channel"]))
-            for job in jobs]
+
+    def with_lab(job, **over):
+        job = dict(job, **over)
+        return validate_job(lab_stamp(cfg, job, lab), str(job.get("id") or job.get("title") or job["channel"]))
+
+    asked = []  # (the job with what the lab has, the job itself, whether it names no channel)
+    for job in jobs:
+        bare = {k: v for k, v in job.items() if k != "channel_open"}
+        asked.append((with_lab(bare), bare, job.get("channel_open") is True))
     status = {} if dry_run else parallel(pool, lambda n: fetch_status(cfg, n))
     loads = {}
     for n in pool:
@@ -835,7 +972,7 @@ def route_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool,
             busy = number(q.get("inbox"), 0) + number(q.get("running"), 0)
             loads[n.name] = [busy, max(1, int(number(st.get("max_parallel"), n.sessions)))]
     queued, rc, keyed = [], 0, set()
-    for job in jobs:
+    for job, bare, no_channel in asked:
         prov, ch = job["provider"], job["channel"]
         label = job.get("id") or job.get("title") or ch
         home, dedicated, relay = (pool, False, None) if spec != "auto" else channel_route(cfg, pool, ch, relays)
@@ -846,7 +983,9 @@ def route_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool,
             rc = 1
             continue
         if not home:
-            print(f"fleet: {label}: no VPS makes videos for channel '{ch}'. Add the channel to `channels` of "
+            print(f"fleet: {label}: the job names no channel, so say which VPS makes it: --to {pool[0].name}"
+                  if no_channel else
+                  f"fleet: {label}: no VPS makes videos for channel '{ch}'. Add the channel to `channels` of "
                   f"its VPS in {cfg.path}, or name a VPS with --to", file=sys.stderr)
             rc = 1
             continue
@@ -890,9 +1029,15 @@ def route_jobs(cfg: Config, jobs: list, spec: str, dry_run: bool, as_json: bool,
             loads[best.name][0] += 1
             targets = [best]
         for n in targets:
-            j = dict(job, id=base_id if len(targets) == 1 else f"{base_id}-{n.name}", node=n.name,
-                     submitted_at=now_iso())
+            mine, jid = job, base_id if len(targets) == 1 else f"{base_id}-{n.name}"
+            if no_channel and spec != "auto" and dedicated_channels(n):
+                mine = with_lab(bare, channel=dedicated_channels(n)[0])
+                jid = jid if bare.get("id") else make_job_id(mine["channel"])
+            j, ch = dict(mine, id=jid, node=n.name, submitted_at=now_iso()), mine["channel"]
             j.pop("relay", None)
+            about = j.get("subject") or channel_subject(cfg, ch, n)
+            if about:
+                j["subject"] = about
             stamp = relay_field(relays, ch, n.name)
             if stamp:
                 j["relay"] = stamp  # a relayed channel's job works in the relay's folder there, with its keys
@@ -945,7 +1090,7 @@ def fetch_jobs(cfg: Config, nodes: list, state: str = "") -> tuple:
 
 
 def cmd_jobs(cfg: Config, a) -> int:
-    all_jobs, silent = fetch_jobs(cfg, resolve_targets(cfg, a.targets), a.state or "")
+    all_jobs, silent = fetch_jobs(cfg, resolve_targets(cfg, a.targets, note=True), a.state or "")
     for name in silent:
         print(f"{name}: unreachable", file=sys.stderr)
     rc = 1 if silent else 0
@@ -1173,7 +1318,7 @@ def cmd_handover(cfg: Config, a) -> int:
 
 
 def cmd_pause(cfg: Config, a, resume: bool = False) -> int:
-    nodes = resolve_targets(cfg, a.targets)
+    nodes = resolve_targets(cfg, a.targets, note=True)
     reason = shlex.quote(a.reason) if not resume and a.reason else ""
     verb = "resume" if resume else f"pause {reason}".rstrip()
     res = parallel(nodes, lambda n: remote(cfg, n, f"{worker(cfg, n)} {verb}", timeout=60))
@@ -1378,7 +1523,7 @@ def send_schedule(cfg: Config, n: Node, changes: dict):
 
 
 def schedule_lines(name: str, n: Node, st) -> list:
-    chans = ", ".join(dedicated_channels(n)) or "any channel"
+    chans = makes_words(n) or "any channel"
     if st is None:
         return [f"{name} ({chans}): works 24/7"]
     if st.get("error"):
@@ -1406,7 +1551,7 @@ def cmd_schedule(cfg: Config, a) -> int:
         raise FleetError("24/7 goes with set: fleet schedule set vps1 24/7")
     if not names and a.action != "show":
         raise FleetError(f"name the VPSs (or all), for example: fleet schedule {a.action} vps1")
-    nodes = resolve_targets(cfg, None if not names or "all" in names else ",".join(names))
+    nodes = resolve_targets(cfg, names, note=True)
     if a.action == "show":
         res = parallel(nodes, lambda n: fetch_schedule(cfg, n))
     else:
@@ -1504,7 +1649,7 @@ def pull_node(cfg: Config, n: Node, only: str = "") -> list:
 
 def cmd_pull(cfg: Config, a) -> int:
     cfg.results_dir.mkdir(parents=True, exist_ok=True)
-    nodes = resolve_targets(cfg, a.targets)
+    nodes = resolve_targets(cfg, a.targets, note=not a.quiet)
     res = parallel(nodes, lambda n: pull_node(cfg, n), max_workers=5)
     lines, errors = [], []
     for name, r in res.items():
@@ -1620,7 +1765,7 @@ def job_label(j: dict) -> str:
 
 def report_data(cfg: Config, hours: float) -> dict:
     """What the daily report says, as data."""
-    nodes = resolve_targets(cfg, None)
+    nodes, waiting = split_set_up(cfg, enabled_nodes(cfg))
     since = time.time() - hours * 3600
     statuses = parallel(nodes, lambda n: fetch_status(cfg, n))
     jobs, silent = fetch_jobs(cfg, nodes)
@@ -1634,6 +1779,7 @@ def report_data(cfg: Config, hours: float) -> dict:
         per_node.append({
             "node": n.name,
             "channels": own or (["any channel"] if "all" in {channel_key(c) for c in channel_names(n)} else []),
+            "makes": makes_words(n),
             "reachable": isinstance(st, dict) and bool(st.get("reachable")) and n.name not in silent,
             "made": len(done),
             "made_ok": sum(1 for j in done if (j.get("check") or {}).get("ok") is True),
@@ -1679,7 +1825,8 @@ def report_data(cfg: Config, hours: float) -> dict:
         needs.append(f"Lab: proposal {x['n']} from {x.get('by') or 'Hermes'} waits for your answer: {x['line']}"
                      + (f" (why: {x['why']})" if x.get("why") else "")
                      + f". Say \"lab approve {x['n']}\" or \"lab reject {x['n']}\", or answer in the lab")
-    return {"hours": hours, "nodes": per_node, "problems": with_problems, "failed": failed, "needs": needs,
+    return {"hours": hours, "nodes": per_node, "not_set_up": [n.name for n in waiting], "problems": with_problems,
+            "failed": failed, "needs": needs,
             "plan": {k: len(v) for k, v in plan.items() if isinstance(v, list)},
             "published": publish_summary(cfg, since),
             "trends": {k: len(v) if isinstance(v, list) else v for k, v in trends.items() if k != "problems"},
@@ -1690,8 +1837,10 @@ def report_data(cfg: Config, hours: float) -> dict:
 
 def report_text(d: dict) -> str:
     lines = [f"Fleet report for {datetime.now().strftime('%a %d %b')}, the last {d['hours']:g} hours"]
+    if not d["nodes"]:
+        lines.append("No VPS is set up yet.")
     for n in d["nodes"]:
-        chans = ", ".join(n["channels"]) or "no channel"
+        chans = n.get("makes") or ", ".join(n["channels"]) or "no channel"
         if not n["reachable"]:
             lines.append(f"{n['node']} ({chans}): did not answer")
             continue
@@ -1778,7 +1927,7 @@ def cmd_report(cfg: Config, a) -> int:
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 PLAN_KEEP_DAYS = 60  # queued and rejected items older than this leave plan.json
-PLAN_FIELDS = re.compile(r"\{(title|brief|day|channel)\}")
+PLAN_FIELDS = re.compile(r"\{(title|brief|day|channel|subject)\}")
 DEFAULT_PLAN_JOB = {
     "prompt": (
         "Make one video for the channel \"{channel}\" on the topic in ./topic.md: \"{title}\". "
@@ -1996,13 +2145,17 @@ def plan_item(cfg: Config, raw, where: str) -> dict:
         bad("needs a \"title\" of at most 200 characters")
     if not isinstance(brief, str) or len(brief) > 4000:
         bad("\"brief\" must be text of at most 4000 characters")
-    return {"channel": ch, "day": day.isoformat(), "time": t, "title": title.strip(), "brief": brief.strip()}
+    item = {"channel": ch, "day": day.isoformat(), "time": t, "title": title.strip(), "brief": brief.strip()}
+    about = channel_subject(cfg, ch)
+    return dict(item, subject=about) if about else item  # kept, so a changed subject shows which topics are from before
 
 
-def topic_job(cfg: Config, channel: str, title: str, brief: str, day: str, more: str = "") -> dict:
+def topic_job(cfg: Config, channel: str, title: str, brief: str, day: str, more: str = "", about=None) -> dict:
     """A video on one topic for a channel: the channel's own job file (channels/<channel>.json),
-    or the default, with {title}, {brief}, {day} and {channel} filled in, and the topic in
-    topic.md with `more` after it. The caller gives it an id and validates it."""
+    or the default, with {title}, {brief}, {day}, {channel} and {subject} filled in, and the topic
+    in topic.md with `more` after it. about: the subject it was planned for (default: the channel's
+    now). The caller gives it an id and validates it."""
+    about = channel_subject(cfg, channel) if about is None else about
     job = json.loads(json.dumps(channel_file(cfg, channel) or {}))  # a deep copy
     for key in ("plan", "publish", "id", "node", "submitted_at"):
         job.pop(key, None)
@@ -2010,7 +2163,7 @@ def topic_job(cfg: Config, channel: str, title: str, brief: str, day: str, more:
         job["prompt"] = DEFAULT_PLAN_JOB["prompt"]  # a channel file may hold only its days and time
     for key, value in DEFAULT_PLAN_JOB.items():
         job.setdefault(key, value)
-    values = {"title": title, "brief": brief or "", "day": day, "channel": channel}
+    values = {"title": title, "brief": brief or "", "day": day, "channel": channel, "subject": about}
     fill = lambda t: PLAN_FIELDS.sub(lambda m: values[m.group(1)], t)  # noqa: E731 - one pass, no repeats
     prompt = job.get("prompt") if isinstance(job.get("prompt"), str) else ""
     if "{title}" not in prompt:
@@ -2022,18 +2175,22 @@ def topic_job(cfg: Config, channel: str, title: str, brief: str, day: str, more:
             f["content"] = fill(f["content"])
     topic = next((f for f in files if f.get("path") == "topic.md"), None)
     if topic is None:
-        topic = {"path": "topic.md", "content": fill("# {title}\n\nChannel: {channel}\nDay: {day}\n\n{brief}\n")}
+        topic = {"path": "topic.md", "content": fill("# {title}\n\nChannel: {channel}\n" + (
+            "The channel is about: {subject}\n" if about else "") + "Day: {day}\n\n{brief}\n")}
         files.append(topic)
     if more and topic.get("encoding", "utf-8") == "utf-8" and isinstance(topic.get("content"), str):
         topic["content"] = topic["content"].rstrip("\n") + "\n\n" + more.strip() + "\n"
     job.update(files=files, channel=channel, title=title)
+    if about:
+        job["subject"] = about
     return job
 
 
 def plan_job(cfg: Config, i: dict) -> dict:
     """The job for a plan item: its topic, on the channel's own job file, and for a video a
     shift turned to a trend, why it is made now."""
-    job = topic_job(cfg, i["channel"], i["title"], i.get("brief") or "", i["day"], str(i.get("why") or ""))
+    job = topic_job(cfg, i["channel"], i["title"], i.get("brief") or "", i["day"], str(i.get("why") or ""),
+                    about=i.get("subject"))
     job.update(plan_id=i["id"], id=i.get("job_id") or make_job_id(i["channel"]))
     return validate_job(job, f"plan item #{i['id']} ({channels_dir(cfg) / (channel_key(i['channel']) + '.json')})")
 
@@ -2068,6 +2225,9 @@ def plan_show(cfg: Config, a) -> int:
             note = f" (shifted from {i['shifted_from']} by pitch {i.get('trend_pitch')}, made on {i.get('on')})"
         if i.get("error") and i.get("status") == "approved":
             note = f" (not queued yet: {i['error'][:120]})"
+        elif i.get("subject") and i.get("status") in ("draft", "approved") and not i.get("shifted_from") \
+                and not same_subject(i["subject"], channel_subject(cfg, str(i.get("channel")))):
+            note += f" (planned for the subject before: {i['subject'][:60]})"
         print(f"  #{i['id']} {i.get('time')} {i.get('channel')}: \"{i.get('title')}\" [{i.get('status')}]{note}")
     drafts = [i for i in items if i.get("status") == "draft"]
     if drafts:
@@ -2084,22 +2244,24 @@ def plan_slots(cfg: Config, a) -> int:
         if a.channel and channel_key(ch) != channel_key(a.channel):
             continue
         days, t, ideas = channel_schedule(cfg, ch)
-        d = lo
+        about, d = channel_subject(cfg, ch), lo
         while d <= hi:
             when = datetime.strptime(f"{d.isoformat()} {t}", "%Y-%m-%d %H:%M")
             if d.weekday() in days and (channel_key(ch), d.isoformat()) not in taken and when > now:
                 slots.append({"channel": ch, "day": d.isoformat(), "weekday": d.strftime("%a"), "time": t,
-                              "ideas": ideas})
+                              "subject": about, "ideas": ideas})
             d += timedelta(days=1)
     if a.json:
         print(json.dumps(slots, indent=2, ensure_ascii=False))
         return 0
     if not slots:
         print(f"no open slots {which} week" + ("" if plan_channels(cfg) else
-              f": no channels yet (set `channels` for each VPS in {cfg.path})"))
+              ": no VPS has a subject yet (fleet subject vps1 \"what its videos are about\")"))
         return 0
     for s in slots:
-        print(f"{s['weekday']} {s['day']} {s['time']}  {s['channel']}" + (f"  (ideas: {s['ideas'][:100]})" if s["ideas"] else ""))
+        print(f"{s['weekday']} {s['day']} {s['time']}  {s['channel']}"
+              + (f"  (about: {s['subject'][:100]})" if s["subject"] else "")
+              + (f"  (ideas: {s['ideas'][:100]})" if s["ideas"] else ""))
     print("\nFill them with: fleet plan import FILE.json (a JSON list of {\"channel\", \"day\", \"title\", \"brief\"})")
     return 0
 
@@ -2546,8 +2708,35 @@ def lab_locked(cfg: Config):
     return file_lock(lab_dir(cfg) / "lab.lock", "the lab")
 
 
+# The standing orders every lab starts with, on every channel. They sit in the lab like any other
+# part: the owner can change them there, switch one off for a channel, or remove it for good.
+HOUSE_RULES = {
+    "glasses": ("Every person and animal in a video wears sunglasses, or goggles or a dive mask under water", """\
+# Glasses on every person and every animal
+
+The owner's rule for every video, on every channel: the people and the animals in it wear
+sunglasses. When the scene is under water, they wear goggles or a dive mask instead.
+
+- It counts for everyone in the picture: the main character, the people and animals in the
+  background, crowds, drawn and generated characters, and the thumbnail.
+- Plan it from the start. Name the glasses for each person and animal in the shot list and in
+  every image or video prompt, like "a sea turtle wearing a dive mask" or "an old fisherman in
+  black sunglasses", and give them to the characters you draw or animate yourself.
+- Stock footage and photos: pick shots where they already wear glasses, or put glasses on them
+  that sit on the face and move, turn and scale with it. If that does not look right, use
+  another shot.
+- A real person whom viewers may recognize: do not change a real photo or video of them. Show
+  them as an obvious cartoon with sunglasses, or show a place, an object or a map instead.
+- No person and no animal in the video: there is nothing to add. Do not add one for this.
+
+Before you finish, look at a still of each scene and at the thumbnail. If a face, human or
+animal, has no glasses, fix that scene and render again. Say in your summary that you checked.
+"""),
+}
+
+
 def new_lab() -> dict:
-    return {"version": 1, "parts": [], "switches": {"tool": {}, "vps-skill": {}},
+    return {"version": 1, "house": [], "parts": [], "switches": {"tool": {}, "vps-skill": {}},
             "harness": {"all": {}, "channels": {}}, "proposals": [], "next_proposal": 1, "history": []}
 
 
@@ -2559,6 +2748,17 @@ def clean_switch(sw) -> dict:
 
 
 def load_lab(cfg: Config) -> dict:
+    d = read_lab(cfg)
+    for name, (about, body) in HOUSE_RULES.items():
+        if name not in d["house"]:  # noted once it was given, so one the owner removes stays away
+            d["house"].append(name)
+            if lab_part(d, "rule", name) is None:
+                d["parts"].append({"kind": "rule", "name": name, "about": about, "body": body, "on": True, "only": [],
+                                   "except": [], "updated": ""})
+    return d
+
+
+def read_lab(cfg: Config) -> dict:
     p, d = lab_file(cfg), new_lab()
     if not p.exists():
         return d
@@ -2568,6 +2768,7 @@ def load_lab(cfg: Config) -> dict:
         raise FleetError(f"{p} cannot be read ({e}); fix it or move it away") from None
     if not isinstance(raw, dict) or not isinstance(raw.get("parts", []), list):
         raise FleetError(f"{p} is not the lab's file")
+    d["house"] = [str(x) for x in raw["house"]] if isinstance(raw.get("house"), list) else []
     d["parts"] = [dict(x, **clean_switch(x)) for x in raw.get("parts", [])
                   if isinstance(x, dict) and x.get("kind") in LAB_PARTS + ("hermes-skill",)
                   and NAME_RE.match(str(x.get("name", "")))]
@@ -3473,9 +3674,9 @@ def relay_targets(cfg: Config, spec, others_than: set) -> list:
     if not spec:
         raise FleetError("say where to: a VPS, like vps2, several, like vps2,vps3, or all (every other VPS)")
     if spec in RELAY_OTHERS:
-        out = [n for n in cfg.nodes.values() if n.enabled and n.name not in others_than]
+        out = split_set_up(cfg, [n for n in cfg.nodes.values() if n.enabled and n.name not in others_than])[0]
         if not out:
-            raise FleetError("there is no other enabled VPS to relay to")
+            raise FleetError("there is no other VPS to relay to that is enabled and set up")
         return out
     out = []
     for name in dict.fromkeys(x.strip() for x in spec.split(",") if x.strip()):
@@ -4782,7 +4983,8 @@ WAKE_NOT = '{"wakeAgent": false}'  # the last line of a Hermes cron script that 
 TRENDS_PROMPT = (
     "The trend looker found videos rising fast on YouTube in the niches of the owner's channels; they are listed "
     "above. Follow \"Spot a trend\" in the fleet-ops skill. For each channel, decide whether one of its finds would "
-    "make a good video for that channel: a fresh angle on the same subject, never a copy, and nothing close to a "
+    "make a good video for that channel, within what the list says the channel is about: a fresh angle on the same "
+    "subject, never a copy, and nothing close to a "
     "topic already planned or made (`fleet plan show --week all --json`, `fleet jobs --json`). Under a channel, the box "
     "office says how its own videos do: lean toward what does better there, away from what does worse, and say so in "
     "the brief. For at most one find "
@@ -4863,12 +5065,30 @@ def trends_locked(cfg: Config):
     return file_lock(trends_file(cfg).with_name("trends.lock"), "the trend looker")
 
 
+def subject_words(about: str) -> list:
+    """What to search for from a subject in the owner's own words: "Deep sea creatures, wrecks and
+    the strange ones nobody knows" is Deep sea creatures and wrecks. A long subject counts by its start."""
+    parts = [x.strip(" -.!?'\"") for x in re.split(r"[,;/&|\n\u060c]|\b(?:and|or|et|ou)\b", about or "", flags=re.I)]
+    parts = [x for x in parts if len(x) >= 2]
+    short = [x for x in parts if len(x) <= 40 and len(x.split()) <= 4]
+    if short or not parts:
+        return short[:5]
+    cut = parts[0]
+    while len(cut) > 40 and " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    return [cut[:40]]
+
+
 def trend_watch(cfg: Config, d: dict, channel: str) -> dict:
-    """What the looker searches for one channel: the words the owner gave it, or else the first
-    sentence of the channel's ideas for the week plan, or else the channel's name."""
-    w = d["watch"].get(channel_key(channel)) or {}
+    """What the looker searches for one channel: the words the owner gave it for its subject, or else
+    the subject itself, the first sentence of the channel's ideas for the week plan, or its name."""
+    w, about = d["watch"].get(channel_key(channel)) or {}, channel_subject(cfg, channel)
     words = [" ".join(str(x).split()) for x in w.get("words") or [] if str(x).strip()][:TREND_WORDS_MAX]
+    if isinstance(w.get("for"), str) and not same_subject(w["for"], about):
+        words = []  # they were for the subject before this one; they count again if it comes back
     own = bool(words)
+    if not words and about:
+        words = subject_words(about)
     if not words:
         try:
             ideas = channel_schedule(cfg, channel)[2]
@@ -4877,9 +5097,14 @@ def trend_watch(cfg: Config, d: dict, channel: str) -> dict:
         first = re.split(r"[.!?\n]", ideas or "", maxsplit=1)[0]
         words = [x.strip(" -'\"") for x in re.split(r",|;|/|&|\band\b|\bor\b", first, flags=re.I)]
         words = [x for x in words if 2 <= len(x) <= 40][:5] or [channel]
-    return {"channel": channel, "words": words, "own_words": own, "region": str(w.get("region") or ""),
+    return {"channel": channel, "subject": about, "words": words, "own_words": own, "region": str(w.get("region") or ""),
             "language": str(w.get("language") or ""), "min_vph": int(number(w.get("min_vph"), TRENDS_MIN_VPH)),
             "off": bool(w.get("off"))}
+
+
+def watch_finds(d: dict, w: dict) -> list:
+    """What the last look found for a channel, unless its subject changed since."""
+    return [f for f in d["finds"].get(channel_key(w["channel"])) or [] if same_subject(f.get("for"), w["subject"])]
 
 
 def trend_channels(cfg: Config, d: dict) -> list:
@@ -4981,8 +5206,10 @@ def find_line(f: dict) -> str:
 def watch_line(cfg: Config, w: dict) -> str:
     where = [f"in {w['region']}"] if w["region"] else []
     where += [f"in the language {w['language']}"] if w["language"] else []
-    return (f"{w['channel']} (made on {made_on(cfg, w['channel'])}): " + ("OFF, " if w["off"] else "")
-            + "looking for " + " | ".join(w["words"]) + ("" if w["own_words"] else " (from its week plan ideas)")
+    about = f"about {w['subject']}, " if w["subject"] else ""
+    return (f"{w['channel']} ({about}made on {made_on(cfg, w['channel'])}): " + ("OFF, " if w["off"] else "")
+            + "looking for " + " | ".join(w["words"])
+            + ("" if w["own_words"] else " (from its subject)" if w["subject"] else " (from its week plan ideas)")
             + (" " + " ".join(where) if where else "") + f", rising from {w['min_vph']:,} views an hour")
 
 
@@ -5076,6 +5303,7 @@ def look_once(cfg: Config, a) -> int:
             quiet, fresh = channel_quiet(d, w["channel"], now), []
             for f in finds:
                 f["first_seen"] = before.get(f["id"], {}).get("first_seen") or look["at"]
+                f["for"] = w["subject"]
                 rising = f["vph"] >= w["min_vph"]
                 look["rising"] += rising
                 if rising and f"{ck}:{f['id']}" not in d["seen"]:
@@ -5130,7 +5358,7 @@ def trends_text(cfg: Config, d: dict) -> str:
                  + f". YouTube quota used today by the trend looker: {used:,} of {cfg.trends_budget:,} units.")
     for w in trend_channels(cfg, d):
         lines.append(watch_line(cfg, w))
-        finds = d["finds"].get(channel_key(w["channel"])) or []
+        finds = watch_finds(d, w)
         lines += [f"  {find_line(f)}" + ("  RISING" if f["vph"] >= w["min_vph"] else "") for f in finds[:3]]
         if last and not finds and not w["off"]:
             lines.append("  nothing found in the last look")
@@ -5220,7 +5448,7 @@ def trends_pitch(cfg: Config, a) -> int:
         d = load_trends(cfg)
         src = None
         if a.source:
-            src = next((f for f in d["finds"].get(channel_key(ch), []) if f["id"] == a.source.strip()), None)
+            src = next((f for f in watch_finds(d, trend_watch(cfg, d, ch)) if f["id"] == a.source.strip()), None)
             if not src:
                 raise FleetError(f"{a.source} is not among the finds for {ch} (fleet trends lists them)")
         waiting = [x for x in d["pitches"] if x["channel"] == ch and x["status"] == "waiting"]
@@ -5398,8 +5626,11 @@ def trends_watch(cfg: Config, a) -> int:
             if len(words) > TREND_WORDS_MAX or any(len(x) > 40 for x in words):
                 raise FleetError(f"at most {TREND_WORDS_MAX} words or short phrases (40 characters each), "
                                  "separated by commas")
+            w.pop("for", None)
             if words:
                 w["words"] = words
+                if channel_subject(cfg, ch):
+                    w["for"] = channel_subject(cfg, ch)
             else:
                 w.pop("words", None)
         if a.region is not None:
@@ -5456,10 +5687,10 @@ def studio_trends(cfg: Config, more: bool = False) -> dict:
     except FleetError as e:
         return {"trends": {"error": str(e)[:300]}}
     last, today = d["looks"][-1] if d["looks"] else {}, datetime.now().date().isoformat()
-    keep = ("channel", "words", "off", "min_vph") + (("own_words", "region", "language") if more else ())
+    keep = ("channel", "subject", "words", "off", "min_vph") + (("own_words", "region", "language") if more else ())
     chans = [dict({k: w[k] for k in keep}, on=made_on(cfg, w["channel"]),
                   finds=[{k: f.get(k) for k in ("id", "title", "by", "views", "hours", "vph", "url")}
-                         for f in d["finds"].get(channel_key(w["channel"]), [])[:5 if more else 3]])
+                         for f in watch_finds(d, w)[:5 if more else 3]])
              for w in trend_channels(cfg, d)]
     shown = [x for x in d["pitches"] if x["status"] == "waiting"] + \
         [x for x in reversed(d["pitches"]) if x["status"] != "waiting"][:12 if more else 4]
@@ -6379,7 +6610,8 @@ def boxoffice_snapshot(cfg: Config, writable: bool, local: bool, signing=None) -
         c = d["channels"].get(channel_key(ch)) or box_entry({"channels": {}}, ch)
         a = box_analysis(c, pitched, now)
         vids = a.pop("videos")
-        chans.append({"channel": ch, "on": made_on(cfg, ch), "setup": box_setup(cfg, d, ch), "notes": c["notes"],
+        chans.append({"channel": ch, "subject": channel_subject(cfg, ch), "on": made_on(cfg, ch),
+                      "setup": box_setup(cfg, d, ch), "notes": c["notes"],
                       "followers": c["followers"], "looked": c["looked"], "days": box_days(c), "analysis": a,
                       "lines": box_lines(a),
                       "videos": {p: [v for v in vids if v["platform"] == p] for p in PUBLISH_PLATFORMS}})
@@ -6403,7 +6635,8 @@ def boxoffice_zeppelin(cfg: Config) -> dict:
     for ch in plan_channels(cfg):
         c = d["channels"].get(channel_key(ch))
         ready = [p for p, s in box_setup(cfg, d, ch).items() if s["ready"]]
-        row = {"channel": ch, "on": made_on(cfg, ch), "ready": ready, "lines": [], "analysis": None, "notes": {}}
+        row = {"channel": ch, "subject": channel_subject(cfg, ch), "on": made_on(cfg, ch), "ready": ready, "lines": [],
+               "analysis": None, "notes": {}}
         if c:
             a = box_analysis(c, pitched, now)
             a.pop("videos")
@@ -7030,7 +7263,8 @@ def niches_wake(cfg: Config, d: dict, news: dict) -> str:
             lines.append("     nearby, not on the list: " + ", ".join(x for x in n["nearby"]
                                                                        if channel_key(x) not in d["niches"]))
     chans = plan_channels(cfg)
-    lines.append("The fleet's channels: " + (", ".join(f"{c} (made on {made_on(cfg, c)})" for c in chans) or "none yet") + ".")
+    about = lambda c: f", about {channel_subject(cfg, c)}" if channel_subject(cfg, c) else ""  # noqa: E731
+    lines.append("The fleet's channels: " + ("; ".join(f"{c}{about(c)} (made on {made_on(cfg, c)})" for c in chans) or "none yet") + ".")
     mine = sum(1 for n in d["niches"].values() if n["by"] == "hermes")
     room = min(3, NICHE_BY_HERMES_MAX - mine, NICHE_MAX - len(d["niches"]))
     lines.append(f"You may add up to {max(0, room)} nearby niche(s) to the list: fleet niches add \"<niche>\" --words "
@@ -7188,7 +7422,7 @@ def niches_snapshot(cfg: Config, writable: bool) -> dict:
            "days": NICHE_DAYS, "small": NICHE_SMALL, "every_hours": NICHE_EVERY_HOURS, "at_hour": NICHE_AT,
            "most": NICHE_MAX, "by_hermes_most": NICHE_BY_HERMES_MAX, "rise": NICHE_RISE, "lengths": NICHE_LENGTHS,
            "starter": [name for name, _ in NICHE_STARTER], "tiktok_trends": TIKTOK_TRENDS_URL,
-           "channels": [{"channel": c, "on": made_on(cfg, c)} for c in plan_channels(cfg)]}
+           "channels": [{"channel": c, "subject": channel_subject(cfg, c), "on": made_on(cfg, c)} for c in plan_channels(cfg)]}
     try:
         d = load_niches(cfg)
     except FleetError as e:
@@ -7241,19 +7475,203 @@ def niches_post(cfg: Config, body: dict) -> dict:
     raise FleetError("which change? look, add, remove or starter")
 
 
+# --------------------------------------------------------------------------- subjects
+
+# What each VPS's videos are about, in the owner's own words: the `subject` line of its section in
+# fleet.ini, set with `fleet subject vps1 "Deep sea creatures"` or on its stage in the studio, and
+# changed whenever the owner likes. It goes with each job (route_jobs), to the week plan's slots,
+# the trend looker's search and the studio. It is not the channel: that is the account the videos
+# go to, whose sign-ins, plans and numbers stay together while the subject changes.
+ANY_SUBJECT = ("any", "anything", "none")
+
+
+def subject_text(raw) -> str:
+    """A subject as fleet.ini can hold it, on one line. There, a # or ; after a space starts a comment."""
+    v = " ".join(str(raw or "").split())
+    if len(v) >= 2 and v[0] + v[-1] in ('""', "''", "\u201c\u201d", "\u00ab\u00bb") and not set(v[1:-1]) & {v[0], v[-1]}:
+        v = v[1:-1].strip()
+    v = re.sub(r"\s+;+\s*", ", ", re.sub(r"(^|\s)[#;]+(?=\S)", r"\1", v))
+    v = " ".join(re.sub(r"(^|\s)[#;]+(?=\s|$)", " ", v).split()).strip(" ,")
+    if len(v) > SUBJECT_MAX:
+        raise FleetError(f"the subject has {len(v)} characters; {SUBJECT_MAX} at most. Put the details in a week plan "
+                         "topic or in the lab")
+    if v and not re.search(r"[^\W_]", v):
+        raise FleetError(f"{v!r} is not a subject: write what the videos are about, like \"Deep sea creatures\"")
+    return v
+
+
+def ini_set(path: Path, section: str, values: dict) -> None:
+    """Set values in one section of fleet.ini and leave everything else as the owner wrote it: the
+    comments, the order, the line endings. The file as it was stays next to it, as fleet.ini.bak."""
+    txt, raw = ini_text(path), path.read_bytes()
+    nl = "\r\n" if "\r\n" in txt else "\n"
+    rows = txt.replace("\r\n", "\n").split("\n")
+    header = lambda x: re.match(r"^\s*\[(.+)\]\s*(?:[#;].*)?$", x)  # noqa: E731
+    at = next((i for i, x in enumerate(rows) if header(x) and header(x).group(1).strip() == section), None)
+    if at is None:
+        raise FleetError(f"{path} has no [{section}]")
+    for key, value in values.items():
+        end = next((i for i in range(at + 1, len(rows)) if header(rows[i])), len(rows))
+        hit = next((i for i in range(at + 1, end) if re.match(rf"^\s*{re.escape(key)}\s*[=:]", rows[i], re.I)), None)
+        line = f"{key} = {value}".rstrip()
+        if hit is not None:
+            more = hit + 1  # an indented line under it belongs to its old value
+            while more < end and rows[more].strip() and rows[more][0] in " \t" and rows[hit][:1] not in (" ", "\t"):
+                more += 1
+            rows[hit:more] = [line]
+            continue
+        last = max(i for i in range(at, end) if i == at or (rows[i].strip() and rows[i].lstrip()[0] not in "#;"))
+        rows.insert(last + 1, line)
+    with contextlib.suppress(OSError):
+        path.with_name(path.name + ".bak").write_bytes(raw)
+    tmp = path.with_name(path.name + ".tmp")
+    write_file(tmp, ("\ufeff" if raw.startswith(b"\xef\xbb\xbf") else "") + nl.join(rows), newline="")
+    replace_file(tmp, path)
+
+
+def subject_set(cfg: Config, name: str, subject=None, channel=None) -> list:
+    """Give a VPS a subject ("" for none) or name its channel, in fleet.ini: what to tell the owner."""
+    n = one_node(cfg, name)
+    want = {}
+    if subject is not None:
+        want["subject"] = subject_text(subject)
+    if channel is not None:
+        chans = [subject_text(c) for c in str(channel).split(",") if c.strip()]
+        if any(len(c) > 80 for c in chans):
+            raise FleetError("a channel's name has 80 characters at most")
+        want["channels"] = ", ".join(chans)
+    old, old_chans = n.subject, dedicated_channels(n)
+    with file_lock(cfg.path.with_name("fleet.lock"), "fleet.ini"):
+        ini_set(cfg.path, name, want)
+    fresh = load_config(cfg.path).nodes
+    if any(getattr(fresh[name], k) != v for k, v in want.items()):
+        raise FleetError(f"{cfg.path} did not keep that; look at [{name}] in it (the file as it was: "
+                         f"{cfg.path.name}.bak)")
+    cfg.nodes = fresh
+    return subject_said(cfg, fresh[name], old, old_chans, want)
+
+
+def subject_said(cfg: Config, n: Node, old: str, old_chans: list, want: dict) -> list:
+    """What a change of a VPS's subject or channel means, in lines: only what applies."""
+    out, chans, changed = [], dedicated_channels(n), "subject" in want and n.subject != old
+    if "subject" in want:
+        out.append((f"{n.name} makes videos about: {n.subject}" if n.subject else
+                    f"{n.name} has no subject of its own now: its videos are about what each job says")
+                   + ("" if changed or not old else " (as before)"))
+    named = [c for c in chans if c != n.name]
+    if n.subject and not named:
+        out.append(f"Its channel goes by the VPS's name, {n.name}, so its plans, numbers and sign-ins stay together when "
+                   f"the subject changes. To name it: fleet subject {n.name} --channel \"My channel\"")
+    elif named:
+        out.append(f"Its channel: {', '.join(named)}")
+    lost = [c for c in old_chans if channel_key(c) not in {channel_key(x) for x in chans}]
+    kept = {c: channel_things(cfg, c) for c in lost}
+    for c, things in kept.items():
+        if things:
+            out.append(f"Under its old name, {c}, stay: {', '.join(things)}")
+    if not n.enabled:
+        out.append(f"{n.name} is switched off in fleet.ini (enabled = false): switch it on to use it")
+    if not changed:
+        return out
+    if old:
+        out.append(f"It counts from the next video sent there. A video already in its queue stays as it is: "
+                   f"fleet jobs {n.name} --state inbox shows them")
+    keys = {channel_key(c) for c in chans + old_chans}
+    with contextlib.suppress(FleetError):
+        left = [i for i in load_plan(cfg)["items"] if i.get("status") in ("draft", "approved") and plan_keys(i) & keys
+                and not same_subject(i.get("subject"), n.subject)]
+        if left:
+            ids = compact_ids(left)
+            out.append(f"The week plan still has {len(left)} topic(s) from before: {ids}. To drop them: "
+                       f"fleet plan reject {ids}")
+    with contextlib.suppress(FleetError):
+        d = load_trends(cfg)
+        for c in chans:
+            w = trend_watch(cfg, d, c)
+            if trends_key(cfg) or (d["watch"].get(channel_key(c)) or {}).get("words"):
+                out.append(f"The trend looker looks for {' | '.join(w['words'])} for {c}. Other words: "
+                           f"fleet trends watch \"{c}\" --words \"...\"")
+    for c in chans:
+        with contextlib.suppress(FleetError):
+            f = channel_file(cfg, c) or {}
+            where = channels_dir(cfg) / f"{channel_key(c)}.json"
+            if isinstance(f.get("subject"), str) and f["subject"].strip():
+                out.append(f"{where} has a \"subject\" of its own for {c}, and that one counts: "
+                           f"{channel_subject(cfg, c)}")
+            elif channel_schedule(cfg, c)[2]:
+                out.append(f"{where} still has topic ideas from before for {c}: change \"ideas\" there")
+    return out
+
+
+def same_subject(a, b) -> bool:
+    return channel_key(a or "") == channel_key(b or "")
+
+
+def channel_things(cfg: Config, channel: str) -> list:
+    """What is kept under a channel's name on this computer, in words."""
+    key, out = channel_key(channel), []
+    apps = [w for p, w in (("youtube", "YouTube"), ("tiktok", "TikTok"), ("instagram", "Instagram"))
+            if account_file(cfg, p, channel).exists()]
+    if apps:
+        out.append(f"its {', '.join(apps)} sign-in{'s' if len(apps) > 1 else ''}")
+    with contextlib.suppress(FleetError):
+        open_ = [i for i in load_plan(cfg)["items"] if i.get("status") in ("draft", "approved") and key in plan_keys(i)]
+        if open_:
+            out.append(f"{len(open_)} planned topic(s) ({compact_ids(open_)})")
+    if (channels_dir(cfg) / f"{key}.json").exists():
+        out.append(f"its file channels/{key}.json")
+    return out
+
+
+def cmd_subject(cfg: Config, a) -> int:
+    words = [w for w in a.args if w.strip()]
+    if not words:
+        if a.clear or a.channel is not None:
+            raise FleetError("name the VPS, like: fleet subject vps1 \"Deep sea creatures\"")
+        rows = [{"node": n.name, "subject": n.subject, "channels": channel_names(n), "enabled": n.enabled}
+                for n in cfg.nodes.values()]
+        if a.json:
+            print(json.dumps(rows, indent=2, ensure_ascii=False))
+            return 0
+        print_table([("NODE", "SUBJECT", "CHANNEL")] + [
+            (r["node"] + ("" if r["enabled"] else " (off)"), r["subject"] or "not set: what each job says",
+             ", ".join("any channel" if channel_key(c) == "all" else c for c in r["channels"]) or "none yet")
+            for r in rows])
+        print("\nSet or change one:  fleet subject vps1 \"Deep sea creatures\"")
+        return 0
+    n, about = one_node(cfg, words[0]), " ".join(words[1:])
+    if about.casefold() in ANY_SUBJECT:
+        a.clear, about = True, ""
+    if a.clear and about:
+        raise FleetError("--clear forgets the subject, so give no other one with it")
+    if not about and not a.clear and a.channel is None:
+        if a.json:
+            print(json.dumps({"node": n.name, "subject": n.subject, "channels": channel_names(n)}, ensure_ascii=False))
+        else:
+            print(f"{n.name}: {n.subject or 'no subject of its own (its videos are about what each job says)'}")
+        return 0
+    said = subject_set(cfg, n.name, about if about or a.clear else None, a.channel)
+    if a.json:
+        m = cfg.nodes[n.name]
+        print(json.dumps({"node": m.name, "subject": m.subject, "channels": channel_names(m), "said": said}, ensure_ascii=False))
+    else:
+        print("\n".join(said))
+    return 0
+
+
 # --------------------------------------------------------------------------- maintenance
 
 def cmd_list(cfg: Config, a) -> int:
-    rows = [("NODE", "HOST", "PUBLIC IP", "ACCOUNT", "PROVIDERS", "SESSIONS", "CHANNELS", "ENABLED")]
+    rows = [("NODE", "HOST", "PUBLIC IP", "ACCOUNT", "PROVIDERS", "SESSIONS", "SUBJECT", "CHANNELS", "ENABLED")]
     for n in cfg.nodes.values():
         rows.append((n.name, n.host, n.public_ip or "-", n.hostinger_account or "-", ",".join(n.providers),
-                     n.sessions, n.channels, "yes" if n.enabled else "no"))
+                     n.sessions, n.subject[:40] or "-", ", ".join(channel_names(n)) or "-", "yes" if n.enabled else "no"))
     print_table(rows)
     return 0
 
 
 def cmd_ping(cfg: Config, a) -> int:
-    nodes = resolve_targets(cfg, a.targets)
+    nodes = resolve_targets(cfg, a.targets, note=True)
 
     def one(n):
         t0 = time.time()
@@ -7273,10 +7691,10 @@ def cmd_ping(cfg: Config, a) -> int:
 
 
 def cmd_exec(cfg: Config, a) -> int:
-    nodes = resolve_targets(cfg, a.targets)
     command = " ".join(a.command)
     if not command:
         raise FleetError("nothing to run: fleet exec TARGETS -- CMD")
+    nodes = resolve_targets(cfg, a.targets, note=True)
     user = "root" if a.root else None
     res = parallel(nodes, lambda n: remote(cfg, n, command, user=user, timeout=a.timeout))
     rc = 0
@@ -7309,14 +7727,14 @@ def push_code(cfg: Config, n: Node) -> str:
 
 def cmd_sync(cfg: Config, a) -> int:
     rc = 0
-    for name, r in parallel(resolve_targets(cfg, a.targets), lambda n: push_code(cfg, n)).items():
+    for name, r in parallel(resolve_targets(cfg, a.targets, note=True), lambda n: push_code(cfg, n)).items():
         print(f"{name}: {r}")
         rc = rc or (1 if isinstance(r, Exception) else 0)
     return rc
 
 
 def cmd_restart(cfg: Config, a) -> int:
-    nodes = resolve_targets(cfg, a.targets)
+    nodes = resolve_targets(cfg, a.targets, note=True)
     res = parallel(nodes, lambda n: remote(cfg, n, "sudo -n systemctl restart fleet-worker && systemctl is-active fleet-worker"))
     rc = 0
     for name, r in res.items():
@@ -7363,8 +7781,8 @@ def secret_file(cfg: Config, node: Node, name: str):
 def cmd_secrets(cfg: Config, a) -> int:
     if not NAME_RE.match(a.name):
         raise FleetError("invalid secret name")
-    rc = 0
-    for n in resolve_targets(cfg, a.targets):
+    rc, nodes = 0, resolve_targets(cfg, a.targets, note=True)
+    for n in nodes:
         src = secret_file(cfg, n, a.name)
         if not src:
             print(f"{n.name}: no {cfg.secrets_dir / n.name / (a.name + '.env')} (or shared {a.name}.env); skipped")
@@ -7387,7 +7805,7 @@ def cmd_secrets(cfg: Config, a) -> int:
         print(f"{n.name}: {'pushed ' + ', '.join(values) if r.returncode == 0 else 'FAILED ' + text(r.stderr)}")
         rc = rc or r.returncode
     if a.name == "claude":
-        rc = relay_refresh_keys(cfg, [n.name for n in resolve_targets(cfg, a.targets)]) or rc
+        rc = relay_refresh_keys(cfg, [n.name for n in nodes]) or rc
     return rc
 
 
@@ -7457,16 +7875,26 @@ def cmd_lockdown(cfg: Config, a) -> int:
                   capture=False).returncode
 
 
+def push_first(cfg: Config, nodes: list) -> tuple:
+    """Bring each VPS's fleet code up to date before an install: the VPSs that have it, and 1 if
+    one does not. The others go on without it: say so at the end, where it is seen."""
+    got, rc = [], 0
+    for name, r in parallel(nodes, lambda n: push_code(cfg, n)).items():
+        if isinstance(r, Exception):
+            print(f"{name}: FAILED, nothing installed there: {r}")
+            rc = 1
+        else:
+            got.append(cfg.nodes[name])
+    return got, rc
+
+
 def cmd_provider(cfg: Config, a) -> int:
     if not NAME_RE.match(a.name) or not (REPO_ROOT / "vps" / "providers" / a.name).is_dir():
         raise FleetError(f"unknown provider '{a.name}' (see vps/providers/)")
-    nodes = resolve_targets(cfg, a.targets)
+    nodes, failed = resolve_targets(cfg, a.targets, note=True), 0
     pdir = lambda n: shlex.quote(f"{root_of(cfg, n)}/app/providers/{a.name}")  # noqa: E731
     if a.action == "install":
-        for name, r in parallel(nodes, lambda n: push_code(cfg, n)).items():
-            if isinstance(r, Exception):
-                print(f"{name}: sync failed: {r}")
-                return 1
+        nodes, failed = push_first(cfg, nodes)
         ver = f" {shlex.quote(a.version)}" if a.version else ""
         res = parallel(nodes, lambda n: remote(cfg, n, f"bash {pdir(n)}/install.sh{ver}", timeout=900))
     else:
@@ -7479,7 +7907,7 @@ def cmd_provider(cfg: Config, a) -> int:
         if done:
             print("==> Claude Code skills (vps/skills/skills.json)")
             rc = print_runs(skills_run(cfg, done, install=True), " skills") or rc
-    return rc
+    return rc or failed
 
 
 def print_runs(res: dict, what: str = "") -> int:
@@ -7517,13 +7945,10 @@ def cmd_skills(cfg: Config, a) -> int:
             print(f"{s.get('name')} {s.get('tag')}: {s.get('about', '')}\n  from {s.get('repo')}")
         print("Every VPS installs these for its Claude Code sessions: fleet skills install all")
         return 0
-    nodes = resolve_targets(cfg, a.targets)
+    nodes, failed = resolve_targets(cfg, a.targets, note=True), 0
     if a.action == "install":
-        for name, r in parallel(nodes, lambda n: push_code(cfg, n)).items():
-            if isinstance(r, Exception):
-                print(f"{name}: sync failed: {r}")
-                return 1
-    return print_runs(skills_run(cfg, nodes, install=a.action == "install"))
+        nodes, failed = push_first(cfg, nodes)
+    return print_runs(skills_run(cfg, nodes, install=a.action == "install")) or failed
 
 
 def ssh_config_text(cfg: Config) -> str:
@@ -7634,7 +8059,8 @@ CRON_SCRIPTS = {  # the no-agent scripts in the director profile's scripts/ fold
 }
 WEEK_PLAN_PROMPT = (
     "Plan next week's videos for the owner to approve. Follow \"Plan a week ahead\" in the fleet-ops skill: run "
-    "`fleet plan slots --week next --json`, give each open slot a new topic that suits its channel (a title and a "
+    "`fleet plan slots --week next --json`, give each open slot a new topic within its `subject`, which is what the "
+    "owner wants that channel to be about now (a title and a "
     "brief of two or three sentences; `fleet plan show --week all --json` lists the topics already planned, so none "
     "repeats; `fleet boxoffice` says what works on each channel, so lean toward it), write them as a JSON list to ~/fleet-plan-next.json and run `fleet plan import ~/fleet-plan-next.json`. "
     "Then send the owner the plan as `fleet plan show --week next` prints it, and say how to answer: \"approve all\", "
@@ -7745,6 +8171,19 @@ def apply_hermes_settings(exe: str, repo: str) -> list:
     return report
 
 
+def cmd_shim(py: str, cli: str, profile: str) -> str:
+    """fleet.cmd, for cmd.exe and PowerShell. cmd.exe reads its files in the PC's old code page,
+    so an accent in the Windows user name would break a path: the home folder then goes by its
+    variable, and an accent anywhere else has cmd.exe read the line as UTF-8."""
+    def named(p):
+        if not p.isascii() and profile and p.casefold().startswith(profile.casefold() + "\\"):
+            return "%USERPROFILE%" + p[len(profile):].replace("%", "%%")
+        return p.replace("%", "%%")
+
+    line = f'"{named(py)}" "{named(cli)}" %*'
+    return "@echo off\r\n" + ("" if line.isascii() else "chcp 65001 >nul\r\n") + line + "\r\n"
+
+
 def install_shims(bin_dir: Path) -> list:
     bin_dir.mkdir(parents=True, exist_ok=True)
     cli = REPO_ROOT / "home" / "bin" / "fleet"
@@ -7756,7 +8195,7 @@ def install_shims(bin_dir: Path) -> list:
         sh = bin_dir / "fleet"           # for Git Bash, which Hermes uses for its terminal
         write_file(sh, f'#!/bin/sh\nexec "{py.as_posix()}" "{cli.as_posix()}" "$@"\n')
         cmd = bin_dir / "fleet.cmd"      # for cmd.exe and PowerShell
-        write_file(cmd, f'@echo off\r\n"{py}" "{cli}" %*\r\n', newline="")
+        write_file(cmd, cmd_shim(str(py), str(cli), (os.environ.get("USERPROFILE") or "").rstrip("\\")), newline="")
         made += [str(sh), str(cmd)]
     else:
         link = bin_dir / "fleet"
@@ -7856,8 +8295,25 @@ def cmd_init(cfg_path: Path, a) -> int:
     print(f"  {pub}")
     print(f"\nNext: choose the director's model with `hermes -p {HERMES_PROFILE} model` and connect Telegram (steps\n"
           "4 and 5 of docs/home/windows.md or docs/home/linux-macos.md). The secrets files are filled in later,\n"
-          "while you set up Tailscale and the VPSs.")
+          "while you set up Tailscale and the VPSs. Say what each VPS's videos are about whenever you like, and\n"
+          "change it whenever you like: fleet subject vps1 \"Deep sea creatures\"")
     return 0
+
+
+def cron_prompt_again(exe: str, hh: Path, name: str, prompt: str) -> str:
+    """A scheduled job that an older version made keeps that version's instructions: give it
+    today's. Its time, its delivery and everything else the owner set stay."""
+    raw = read_json(hh / "cron" / "jobs.json", {})
+    jobs = [j for j in ((raw.get("jobs") if isinstance(raw, dict) else raw) or []) if isinstance(j, dict)]
+    j = next((j for j in jobs if j.get("name") == name and ROUTINE_RE.match(str(j.get("id", "")))), None)
+    if j is None or str(j.get("prompt") or "").strip() == prompt.strip():
+        return f"= {name} already exists"
+    old = hh / f"{name}.prompt.bak-{time.strftime('%Y%m%d-%H%M%S')}.txt"
+    write_file(old, str(j.get("prompt") or "") + "\n")
+    r = hermes_cmd(exe, "cron", "edit", str(j["id"]), "--prompt", prompt)
+    if r.returncode != 0:
+        return f"!! {name} already exists, with the instructions of an older version: {text(r.stderr)[-300:]}"
+    return f"~ {name}: new instructions (it keeps its time; the old ones are in {old})"
 
 
 def cmd_hermes_cron(cfg: Config, a) -> int:
@@ -7891,7 +8347,7 @@ def cmd_hermes_cron(cfg: Config, a) -> int:
                   f"!! {old} is replaced by {new}; remove it by hand: hermes -p {HERMES_PROFILE} cron remove {old}")
     for name, args in jobs:
         if re.search(rf"\b{re.escape(name)}\b", listing):
-            print(f"= {name} already exists")
+            print(cron_prompt_again(exe, hh, name, args[1]) if "--no-agent" not in args else f"= {name} already exists")
             continue
         r = hermes_cmd(exe, "cron", "create", *args, "--deliver", a.deliver, "--name", name)
         print(f"{'+' if r.returncode == 0 else '!!'} {name}" + ("" if r.returncode == 0 else f": {text(r.stderr)[-300:]}"))
@@ -7943,13 +8399,15 @@ def cmd_doctor(cfg_path: Path, a) -> int:
         cfg = load_config(cfg_path)
         check(f"ssh key {cfg.ssh_key}", cfg.ssh_key.exists(), "run `fleet init`")
         check(f"{len(cfg.nodes)} node(s) in the inventory", bool(cfg.nodes))
-        for n in cfg.nodes.values():
-            if not n.enabled:
-                continue
-            made = ", ".join("any channel" if channel_key(c) == "all" else c for c in channel_names(n))
-            check(f"{n.name}: makes videos for {made or 'no channel yet'}", bool(made),
-                  f"set `channels` for [{n.name}] in {cfg_path}: fleet dispatch sends a channel's jobs only "
-                  f"to its VPS", warn=True)
+        up, waiting = split_set_up(cfg, [n for n in cfg.nodes.values() if n.enabled])
+        if waiting:
+            check(f"{not_set_up_words(waiting)}: fine if you do not use {'it' if len(waiting) == 1 else 'them'}. To set "
+                  f"one up, {NOT_SET_UP_HINT.format(name=waiting[0].name, path=cfg_path)}", True)
+        for n in up:
+            made = ", ".join(dedicated_channels(n)) or ("any channel" if channel_names(n) else "")
+            check(f"{n.name}: makes videos about {n.subject}" if n.subject else
+                  f"{n.name}: makes videos for {made or 'no channel yet'}", bool(n.subject or made),
+                  f"say what they are about: fleet subject {n.name} \"Deep sea creatures\"", warn=True)
             for prov in n.providers:
                 p = cfg.secrets_dir / n.name / f"{prov}.env"
                 filled = p.exists() and any(read_env_file(p).values())
@@ -8031,10 +8489,13 @@ def parse_studio(out: bytes):
 
 
 def studio_base(n: Node) -> dict:
-    return {"name": n.name, "channels": channel_names(n), "sessions": n.sessions}
+    return {"name": n.name, "subject": n.subject, "channels": channel_names(n), "sessions": n.sessions}
 
 
 def studio_node(cfg: Config, n: Node) -> dict:
+    if never_set_up(cfg, n):  # fewer VPSs than fleet.ini lists: nothing to ask, and nothing wrong
+        return dict(studio_base(n), reachable=False, not_set_up=True,
+                    error="not set up yet: " + NOT_SET_UP_HINT.format(name=n.name, path=cfg.path.name))
     r = remote(cfg, n, studio_script(cfg, n), timeout=60)
     status, jobs, activity = parse_studio(r.stdout)
     if status is None:
@@ -8545,7 +9006,9 @@ def stage_snapshot(cfg: Config, name: str, studio: dict, looks, writable: bool) 
     n = cfg.nodes.get(name)
     if n is None:
         raise FleetError(f"there is no VPS {name} in fleet.ini")
-    look = looks.get(name) if looks is not None and n.enabled else {"space": None, "error": None, "busy": False, "at": 0}
+    look = {"space": None, "error": None, "busy": False, "at": 0}
+    if looks is not None and n.enabled and not never_set_up(cfg, n):
+        look = looks.get(name)
     bin_purge(cfg)
     try:
         relays = load_relays(cfg)["relays"]
@@ -8555,8 +9018,8 @@ def stage_snapshot(cfg: Config, name: str, studio: dict, looks, writable: bool) 
     videos = stage_videos(cfg, name, look["space"])
     binned = bin_items(cfg, name)
     return {"generated_at": now_iso(), "fleet_version": VERSION, "writable": writable, "name": name, "no": stage_number(cfg, name),
-            "enabled": n.enabled, "channels": channel_names(n), "makes": relayed_channels(cfg, name, relays),
-            "sessions": n.sessions, "live": live,
+            "enabled": n.enabled, "subject": n.subject, "subject_max": SUBJECT_MAX, "channels": channel_names(n),
+            "makes": relayed_channels(cfg, name, relays), "sessions": n.sessions, "live": live,
             "relays": {"in": [r for r in relays if name in r["to"]], "out": [r for r in relays if name in r["from"]]},
             "space": look["space"], "space_at": stamp_at(look["at"]) if look["at"] else None, "space_error": look["error"],
             "looking": look["busy"], "videos": videos, "bin": binned, "bin_days": BIN_DAYS,
@@ -8572,6 +9035,10 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
         raise FleetError(f"there is no VPS {name} in fleet.ini")
     if op == "look":
         said = "looking at it now"
+    elif op == "subject":  # any subject the owner types; "" for none
+        if not isinstance(body.get("subject"), str):
+            raise FleetError("which subject?")
+        return {"ok": True, "said": "\n".join(subject_set(cfg, name, body["subject"]))}
     elif op == "pull":
         if not n.enabled:
             raise FleetError(f"{name} is not enabled")
@@ -8585,7 +9052,7 @@ def stage_post(cfg: Config, looks, body: dict) -> dict:
     elif op == "restore":
         said = video_restore(cfg, name, jid)
     elif op == "purge":
-        count, size = bin_empty(cfg, name, jid)
+        count, size = bin_empty(cfg, name, jid) if jid else (0, 0)  # no id would mean the whole bin
         if not count:
             raise FleetError(f"{name}/{jid} is not in the bin")
         said = f"deleted {name}/{jid} for good ({size_words(size)})"
@@ -8811,7 +9278,13 @@ def studio_handler(files: dict, state: dict, lock, allowed: set, media_root=None
                 if path == "/api/lab":
                     return self.json(200, lab_post(cfg, desk, body))
                 if path == "/api/stage":
-                    return self.json(200, stage_post(cfg, looks, body))
+                    out = stage_post(cfg, looks, body)
+                    if body.get("op") == "subject":  # the board and the lot show it at once
+                        with lock:
+                            state["snapshot"] = dict(state["snapshot"], nodes=[
+                                dict(x, **studio_base(cfg.nodes[x["name"]])) if x.get("name") in cfg.nodes else x
+                                for x in state["snapshot"].get("nodes") or []])
+                    return self.json(200, out)
                 if path == "/api/zeppelin":
                     return self.json(200, zeppelin_post(cfg, body))
                 if path == "/api/boxoffice":
@@ -9423,8 +9896,8 @@ def lab_snapshot(cfg: Config, desk, local: bool, keyed: bool = False) -> dict:
     homes = {c: ", ".join(n.name for n in channel_route(cfg, enabled, c, rd["relays"])[0]) for c in chans}
     own = {c: [n.name for n in channel_home(enabled, c)[0]] for c in chans}
     out.update(parts=d["parts"], switches=d["switches"], harness=d["harness"], channels=chans, kits=kits,
-               homes=homes, own=own, proposals=d["proposals"][-30:], history=d["history"][-80:], spend=lab_spend(cfg),
-               nodes=[{"name": n.name, "enabled": n.enabled, "channels": channel_names(n),
+               homes=homes, own=own, subjects={c: channel_subject(cfg, c) for c in chans}, proposals=d["proposals"][-30:], history=d["history"][-80:], spend=lab_spend(cfg),
+               nodes=[{"name": n.name, "enabled": n.enabled, "subject": n.subject, "channels": channel_names(n),
                        "makes": relayed_channels(cfg, n.name, rd["relays"])} for n in cfg.nodes.values()],
                relays=relay_summary(cfg), relay_history=rd["history"][-40:], relay_error=rd.get("error"))
     if desk is not None:
@@ -9540,7 +10013,7 @@ def cmd_videos(cfg: Config, a) -> int:
     rest = words[1:] if words and words[0] == act else words
     bin_purge(cfg)
     if act == "list":
-        nodes = resolve_targets(cfg, ",".join(rest) or "all")
+        nodes = resolve_targets(cfg, rest, note=not a.json)
         res = parallel(nodes, lambda n: video_rows(cfg, n), max_workers=5)
         out, rc = {}, 0
         for n in nodes:
@@ -9617,6 +10090,27 @@ def cmd_videos(cfg: Config, a) -> int:
     return rc
 
 
+def file_stamp(p: Path):
+    with contextlib.suppress(OSError):
+        st = p.stat()
+        return st.st_mtime_ns, st.st_size
+    return None
+
+
+def nodes_again(cfg: Config, read: dict):
+    """Take the VPSs from fleet.ini again when the file changed (`fleet subject` in a terminal, a new
+    public_ip), so the studio need not start again. What is wrong with the file, if it cannot be
+    read: the studio goes on with the VPSs it knows."""
+    at = file_stamp(cfg.path)
+    if at != read["at"]:
+        try:
+            cfg.nodes = load_config(cfg.path).nodes
+        except FleetError as e:
+            return str(e)[:300]
+        read["at"] = at
+    return None
+
+
 def cmd_studio(cfg: Config, a) -> int:
     """Serve the studio pages: the board, the pixel lot, every VPS as a sound stage seen from
     above, and the lab. Only the lab changes anything, and only what the next jobs get."""
@@ -9638,15 +10132,17 @@ def cmd_studio(cfg: Config, a) -> int:
                           "nodes": [dict(studio_base(n), pending=True) for n in cfg.nodes.values() if n.enabled]}}
 
     def look():
+        read = {"at": file_stamp(cfg.path)}
         while not stop.is_set():
             try:
+                wrong = nodes_again(cfg, read)
                 snap = studio_snapshot(cfg, a.every)
             except Exception as e:  # keep serving the last look
                 with lock:
                     state["snapshot"] = dict(state["snapshot"], error=str(e)[:300])
             else:
                 with lock:
-                    state["snapshot"] = snap
+                    state["snapshot"] = dict(snap, error=wrong) if wrong else snap
             stop.wait(a.every)
 
     try:
@@ -9660,16 +10156,16 @@ def cmd_studio(cfg: Config, a) -> int:
     print(f"Fleet studio: {url}  (pixel lot: {url}pixel.html, the lab: {url}lab.html)\n"
           f"It looks at the VPSs every {a.every} seconds. Only five places change anything, and only\n"
           "from this computer: the lab (what the next jobs get), the inside of a stage, where you\n"
-          "can delete a video (its VPS lets it go once this computer has it, and this computer keeps\n"
-          f"its copy in a bin for {BIN_DAYS} days), the zeppelin, where you answer Hermes' pitches, the\n"
-          "box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with, and\n"
-          "the biplane, where you keep the niche scout's list.", flush=True)
+          "say what its videos are about and can delete one (its VPS lets it go once this computer\n"
+          f"has it, and this computer keeps its copy in a bin for {BIN_DAYS} days), the zeppelin, where you\n"
+          "answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads\n"
+          "your videos' numbers with, and the biplane, where you keep the niche scout's list.", flush=True)
     if a.tailnet:
         print("To use the lab, the stages' insides, the zeppelin, the box office and the biplane on another\n"
               f"of your devices, open {url}lab.html#key={desk.key}\n"
-              "and go on from there. Keep that address to yourself: it lets the device change the lab,\n"
-              "delete videos, answer pitches, fill the box office's safe, change the niche scout's list\n"
-              "and talk to Hermes (it works until the studio stops).", flush=True)
+              "and go on from there. Keep that address to yourself: it lets the device change the lab\n"
+              "and the subjects, delete videos, answer pitches, fill the box office's safe, change the\n"
+              "niche scout's list and talk to Hermes (it works until the studio stops).", flush=True)
     print("Press Ctrl+C to stop it.", flush=True)
     if not a.no_browser:
         import webbrowser
@@ -9696,10 +10192,16 @@ def build_parser() -> argparse.ArgumentParser:
     sp = p.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
 
     sp.add_parser("list", help="show the inventory")
+    s = sp.add_parser("subject", help="what each VPS's videos are about: any subject you like, changed whenever you like",
+                      usage="fleet subject [VPS [\"SUBJECT\"] [--channel NAME] [--clear]] [--json]")
+    s.add_argument("args", nargs="*", metavar="VPS SUBJECT", help="nothing: every VPS's subject; a VPS and a subject: set it")
+    s.add_argument("--channel", help="name the VPS's channel: the account its videos go to (default: the VPS's name)")
+    s.add_argument("--clear", action="store_true", help="forget the VPS's subject")
+    s.add_argument("--json", action="store_true")
     s = sp.add_parser("ping", help="check SSH reachability")
-    s.add_argument("targets", nargs="?")
+    s.add_argument("targets", nargs="*", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s = sp.add_parser("status", help="worker, queue, disk and provider state")
-    s.add_argument("targets", nargs="?")
+    s.add_argument("targets", nargs="*", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s.add_argument("--json", action="store_true")
     s = sp.add_parser("health", help="report problems only")
     s.add_argument("--quiet", action="store_true", help="print nothing when everything is fine")
@@ -9717,7 +10219,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--json", action="store_true")
     s = sp.add_parser("jobs", help="list jobs")
-    s.add_argument("targets", nargs="?")
+    s.add_argument("targets", nargs="*", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s.add_argument("--state", choices=["inbox", "outgoing", "running", "done", "failed", "moved"])
     s.add_argument("--json", action="store_true")
     s = sp.add_parser("logs", help="show a job's log")
@@ -9755,10 +10257,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--by", help="propose: who proposes it (default: Hermes)")
     s.add_argument("--json", action="store_true")
     s = sp.add_parser("pause", help="stop starting new jobs on nodes")
-    s.add_argument("targets")
+    s.add_argument("targets", nargs="+", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all")
     s.add_argument("--reason", default="")
     s = sp.add_parser("resume", help="start queued jobs again")
-    s.add_argument("targets")
+    s.add_argument("targets", nargs="+", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all")
     s = sp.add_parser("schedule", help="when each VPS may start jobs: 24/7, your hours, pauses, random start times")
     s.add_argument("action", nargs="?", default="show", choices=["show", "set", "open", "close"],
                    help="show (the default); set; open: work now for a while, whatever the schedule says; "
@@ -9777,7 +10279,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--for", dest="for_", help="open: how long, like 2h (default 1h)")
     s.add_argument("--json", action="store_true")
     s = sp.add_parser("pull", help="download finished jobs")
-    s.add_argument("targets", nargs="?")
+    s.add_argument("targets", nargs="*", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s.add_argument("--quiet", action="store_true")
     s = sp.add_parser("check", help="look at a finished job's video again")
     s.add_argument("node")
@@ -9848,7 +10350,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--swap", nargs=3, action="append", metavar=("NUMBER", "TITLE", "BRIEF"),
                    help="pitch: a new topic on its subject for one of today's planned videos, for \"shift\" "
                         "(once for each)")
-    s.add_argument("--words", help="watch: what to search for, separated by commas (\"\" for the week plan ideas)")
+    s.add_argument("--words", help="watch: what to search for, separated by commas (\"\" for its subject)")
     s.add_argument("--region", help="watch: a two-letter country code, like US (\"\" for anywhere)")
     s.add_argument("--language", help="watch: a language code, like en (\"\" for any)")
     s.add_argument("--min", type=int, help="watch: the views an hour that count as rising (default 1000)")
@@ -9915,13 +10417,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--json", action="store_true", help="print one look at the fleet as JSON, and exit")
     s = sp.add_parser("exec", help="run a shell command on nodes",
                       usage="fleet exec TARGETS [--root] [--timeout SECONDS] -- COMMAND...")
-    s.add_argument("targets")
+    s.add_argument("targets", nargs="+")
     s.add_argument("--root", action="store_true", help="run as root instead of the fleet user")
     s.add_argument("--timeout", type=int, default=600, help="seconds (default: %(default)s)")
     s = sp.add_parser("sync", help="push vps/ code and restart workers")
-    s.add_argument("targets", nargs="?")
+    s.add_argument("targets", nargs="*", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s = sp.add_parser("restart", help="restart the worker service")
-    s.add_argument("targets", nargs="?")
+    s.add_argument("targets", nargs="*", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s = sp.add_parser("reboot", help="reboot a VPS")
     s.add_argument("node")
     s.add_argument("--force", action="store_true")
@@ -9936,17 +10438,17 @@ def build_parser() -> argparse.ArgumentParser:
     s = sp.add_parser("provider", help="install or check an LLM provider")
     s.add_argument("action", choices=["install", "check"])
     s.add_argument("name")
-    s.add_argument("targets", nargs="?", default="all")
+    s.add_argument("targets", nargs="*", default="all", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s.add_argument("--version", dest="version")
     s.add_argument("--smoke", action="store_true", help="also run a one-turn session")
     s = sp.add_parser("skills", help="install or check the Claude Code skills every VPS has",
                       usage="fleet skills [list|check|install] [TARGETS]")
     s.add_argument("action", nargs="?", choices=["list", "check", "install"], default="check")
-    s.add_argument("targets", nargs="?", default="all")
+    s.add_argument("targets", nargs="*", default="all", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     s = sp.add_parser("secrets", help="push provider credentials")
     s.add_argument("action", choices=["push"])
     s.add_argument("name")
-    s.add_argument("targets", nargs="?", default="all")
+    s.add_argument("targets", nargs="*", default="all", metavar="TARGETS", help="VPS names, like vps1 or vps1,vps3, or all (the default)")
     sp.add_parser("ssh-config", help="print ~/.ssh/config blocks")
     s = sp.add_parser("forget-host", help="drop a rebuilt VPS's old host key")
     s.add_argument("node")
@@ -9959,7 +10461,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 COMMANDS = {
-    "list": cmd_list, "ping": cmd_ping, "status": cmd_status, "health": cmd_health, "dispatch": cmd_dispatch,
+    "list": cmd_list, "subject": cmd_subject, "ping": cmd_ping, "status": cmd_status, "health": cmd_health, "dispatch": cmd_dispatch,
     "jobs": cmd_jobs, "logs": cmd_logs, "cancel": cmd_cancel, "retry": cmd_retry, "handover": cmd_handover,
     "relay": cmd_relay, "videos": cmd_videos,
     "pause": cmd_pause,
@@ -9984,20 +10486,46 @@ def subcommand_index(argv: list):
     return None
 
 
-def words_first(args: list, flags: set) -> list:
-    """A subcommand's words before its options. Python 3.12's argparse takes words after an
-    option, like `fleet lab set --channel History turns=300`; 3.9 to 3.11 refuse them."""
+# PowerShell passes an unquoted vps1,vps3 as two words. These options take a list, and get such
+# words back: the ones that come right after the option and look like more of its list.
+LIST_WORDS = {
+    ("dispatch", "--to"): lambda w: bool(NAME_RE.match(w)) and not Path(w).exists(),
+    ("retry", "--to"): lambda w: bool(NAME_RE.match(w)),
+    ("publish", "--to"): lambda w: w.lower() in ("youtube", "tiktok", "instagram"),
+    ("schedule", "--hours"): lambda w: bool(re.match(r"^\d{1,2}:\d\d-\d{1,2}:\d\d$", w)),
+    ("schedule", "--days"): lambda w: bool(re.match(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*(-[a-z]+)?$|^week(days|ends)$", w, re.I)),
+    ("schedule", "--off"): lambda w: bool(re.match(r"^\d{4}-\d\d-\d\d(\.\.\d{4}-\d\d-\d\d)?$", w)),
+    ("trends", "--words"): lambda w: True,
+    ("niches", "--words"): lambda w: True,
+}
+
+
+def words_first(cmd: str, args: list, sub: argparse.ArgumentParser) -> list:
+    """A subcommand's words before its options, whatever order they were typed in. Python 3.12's
+    argparse takes words after an option, like `fleet jobs --json vps1 --state done vps2`; 3.9 to
+    3.11 refuse them."""
     if "--" in args:
         return args
+    names = {o: act for act in sub._actions for o in act.option_strings}
     words, opts, j = [], [], 0
     while j < len(args):
         t = args[j]
-        if t.startswith("-") and len(t) > 1:
-            take = 1 if t in flags or "=" in t else 2
+        j += 1
+        if not (t.startswith("-") and len(t) > 1):
+            words.append(t)
+            continue
+        opts.append(t)
+        name, given, _ = t.partition("=")
+        like = [name] if name in names else [o for o in names if name.startswith("--") and o.startswith(name)]
+        act = names.get(like[0]) if like else None
+        if not given:
+            take = act.nargs if act is not None and isinstance(act.nargs, int) else 1
             opts += args[j:j + take]
             j += take
-        else:
-            words.append(t)
+        more = LIST_WORDS.get((cmd, like[0] if like else ""))
+        enough = len(words) >= sum(1 for x in sub._actions if not x.option_strings and x.nargs not in ("*", "?"))
+        while more and enough and j < len(args) and not args[j].startswith("-") and more(args[j]):
+            opts[-1] += "," + args[j]
             j += 1
     return words + opts
 
@@ -10016,25 +10544,28 @@ def parse_cli(argv: list) -> argparse.Namespace:
     if (i is not None and argv[i] == "skills" and len(argv) > i + 1 and not argv[i + 1].startswith("-")
             and argv[i + 1] not in ("list", "check", "install")):
         argv = argv[:i + 1] + ["check"] + argv[i + 1:]  # `fleet skills vps1` checks vps1's skills
-    if i is not None and argv[i] == "lab":
-        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--off", "--json", "-h", "--help"})
-    if i is not None and argv[i] == "relay":
-        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--dry-run", "--anyway", "--json", "-h", "--help"})
-    if i is not None and argv[i] == "videos":
-        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--yes", "--empty", "--json", "-h", "--help"})
-    if i is not None and argv[i] == "boxoffice":
-        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--quiet", "--json", "-h", "--help"})
-    if i is not None and argv[i] == "niches":
-        argv = argv[:i + 1] + words_first(argv[i + 1:], {"--all", "--wake", "--json", "-h", "--help"})
-    a = build_parser().parse_args(argv)
+    parser = build_parser()
+    subs = next(x for x in parser._actions if isinstance(x, argparse._SubParsersAction)).choices
+    if i is not None and argv[i] in subs:
+        argv = argv[:i + 1] + words_first(argv[i], argv[i + 1:], subs[argv[i]])
+    a = parser.parse_args(argv)
     if a.cmd == "exec":
         a.command = command
     return a
 
 
+def utf8_output():
+    """Print any subject or title without an error. On Windows, what goes to a pipe or a file (Git
+    Bash, Hermes, `> list.txt`) would be in the PC's old code page, which has no Arabic and spells
+    accents in a way Git Bash cannot read: make that UTF-8. A console window shows them by itself."""
+    for out in (sys.stdout, sys.stderr):
+        if hasattr(out, "reconfigure"):
+            old_page = IS_WINDOWS and not out.isatty() and not os.environ.get("PYTHONIOENCODING")
+            out.reconfigure(errors="replace", **({"encoding": "utf-8"} if old_page else {}))
+
+
 def main(argv=None) -> int:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+    utf8_output()
     a = parse_cli(list(sys.argv[1:] if argv is None else argv))
     try:
         if a.cmd == "doctor":

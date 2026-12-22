@@ -15,6 +15,7 @@ python3 -m unittest discover -s tests -v      # must pass on Python 3.9 and on W
 bash tests/e2e-local.sh                       # local end to end, no network
 bash tests/skills-local.sh                    # the VPS skills installer, no network
 bash tests/vps-container.sh                   # fake Hostinger VPS in Docker over real SSH (slow)
+tests\windows-setup.ps1                       # CI only: the installer and the guide's commands on Windows
 mkdocs build --strict                         # after pip install -r requirements-docs.txt
 ```
 
@@ -39,7 +40,13 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
 - Hermes runs on a model the owner picks with `hermes -p director model`, never on Claude:
   `fleet init` does not set Hermes' model. Every Hermes command the fleet runs targets the
   `director` profile (`hermes -p director`).
-- Each VPS makes the videos of its own channels (`channels` in `fleet.ini`). Work moves to
+- Each VPS makes videos about its own subject, any text the owner likes, changed whenever they
+  like (`subject` in `fleet.ini`, `fleet subject`): never tie code or docs to certain subjects.
+  Its channel (`channels`, or else the VPS's own name) keys what is kept, so a new subject
+  loses nothing. The owner may have fewer than five VPSs: one never set up is no problem.
+- The `glasses` standing order (`HOUSE_RULES`) goes with every job: the people and animals in
+  every video wear glasses. Only the owner changes it, in the lab.
+- Each VPS makes the videos of its own channels. Work moves to
   another VPS only when the owner asks: `fleet handover`, `--to`, `fleet retry --to` or
   `fleet relay` (Hermes only proposes one; the owner approves). `fleet trends shift` is
   the owner's answer too: today's planned videos keep their VPS and time and take the

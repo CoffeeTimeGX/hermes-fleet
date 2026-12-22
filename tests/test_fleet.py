@@ -241,11 +241,13 @@ class ConfigTest(TempDirTest):
             self.assertEqual(fleet.load_config(self.write("[vps1]\n")).transport, "local")
 
     def test_resolve_targets(self):
-        cfg = fleet.load_config(self.write("[vps1]\n[vps2]\nenabled = false\n[vps3]\n"))
+        cfg = fleet.load_config(self.write("[vps1]\npublic_ip = 203.0.113.10\n[vps2]\nenabled = false\n"
+                                           "[vps3]\npublic_ip = 203.0.113.12\n"))
         self.assertEqual([n.name for n in fleet.resolve_targets(cfg, None)], ["vps1", "vps3"])
         self.assertEqual([n.name for n in fleet.resolve_targets(cfg, "all", include_disabled=True)],
                          ["vps1", "vps2", "vps3"])
-        self.assertEqual([n.name for n in fleet.resolve_targets(cfg, "vps3, vps2")], ["vps3", "vps2"])
+        for spec in ("vps3, vps2", ["vps3,vps2"], ["vps3", "vps2"], ["vps3,", "vps2", "vps3"]):  # PowerShell splits a,b
+            self.assertEqual([n.name for n in fleet.resolve_targets(cfg, spec)], ["vps3", "vps2"], spec)
         with self.assertRaisesRegex(fleet.FleetError, "unknown node 'vps9'"):
             fleet.resolve_targets(cfg, "vps9")
         empty = fleet.load_config(self.write("[vps1]\nenabled = false\n"))
@@ -689,6 +691,365 @@ class ChannelTest(TempDirTest):
         self.assertNotIn("vps1:handover", p)
 
 
+# --------------------------------------------------------------------------- subjects
+
+class SubjectTest(TempDirTest):
+    """Any subject for any VPS, in the owner's own words, changed whenever they like (`fleet subject`)."""
+
+    INI = ("; my fleet\n[defaults]\nhost_user = fleet\n\n[vps1]  # the first one\npublic_ip = 203.0.113.10\n"
+           "channels =   ; one channel per VPS\nsessions = 1\n\n# the second\n[vps2]\npublic_ip = 203.0.113.11\n"
+           "channels = Space Facts\n\n[vps3]\nenabled = false\n")
+
+    def setUp(self):
+        super().setUp()
+        self.ini = self.tmp / "fleet.ini"
+        fleet.write_file(self.ini, self.INI)
+        self.cfg = self.load()
+        for name in ("ssh", "remote"):  # a subject is a matter of this computer: no VPS is asked
+            if hasattr(fleet, name):
+                p = mock.patch.object(fleet, name, side_effect=AssertionError("a VPS was asked"))
+                p.start()
+                self.addCleanup(p.stop)
+
+    def load(self):
+        cfg = fleet.load_config(self.ini)
+        cfg.results_dir, cfg.secrets_dir, cfg.transport = self.tmp / "results", self.tmp / "secrets", "local"
+        return cfg
+
+    def subject(self, *argv) -> str:
+        rc, out, _ = quietly(fleet.cmd_subject, self.cfg, fleet.parse_cli(["subject", *argv]))
+        self.assertEqual(rc, 0)
+        return out
+
+    def dispatch(self, jobs, spec="auto") -> tuple:
+        up = []
+        with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: healthy(node=n.name)), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: up.append((n.name, j))):
+            rc, _, err = quietly(fleet.dispatch_jobs, self.cfg, jobs, spec, False, False)
+        return rc, up, err
+
+    def test_a_subject_is_text_that_fleet_ini_can_hold(self):
+        for typed, kept in (("Deep sea creatures", "Deep sea creatures"), ("  Deep\n sea ", "Deep sea"),
+                            ('"Deep sea"', "Deep sea"), ("\u201cDeep sea\u201d", "Deep sea"),
+                            ('the "strange" ones', 'the "strange" ones'), ("Top 10 #shorts ; bests", "Top 10 shorts, bests"),
+                            ("C# tutorials; for all", "C# tutorials; for all"), ("100% true = false [x]", "100% true = false [x]"),
+                            ("", ""), ("###", "")):
+            self.assertEqual(fleet.subject_text(typed), kept, typed)
+            if kept:
+                fleet.ini_set(self.ini, "vps1", {"subject": kept})
+                self.assertEqual(self.load().nodes["vps1"].subject, kept, typed)
+        for bad, why in (("x" * 201, "201 characters; 200 at most"), ("?!", "is not a subject")):
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                fleet.subject_text(bad)
+
+    def test_only_its_line_changes_in_fleet_ini(self):
+        self.subject("vps1", "Deep", "sea", "creatures")
+        want = self.INI.replace("sessions = 1\n", "sessions = 1\nsubject = Deep sea creatures\n")
+        self.assertEqual(self.ini.read_text(encoding="utf-8"), want)
+        self.assertEqual((self.tmp / "fleet.ini.bak").read_text(encoding="utf-8"), self.INI)
+        self.subject("vps1", "Old cars")
+        self.assertEqual(self.ini.read_text(encoding="utf-8"), want.replace("Deep sea creatures", "Old cars"))
+        self.subject("vps1", "--clear")
+        self.assertEqual(self.ini.read_text(encoding="utf-8"), want.replace("subject = Deep sea creatures", "subject ="))
+        # Notepad's line endings and mark stay, a value over several lines goes as a whole
+        self.ini.write_bytes(b"\xef\xbb\xbf" + b"[vps1]\r\nSubject = one\r\n  two\r\npublic_ip = 203.0.113.10\r\n")
+        self.cfg = self.load()
+        self.assertEqual(self.cfg.nodes["vps1"].subject, "one two")
+        self.subject("vps1", "caf\u00e9")
+        self.assertEqual(self.ini.read_bytes(), "\ufeff[vps1]\r\nsubject = caf\u00e9\r\npublic_ip = 203.0.113.10\r\n".encode("utf-8"))
+
+    def test_any_language_and_any_editor(self):
+        for text_, enc in (("L'oc\u00e9an et les \u00e9paves", "cp1252"), ("\u0642\u0635\u0635 \u062a\u0627\u0631\u064a\u062e\u064a\u0629", "utf-16"),
+                           ("\u6df1\u6d77", "utf-8-sig"), ("Histoires vraies", "utf-8")):
+            self.ini.write_bytes(f"[vps1]\nsubject = {text_}\n".encode(enc))
+            with mock.patch.object(fleet.locale, "getpreferredencoding", return_value="cp1252"):
+                self.cfg = self.load()
+                self.assertEqual(self.cfg.nodes["vps1"].subject, text_)
+                self.subject("vps1", text_ + " 2")  # and it is saved again without harm
+                self.assertEqual(self.load().nodes["vps1"].subject, text_ + " 2")
+        for bad, why in (("[vps1]\nsubject = a\n[vps1]\n", "cannot be read: .*vps1.*already exists"),
+                         ("subject = a\n", "cannot be read: .*no section headers")):
+            self.ini.write_text(bad, encoding="utf-8")
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                fleet.load_config(self.ini)
+
+    def test_the_command(self):
+        self.assertRegex(self.subject(), r"vps1 +not set: what each job says +none yet\nvps2 +not set: what each job says +"
+                                         r"Space Facts\nvps3 \(off\)")
+        self.assertIn("no subject of its own", self.subject("vps1"))
+        out = self.subject("vps1", "Deep sea creatures")
+        self.assertIn("vps1 makes videos about: Deep sea creatures\nIts channel goes by the VPS's name, vps1", out)
+        self.assertNotIn("It counts from the next video", out)  # nothing was planned before
+        self.assertIn("It counts from the next video sent there", self.subject("vps1", "Old cars"))
+        self.assertIn("(as before)", self.subject("vps1", "Old cars"))
+        self.assertEqual(self.subject("vps1"), "vps1: Old cars\n")
+        self.assertIn("vps3 is switched off in fleet.ini", self.subject("vps3", "Cats"))
+        self.assertIn("Its channel: Space Facts", self.subject("vps2", "Black holes"))
+        rows = json.loads(self.subject("--json"))
+        self.assertEqual([(r["node"], r["subject"], r["channels"]) for r in rows],
+                         [("vps1", "Old cars", ["vps1"]), ("vps2", "Black holes", ["Space Facts"]),
+                          ("vps3", "Cats", ["vps3", "all"])])
+        self.assertIn("vps2 has no subject of its own now", self.subject("vps2", "none"))
+        out = self.subject("vps1", "--channel", "My channel")
+        self.assertIn("Its channel: My channel", out)
+        self.assertEqual((self.cfg.nodes["vps1"].channels, self.cfg.nodes["vps1"].subject), ("My channel", "Old cars"))
+        for argv, why in ((["vps9", "Cats"], "unknown node 'vps9'"), (["vps1", "Cats", "--clear"], "give no other one"),
+                          (["--clear"], "name the VPS"), (["vps1,vps2", "Cats"], "exactly one")):
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                fleet.cmd_subject(self.cfg, fleet.parse_cli(["subject", *argv]))
+
+    def test_a_job_goes_to_the_vps_with_its_subject(self):
+        self.subject("vps1", "Deep sea creatures")
+        rc, up, _ = self.dispatch([fleet.validate_job({"prompt": "Make a video", "channel": "vps1"})])
+        self.assertEqual((rc, up[0][0], up[0][1]["channel"], up[0][1]["subject"]), (0, "vps1", "vps1", "Deep sea creatures"))
+        # a job that names no channel, sent to VPSs by name: each one's own channel and subject
+        a = fleet.parse_cli(["dispatch", "--prompt", "Make a video", "--to", "all"])
+        rc, up, _ = self.dispatch(fleet.load_jobs(a), "all")
+        self.assertEqual({n: (j["channel"], j.get("subject")) for n, j in up},
+                         {"vps1": ("vps1", "Deep sea creatures"), "vps2": ("Space Facts", None)})
+        self.assertEqual(rc, 0)
+        self.assertFalse(any("channel_open" in j for _, j in up))
+        rc, up, err = self.dispatch(fleet.load_jobs(fleet.parse_cli(["dispatch", "--prompt", "Make a video"])))
+        self.assertEqual((rc, up), (1, []))
+        self.assertIn("the job names no channel, so say which VPS makes it: --to vps1", err)
+        # the job's own subject wins, and the channel's file wins over fleet.ini
+        rc, up, _ = self.dispatch([fleet.validate_job({"prompt": "x", "channel": "vps1", "subject": "Whales"})])
+        self.assertEqual(up[0][1]["subject"], "Whales")
+        fleet.channels_dir(self.cfg).mkdir(parents=True)
+        (fleet.channels_dir(self.cfg) / "space-facts.json").write_text('{"subject": "Planets"}', encoding="utf-8")
+        self.assertEqual(fleet.channel_subject(self.cfg, "Space Facts"), "Planets")
+
+    def test_a_bad_job_stops_the_others_before_any_is_sent(self):
+        lab = fleet.load_lab(self.cfg)
+        lab["harness"]["all"] = {"model": "opus"}
+        jobs = [fleet.validate_job({"prompt": "a", "channel": "Space Facts"}), {"prompt": "", "channel": "Space Facts", "provider": "claude"}]
+        up = []
+        with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: healthy(node=n.name)), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: up.append(n.name)), \
+                self.assertRaises(fleet.FleetError):
+            fleet.dispatch_jobs(self.cfg, jobs, "auto", False, False)
+        self.assertEqual(up, [])
+
+    def test_the_plan_follows_and_nothing_is_deleted(self):
+        self.subject("vps1", "Deep sea creatures")
+        day = (fleet.datetime.now() + fleet.timedelta(days=2)).strftime("%Y-%m-%d")
+        rc, out, _ = quietly(fleet.cmd_plan, self.cfg, fleet.parse_cli(
+            ["plan", "add", "--channel", "vps1", "--day", day, "--title", "The giant squid", "--brief", "Its eyes."]))
+        self.assertEqual(rc, 0)
+        item = fleet.load_plan(self.cfg)["items"][0]
+        self.assertEqual(item["subject"], "Deep sea creatures")
+        job = fleet.plan_job(self.cfg, item)
+        self.assertEqual(job["subject"], "Deep sea creatures")
+        self.assertIn("The channel is about: Deep sea creatures", job["files"][0]["content"])
+        slots = json.loads(quietly(fleet.cmd_plan, self.cfg, fleet.parse_cli(["plan", "slots", "--week", "next", "--json"]))[1])
+        self.assertEqual({(x["channel"], x["subject"]) for x in slots}, {("vps1", "Deep sea creatures"), ("Space Facts", "")})
+        out = self.subject("vps1", "Old cars")
+        self.assertIn("The week plan still has 1 topic(s) from before: 1. To drop them: fleet plan reject 1", out)
+        self.assertEqual(len(fleet.load_plan(self.cfg)["items"]), 1)  # the owner drops it, not the fleet
+        shown = quietly(fleet.cmd_plan, self.cfg, fleet.parse_cli(["plan", "show", "--week", "all"]))[1]
+        self.assertIn("(planned for the subject before: Deep sea creatures)", shown)
+        self.assertEqual(fleet.plan_job(self.cfg, fleet.load_plan(self.cfg)["items"][0])["subject"], "Deep sea creatures")
+
+    def test_a_channel_file_can_use_it(self):
+        self.subject("vps1", "Deep sea creatures")
+        fleet.channels_dir(self.cfg).mkdir(parents=True)
+        (fleet.channels_dir(self.cfg) / "vps1.json").write_text(json.dumps(
+            {"prompt": "A video about {title}, on {subject}.", "plan": {"ideas": "wrecks"}}), encoding="utf-8")
+        job = fleet.topic_job(self.cfg, "vps1", "Squid", "", "2026-12-24")
+        self.assertIn("on Deep sea creatures.", job["prompt"])
+        self.assertIn("still has topic ideas from before for vps1", self.subject("vps1", "Old cars"))
+
+    def test_trend_words_follow_the_subject(self):
+        words = lambda: fleet.trend_watch(self.cfg, fleet.load_trends(self.cfg), "vps1")["words"]  # noqa: E731
+        self.subject("vps1", "Deep sea creatures, wrecks and the strange ones nobody has ever seen")
+        self.assertEqual(words(), ["Deep sea creatures", "wrecks"])
+        watch = lambda *w: quietly(fleet.cmd_trends, self.cfg, fleet.parse_cli(["trends", "watch", "vps1", *w]))[1]  # noqa: E731
+        self.assertIn("looking for squid | whale fall", watch("--words", "squid, whale fall"))
+        d = fleet.load_trends(self.cfg)
+        d["finds"]["vps1"] = [{"id": "yt:1", "title": "t", "vph": 5, "views": 5, "hours": 1, "by": "b", "url": "u",
+                               "for": "Deep sea creatures, wrecks and the strange ones nobody has ever seen"}]
+        fleet.save_trends(self.cfg, d)
+        finds = lambda: fleet.studio_trends(self.cfg)["trends"]["channels"][1]["finds"]  # noqa: E731
+        self.assertEqual(len(finds()), 1)
+        self.assertIn("looks for Old cars for vps1", self.subject("vps1", "Old cars"))
+        self.assertEqual((words(), finds()), (["Old cars"], []))  # the words and finds were for the subject before
+        self.subject("vps1", "Deep sea creatures, wrecks and the strange ones nobody has ever seen")
+        self.assertEqual((words(), len(finds())), (["squid", "whale fall"], 1))
+        for about, found in (("Animals doing sports", ["Animals doing sports"]), ("Cats & dogs", ["Cats", "dogs"]),
+                             ("Les myst\u00e8res de l'oc\u00e9an et les \u00e9paves", ["Les myst\u00e8res de l'oc\u00e9an", "les \u00e9paves"]),
+                             ("How things that everybody uses every single day are really made", ["How things that everybody uses every"]),
+                             ("\u0642\u0635\u0635\u060c \u062d\u0636\u0627\u0631\u0627\u062a", ["\u0642\u0635\u0635", "\u062d\u0636\u0627\u0631\u0627\u062a"])):
+            self.assertEqual(fleet.subject_words(about), found, about)
+
+    def test_the_studio_shows_and_changes_it(self):
+        out = fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "subject", "subject": "Deep sea creatures"})
+        self.assertIn("vps1 makes videos about: Deep sea creatures", out["said"])
+        self.assertEqual(fleet.load_config(self.ini).nodes["vps1"].subject, "Deep sea creatures")
+        snap = fleet.stage_snapshot(self.cfg, "vps1", {}, None, True)
+        self.assertEqual((snap["subject"], snap["subject_max"], snap["channels"]), ("Deep sea creatures", 200, ["vps1"]))
+        self.assertEqual(fleet.studio_base(self.cfg.nodes["vps1"])["subject"], "Deep sea creatures")
+        fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "subject", "subject": ""})
+        self.assertEqual(self.cfg.nodes["vps1"].subject, "")
+        for body, why in (({"vps": "vps1", "op": "subject"}, "which subject"), ({"vps": "vps9", "op": "subject"}, "there is no VPS")):
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                fleet.stage_post(self.cfg, None, body)
+        # a change in a terminal while the studio runs
+        read = {"at": fleet.file_stamp(self.ini)}
+        self.assertIsNone(fleet.nodes_again(self.cfg, read))
+        self.ini.write_text(self.INI.replace("sessions = 1", "subject = Old cars"), encoding="utf-8")
+        self.assertIsNone(fleet.nodes_again(self.cfg, read))
+        self.assertEqual(self.cfg.nodes["vps1"].subject, "Old cars")
+        self.ini.write_text("[vps1]\n[vps1]\n[x", encoding="utf-8")
+        self.assertIn("cannot be read", fleet.nodes_again(self.cfg, read))
+        self.assertEqual(self.cfg.nodes["vps1"].subject, "Old cars")  # the last good one stays
+
+    def test_a_purge_without_a_video_leaves_the_bin_alone(self):
+        d = fleet.bin_root(self.cfg) / "vps1" / "job-1"
+        d.mkdir(parents=True)
+        with self.assertRaisesRegex(fleet.FleetError, "not in the bin"):
+            fleet.stage_post(self.cfg, None, {"vps": "vps1", "op": "purge"})
+        self.assertTrue(d.is_dir())
+
+
+class FewerVpssTest(TempDirTest):
+    """A fleet with fewer VPSs than fleet.ini lists: the others are no problem, and stop nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2", "vps3", "vps4", "vps5")
+        self.cfg.transport = "ssh"
+        for n in ("vps1", "vps2", "vps3"):
+            self.cfg.nodes[n].public_ip = "203.0.113.10"
+        p = mock.patch.object(fleet, "host_found", return_value=False)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_which_ones_were_never_set_up(self):
+        up, waiting = fleet.split_set_up(self.cfg, list(self.cfg.nodes.values()))
+        self.assertEqual(([n.name for n in up], [n.name for n in waiting]), (["vps1", "vps2", "vps3"], ["vps4", "vps5"]))
+        (self.cfg.results_dir / "vps5").mkdir(parents=True)  # it sent videos once: it is down, not new
+        with mock.patch.object(fleet, "host_found", side_effect=lambda h: h == "vps4"):  # it is on Tailscale
+            self.assertEqual(fleet.split_set_up(self.cfg, list(self.cfg.nodes.values()))[1], [])
+        rc, _, err = quietly(lambda: [n.name for n in fleet.resolve_targets(self.cfg, "all", note=True)])
+        self.assertEqual(rc, ["vps1", "vps2", "vps3", "vps5"])
+        self.assertEqual(err, "note: vps4 is not set up yet, so left out\n")
+        self.assertEqual([n.name for n in fleet.resolve_targets(self.cfg, "vps4")], ["vps4"])  # asked by name: tried
+
+    def test_health_status_and_report_stay_calm(self):
+        ssh = subprocess.CompletedProcess([], 255, b"", b"ssh: Could not resolve hostname")
+        up = lambda c, n, *a, **k: ssh if n.name in ("vps4", "vps5") else subprocess.CompletedProcess(  # noqa: E731
+            [], 0, json.dumps(healthy()).encode(), b"")
+        with mock.patch.object(fleet, "remote", side_effect=up):
+            self.assertEqual(fleet.health_problems(self.cfg), {})
+            rc, out, _ = quietly(fleet.cmd_health, self.cfg, fleet.parse_cli(["health"]))
+            self.assertEqual((rc, out), (0, "Fleet health: all 3 nodes OK (vps4, vps5 are not set up yet)\n"))
+            rc, out, _ = quietly(fleet.cmd_status, self.cfg, fleet.parse_cli(["status"]))
+            self.assertRegex(out, r"vps4 +NOT SET UP .*fleet bootstrap vps4 --public")
+            snap = fleet.studio_snapshot(self.cfg, 20)
+        self.assertEqual([bool(x.get("not_set_up")) for x in snap["nodes"]], [False] * 3 + [True] * 2)
+        for n in self.cfg.nodes.values():
+            n.public_ip = ""
+        with mock.patch.object(fleet, "remote", side_effect=AssertionError("a VPS was asked")):
+            d = fleet.report_data(self.cfg, 24)
+            self.assertEqual((d["nodes"], d["not_set_up"]), ([], ["vps1", "vps2", "vps3", "vps4", "vps5"]))
+            self.assertIn("No VPS is set up yet.", fleet.report_text(d))
+        with self.assertRaisesRegex(fleet.FleetError, r"no VPS is set up yet: fill in public_ip for \[vps1\]"):
+            fleet.resolve_targets(self.cfg, None)
+
+    def test_an_install_goes_on_without_the_one_that_fails(self):
+        ran = []
+
+        def push(cfg, n):
+            if n.name == "vps2":
+                raise fleet.FleetError("no answer")
+            return "synced"
+
+        def remote(cfg, n, cmd, **kw):
+            ran.append((n.name, cmd.rsplit("/", 1)[-1]))
+            return subprocess.CompletedProcess([], 0, b"fine", b"")
+        with mock.patch.object(fleet, "push_code", side_effect=push), mock.patch.object(fleet, "remote", side_effect=remote):
+            rc, out, err = quietly(fleet.cmd_provider, self.cfg, fleet.parse_cli(["provider", "install", "claude"]))
+            self.assertEqual(rc, 1)
+            self.assertIn("vps2: FAILED, nothing installed there: no answer", out)
+            self.assertIn("vps4, vps5 are not set up yet, so left out", err)
+            self.assertEqual({n for n, _ in ran}, {"vps1", "vps3"})
+            self.assertEqual(sum(1 for _, c in ran if c == "install.sh"), 4)  # Claude Code, then the skills
+            ran.clear()
+            self.assertEqual(quietly(fleet.cmd_skills, self.cfg, fleet.parse_cli(["skills", "install", "vps1", "vps2"]))[0], 1)
+            self.assertEqual({n for n, _ in ran}, {"vps1"})
+
+    def test_a_host_name_can_come_from_the_ssh_config(self):
+        mock.patch.stopall()
+        fleet._host_looks.clear()
+        said = subprocess.CompletedProcess([], 0, b"user fleet\nhostname 203.0.113.20\nport 22\n", b"")
+        real = lambda h, p: [1] if h == "203.0.113.20" else (_ for _ in ()).throw(socket.gaierror())  # noqa: E731
+        with mock.patch.object(fleet.socket, "getaddrinfo", side_effect=real), \
+                mock.patch.object(fleet, "ssh_binary", return_value="ssh"), \
+                mock.patch.object(fleet.subprocess, "run", return_value=said):
+            self.assertTrue(fleet.host_found("my-vps"))
+            fleet._host_looks.clear()
+            said.stdout = b"hostname my-vps\n"
+            self.assertFalse(fleet.host_found("my-vps"))
+        fleet._host_looks.clear()
+
+
+class GlassesTest(TempDirTest):
+    """The owner's rule for every video: the people and animals in it wear glasses. It is a standing
+    order that every lab starts with, so it goes with each job of each channel."""
+
+    PATH = ".claude/rules/lab-glasses.md"
+
+    def setUp(self):
+        super().setUp()
+        self.cfg = make_cfg(self.tmp, "vps1", "vps2", "vps3")
+        self.cfg.nodes["vps1"].subject = "Deep sea creatures"
+        self.cfg.nodes["vps2"].channels = "Space Facts"
+        self.cfg.nodes["vps3"].channels = "all"
+        self.cfg.path.write_text("", encoding="utf-8")
+
+    def rules(self, job) -> list:
+        up = []
+        with mock.patch.object(fleet, "fetch_status", side_effect=lambda c, n: healthy(node=n.name)), \
+                mock.patch.object(fleet, "upload_job", side_effect=lambda c, n, j, first=False: up.append(j)):
+            rc, _, err = quietly(fleet.dispatch_jobs, self.cfg, [fleet.validate_job(job)], "auto", False, False)
+        self.assertEqual(rc, 0, err)
+        return [f["content"] for f in up[0].get("files") or [] if f["path"] == self.PATH]
+
+    def test_every_job_of_every_channel_has_it(self):
+        for ch in ("vps1", "Space Facts", "Something new"):
+            got = self.rules({"prompt": "Make a video", "channel": ch})
+            self.assertEqual(len(got), 1, ch)
+        for word in ("sunglasses", "goggles", "dive mask", "under water", "animal", "background", "thumbnail"):
+            self.assertIn(word, got[0])
+        planned = fleet.plan_job(self.cfg, {"id": 1, "channel": "vps1", "title": "Squid", "day": "2026-12-24"})
+        self.assertEqual(len(self.rules(planned)), 1)
+        pitched = fleet.topic_job(self.cfg, "Space Facts", "Mars", "A brief.", "2026-12-24")
+        self.assertEqual(len(self.rules(pitched)), 1)
+        again = dict(planned, files=[{"path": self.PATH, "content": "old", "lab": True}])  # fleet retry: once, and as it is now
+        self.assertEqual(self.rules(again), got)
+
+    def test_the_owner_changes_or_removes_it(self):
+        lab = lambda *w: quietly(fleet.cmd_lab, self.cfg, fleet.parse_cli(["lab", *w]))[1]  # noqa: E731
+        self.assertIn("glasses", lab())
+        lab("off", "rule", "glasses", "--channel", "Space Facts")
+        self.assertEqual([len(self.rules({"prompt": "x", "channel": c})) for c in ("Space Facts", "vps1")], [0, 1])
+        lab("edit", "rule", "glasses", "--body", "Everyone wears red glasses.")
+        self.assertEqual(self.rules({"prompt": "x", "channel": "vps1"}), ["Everyone wears red glasses.\n"])
+        lab("remove", "rule", "glasses")
+        self.assertEqual(self.rules({"prompt": "x", "channel": "vps1"}), [])
+        lab("add", "rule", "short", "--body", "Under 60 seconds.")
+        self.assertEqual([p["name"] for p in fleet.load_lab(self.cfg)["parts"]], ["short"])  # and it does not come back
+
+    def test_a_lab_from_before_gets_it_once(self):
+        fleet.lab_file(self.cfg).parent.mkdir(parents=True)
+        fleet.lab_file(self.cfg).write_text(json.dumps({"parts": [{"kind": "rule", "name": "short", "body": "Under 60 seconds."}]}),
+                                            encoding="utf-8")
+        d = fleet.load_lab(self.cfg)
+        self.assertEqual([p["name"] for p in d["parts"]], ["short", "glasses"])
+        fleet.save_lab(self.cfg, d)
+        self.assertEqual([p["name"] for p in fleet.load_lab(self.cfg)["parts"]], ["short", "glasses"])
+
+
 class HandoverTest(TempDirTest):
     listing = [{"id": "q1", "state": "inbox", "channel": "Space Facts", "provider": "claude"},
                {"id": "q2", "state": "outgoing", "channel": "Space Facts", "provider": "claude"},
@@ -864,9 +1225,9 @@ class SkillsTest(TempDirTest):
         a = fleet.parse_cli(["skills"])
         self.assertEqual((a.action, a.targets), ("check", "all"))
         a = fleet.parse_cli(["skills", "vps2"])
-        self.assertEqual((a.action, a.targets), ("check", "vps2"))
+        self.assertEqual((a.action, a.targets), ("check", ["vps2"]))
         a = fleet.parse_cli(["skills", "install", "vps1,vps3"])
-        self.assertEqual((a.action, a.targets), ("install", "vps1,vps3"))
+        self.assertEqual((a.action, a.targets), ("install", ["vps1,vps3"]))
         self.assertEqual(fleet.parse_cli(["skills", "list"]).action, "list")
 
     def vps_cfg(self, *names):  # the VPS side's paths are POSIX paths, on Windows too
@@ -994,6 +1355,8 @@ class ProfileHermes(FakeHermes):
         if args[:2] == ("cron", "create"):
             self.cron.append(args[args.index("--name") + 1])
             return subprocess.CompletedProcess(args, 0, b"", b"")
+        if args[:2] == ("cron", "edit"):
+            return subprocess.CompletedProcess(args, 0, b"", b"")
         if args[:2] == ("cron", "remove") and args[2] in self.cron:
             self.cron.remove(args[2])
             return subprocess.CompletedProcess(args, 0, b"", b"")
@@ -1051,6 +1414,46 @@ class DirectorProfileTest(TempDirTest):
         self.assertEqual({p for p, args in fake.calls if args[0] == "config"}, {"director"})
         self.assertIn("model: openrouter / some/model", out)
         self.assertIn("hermes -p director model", out)
+
+    def test_cron_jobs_of_an_older_version_get_todays_instructions(self):
+        fake, cfg, a = ProfileHermes(self.tmp), make_cfg(self.tmp, "vps1"), argparse.Namespace(deliver="telegram")
+        home = self.tmp / "profiles" / "director"
+        (home / "cron").mkdir(parents=True)
+        fleet.write_file(home / "cron" / "jobs.json", json.dumps({"jobs": [
+            {"id": "abc1", "name": "fleet-week-plan", "prompt": "Plan the week, the old way."},
+            {"id": "abc2", "name": "fleet-trends", "prompt": fleet.TRENDS_PROMPT},
+            {"id": "abc3", "name": "fleet-health", "prompt": ""}]}))
+        fake.cron = ["fleet-week-plan", "fleet-trends", "fleet-health"]
+        with mock.patch.object(fleet, "find_hermes", return_value="hermes"), mock.patch.object(fleet, "hermes_cmd", fake):
+            rc, out, _ = quietly(fleet.cmd_hermes_cron, cfg, a)
+        self.assertEqual(rc, 0)
+        self.assertEqual([args for _, args in fake.calls if args[:2] == ("cron", "edit")],
+                         [("cron", "edit", "abc1", "--prompt", fleet.WEEK_PLAN_PROMPT)])
+        self.assertIn("~ fleet-week-plan: new instructions (it keeps its time", out)
+        self.assertIn("= fleet-trends already exists", out)
+        self.assertIn("= fleet-health already exists", out)  # a script job has no instructions
+        old = list(home.glob("fleet-week-plan.prompt.bak-*.txt"))
+        self.assertEqual([p.read_text(encoding="utf-8") for p in old], ["Plan the week, the old way.\n"])
+
+    def test_fleet_cmd_works_with_an_accent_in_the_windows_user_name(self):
+        py, cli = "C:\\Users\\Zo\u00e9\\AppData\\Local\\Python\\python.exe", "C:\\Users\\Zo\u00e9\\hermes-fleet\\home\\bin\\fleet"
+        self.assertEqual(fleet.cmd_shim(py, cli, "c:\\users\\zo\u00e9"),
+                         '@echo off\r\n"%USERPROFILE%\\AppData\\Local\\Python\\python.exe" '
+                         '"%USERPROFILE%\\hermes-fleet\\home\\bin\\fleet" %*\r\n')
+        plain = ("C:\\Python313\\python.exe", "C:\\Users\\Sam\\hermes-fleet\\home\\bin\\fleet")
+        self.assertEqual(fleet.cmd_shim(*plain, "C:\\Users\\Sam"), f'@echo off\r\n"{plain[0]}" "{plain[1]}" %*\r\n')
+        elsewhere = fleet.cmd_shim(plain[0], "D:\\Vid\u00e9os\\100%\\fleet", "C:\\Users\\Sam")
+        self.assertEqual(elsewhere, '@echo off\r\nchcp 65001 >nul\r\n"C:\\Python313\\python.exe" "D:\\Vid\u00e9os\\100%%\\fleet" %*\r\n')
+
+    def test_a_pipe_on_windows_gets_utf8(self):
+        for windows, env, want in ((True, {}, "utf-8"), (True, {"PYTHONIOENCODING": "cp1252"}, "cp1252"), (False, {}, "cp1252")):
+            out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+            with mock.patch.object(fleet, "IS_WINDOWS", windows), mock.patch.dict(os.environ, env), \
+                    mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", out):
+                if not env:
+                    os.environ.pop("PYTHONIOENCODING", None)
+                fleet.utf8_output()
+            self.assertEqual((out.encoding, out.errors), (want, "replace"))
 
     def test_cron_jobs_belong_to_the_director(self):
         fake, cfg, a = ProfileHermes(self.tmp), make_cfg(self.tmp, "vps1"), argparse.Namespace(deliver="telegram")
@@ -1633,10 +2036,10 @@ class StudioTest(TempDirTest):
         self.assertIn("Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, "
                       "the lab: http://127.0.0.1:8740/lab.html)", out)
         self.assertIn("Only five places change anything, and only\nfrom this computer: the lab (what the next jobs get), the "
-                      "inside of a stage, where you\ncan delete a video (its VPS lets it go once this computer has it",
+                      "inside of a stage, where you\nsay what its videos are about and can delete one (its VPS lets it go once this computer",
                       out)
-        self.assertIn("the zeppelin, where you answer Hermes' pitches, the\nbox office, whose safe keeps the keys and "
-                      "sign-ins it reads your videos' numbers with, and\nthe biplane, where you keep the niche scout's list.\n", out)
+        self.assertIn("the zeppelin, where you\nanswer Hermes' pitches, the box office, whose safe keeps the keys and "
+                      "sign-ins it reads\nyour videos' numbers with, and the biplane, where you keep the niche scout's list.\n", out)
         self.assertNotIn("#key=", out)  # the lab's key is printed only for the other devices of --tailnet
         self.assertIn("Fleet studio stopped.", out)
         self.assertTrue(srv.closed)
@@ -1669,6 +2072,11 @@ class StudioTest(TempDirTest):
 
 # --------------------------------------------------------------------------- the lab
 
+def bare_lab(cfg) -> None:
+    """A lab whose owner removed the glasses rule every lab starts with (GlassesTest is about that one)."""
+    fleet.save_lab(cfg, dict(fleet.new_lab(), house=["glasses"]))
+
+
 class LabTest(TempDirTest):
     """The lab's file, what it gives each channel's jobs, proposals and `fleet lab`."""
 
@@ -1678,6 +2086,7 @@ class LabTest(TempDirTest):
         self.cfg.nodes["vps1"].channels = "Space Facts"
         self.cfg.nodes["vps2"].channels = "Cooking, History"
         self.cfg.path.write_text("", encoding="utf-8")
+        bare_lab(self.cfg)
         self.sfx = fleet.skills_listed()[0]["name"]  # a skill every VPS has
 
     def lab(self, *argv) -> str:
@@ -1958,6 +2367,7 @@ class LabHermesTest(TempDirTest):
         self.cfg = make_cfg(self.tmp, "vps1")
         self.cfg.nodes["vps1"].channels = "Space Facts"
         self.cfg.path.write_text("", encoding="utf-8")
+        bare_lab(self.cfg)
         self.home = self.tmp / "hermes" / "profiles" / "director"
         self.home.mkdir(parents=True)
         self.hermes = LabHermes(self.tmp / "hermes", {
@@ -2051,6 +2461,7 @@ class LabStudioTest(TempDirTest):
         self.cfg.nodes["vps1"].channels = "Space Facts"
         self.cfg.nodes["vps2"].channels = "Cooking, History"
         self.cfg.path.write_text("", encoding="utf-8")
+        bare_lab(self.cfg)
         with mock.patch.object(fleet, "find_hermes", return_value=None):
             self.desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"})
 
@@ -4981,7 +5392,7 @@ class NichesTest(TempDirTest):
         self.assertIn("New in the top 3: Space facts.", out)  # Cooking is too thin to count
         self.assertIn("The best niches now:\n  1. Space facts: 91 of 100", out)
         self.assertIn("nearby, not on the list: saturn moon, black hole, mars rover", out)
-        self.assertIn("The fleet's channels: History (made on vps2), Space Facts (made on vps1).", out)
+        self.assertIn("The fleet's channels: History (made on vps2); Space Facts (made on vps1).", out)
         self.assertIn("You may add up to 3 nearby niche(s) to the list: fleet niches add", out)
         self.assertEqual(self.data()["told"]["top"], ["space-facts"])
         self.assertEqual(self.niches("look", wake=True, all=True)[1], fleet.WAKE_NOT + "\n")  # told already
@@ -5059,7 +5470,8 @@ class NichesTest(TempDirTest):
         self.assertEqual((code, d["key"], d["writable"], d["youtube_key"], d["tiktok_trends"]),
                          (200, desk.key, True, True, fleet.TIKTOK_TRENDS_URL))
         self.assertEqual([(x["rank"], x["niche"]) for x in d["niches"]], [(1, "Space facts"), (2, "Cooking")])
-        self.assertEqual(d["channels"], [{"channel": "History", "on": "vps2"}, {"channel": "Space Facts", "on": "vps1"}])
+        self.assertEqual(d["channels"], [{"channel": "History", "subject": "", "on": "vps2"},
+                                         {"channel": "Space Facts", "subject": "", "on": "vps1"}])
         desk.local = {"::1"}
         code, d = lab_call(port, "/api/niches")
         self.assertEqual((code, "key" in d, d["writable"]), (200, False, False))
@@ -5395,7 +5807,7 @@ class CommandLineTest(TempDirTest):
         a = p.parse_args(["dispatch", "a.json", "b.json", "--to", "vps1,vps2", "--json"])
         self.assertEqual((a.job_files, a.to, a.json), (["a.json", "b.json"], "vps1,vps2", True))
         a = p.parse_args(["provider", "install", "claude", "vps3", "--version", "2.1.0"])
-        self.assertEqual((a.action, a.name, a.targets, a.version), ("install", "claude", "vps3", "2.1.0"))
+        self.assertEqual((a.action, a.name, a.targets, a.version), ("install", "claude", ["vps3"], "2.1.0"))
         self.assertEqual(p.parse_args(["secrets", "push", "claude"]).targets, "all")
         a = p.parse_args(["handover", "vps2", "vps4", "job-a", "job-b", "--dry-run"])
         self.assertEqual((a.from_node, a.to_node, a.job_ids, a.dry_run), ("vps2", "vps4", ["job-a", "job-b"], True))
@@ -5412,7 +5824,7 @@ class CommandLineTest(TempDirTest):
                      ["exec", "--root", "vps1", "--", "id", "-u"],
                      ["--config", "x.ini", "exec", "vps1", "--root", "--", "id", "-u"]):
             a = fleet.parse_cli(argv)
-            self.assertEqual((a.targets, a.root, a.command), ("vps1", True, ["id", "-u"]), argv)
+            self.assertEqual((a.targets, a.root, a.command), (["vps1"], True, ["id", "-u"]), argv)
         a = fleet.parse_cli(["exec", "all", "--timeout", "5", "--", "ls", "--", "-la"])
         self.assertEqual((a.root, a.timeout, a.command), (False, 5, ["ls", "--", "-la"]))
         self.assertEqual(fleet.parse_cli(["exec", "vps2"]).command, [])

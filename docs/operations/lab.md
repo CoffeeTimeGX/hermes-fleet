@@ -28,10 +28,10 @@ fleet studio
 Fleet studio: http://127.0.0.1:8740/  (pixel lot: http://127.0.0.1:8740/pixel.html, the lab: http://127.0.0.1:8740/lab.html)
 It looks at the VPSs every 20 seconds. Only five places change anything, and only
 from this computer: the lab (what the next jobs get), the inside of a stage, where you
-can delete a video (its VPS lets it go once this computer has it, and this computer keeps
-its copy in a bin for 30 days), the zeppelin, where you answer Hermes' pitches, the
-box office, whose safe keeps the keys and sign-ins it reads your videos' numbers with, and
-the biplane, where you keep the niche scout's list.
+say what its videos are about and can delete one (its VPS lets it go once this computer
+has it, and this computer keeps its copy in a bin for 30 days), the zeppelin, where you
+answer Hermes' pitches, the box office, whose safe keeps the keys and sign-ins it reads
+your videos' numbers with, and the biplane, where you keep the niche scout's list.
 Press Ctrl+C to stop it.
 ```
 
@@ -141,7 +141,12 @@ Give it only the tools it needs.
 
 **Standing orders.** Rules that every job of their channels follows, like a house style:
 *"Warm and curious, never clickbait. Say where a fact comes from."* Claude Code reads them
-at the start of each job.
+at the start of each job, and checks the finished video against them.
+
+One standing order is there from the start, `glasses`, for every channel: the people and animals in
+every video wear sunglasses, or goggles or a dive mask when the scene is under water. It goes with
+every job, like the ones you add. Edit it, switch it off for a channel, or remove it, like any
+other: once removed, it does not come back.
 
 **Tools.** Claude Code's own tools: `Bash`, `Read`, `Edit`, `Write`, `WebSearch`,
 `WebFetch`, `Agent`, `Skill`, `Monitor`, `Workflow` and `NotebookEdit`. Every tool is on

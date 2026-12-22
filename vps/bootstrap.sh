@@ -178,7 +178,7 @@ else
 fi
 
 step "Firewall (ufw)"
-if ufw status | grep -q 'Status: inactive'; then
+if grep -q 'Status: inactive' < <(ufw status); then
   ufw --force reset >/dev/null
 fi
 ufw default deny incoming >/dev/null

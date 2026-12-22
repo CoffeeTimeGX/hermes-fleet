@@ -7,7 +7,7 @@ day. Nothing is made without your yes.
 ## How a week goes
 
 1. **Sunday at 10:00**, Hermes looks for next week's open slots, gives each one a new
-   topic that suits its channel, and adds them to the plan as drafts. It leans toward
+   topic within its VPS's [subject](subjects.md), and adds them to the plan as drafts. It leans toward
    what works on each channel, from the [box office](box-office.md), when it has numbers.
 2. **It sends you the plan:**
 
@@ -60,12 +60,15 @@ spaces: `~/.config/fleet/channels/space-facts.json` for Space Facts.
 | --- | --- |
 | `days` | `daily` (the default), `weekdays`, `weekends`, or days such as `mon,wed,fri`. |
 | `time` | When the job is queued, in your PC's time, like `07:30`. The default is `09:00`. |
-| `ideas` | A few words for Hermes about the channel's topics. |
+| `ideas` | A few more words for Hermes about the channel's topics. The [subject](subjects.md) of its VPS comes first. |
+
+When you change a VPS's subject, topics planned before stay in the plan. `fleet plan show` marks
+them, and `fleet plan reject 3-5` drops them.
 
 The rest of the file is a [job file](job-format.md) for the channel's videos: its
 `prompt`, `template`, `files`, `model`, `timeout_minutes` and the rest. In the prompt and
-in the files, the fleet fills in `{title}`, `{brief}`, `{day}` and `{channel}`. It also
-writes the topic into the workspace as `topic.md`.
+in the files, the fleet fills in `{title}`, `{brief}`, `{day}`, `{channel}` and `{subject}`. It
+also writes the topic into the workspace as `topic.md`.
 
 ```json
 {

@@ -1,7 +1,7 @@
 # Create the VPSs on Hostinger
 
-The fleet has five VPSs, `vps1` to `vps5`, each in its own Hostinger account. Do these
-steps once per account. You need your **fleet public key** (the `ssh-ed25519 ...` line
+The fleet has room for five VPSs, `vps1` to `vps5`, each in its own Hostinger account. You
+can start with fewer. Do these steps once per account. You need your **fleet public key** (the `ssh-ed25519 ...` line
 the installer printed; print it again with `cat ~/.ssh/fleet_ed25519.pub`).
 
 ## Choose a plan
@@ -41,9 +41,9 @@ makes little difference to them; one near you makes SSH a little snappier.
 
 ## Write it into your inventory
 
-Open your inventory, `~/.config/fleet/fleet.ini`, and fill in `public_ip` for the node,
-and in `channels` the channel this VPS makes videos for. Use `hostinger_account` as a
-reminder of which Hostinger login owns it:
+Open your inventory, `~/.config/fleet/fleet.ini`, and fill in `public_ip` for the node, and in
+`subject` what its videos are about, in your own words. Use `hostinger_account` as a reminder of
+which Hostinger login owns it:
 
 ```ini
 [vps1]
@@ -52,15 +52,22 @@ public_ip = 203.0.113.10
 hostinger_account = hostinger-account-1
 providers = claude
 sessions = 1
-channels = Space Facts
+subject = Deep sea creatures
+channels =
 enabled = true
 ```
 
+You can leave `subject` empty now and give it later, and change it whenever you like:
+`fleet subject vps1 "Deep sea creatures"`. See [Subjects](../operations/subjects.md).
+
+**You need not have five VPSs.** Leave the sections you do not use as they are: a VPS without a
+public IP counts as not set up yet, and the fleet does without it.
+
 Keep a fixed pairing: Hostinger account 1 holds `vps1`, account 2 holds `vps2`, and so
-on, and each VPS gets its own Claude account as well. `fleet dispatch` sends a channel's
-jobs only to the VPS that names it. One VPS can make several channels
-(`channels = Space Facts, History`), and `channels = all` takes every channel that no
-other VPS names. See [Configuration](../reference/config.md#fleetini). Your inventory
-stays on your PC; it is never part of the repository.
+on, and each VPS gets its own Claude account as well. Leave `channels` empty, or write the name
+of the channel its videos go to. `fleet dispatch` sends a channel's jobs only to its VPS. One VPS
+can make several channels (`channels = Coffee Time, Tea Time`). See
+[Configuration](../reference/config.md#fleetini). Your inventory stays on your PC; it is never
+part of the repository.
 
 Next: [Provision a VPS](provisioning.md).

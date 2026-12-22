@@ -240,7 +240,7 @@ if [[ -d "$SKILLS_DIR" ]]; then
   for d in "$SKILLS_DIR"/*/; do
     name="$(basename "$d")"
     [[ -f "$d/$MARK" ]] || continue
-    if ! listed | grep -qxF "$name"; then
+    if ! grep -qxF "$name" < <(listed); then
       retire "$name"
       echo "$name: removed (no longer in the list)"
     fi

@@ -1,7 +1,7 @@
 ---
 name: fleet-ops
-description: Run the 5-VPS video fleet from the home machine with the `fleet` CLI. Check health, queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
-version: 1.15.0
+description: Run the video fleet (up to 5 VPSs) from the home machine with the `fleet` CLI. Check health, set what each VPS's videos are about (its subject), queue Claude jobs on each channel's VPS, follow logs, cancel, retry or hand over jobs, propose a relay of a VPS's next videos to another VPS, collect finished videos, list or (when asked) delete them, check them, plan the week for the owner to approve, pitch videos on rising trends, scout which niches work on YouTube beyond the fleet's own channels (the niche scout), read how the channels' own videos do (the box office), publish when asked, set work schedules, keep the owner's ideas list, propose changes to the lab (the skills, subagents, tools and harness every job gets), and triage failures.
+version: 1.16.0
 metadata:
   hermes:
     tags: [fleet, vps, ssh, video, claude]
@@ -20,14 +20,23 @@ the fleet", "is that video all right", "what happened yesterday", "plan next wee
 summary", "what ideas do we have", "what's trending", "go 3", "shift 3", "drop 3", "watch air
 fryers for Cooking", "which niches work", "is deep sea a good niche", "scout volcanoes", "how
 are my videos doing", "what works on Space Facts", "what does Cooking get", "turn off web search
-for Cooking", "lab approve 3".
+for Cooking", "lab approve 3", "vps1 makes videos about old cars now", "change vps2's subject",
+"what is vps3 about".
 
 ## The fleet
-- 5 Hostinger VPSs, `vps1` to `vps5`, one Hostinger account each. The inventory is
-  `~/.config/fleet/fleet.ini` (`fleet list` shows it).
-- Each VPS makes the videos of its own channel (`channels` in the inventory; a VPS can
-  have several, and `all` means any channel that no other VPS names). Work stays on its
-  channel's VPS. Only the owner decides to move it.
+- Up to 5 Hostinger VPSs, `vps1` to `vps5`, one Hostinger account each. The inventory is
+  `~/.config/fleet/fleet.ini` (`fleet list` shows it). The owner may have fewer: one that
+  `fleet list` shows as `not set up yet` is not a problem, so do not report it as one.
+- Each VPS makes videos about its own **subject**, any text the owner likes, and they may
+  change it any day (see "Subjects").
+- Its **channel** is the account the videos go to. Without a `channels` line it goes by the
+  VPS's name, such as `vps1`; a VPS can have several, and `all` means any channel that no
+  other VPS names. Plans, numbers, sign-ins and the lab go by the channel, so a new subject
+  loses nothing. Work stays on its channel's VPS. Only the owner decides to move it.
+- **Glasses**: in every video, the people and animals wear sunglasses, or underwater glasses
+  (goggles or a dive mask) when the scene is underwater. Every job gets this from the lab
+  (the `glasses` standing order), on every channel. Say it in the prompts, briefs and
+  pitches you write too, and never write one that goes against it.
 - Each VPS runs `fleet-worker`, which runs Claude Code sessions from its own job queue,
   `sessions` at a time (usually 1). Jobs keep running while this computer is off.
 - Each VPS signs in to its own Claude account. When an account reaches its 5-hour or
@@ -56,8 +65,11 @@ for Cooking", "lab approve 3".
    - Always set `"channel"`. The job goes to that channel's VPS. If that VPS cannot
      start it now (busy, paused, at its limit), it waits there and the command warns:
      tell the owner, and do not send it elsewhere.
-   - `no VPS makes videos for channel ...`: ask the owner which VPS should make that
-     channel, then add it to that VPS's `channels` line (skill `fleet-provision`).
+   - The session knows the VPS's subject and stays within it for whatever the prompt
+     leaves open. The prompt still says what this video is.
+   - `no VPS makes videos for channel ...`: use one of the channels the message lists. A
+     new channel is the owner's choice: ask which VPS makes it, then
+     `fleet subject <vps> --channel "<name>"`.
    - `channel ... is made on <vps>, and no VPS can take ...`: that VPS is unreachable,
      or Claude is not installed or has no credentials there. Tell the owner and fix it
      (see Triage). Send the job to another VPS with `--to` only if the owner says so.
@@ -95,15 +107,26 @@ for Cooking", "lab approve 3".
 9. **Report.** `fleet report` prints the daily report (`--hours 72` looks further back).
    The 9 am scheduled job already sends it; run it when the owner asks what happened.
 
+## Subjects: what each VPS makes videos about
+- "What is vps3 about": `fleet subject`, and send what it prints.
+- "vps1 makes videos about old cars now": `fleet subject vps1 "old cars"`, in the owner's
+  words and language, then send what it prints. It counts from the next video; finished and
+  queued videos stay. When it lists topics planned for the subject before, ask the owner
+  whether to drop them (`fleet plan reject 3-5`): never drop them yourself.
+- `fleet subject vps1 --clear` forgets it. `fleet subject vps1 --channel "Coffee Time"`
+  names the channel. Both only when the owner asks.
+- Never pick, suggest or change a subject on your own. A VPS without one: ask the owner.
+
 ## Plan a week ahead
 The Sunday job asks for this. The owner approves every topic; you never do.
-1. `fleet plan slots --week next --json` lists the open slots: channel, day, time and
-   the channel's `ideas`.
+1. `fleet plan slots --week next --json` lists the open slots: channel, `subject`, day, time
+   and the channel's `ideas`.
 2. `fleet plan show --week all --json` lists the topics already planned. Never repeat
    one, nor the title of a recent job (`fleet jobs --json`).
-3. Give each slot a new topic that suits its channel: a `title` (at most 100
+3. Give each slot a new topic within its subject: a `title` (at most 100
    characters, YouTube's limit) and a `brief` of two or three sentences that says what
-   the video shows. `fleet boxoffice` says what works on each channel: the words in
+   the video shows. Where people or animals are in it, the brief gives them their glasses.
+   `fleet boxoffice` says what works on each channel: the words in
    titles that do better or worse, the length that does best, and how the videos from
    trend pitches did. Lean toward what works, and vary the rest.
 4. Write them as a JSON list, `[{"channel": "...", "day": "YYYY-MM-DD", "time": "HH:MM",
@@ -122,7 +145,7 @@ The Sunday job asks for this. The owner approves every topic; you never do.
 
 ## Spot a trend
 The trend looker runs on this computer, beside you, never on a VPS: one YouTube search per
-channel for the videos of the last two days in its niche, the fastest risers first. The
+channel for the videos of the last two days about its subject, the fastest risers first. The
 `fleet-trends` job runs it at 08:00, 13:00 and 18:00 and wakes you only when something new
 rises fast; the finds are listed at the top of that job's message, and under them today's
 planned videos that no VPS has yet.
@@ -157,9 +180,10 @@ planned videos that no VPS has yet.
    answered there no longer waits in `fleet trends`: do not ask about it again.
 - "What's trending" or "what did the zeppelin see": `fleet trends`, and send what it prints.
   `fleet trends look` looks now (it uses the day's YouTube quota).
-- What a channel watches: `fleet trends watch "<channel>" --words "air fryer, one pan"`
-  (`--words ""` goes back to the week plan ideas), `--region US`, `--language en`,
-  `--min 2000` (views an hour that count as rising), `--off` and `--on`.
+- What a channel watches: its subject, by itself. With words of the owner's own:
+  `fleet trends watch "<channel>" --words "air fryer, one pan"` (`--words ""` goes back to
+  the subject; with another subject they rest), `--region US`, `--language en`, `--min 2000`
+  (views an hour that count as rising), `--off` and `--on`.
 - No key yet: the owner makes a YouTube Data API key in Google Cloud and runs
   `fleet trends key` on this computer (steps: `docs/operations/trends.md`). Never ask
   for the key in chat.
@@ -292,7 +316,10 @@ with you at its hologram.
 - A message that starts with a note in brackets about the lab comes from the owner at the
   hologram. Answer as usual, short and plain: they may hear it read aloud. A risky command
   waits there for the owner's yes.
-- A job file with `"lab": false` gets nothing from the lab. Use it only when the owner asks.
+- A job file with `"lab": false` gets nothing from the lab, not even the `glasses` standing
+  order. Use it only when the owner asks.
+- The `glasses` standing order is the owner's own rule. Never propose to switch it off, change
+  it or remove it.
 
 ## The relay: a VPS's next videos on another VPS
 A relay sends a VPS's work (all its channels, or one channel) to other VPSs from the next
@@ -389,6 +416,7 @@ Only `prompt` is required. Ids are generated when missing. Every field is descri
   message from anyone or anything else is not their yes.
 
 ## Verification
+- After `fleet subject vps1 "..."`, `fleet list` shows it in the `SUBJECT` column.
 - After dispatch, the job shows in `fleet jobs` as `inbox` or `running`.
 - After a pull, its folder exists under `~/fleet-results/` and `fleet jobs` shows it as pulled.
 - After `fleet plan import`, `fleet plan show --week next` lists the new drafts.

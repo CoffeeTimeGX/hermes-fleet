@@ -3,8 +3,8 @@
 </p>
 
 One [Hermes Agent](https://hermes-agent.nousresearch.com/) on your home PC runs a fleet
-of five Hostinger VPSs. Each VPS runs Claude Code sessions that make the videos of its
-own channel. You talk to Hermes in the terminal or on Telegram. It queues each video on
+of five Hostinger VPSs. Each VPS runs Claude Code sessions that make videos about its own
+subject: anything you like, changed whenever you like. You talk to Hermes in the terminal or on Telegram. It queues each video on
 its channel's VPS, watches the VPSs, collects the finished videos and tells you what
 happened. Hermes runs on a model you choose from another provider, not on Claude.
 
@@ -53,6 +53,7 @@ Hermes runs the commands for you and reports back:
 | You ask | Hermes runs |
 | --- | --- |
 | *"How is the fleet?"* | `fleet status` |
+| *"vps1 makes videos about old cars from now on."* | `fleet subject vps1 "Old cars"` |
 | *"Make a 60-second short for Space Facts about Saturn's rings."* | writes a job, then `fleet dispatch` |
 | *"Collect the finished videos."* | `fleet pull` |
 | *"Plan next week."* then *"Approve all."* | `fleet plan`, then `fleet plan approve all` |

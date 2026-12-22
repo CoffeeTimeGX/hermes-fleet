@@ -45,7 +45,8 @@ public_ip = 203.0.113.10
 hostinger_account = hostinger-account-1
 providers = claude
 sessions = 1
-channels = Space Facts
+subject = Deep sea creatures
+channels =
 enabled = true
 ```
 
@@ -74,15 +75,20 @@ letters, digits and dashes, such as `vps1`.
 | `hostinger_account` | empty | A label to remember which Hostinger account owns the VPS. |
 | `providers` | `claude` | The tools this VPS runs, comma-separated. `fleet dispatch` only sends a job to VPSs that list its provider. |
 | `sessions` | `1` | How many jobs run at the same time. After a change, run `fleet bootstrap <vps> --skip-upgrade`. |
-| `channels` | `all` when the line is missing | The channels this VPS makes videos for, comma-separated, such as `Space Facts, History`. `fleet dispatch` sends a channel's jobs only to the VPS that names it (capitals, spaces and `-` do not matter), and they wait there when it is busy, paused or at its usage limit. When several VPSs name a channel, the least busy one gets each job. `all` takes every channel that no other VPS names. Empty: only jobs sent to it with `--to`. Work moves to another VPS only with `fleet handover` or `--to`. |
+| `subject` | empty | What this VPS's videos are about, in your own words, at most 200 characters. `fleet subject` and the **Subject** box on its stage in the studio write this line. See [Subjects](../operations/subjects.md). |
+| `channels` | `all` when the line is missing | The name of the channel its videos go to, such as `Coffee Time`. Empty, with a subject: the channel goes by the VPS's name, `vps1`. Several, comma-separated: `Coffee Time, Tea Time`. `fleet dispatch` sends a channel's jobs only to its VPS (capitals, spaces and `-` do not matter), and they wait there when it is busy, paused or at its usage limit. When several VPSs name a channel, the least busy one gets each job. `all` also takes every channel that no VPS names. Work moves to another VPS only with `fleet handover` or `--to`. |
 | `enabled` | `true` | `false` takes the VPS out of `all` and out of dispatching, without deleting anything. Commands that name it still work. |
 
-Text after `;` or `#` is a comment.
+Text after `;` or `#` is a comment. Save the file as UTF-8, which Notepad does by itself.
+
+A VPS without a `public_ip`, that never sent a video and whose name leads nowhere, counts as **not
+set up yet**. Commands for `all` leave it out and say so, and `fleet health` does not mind it. So a
+fleet of three needs no change to the other two sections.
 
 ### Add a sixth VPS
 
-1. Add a `[vps6]` section, copied from another one, with the new public IP and the
-   channel it makes videos for.
+1. Add a `[vps6]` section, copied from another one, with the new public IP and its
+   subject.
 2. Run `fleet init` again: it creates `secrets/vps6/claude.env` and leaves everything
    else as it is.
 3. Create the VPS and provision it as for the first five: [Create the VPSs](../vps/hostinger.md),

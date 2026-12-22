@@ -1132,7 +1132,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
     h += sec("Channels", "channels");
     h += '<div class="list">' + (b.chans.length ? b.chans.map((c) => {
       const vids = PLATS.flatMap((p) => ((c.videos || {})[p] || []).map((v) => Object.assign({ platform: p }, v))).sort((a, b2) => (a.hours ?? 1e9) - (b2.hours ?? 1e9)).slice(0, 8);
-      let k = '<article class="card" data-card="' + esc(c.channel) + '"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel) + '"></span><span class="name">' + esc(c.channel) + "</span>" +
+      let k = '<article class="card" data-card="' + esc(c.channel) + '"><div class="row"><span class="dot" style="--c:' + hueOf(c.channel) + '"></span><span class="name">' + esc(c.channel) + "</span>" + (c.subject ? '<span class="meta" dir="auto">about ' + esc(c.subject) + "</span>" : "") +
         '<span class="loc">made on ' + esc(c.on || "?") + "</span></div>";
       k += PLATS.map((p) => '<div class="plat">' + platLine(c, p) + "</div>").join("");
       k += vids.length ? '<div class="vids">' + vids.map(vidRow).join("") + "</div>" : "";

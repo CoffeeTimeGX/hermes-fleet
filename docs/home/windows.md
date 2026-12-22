@@ -100,7 +100,7 @@ accounts, and the director hands them the work through the `fleet` command.
     paste the key into a chat.
 
 3. Try it: run `hermes -p director` and ask *"run fleet list and tell me what you
-   see"*. The director runs the command in its terminal and describes your five VPSs.
+   see"*. The director runs the command in its terminal and describes your VPSs.
 
 `fleet doctor` shows the director's model. Run `hermes -p director model` again to change
 it. `fleet init` also made the shortcut `director`, which does the same as
@@ -142,9 +142,10 @@ short version (details on the [Telegram page](telegram.md)):
 fleet hermes-cron
 ```
 
-This gives the director five cron jobs: a health check every 10 minutes that messages
+This gives the director its cron jobs: a health check every 10 minutes that messages
 you only when something changes, a pull of finished jobs every 30 minutes, a short daily
-report at 9 am, the week plan's hourly queueing, and next week's topics on Sundays. See
+report at 9 am, the week plan's hourly queueing, next week's topics on Sundays, and the looks
+of the trend looker, the box office and the niche scout. See
 [Scheduled checks](../operations/scheduled-checks.md).
 
 ## 7. Next

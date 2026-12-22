@@ -23,9 +23,17 @@ sessions on one VPS reach its usage limits sooner.
 Yes. Add a section to your inventory and provision it like the others. See
 [Add a sixth VPS](reference/config.md#add-a-sixth-vps).
 
+**Can I change what a VPS makes videos about?**
+Yes, whenever you like, to anything you like: `fleet subject vps1 "Old cars"`, or the **Subject**
+box inside its stage in the studio. It counts from the next video, and nothing is deleted. See
+[Subjects](operations/subjects.md).
+
+**Do I need five VPSs?**
+No. The fleet does without the ones that are not set up yet.
+
 **Which VPS makes a video?**
-The one that makes videos for the job's channel: the `channels` line of each VPS in your
-inventory. Work never moves to another VPS by itself, not even when that VPS is busy or
+The one that makes videos for the job's channel: the VPS that goes by that name, or whose
+`channels` line in your inventory names it. Work never moves to another VPS by itself, not even when that VPS is busy or
 at its usage limit. See [Queue work](operations/everyday.md#queue-work).
 
 **Can I move work to another VPS?**
@@ -33,8 +41,8 @@ Yes, when you say so. Ask the director (*"Move vps2's waiting jobs to vps4"*) or
 `fleet handover vps2 vps4`. To send its next videos to another VPS too, until you end
 it, use the relay: `fleet relay vps2 to vps4`, or the relay switchboard in the lab. Its
 skills, MCP servers and harness go with the work, and a video that has started finishes
-where it started. To give a channel to another VPS for good, change `channels` in your
-inventory. See [Move work to another VPS](operations/everyday.md#move-work-to-another-vps)
+where it started. To give a channel to another VPS for good, name it there with
+`fleet subject vps4 --channel "Coffee Time"`. See [Move work to another VPS](operations/everyday.md#move-work-to-another-vps)
 and [The relay](operations/relay.md).
 
 **What happens when a Claude account reaches its usage limit?**
@@ -83,6 +91,11 @@ Choose the model with `hermes -p director model`. See
 [Windows step 4](home/windows.md#4-choose-the-directors-model).
 
 ## Making videos
+
+**How do the sessions know what to make?**
+Each job says what the video is. The VPS's [subject](operations/subjects.md) says what its videos are
+about, and the standing orders in [the lab](operations/lab.md#what-you-can-put-in-the-lab) go with
+every job: `glasses`, for one, puts sunglasses on every person and animal.
 
 **How do the sessions learn my channels' style?**
 Through job templates: a folder per channel with a `CLAUDE.md` and Claude Code skills,
