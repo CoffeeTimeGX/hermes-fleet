@@ -2019,7 +2019,8 @@ def report_data(cfg: Config, hours: float) -> dict:
     since = time.time() - hours * 3600
     statuses = parallel(nodes, lambda n: fetch_status(cfg, n))
     jobs, silent = fetch_jobs(cfg, nodes)
-    recent = [j for j in jobs if (parse_stamp(j.get("finished_at")) or 0) >= since]
+    recent = sorted((j for j in jobs if (parse_stamp(j.get("finished_at")) or 0) >= since),  # the newest first: it names 8
+                    key=lambda j: (parse_stamp(j["finished_at"]), j["id"]), reverse=True)
     per_node = []
     for n in nodes:
         st = statuses.get(n.name)

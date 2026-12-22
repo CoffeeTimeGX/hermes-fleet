@@ -120,7 +120,8 @@ Needs you:
 ```
 
 Send Hermes the line of a video, or run its command yourself: see
-[Change a video](changes.md). A video that a later change put right is no longer listed.
+[Change a video](changes.md). A video that a later change put right is no longer listed. The report
+names up to 8 videos with problems and 8 failed jobs, the newest first; `fleet jobs` lists them all.
 
 It covers each VPS, the [video check](video-check.md)'s problems, failed jobs, the
 [week plan](week-plan.md), what was [published](publishing.md), the

@@ -3915,6 +3915,20 @@ class ReportTest(TempDirTest):
         self.assertIn("Needs you:\n- vps2: paused", out)
         self.assertNotIn("old", out)
 
+    def test_the_newest_come_first(self):
+        """It has room for 8 of each, so what happened last on any VPS is never the part left out."""
+        ago = lambda m: fleet.stamp_at(time.time() - m * 60)  # noqa: E731
+        bad = {"ok": False, "problems": ["no sound"]}
+        jobs = [{"node": "vps1", "id": f"v{i}", "state": "done", "finished_at": ago(600 - i), "check": bad} for i in range(9)]
+        jobs += [{"node": "vps1", "id": f"f{i}", "state": "failed", "finished_at": ago(600 - i)} for i in range(9)]
+        jobs += [{"node": "vps2", "id": "v-last", "state": "done", "finished_at": ago(5), "check": bad},
+                 {"node": "vps2", "id": "f-last", "state": "failed", "finished_at": ago(5)}]
+        out = fleet.report_text(self.report(jobs))
+        self.assertIn("Videos with problems:\n- vps2 v-last: no sound.", out)
+        self.assertIn("Failed:\n- vps2 f-last: failed.", out)
+        self.assertIn("- and 2 more (fleet jobs)", out)
+        self.assertNotIn("- vps1 v1:", out)  # the oldest wait in fleet jobs
+
     def test_what_a_change_put_right(self):
         now = fleet.now_iso()
         job = lambda jid, state="done", **kw: dict({"node": "vps1", "id": jid, "state": state, "finished_at": now,  # noqa: E731
