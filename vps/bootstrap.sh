@@ -10,7 +10,7 @@
 #   FLEET_NODE     node name, e.g. vps1                          (required)
 #   FLEET_PUBKEY   the home machine's fleet SSH public key        (required)
 #   TS_AUTHKEY     Tailscale auth key tagged tag:fleet            (first run)
-#   MAX_PARALLEL   Claude sessions this node runs at once         (default 1)
+#   MAX_PARALLEL   Claude sessions this node runs at once         (1 to 3, default 1)
 #   FLEET_TZ       timezone, e.g. UTC or Europe/Madrid            (default UTC)
 #   SWAP_GB        swap file size when RAM is under 8 GB         (default 4)
 #   SKIP_UPGRADE   1 skips the full OS upgrade (quick re-runs)
@@ -44,7 +44,7 @@ fail() { printf '\033[31mbootstrap: %s\033[0m\n' "$*" >&2; exit 1; }
 [[ "$FLEET_NODE" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || fail "FLEET_NODE must be a lowercase hostname like vps1"
 [[ "$FLEET_PUBKEY" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))\ [A-Za-z0-9+/=]+(\ .*)?$ ]] \
   || fail "FLEET_PUBKEY does not look like an SSH public key"
-[[ "$MAX_PARALLEL" =~ ^[1-9][0-9]?$ ]] || fail "MAX_PARALLEL must be a number from 1 to 99"
+[[ "$MAX_PARALLEL" =~ ^[1-3]$ ]] || fail "MAX_PARALLEL must be a number from 1 to 3"
 [[ "$SWAP_GB" =~ ^[0-9]{1,3}$ ]] || fail "SWAP_GB must be a whole number"
 # shellcheck disable=SC1091
 . /etc/os-release
@@ -219,6 +219,7 @@ GC_DAYS=7
 HOME=$FLEET_HOME
 EOF
 chmod 644 /etc/fleet/worker.env
+rm -f "$FLEET_ROOT/.sessions"   # the inventory's "sessions" decides again (fleet sessions sets both)
 
 step "systemd services"
 install -m 644 "$SRC_DIR/systemd/fleet-worker.service" /etc/systemd/system/fleet-worker.service

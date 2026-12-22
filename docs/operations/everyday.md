@@ -149,6 +149,27 @@ one; otherwise `fleet dispatch` refuses the job and says why. Other choices:
 
 Every field of a job file is described in [Job format](job-format.md).
 
+### Three videos at the same time
+
+A VPS makes one video at a time unless you say otherwise. It can make up to 3:
+
+```powershell
+fleet sessions vps1 3
+```
+
+It then takes the first 3 jobs of its queue together and starts the next one as soon as one
+ends. See the order, or give it:
+
+```powershell
+fleet queue vps1
+fleet queue vps1 JOB_ID JOB_ID
+```
+
+The jobs you name start first, in that order. You can also ask Hermes: *"Make three videos
+at once on vps1"* or *"On vps1, make the Saturn video before the others."* Hermes orders the
+queue this way when it queues several videos for you. More in the
+[command reference](../reference/cli.md#fleet-sessions).
+
 ## Follow progress
 
 ```

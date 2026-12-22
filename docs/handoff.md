@@ -84,6 +84,11 @@ owner can give you their PC through Remote Control; the VPSs are reached only th
   shell.
 - **Claude runs as `fleet`, never root.** Claude Code refuses unattended mode as root,
   and the `fleet` user's only `sudo` right is its own service.
+- **Three videos at once on a VPS, at most.** `sessions` goes from 1 to 3 (`SESSIONS_MAX`,
+  the worker's `MAX_SESSIONS`). `fleet sessions` sets it live through the worker's
+  `.sessions` file and in `fleet.ini`; a bootstrap removes the file so the inventory decides
+  again. The queue's order is the inbox files' dates: `fleet queue VPS ID...` dates the named
+  jobs from `ORDER_MTIME` on, behind a usage limit's job and a `--first` one.
 - **Running jobs survive worker restarts.** Jobs run in their own sessions (`setsid`) and
   the unit has `KillMode=process`. `fleet sync`, `fleet restart` and a bootstrap re-run
   must never kill a job.

@@ -93,6 +93,9 @@ lockdown, worker, provider scripts or the CLI's SSH paths change.
   covers what cannot be undone: deleting a video, wiping or rebuilding a VPS (`ALLOW_ASK`,
   `ALLOW_DENY`), posting, a proposal that removes something or changes a standing order.
   A new approval path must check `allow_on` and keep those out.
+- A VPS makes 3 videos at the same time at most (`sessions`, `fleet sessions`), in the order of
+  its queue, which Hermes may give with `fleet queue`. Only the owner changes `sessions`. A
+  change stops no running job.
 - One Claude account per VPS, used openly. Do not add anything that hides the link
   between accounts or switches accounts to get around usage limits.
 - Bump `VERSION` in `home/bin/fleet` and `WORKER_VERSION` in `vps/worker/fleet-worker`

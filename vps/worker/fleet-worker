@@ -47,6 +47,11 @@
 #   finished [--json]    finished jobs the home machine has not pulled yet
 #   mark-pulled <id>     mark a finished job as pulled
 #   pause [reason]       start no new jobs (running jobs finish normally)
+#   sessions [N]         how many jobs run at the same time here (1 to 3), or set it:
+#                        it holds from the next job on, and no running job is stopped
+#   queue [--json]       the waiting jobs, in the order they start
+#   queue order ID...    these waiting jobs start first, in this order; the others
+#                        follow in the order they had
 #   resume               start queued jobs again (also ends a usage-limit hold early;
 #                        the schedule still decides when they start)
 #   schedule [show [--json]]  this VPS's schedule and what it means now
@@ -84,6 +89,7 @@ int_or() { if [[ "$1" =~ ^[0-9]{1,6}$ ]]; then echo "$((10#$1))"; else echo "$2"
 FLEET_ROOT="${FLEET_ROOT:-$HOME/fleet}"
 FLEET_NODE="${FLEET_NODE:-$(hostname -s)}"
 MAX_PARALLEL="$(int_or "${MAX_PARALLEL:-1}" 1)"
+MAX_SESSIONS=3                        # a VPS never makes more videos than this at the same time
 POLL_SECONDS="$(int_or "${POLL_SECONDS:-5}" 5)"
 DEFAULT_TIMEOUT_MINUTES="$(int_or "${DEFAULT_TIMEOUT_MINUTES:-180}" 180)"
 DEFAULT_MAX_RETRIES="$(int_or "${DEFAULT_MAX_RETRIES:-1}" 1)"
@@ -104,10 +110,13 @@ SCHEDULE_CACHE="$FLEET_ROOT/.schedule-gate"  # "<until>\t<reason>": the last ans
 STARTS_FILE="$FLEET_ROOT/.starts"            # "<epoch> <id>" for each job start
 LAST_END_FILE="$FLEET_ROOT/.last-end"        # the epoch the last running job ended
 RELAY_DIR="$FLEET_ROOT/relay"                # relayed channels: relay/<slug>/<id>/ and keys.env
-FEATURES='["relay","space","delete","fix"]'  # what the home machine may ask of this worker
+SESSIONS_FILE="$FLEET_ROOT/.sessions"        # `sessions N`: jobs at the same time, in place of MAX_PARALLEL
+ORDER_MTIME=946684810                        # `queue order`: the first of the ordered jobs is dated this
+FEATURES='["relay","space","delete","fix","sessions","queue"]'  # what the home machine may ask of this worker
 ID_PATTERN='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
 NAME_PATTERN='^[a-z0-9][a-z0-9-]{0,62}$'
 [[ "$MAX_PARALLEL" -ge 1 ]] || MAX_PARALLEL=1
+[[ "$MAX_PARALLEL" -le "$MAX_SESSIONS" ]] || MAX_PARALLEL="$MAX_SESSIONS"
 [[ "$POLL_SECONDS" -ge 1 ]] || POLL_SECONDS=5
 
 export FLEET_ROOT FLEET_NODE
@@ -221,6 +230,19 @@ pid_alive_for() {
 # has not written its pid yet (claim_next touches the file when it claims it).
 starting_up() {
   [[ ! -s "$WORK/$1/pid" ]] && [[ -n "$(find "$2" -newermt '-120 seconds' 2>/dev/null)" ]]
+}
+
+# How many jobs run at the same time: what `sessions N` set, else MAX_PARALLEL. Read at each
+# look, so a change holds from the next job on without a restart.
+max_parallel() {
+  local n=""
+  [[ -s "$SESSIONS_FILE" ]] && n="$({ head -c 8 "$SESSIONS_FILE" 2>/dev/null || true; } | tr -d '[:space:]')"
+  if [[ "$n" =~ ^[1-9]$ && "$n" -le "$MAX_SESSIONS" ]]; then echo "$n"; else echo "$MAX_PARALLEL"; fi
+}
+
+# The waiting jobs' files, in the order they start: the oldest first.
+inbox_in_order() {
+  find "$JOBS/inbox" -maxdepth 1 -name '*.json' -type f -printf '%T@ %p\n' 2>/dev/null | sort -n | cut -d' ' -f2- || true
 }
 
 running_count() {
@@ -564,8 +586,7 @@ claim_next() {
   flock -n 9 || return 0
   if [[ -e "$LIMIT_FILE" && -n "$(limit_reason)" ]]; then flock -u 9; return 0; fi
   local f id
-  f="$(find "$JOBS/inbox" -maxdepth 1 -name '*.json' -type f -printf '%T@ %p\n' 2>/dev/null \
-        | sort -n | head -n1 | cut -d' ' -f2- || true)"
+  f="$(inbox_in_order | head -n1 || true)"
   if [[ -n "$f" ]]; then
     id="$(basename "$f" .json)"
     if valid_id "$id" && jq -e 'type == "object" and (.prompt | type == "string")' "$f" >/dev/null 2>&1; then
@@ -623,7 +644,7 @@ cmd_recover() {
 
 cmd_loop() {
   ensure_dirs
-  log "worker $WORKER_VERSION starting (max_parallel=$MAX_PARALLEL, app=$APP_DIR)"
+  log "worker $WORKER_VERSION starting (max_parallel=$(max_parallel), app=$APP_DIR)"
   rm -f "$HOLD_FILE" "$SCHEDULE_CACHE"
   cmd_recover
   local id ticks=0 blocked="" reason
@@ -642,7 +663,7 @@ cmd_loop() {
       blocked="$reason"
     fi
     if [[ -z "$reason" ]]; then
-      while [[ "$(running_count)" -lt "$MAX_PARALLEL" && -z "$(hold_reason)" ]]; do
+      while [[ "$(running_count)" -lt "$(max_parallel)" && -z "$(hold_reason)" ]]; do
         id="$(claim_next)"
         [[ -n "$id" ]] || break
         setsid "$0" _run "$id" </dev/null >>"$LOGDIR/worker.log" 2>&1 &
@@ -777,7 +798,7 @@ cmd_status() {
   fi
   local report
   report=$(jq -cn --arg node "$FLEET_NODE" --arg v "$WORKER_VERSION" --arg service "$service" \
-    --argjson max "$MAX_PARALLEL" --argjson inbox "$inbox" --argjson running "$running" \
+    --argjson max "$(max_parallel)" --argjson inbox "$inbox" --argjson running "$running" \
     --argjson "done" "$ndone" --argjson failed "$nfailed" --argjson unpulled "$unpulled" \
     --argjson dfree "${dfree:-0}" --argjson dpct "${dpct:-0}" --argjson minfree "$MIN_FREE_GB" \
     --arg load "$load" --argjson mem "${mem:-0}" --argjson memtot "${memtot:-0}" --argjson cpus "$cpus" \
@@ -1029,6 +1050,71 @@ cmd_resume() {
   echo "$FLEET_NODE resumed: queued jobs will start again$extra"
 }
 
+# sessions [N]: how many jobs run at the same time here, or set it (1 to MAX_SESSIONS). The loop
+# reads it at each look: a lower number stops no running job, it only starts fewer next.
+cmd_sessions() {
+  ensure_dirs
+  local n="${1:-}"
+  if [[ -z "$n" ]]; then max_parallel; return 0; fi
+  [[ "$n" =~ ^[1-9]$ && "$n" -le "$MAX_SESSIONS" ]] || die "sessions: a number from 1 to $MAX_SESSIONS"
+  printf '%s\n' "$n" >"$SESSIONS_FILE.tmp.$$" && mv -f "$SESSIONS_FILE.tmp.$$" "$SESSIONS_FILE"
+  log "sessions set: $n at the same time"
+  jq -nc --arg node "$FLEET_NODE" --argjson n "$n" --argjson r "$(running_count)" '{node:$node, sessions:$n, running:$r}'
+}
+
+# queue [--json]: the waiting jobs in the order they start.
+# queue order ID...: these waiting jobs start first, in this order, and the others follow in the
+# order they had. A job a usage limit put back and one sent with --first keep their place in
+# front unless they are named. Under the claim lock, so the loop starts nothing meanwhile.
+cmd_queue() {
+  ensure_dirs
+  local sub="${1:-}" f id i=0 n=0 m
+  if [[ "$sub" == "order" ]]; then
+    shift
+    [[ $# -ge 1 ]] || die "usage: fleet-worker queue order ID..."
+    local -a named=() missing=()
+    local -A seen=()
+    for id in "$@"; do
+      valid_id "$id" || die "invalid job id"
+      [[ -z "${seen[$id]:-}" ]] || continue
+      seen[$id]=1
+      if [[ -f "$JOBS/inbox/$id.json" ]]; then named+=("$id"); else missing+=("$id"); fi
+    done
+    exec 9>"$LOCK"
+    flock -w 30 9 || die "could not lock the queue"
+    local -a rest=()
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      id="$(basename "$f" .json)"
+      [[ -z "${seen[$id]:-}" ]] || continue
+      m="$(stat -c %Y "$f" 2>/dev/null || echo 0)"
+      # Dated by an earlier order: it follows the named ones. Any other keeps its own date.
+      if (( m >= ORDER_MTIME && m < ORDER_MTIME + 100000 )); then rest+=("$id"); fi
+    done < <(inbox_in_order)
+    for id in "${named[@]}" "${rest[@]}"; do
+      [[ -f "$JOBS/inbox/$id.json" ]] || continue   # it started while this looked
+      touch -d "@$((ORDER_MTIME + i))" "$JOBS/inbox/$id.json" 2>/dev/null || true
+      i=$((i + 1))
+    done
+    flock -u 9
+    log "queue order: ${named[*]:-nothing}"
+    jq -nc --arg node "$FLEET_NODE" --argjson order "$(cmd_queue --json)" \
+      --argjson missing "$(printf '%s\n' "${missing[@]}" | jq -Rnc '[inputs | select(. != "")]')" \
+      '{node:$node, order:$order, missing:$missing}'
+    return 0
+  fi
+  [[ -z "$sub" || "$sub" == "--json" ]] || die "usage: fleet-worker queue [--json] | queue order ID..."
+  {
+    while IFS= read -r f; do
+      [[ -n "$f" ]] || continue
+      n=$((n + 1))
+      jq -c --arg id "$(basename "$f" .json)" --argjson n "$n" \
+        '{position:$n, id:$id, channel:(.channel // null), title:(.title // null), submitted_at:(.submitted_at // null)}' \
+        "$f" 2>/dev/null || true
+    done < <(inbox_in_order)
+  } | if [[ "$sub" == "--json" ]]; then jq -sc .; else jq -r '"\(.position)  \(.id)  \(.channel // "-")  \(.title // "")"'; fi
+}
+
 # schedule [show [--json] | set]: see app/worker/fleet-schedule. `set` reads a JSON object of
 # changes on stdin, as `fleet schedule` on the home machine sends it.
 cmd_schedule() {
@@ -1246,6 +1332,8 @@ main() {
     pause) cmd_pause "$@" ;;
     resume) cmd_resume ;;
     schedule) cmd_schedule "$@" ;;
+    sessions) cmd_sessions "$@" ;;
+    queue) cmd_queue "$@" ;;
     gc) cmd_gc "$@" ;;
     recover) cmd_recover ;;
     release) cmd_release "$@" ;;

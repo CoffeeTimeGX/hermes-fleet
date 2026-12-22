@@ -279,6 +279,19 @@ old. It never posts.
   themselves. Never ask for a token, code or password in chat. `fleet publish --accounts`
   lists who is signed in. Setup steps: `docs/operations/publishing.md`.
 
+## Three videos at once, in your order
+- A VPS makes 1 video at a time unless the owner says otherwise, and 3 at most.
+  `fleet sessions` shows each VPS's number. Change it only when the owner asks:
+  `fleet sessions <vps> 3` (`all` or `vps1,vps3` for several). It holds from the next job
+  on, and stops no running video. Three at once use that VPS's usage limit three times as
+  fast: say so when you set it.
+- The VPS starts its waiting jobs in the order of its queue: `fleet queue <vps>` shows it.
+  To give the order: `fleet queue <vps> <job-id> <job-id> ...`. Those start first, in that
+  order, and the others follow as they were. Use it when the owner names an order, and
+  after you queue several videos that should be made in a certain order. Show the lines it
+  prints. A job it calls "not waiting" already started or ended: say so, do not retry.
+- The order stays inside one VPS. It never moves a job to another VPS.
+
 ## Work schedules, only when the owner asks
 - `fleet schedule` shows every VPS's schedule and what it says now.
 - `fleet schedule set <vps> ...` changes one (`all` or `vps1,vps3` for several). Each

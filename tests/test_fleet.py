@@ -81,6 +81,76 @@ class TempDirTest(unittest.TestCase):
         self._td.cleanup()
 
 
+class SessionsAndQueueTest(TempDirTest):
+    INI = "[defaults]\ntransport = local\n[vps1]\nhost = vps1\nsessions = 1 ; start small\n[vps2]\nsessions = 9\n"
+
+    def setUp(self):
+        super().setUp()
+        self.ini = self.tmp / "fleet.ini"
+        self.ini.write_text(self.INI, encoding="utf-8")
+        self.cfg = fleet.load_config(self.ini)
+        self.asked = []
+        self._remote = fleet.remote
+        fleet.remote = self.remote
+        self.answer = lambda node, cmd: (0, "{}", "")
+
+    def tearDown(self):
+        fleet.remote = self._remote
+        super().tearDown()
+
+    def remote(self, cfg, n, cmd, **kw):
+        self.asked.append((n.name, cmd.split("fleet-worker", 1)[-1].strip("' ")))
+        rc, out, err = self.answer(n.name, cmd)
+        return subprocess.CompletedProcess([], rc, out.encode(), err.encode())
+
+    def run_cmd(self, fn, **kw):
+        return quietly(fn, self.cfg, argparse.Namespace(**dict({"json": False}, **kw)))
+
+    def test_a_vps_makes_three_at_most(self):
+        self.assertEqual(self.cfg.nodes["vps2"].sessions, 3)
+        for bad in ("4", "0"):
+            with self.assertRaises(fleet.FleetError):
+                self.run_cmd(fleet.cmd_sessions, args=["vps1", bad])
+        self.assertEqual(self.asked, [])
+
+    def test_sessions_tells_the_vps_and_keeps_it_in_fleet_ini(self):
+        self.answer = lambda node, cmd: (0, '{"node": "vps1", "sessions": 3, "running": 1}', "")
+        rc, out, _ = self.run_cmd(fleet.cmd_sessions, args=["vps1", "3"])
+        self.assertEqual((rc, self.asked), (0, [("vps1", "sessions 3")]))
+        self.assertIn("vps1: makes up to 3 videos at the same time now", out)
+        self.assertIn("sessions = 3\n[vps2]", self.ini.read_text(encoding="utf-8"))
+        self.assertEqual(fleet.load_config(self.ini).nodes["vps1"].sessions, 3)
+
+    def test_fleet_ini_says_only_what_the_vps_took(self):
+        self.answer = lambda node, cmd: (1, "", "fleet-worker: unknown command 'sessions' (try: fleet-worker help)")
+        rc, _, err = self.run_cmd(fleet.cmd_sessions, args=["vps1", "2"])
+        self.assertEqual(rc, 1)
+        self.assertIn("run fleet sync first", err)
+        self.assertEqual(self.ini.read_text(encoding="utf-8"), self.INI)
+
+    def test_sessions_shows_every_vps(self):
+        rc, out, _ = self.run_cmd(fleet.cmd_sessions, args=[])
+        self.assertEqual((rc, self.asked), (0, []))
+        self.assertRegex(out, r"vps1 +1\n")
+        self.assertRegex(out, r"vps2 +3\n")
+
+    def test_queue_gives_the_order_and_says_what_is_not_waiting(self):
+        self.answer = lambda node, cmd: (0, json.dumps({"node": "vps1", "missing": ["gone-1"], "order": [
+            {"position": 1, "id": "b-2", "channel": "History", "title": "Rome"},
+            {"position": 2, "id": "a-1", "channel": None, "title": None}]}), "")
+        rc, out, err = self.run_cmd(fleet.cmd_queue, node="vps1", job_ids=["b-2,gone-1"])
+        self.assertEqual((rc, self.asked), (1, [("vps1", "queue order b-2 gone-1")]))
+        self.assertIn("  1. b-2  History | Rome\n  2. a-1", out)
+        self.assertIn("gone-1 is not waiting there", err)
+        with self.assertRaises(fleet.FleetError):
+            self.run_cmd(fleet.cmd_queue, node="vps1", job_ids=["x; rm -rf /"])
+
+    def test_queue_shows_the_waiting_jobs(self):
+        self.answer = lambda node, cmd: (0, "[]", "")
+        rc, out, _ = self.run_cmd(fleet.cmd_queue, node="vps1", job_ids=[])
+        self.assertEqual((rc, self.asked, out), (0, [("vps1", "queue --json")], "vps1: no job is waiting\n"))
+
+
 # --------------------------------------------------------------------------- jobs
 
 class ValidateJobTest(unittest.TestCase):
