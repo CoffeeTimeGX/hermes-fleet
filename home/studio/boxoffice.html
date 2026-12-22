@@ -831,7 +831,7 @@ html.stage-full .film { height: 100vh; height: 100dvh; padding: 0; border: 0; bo
   }
   // The board's letters turn over like a station's: each rolls through a few others, then stops at its own.
   const FLAPS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  const flaps = (str, row, at, age, t) => (age > 900 ? str : String(str).split("").map((c, j) => (c === " " || age > 120 + row * 110 + (at + j) * 34 ? c : FLAPS[hash(Math.floor(t / 50) + ":" + row + ":" + (at + j)) % 36])).join(""));
+  const flaps = (str, row, at, age, t) => (age > 900 ? str : String(str).split("").map((c, j) => (c === " " || age > 120 + row * 110 + (at + j) * 34 ? c : FLAPS[(hash(Math.floor(t / 50) + ":" + row + ":" + (at + j)) >>> 9) % 36])).join(""));
   function drawBoard(g, t) {  // one of the week's three most watched videos at a time, its title over two lines
     if (!boardC) return;
     const b = bo(), { x0, z1 } = BOARD, s = boardC.g, w = boardC.w, hh = boardC.h;

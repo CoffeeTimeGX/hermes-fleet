@@ -1,22 +1,28 @@
 /* Hermes Fleet Studio: the way between the pixel lot (or the board) and a room: the lab, the
    inside of a stage, the zeppelin's gondola, the box office or the biplane's cockpit. Each room has
    its own way in and out.
-   - The lab: the lot dives into its door, two blast doors slam shut, a scan checks you and lets
-     you in, then the doors open on a dark room that powers up. Going out, the doors seal and the
-     lot opens again around the lab's door.
+   - The lab: the lot dives into its door, two blast doors roll in and slam, their lock turns and its
+     bolts slide home. You stand before them, small, while an eye on an arm scans you and jets of
+     mist clean you; then the lock turns back and the doors part on a dark room that powers up.
+     Going out, the doors seal and part again on the lot around the lab's door.
    - A stage: the lot dives into the stage's door while an iris closes on it, as at the end of an
-     old film. A clapperboard comes down with the stage's number and its VPS in big letters, claps,
-     and the iris opens on the stage as its lights come on. Going out: cut, the iris closes, the
-     clapperboard claps the wrap, and the iris opens on the lot around the stage's door.
-   - The zeppelin: the lot dives toward the gondola as clouds roll up, a brass porthole comes in
-     with the looker's nameplate and an altimeter, the bell rings all aboard, and the porthole opens
-     wide on the gondola. Going out, the porthole closes, the altimeter winds down, and the clouds
-     lift off the lot around the zeppelin.
-   - The box office: the lot dives into its doors as red velvet curtains close, a ticket comes down
-     and its stub is torn, the till rings, and the curtains part on the lobby. Going out, they close
-     on THE END and part on the lot around the box office.
-   - The biplane: as the zeppelin, through flying goggles on a leather strap instead of a porthole,
-     with the scout's nameplate; the propeller catches, and both lenses open wide on the cockpit.
+     old film. An assistant brings down a clapperboard with the stage's number and its VPS in big
+     letters, looks at you through it, claps it in a puff of chalk, and the iris opens on the stage
+     as its lights come on. Going out: cut, the iris closes, the clapperboard claps the wrap, and the
+     iris opens on the lot around the stage's door.
+   - The zeppelin: the lot dives toward the gondola as clouds roll up, birds and the sun or the moon
+     go by, and a brass porthole comes in with the looker's nameplate, an altimeter and a bell. The
+     navigator behind its glass salutes, the bell rings all aboard, and the porthole opens wide on the
+     gondola. Going out, the porthole closes, the altimeter winds down, and the clouds lift off the
+     lot around the zeppelin.
+   - The box office: the lot dives into its doors as red velvet curtains close behind an audience in
+     its seats. Two spotlights find the ticket that comes down, a white glove tears its stub off, the
+     till rings, and the curtains part on the lobby. Going out, they close on THE END, the audience
+     claps and throws roses, and they part on the lot around the box office.
+   - The biplane: your gloved hands pull flying goggles down over your eyes, with the scout's
+     nameplate; through their lenses the propeller coughs, catches and runs, and both open wide on
+     the cockpit. Going out, she comes down with a bounce and a puff of dust from her wheels.
+   The lot goes on moving as you dive into it.
    Any key or click skips it. With reduced motion it is a short fade. Its sounds play only when the
    lot's sound is on (the "Sound on" button on the pixel lot), and they are made here, nothing is
    loaded. The room opens in the same page, in a frame over the lot or the board, so nothing
@@ -53,37 +59,7 @@
 .airlock * { box-sizing: border-box; }
 .al-dive { position: fixed; overflow: hidden; will-change: transform; image-rendering: pixelated; }
 .al-dive canvas { position: absolute; image-rendering: pixelated; }
-.al-shade { position: absolute; inset: 0; background: radial-gradient(ellipse at var(--fx, 50%) var(--fy, 50%), rgba(0,0,0,0) 0 18%, rgba(4,8,10,.92) 70%); opacity: 0; transition: opacity .55s ease-in; }
-.airlock.dim .al-shade { opacity: 1; }
-.al-door { position: absolute; top: 0; bottom: 0; width: calc(50% + 1px); overflow: hidden;
-  background-color: #4d585f;
-  background-image:
-    radial-gradient(circle at 9px 9px, #9aa6ad 0 2px, #2c3338 2px 3px, transparent 3px),
-    linear-gradient(180deg, transparent 0 calc(100% - 4px), rgba(0,0,0,.42) calc(100% - 4px)),
-    linear-gradient(90deg, rgba(255,255,255,.06) 0 50%, rgba(0,0,0,.08) 50%);
-  background-size: 48px 48px, 100% 96px, 96px 100%;
-  transition: transform .42s cubic-bezier(.75,0,1,.7); will-change: transform; }
-.al-l { left: 0; transform: translateX(-101%); box-shadow: inset -10px 0 0 #2a3136; }
-.al-r { right: 0; transform: translateX(101%); box-shadow: inset 10px 0 0 #2a3136; }
-.airlock.shut .al-l, .airlock.shut .al-r { transform: none; }
-.airlock.opening .al-l, .airlock.opening .al-r { transition: transform .8s cubic-bezier(.45,0,.2,1); }
-.al-stripe { position: absolute; top: 0; bottom: 0; width: 34px; background: repeating-linear-gradient(-45deg, #f2c230 0 16px, #26241f 16px 32px); }
-.al-l .al-stripe { right: 10px; } .al-r .al-stripe { left: 10px; }
-.al-band { position: absolute; left: 0; right: 0; height: 22px; background: repeating-linear-gradient(90deg, #2a3136 0 6px, #3a444a 6px 12px); }
-.al-band.t { top: 14%; } .al-band.b { bottom: 14%; }
-.al-emblem { position: absolute; top: 50%; width: 260px; height: 260px; margin-top: -130px; border-radius: 50%;
-  background: conic-gradient(#f2c230 0 12.5%, #26241f 0 25%, #f2c230 0 37.5%, #26241f 0 50%, #f2c230 0 62.5%, #26241f 0 75%, #f2c230 0 87.5%, #26241f 0);
-  box-shadow: 0 0 0 8px #2a3136; }
-.al-l .al-emblem { right: -130px; } .al-r .al-emblem { left: -130px; }
-.al-emblem::after { content: ""; position: absolute; inset: 26px; border-radius: 50%; background: #1b2226; box-shadow: inset 0 0 0 4px #3a444a; }
-.al-word { position: absolute; top: 50%; z-index: 1; font: 700 64px/1 "Jersey 25", "Pixelify Sans", "Courier New", monospace; color: #7dffb0; letter-spacing: .06em; text-shadow: 0 0 14px rgba(125,255,176,.55); white-space: nowrap; }
-.al-l .al-word { right: 0; transform: translate(50%, -50%); } .al-r .al-word { left: 0; transform: translate(-50%, -50%); }
-.al-bolt { position: absolute; left: 50%; width: 96px; height: 20px; margin-left: -48px; z-index: 2; background: linear-gradient(180deg, #c7d0d5 0 30%, #8e999f 30% 70%, #5b666c 70%); border: 2px solid #20272b; transform: translateX(64px); opacity: 0; transition: transform .12s steps(3), opacity .1s; }
-.airlock.locked .al-bolt { transform: none; opacity: 1; }
-.al-bolt.b1 { top: 22%; } .al-bolt.b2 { top: 34%; } .al-bolt.b3 { top: 66%; } .al-bolt.b4 { top: 78%; }
-.al-bolt.b2, .al-bolt.b4 { transition-delay: .07s; }
-.al-plate { position: absolute; left: 50%; bottom: 7%; z-index: 3; transform: translateX(-50%); min-width: min(440px, 86vw); padding: 12px 18px 14px; background: #0c1114; border: 3px solid #3a444a; box-shadow: 0 0 0 3px #0c1114, 0 0 32px rgba(0,0,0,.6); text-align: center; opacity: 0; transition: opacity .15s; }
-.airlock.locked .al-plate { opacity: 1; }
+.al-lab .al-cap { background: #0c1114; border: 3px solid #3a444a; box-shadow: 0 0 0 3px #0c1114, 0 0 32px rgba(0,0,0,.6); min-width: min(440px, 86vw); }
 .al-say { margin: 0; font: 700 22px/1.1 "Jersey 25", "Pixelify Sans", "Courier New", monospace; letter-spacing: .12em; color: #ffcf4a; text-transform: uppercase; }
 .al-say.ok { color: #7dffb0; text-shadow: 0 0 12px rgba(125,255,176,.6); }
 .al-say canvas { display: block; margin: 2px auto; image-rendering: pixelated; }
@@ -94,20 +70,8 @@
 .al-bar { display: flex; gap: 3px; margin-top: 10px; height: 10px; }
 .al-bar i { flex: 1; background: #1f2a2f; }
 .al-bar i.on { background: #7dffb0; box-shadow: 0 0 6px rgba(125,255,176,.7); }
-.al-scan { position: absolute; left: 0; right: 0; top: -4px; height: 3px; z-index: 3; background: #7dffb0; box-shadow: 0 0 22px 6px rgba(125,255,176,.55); opacity: 0; }
-.airlock.scanning .al-scan { opacity: 1; animation: al-scan 1s cubic-bezier(.4,0,.6,1) 2 alternate; }
-@keyframes al-scan { from { top: -4px; } to { top: 100%; } }
-.al-beacon { position: absolute; top: 18px; z-index: 3; width: 38px; height: 38px; border-radius: 50%; border: 3px solid #20272b; background: conic-gradient(#ffb300 0 22%, #6b4a00 0 50%, #ffb300 0 72%, #6b4a00 0); opacity: 0; }
-.al-beacon.l { left: 18px; } .al-beacon.r { right: 18px; }
-.airlock.locked .al-beacon { opacity: 1; animation: al-spin .6s linear infinite; box-shadow: 0 0 26px 6px rgba(255,179,0,.45); }
-@keyframes al-spin { to { transform: rotate(1turn); } }
 .airlock.shake, .airlock.jolt { animation: al-shake .3s steps(6) 1; }
 @keyframes al-shake { 0% { transform: translate(0,0); } 20% { transform: translate(-7px,3px); } 40% { transform: translate(6px,-4px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } 100% { transform: translate(0,0); } }
-.al-steam { position: absolute; left: 50%; bottom: -40px; z-index: 2; width: 0; height: 0; }
-.al-steam i { position: absolute; width: 120px; height: 120px; margin: -60px; border-radius: 50%; background: radial-gradient(circle, rgba(235,242,245,.9) 0 30%, rgba(235,242,245,.35) 55%, rgba(235,242,245,0) 70%); opacity: 0; }
-.airlock.venting .al-steam i { animation: al-puff 1.1s ease-out forwards; }
-.al-steam i:nth-child(2) { animation-delay: .08s !important; } .al-steam i:nth-child(3) { animation-delay: .16s !important; } .al-steam i:nth-child(4) { animation-delay: .05s !important; }
-@keyframes al-puff { 0% { opacity: .95; transform: translate(0,0) scale(.4); } 100% { opacity: 0; transform: translate(var(--dx), -260px) scale(2.4); } }
 .al-skip { position: absolute; right: 16px; bottom: 12px; z-index: 4; margin: 0; font: 500 11px/1 "IBM Plex Mono", ui-monospace, Consolas, monospace; color: rgba(220,230,235,.7); }
 .airlock.fade { transition: opacity .25s; }
 .airlock.gone { opacity: 0; }
@@ -117,8 +81,10 @@
 .al-film.slated .fl-slate { transform: translate(-50%, -50%); }
 .al-film.unslate .fl-slate { transform: translate(-50%, calc(-50% + 110vh)); transition: transform .3s cubic-bezier(.6,0,1,.6); }
 .fl-slate canvas { position: absolute; left: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
-.fl-stick { top: 0; transform: rotate(-24deg); transition: transform .1s cubic-bezier(.7,0,1,.5); }
+.fl-stick { transform: rotate(-24deg); transition: transform .1s cubic-bezier(.7,0,1,.5); }
 .al-film.clap .fl-stick { transform: none; }
+.fl-face { transform: translateY(120%); transition: transform .16s cubic-bezier(.3,1.5,.5,1); }
+.al-film.peek .fl-face { transform: none; } .al-film.clap .fl-face { transform: translateY(130%); transition-duration: .07s; }
 .al-cap { position: absolute; left: 50%; bottom: 6%; z-index: 3; transform: translateX(-50%); width: max-content; max-width: min(640px, 92vw); padding: 10px 18px 12px; text-align: center; opacity: 0; transition: opacity .15s; }
 .al-cap.on { opacity: 1; }
 .al-film .al-cap { background: #000; border: 3px solid #f4ecd8; box-shadow: 0 0 0 3px #000; }
@@ -142,14 +108,16 @@
 .tk canvas { position: absolute; top: 0; image-rendering: pixelated; image-rendering: crisp-edges; }
 .tk-stub { transition: transform .6s cubic-bezier(.5,0,.9,.6), opacity .6s; transform-origin: 0 0; }
 .al-show.torn .tk-stub { transform: translate(28px, 46vh) rotate(38deg); opacity: 0; }
+.tk-glove { transform: translate(70vw, 26vh); transition: transform .3s cubic-bezier(.2,.8,.3,1); }
+.al-show.gloved .tk-glove { transform: none; } .al-show.torn .tk-glove { transform: translate(60vw, 40vh) rotate(24deg); transition: transform .5s cubic-bezier(.5,0,.9,.6); }
 .al-show.torn .tk-main { animation: al-tug .18s steps(3) 1; }
 @keyframes al-tug { 0% { transform: translateX(0); } 50% { transform: translateX(-6px); } 100% { transform: translateX(0); } }
 .al-layer { position: fixed; inset: 0; z-index: 9999; display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: #0b1114; }
 html.al-in-lab, html.al-in-lab body { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
-  .al-door, .airlock.opening .al-l, .airlock.opening .al-r, .al-bolt, .al-shade, .fl-slate, .fl-stick, .tk, .tk-stub { transition: none; }
+  .fl-slate, .fl-stick, .fl-face, .tk, .tk-stub, .tk-glove { transition: none; }
   .al-show.torn .tk-main { animation: none; }
-  .airlock.locked .al-beacon, .airlock.scanning .al-scan, .airlock.venting .al-steam i, .airlock.shake, .airlock.jolt { animation: none; }
+  .airlock.shake, .airlock.jolt { animation: none; }
 }`;
   function addStyle() {
     if (document.getElementById("airlock-style")) return;
@@ -342,12 +310,14 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     // a stage: the projector, the clapperboard
     whir() { for (let i = 0; i < 14; i++) tone("square", 1900, 1500, 0.012, 0.035, i * 0.052); hiss(0.8, 0.14, "bandpass", 900, 1600, 0, 0.2); tone("sawtooth", 55, 70, 0.8, 0.05); },
     swish() { hiss(0.28, 0.35, "bandpass", 700, 2600, 0, 0.05); },
+    pop() { tone("sine", 420, 760, 0.09, 0.12); },
     clap() { hiss(0.07, 1, "highpass", 1400, 900, 0, 0.002); tone("triangle", 380, 120, 0.09, 0.55); hiss(0.12, 0.4, "bandpass", 700, 400, 0.005, 0.003); },
     // the zeppelin: the wind, the engines, the bell
     wind() { hiss(1.5, 0.42, "bandpass", 260, 1300, 0, 0.6); hiss(1.5, 0.22, "lowpass", 500, 260, 0.2, 0.5); },
     engine() { tone("sawtooth", 44, 52, 1.8, 0.05); tone("sine", 88, 104, 1.8, 0.12); tone("square", 22, 26, 1.8, 0.03); },
     bell() { for (const d of [0, 0.34]) { tone("sine", 1320, 1316, 1.1, 0.16, d); tone("sine", 2640, 2632, 0.6, 0.05, d); tone("sine", 3960, 3950, 0.3, 0.02, d); } },
     whoosh() { hiss(0.8, 0.5, "bandpass", 400, 3200, 0, 0.3); },
+    screech() { hiss(0.22, 0.3, "bandpass", 2600, 1500, 0, 0.01); },
     thud() { tone("sine", 92, 38, 0.4, 0.7); hiss(0.2, 0.4, "lowpass", 600, 150); },
     // the biplane: its propeller coughs, catches and runs
     prop() {
@@ -365,6 +335,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       tone("sine", 150, 60, 0.16, 0.45); hiss(0.06, 0.3, "highpass", 1800, 1800, 0, 0.002);
       tone("sine", 2093, 2090, 0.9, 0.16, 0.08); tone("sine", 2637, 2630, 0.8, 0.11, 0.08); tone("triangle", 4186, 4180, 0.4, 0.04, 0.08);
     },
+    drum() { for (let i = 0; i < 16; i++) hiss(0.035, 0.12 + i * 0.012, "bandpass", 240, 200, i * 0.042, 0.003); hiss(0.3, 0.3, "highpass", 5200, 4200, 0.68, 0.004); },
+    applause() { for (let i = 0; i < 46; i++) hiss(0.03, 0.1 + (hashN(i) % 9) / 60, "bandpass", 900 + (hashN(i * 3) % 900), 900, 0.1 + i * 0.024 + (hashN(i * 7) % 20) / 1000, 0.002); },
     fanfare() { [[523, 0], [659, 0.12], [784, 0.24], [1046, 0.36]].forEach(([f, d], i) => tone("square", f, f, i === 3 ? 0.55 : 0.14, 0.045, d)); },
     fin() { tone("triangle", 784, 784, 0.32, 0.09); tone("triangle", 659, 659, 0.32, 0.09, 0.26); tone("triangle", 523, 523, 1.0, 0.1, 0.52); },
   };
@@ -380,13 +352,14 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       transformOrigin: (d.x - c.left) + "px " + (d.y - c.top) + "px" });
     const copy = document.createElement("canvas");
     copy.width = d.canvas.width; copy.height = d.canvas.height;
-    copy.getContext("2d").drawImage(d.canvas, 0, 0);
+    const cg = copy.getContext("2d"), draw = () => { cg.clearRect(0, 0, copy.width, copy.height); cg.drawImage(d.canvas, 0, 0); };
+    draw();
     Object.assign(copy.style, { left: (r.left - c.left) + "px", top: (r.top - c.top) + "px", width: r.width + "px", height: r.height + "px" });
     dive.appendChild(copy);
     const tx = Math.round(c.left + c.width / 2 - d.x), ty = Math.round(c.top + c.height / 2 - d.y);
-    return { dive, tx, ty, toMiddle: "translate(" + tx + "px," + ty + "px) " };
+    return { dive, tx, ty, draw };
   }
-  const diveAt = (z, m, s) => { z.dive.style.transform = "translate(" + (z.tx * m).toFixed(1) + "px," + (z.ty * m).toFixed(1) + "px) scale(" + s.toFixed(3) + ")"; };
+  const diveAt = (z, m, s) => { z.draw(); z.dive.style.transform = "translate(" + (z.tx * m).toFixed(1) + "px," + (z.ty * m).toFixed(1) + "px) scale(" + s.toFixed(3) + ")"; };
   function diveIn(el, o) {  // the copy of the lot under the way in, or null
     if (!(o && o.canvas && o.clip && o.x != null)) return null;
     try { const z = diveOf(o); el.insertBefore(z.dive, el.firstChild); return z; } catch (e) { return null; }
@@ -417,108 +390,208 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     cells.forEach((c, i) => c.classList.toggle("on", i < Math.round(k * cells.length)));
   }
 
+  const people = () => window.FleetCast || null;  // who stands in the ways in (cast.js), where the page has them
+  const clamp01 = (k) => Math.max(0, Math.min(1, k));
+  function beam(g, x, y, a, w, len, col, alpha) {  // a cone of light from (x, y), a the way it points
+    g.save(); g.globalAlpha = alpha; g.fillStyle = col; g.beginPath(); g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a - w) * len, y + Math.sin(a - w) * len); g.lineTo(x + Math.cos(a + w) * len, y + Math.sin(a + w) * len);
+    g.closePath(); g.fill(); g.restore();
+  }
+  // Bits that fly: puffs of mist, dust and chalk (they grow and fade), petals and sparks.
+  function puff(s, x, y, vx, vy, r, col, ms, grow, fall) { (s.bits = s.bits || []).push({ x, y, vx, vy, r, col, ms, grow: grow || 0, fall: fall || 0, t0: performance.now() }); }
+  function drawBits(g, s, now) {
+    if (!s.bits) return;
+    s.bits = s.bits.filter((b) => now - b.t0 < b.ms);
+    for (const b of s.bits) {
+      const k = Math.max(0, now - b.t0) / b.ms, e = (now - b.t0) / 16;
+      g.globalAlpha = 0.8 * (1 - k); disc(g, b.x + b.vx * e * (1 - k * 0.4), b.y + b.vy * e * (1 - k * 0.4) + b.fall * e * e, b.r + b.grow * k, b.col);
+    }
+    g.globalAlpha = 1;
+  }
+
   // ---------------------------------------------------------------- the lab: blast doors
+  // Two leaves of steel in big pixels, drawn once each; their lock, a gear with the lab's name in it,
+  // sits across the seam, half on each leaf, and turns as it draws the bolts.
+  const STEEL = { dark: "#1b2226", edge: "#2a3136", low: "#3f4a51", mid: "#4d585f", hi: "#5e6b73", lit: "#8fa0a9", yellow: "#f2c230", ink: "#26241f", ok: "#7dffb0" };
+  function leafArt(s, side) {  // side -1: the left leaf, 1: the right one; x runs from the seam outward
+    const w = Math.ceil(s.W / 2) + 1, H = s.H, [c, g] = mk(w, H), at = (x, wd) => (side < 0 ? w - x - wd : x), R = s.lockR;
+    const put = (x, y, wd, h, col) => { g.fillStyle = col; g.fillRect(at(x, wd), y, wd, h); };
+    put(0, 0, w, H, STEEL.mid);
+    for (let x = 14, i = 0; x < w; x += 26, i++) for (let y = -8, j = 0; y < H; y += 26, j++) {  // plates, riveted at their corners
+      const k = hashN(i * 31 + j * 7 + (side > 0 ? 99 : 0));
+      put(x, y, 26, 26, [STEEL.mid, "#48535a", "#525e65"][k % 3]);
+      put(x, y, 26, 1, STEEL.hi); put(x, y + 25, 26, 1, STEEL.low); put(x + 25, y, 1, 26, STEEL.low); put(x, y, 1, 26, "#56636b");
+      for (const [dx, dy] of [[2, 2], [22, 2], [2, 22], [22, 22]]) { put(x + dx, y + dy, 2, 2, STEEL.dark); put(x + dx, y + dy, 1, 1, STEEL.lit); }
+      if (k % 7 === 0) { put(x + 7, y + 8, 12, 8, STEEL.dark); for (let q = 0; q < 4; q++) put(x + 8, y + 9 + q * 2, 10, 1, STEEL.low); }  // a vent
+      if (k % 11 === 3) for (let q = 0; q < 5; q++) put(x + 6 + q, y + 6 + q, 2, 1, STEEL.hi);  // a scratch
+    }
+    for (const y of [Math.round(H * 0.13), Math.round(H * 0.8)]) {  // two ribbed bands
+      put(0, y - 1, w, 11, STEEL.dark); for (let x = 0; x < w; x += 3) { put(x, y, 2, 9, STEEL.low); put(x, y, 1, 9, STEEL.hi); }
+    }
+    for (const y of [Math.round(H * 0.26), Math.round(H * 0.66)]) {  // pipes, with their joints
+      put(12, y, w - 12, 5, "#2f7f7a"); put(12, y + 1, w - 12, 1, "#57b3ab"); put(12, y + 4, w - 12, 1, "#1d524e");
+      for (let x = 24; x < w; x += 34) { put(x, y - 1, 4, 7, STEEL.lit); put(x, y + 5, 4, 1, STEEL.edge); }
+    }
+    for (let y = 0; y < H; y++) for (let x = 2; x < 11; x++) put(x, y, 1, 1, Math.floor((x + y + 64) / 6) % 2 ? STEEL.ink : STEEL.yellow);  // hazard stripes by the seam
+    put(0, 0, 2, H, STEEL.edge); put(11, 0, 1, H, STEEL.edge); put(0, 0, 1, H, STEEL.lit);
+    const X = side < 0 ? w : 0, Y = Math.round(H * 0.42);  // the lock's housing
+    disc(g, X, Y, R + 9, STEEL.dark); disc(g, X, Y, R + 7, STEEL.hi); disc(g, X, Y, R + 5, STEEL.edge);
+    for (let i = 0; i < 12; i++) { const a = (i + 0.5) * Math.PI / 6, x = X + Math.cos(a) * (R + 6), y = Y + Math.sin(a) * (R + 6); g.fillStyle = STEEL.lit; g.fillRect(Math.round(x), Math.round(y), 1, 1); }
+    return c;
+  }
+  function gear(g, X, Y, R, a, word) {  // the lock itself: eight teeth, spokes of light, the word in the middle
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+      const r = Math.hypot(x + 0.5, y + 0.5); if (r > R) continue;
+      const q = ((Math.atan2(y, x) - a) / (Math.PI / 4)) % 1, f = q < 0 ? q + 1 : q;
+      if (r > R - 4 && f > 0.5) continue;
+      g.fillStyle = r > R - 4 ? STEEL.yellow : r > R - 6 ? "#c9992a" : r > 11.5 ? (f < 0.12 || r < 12.6 ? STEEL.ink : x + y < 0 ? STEEL.yellow : "#d9ac2c") : r > 10.5 ? STEEL.edge : "#0c1114";
+      g.fillRect(X + x, Y + y, 1, 1);
+    }
+    letters(g, word, X - Math.round(lettersW(word, false) / 2), Y - 2, STEEL.ok);
+  }
+  function labDraw(el, now) {
+    const s = el.lb, g = s.g, W = s.W, H = s.H, X = Math.round(W / 2), Y = Math.round(H * 0.42), R = s.lockR, t = reduced ? 0 : now - s.t0;
+    g.clearRect(0, 0, W, H);
+    if (s.dim > 0.01) { g.globalAlpha = 0.75 * s.dim; g.fillStyle = "#04080a"; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+    const out = Math.round(s.gap * (X + 12)), lw = s.leaf[0].width;
+    if (s.gap < 1) {
+      if (s.gap > 0 && s.glow > 0.01) for (let i = 1; i < 9; i++) { g.globalAlpha = s.glow * 0.1; g.fillStyle = "#d8fff0"; g.fillRect(X - out - i * 2, 0, out * 2 + i * 4, H); }  // the light from inside, on the edges
+      g.globalAlpha = 1;
+      g.drawImage(s.leaf[0], X - lw - out, 0); g.drawImage(s.leaf[1], X + out, 0);
+      for (const [i, dy] of [-R - 27, -R - 17, R + 10, R + 20].entries()) {  // the bolts, from the right leaf into the left one
+        const y = Y + dy, k = clamp01(s.bolt * 1.3 - (i % 2) * 0.3), len = Math.round(26 * k);
+        g.fillStyle = STEEL.dark; g.fillRect(X - 15 - out, y - 1, 13, 8); g.fillRect(X + out + 2, y - 1, 14, 8);
+        g.fillStyle = "#8e999f"; g.fillRect(X + out + 14 - len, y + 1, len, 4); g.fillStyle = "#c7d0d5"; g.fillRect(X + out + 14 - len, y + 1, len, 1); g.fillStyle = "#5b666c"; g.fillRect(X + out + 14 - len, y + 4, len, 1);
+      }
+      const [gc, gg] = s.gear; gg.clearRect(0, 0, gc.width, gc.height); gear(gg, R + 1, R + 1, R, s.spin, s.word);
+      g.drawImage(gc, 0, 0, R + 1, 2 * R + 3, X - R - 1 - out, Y - R - 1, R + 1, 2 * R + 3); g.drawImage(gc, R + 1, 0, R + 2, 2 * R + 3, X + out, Y - R - 1, R + 2, 2 * R + 3);
+      const ok = s.ok > 0.5; for (const d of [-1, 1]) for (let i = 0; i < 3; i++) { g.fillStyle = ok ? STEEL.ok : reduced || Math.floor(t / 180 + i) % 3 === 0 ? "#ff5a3c" : "#5a2018"; g.fillRect(X + d * (R + 14 + i * 4) + (d < 0 ? -out - 2 : out), Y - 1, 2, 3); }
+    }
+    if (s.floor > 0.01) {  // the grating you stand on
+      const y = Math.round(H - (H - s.feet + 6) * s.floor); g.fillStyle = STEEL.dark; g.fillRect(0, y, W, H - y); g.fillStyle = STEEL.hi; g.fillRect(0, y, W, 1);
+      for (let x = 0; x < W; x++) { g.fillStyle = Math.floor((x + 3) / 5) % 2 ? STEEL.ink : STEEL.yellow; g.fillRect(x, y + 1, 1, 2); }
+      g.fillStyle = STEEL.edge; for (let q = y + 6; q < H; q += 4) g.fillRect(0, q, W, 1); for (let x = 2; x < W; x += 6) g.fillRect(x, y + 5, 1, H - y);
+    }
+    if (s.lamp > 0.01) for (const x of [9, W - 10]) {  // two beacons turning
+      const a = t / 210 + (x > 20 ? Math.PI : 0); for (const q of [0, Math.PI]) beam(g, x, 9, a + q, 0.22, W * 0.7, "#ffb300", 0.13 * s.lamp);
+      disc(g, x, 9, 5, STEEL.dark); disc(g, x, 9, 4, Math.cos(a) > 0 ? "#ffd05a" : "#c98500"); g.fillStyle = "#fff3cf"; g.fillRect(Math.round(x + Math.cos(a) * 2), Math.round(9 + Math.sin(a) * 2), 1, 1); g.fillStyle = STEEL.edge; g.fillRect(x - 5, 2, 11, 3);
+    }
+    if (s.who && s.floor > 0.5) {  // you, small before the doors: you turn round once you are let in
+      const FC = people(); if (FC) FC.tall(g, X, s.feet + Math.round((1 - s.floor) * 60), { shirt: "#e9edef", pants: "#2f3a46", coat: true, hair: "#3a2a1e", skin: "#c98d62" }, { act: s.ok > 0.5 ? "salute" : "stand", t: now, back: s.ok <= 0.5 });
+    }
+    if (s.eye > 0.01) {  // the eye on its arm, its fan of light going over you
+      const ex = X, ey = Math.round(-14 + 34 * s.eye), ly = s.line; g.fillStyle = STEEL.low; g.fillRect(ex - 1, 0, 3, Math.max(0, ey - 4)); g.fillStyle = STEEL.lit; g.fillRect(ex - 1, 0, 1, Math.max(0, ey - 4));
+      if (ly > 0) {
+        g.globalAlpha = 0.14; g.fillStyle = STEEL.ok; g.beginPath(); g.moveTo(ex, ey + 3); g.lineTo(ex - 17, ly); g.lineTo(ex + 18, ly); g.closePath(); g.fill(); g.globalAlpha = 0.3; g.fillRect(ex - 17, ly - 1, 35, 3); g.globalAlpha = 1; g.fillStyle = "#d6ffe6"; g.fillRect(ex - 17, ly, 35, 1);
+      }
+      disc(g, ex + 0.5, ey, 6, STEEL.dark); disc(g, ex + 0.5, ey, 5, STEEL.lit); disc(g, ex + 0.5, ey, 3, "#0c1114"); g.fillStyle = STEEL.ok; g.fillRect(ex - 1 + Math.round(Math.sin(t / 260)), ey - 1, 3, 3); g.fillStyle = "#ffffff"; g.fillRect(ex - 1 + Math.round(Math.sin(t / 260)), ey - 1, 1, 1);
+    }
+    drawBits(g, s, now);
+  }
+  const mist = (s, n, x, y, vx, spread) => { for (let i = 0; i < n; i++) { const k = hashN(Math.floor(performance.now()) * 13 + i * 7), q = (k % 100) / 100; puff(s, x, y + ((k >>> 8) % 9) - 4, vx * (0.4 + q), -0.25 - q * spread, 2 + (k % 3), ["#eef4f7", "#d5e0e6", "#c3d1d9"][k % 3], 500 + (k % 500), 9); } };
   const LAB = {
-    build(el, look) {
-      el.innerHTML = '<div class="al-shade"></div>' + this.door("l", look) + this.door("r", look) +
-        '<div class="al-bolt b1"></div><div class="al-bolt b2"></div><div class="al-bolt b3"></div><div class="al-bolt b4"></div>' +
-        '<div class="al-beacon l"></div><div class="al-beacon r"></div><div class="al-scan"></div>' +
-        '<div class="al-steam"><i style="--dx:-160px"></i><i style="--dx:150px"></i><i style="--dx:-60px"></i><i style="--dx:70px"></i></div>' +
-        '<div class="al-plate"><p class="al-say"></p><p class="al-sub"></p><div class="al-bar">' + "<i></i>".repeat(14) + "</div></div>" +
-        '<p class="al-skip">Press any key to skip</p>';
+    build(el, look, dir) {
+      el.classList.add("al-lab");
+      const s = Object.assign(screenCanvas(el), { t0: performance.now(), gap: 1, bolt: 0, spin: 0, lamp: 0, eye: 0, line: 0, floor: 0, dim: 0, ok: 0, glow: 0, who: dir !== "out", word: String(look.word || "LAB").slice(0, 5) });
+      s.lockR = Math.max(17, Math.min(22, Math.round(Math.min(s.W, s.H) * 0.14)));
+      s.feet = Math.round(Math.min(s.H * 0.8, s.H - 170 / s.px));  // over the words
+      s.leaf = [leafArt(s, -1), leafArt(s, 1)];
+      s.gear = mk(2 * s.lockR + 3, 2 * s.lockR + 3);
+      el.lb = s;
+      el.insertAdjacentHTML("beforeend", CAP.replace("</p></div>", '</p><div class="al-bar">' + "<i></i>".repeat(14) + "</div></div>"));
     },
-    door(side, look) {  // the emblem and the room's word sit across the seam: each door shows its half
-      return '<div class="al-door al-' + side + '"><div class="al-band t"></div><div class="al-band b"></div><div class="al-stripe"></div>' +
-        '<div class="al-emblem"></div><div class="al-word">' + esc(look.word || "LAB") + "</div></div>";
-    },
+    loop: labDraw,
     shutNow(el, say, sub) {  // shut at once: where a skip or reduced motion leaves the doors
       el.querySelectorAll(".al-dive").forEach((d) => d.remove());
-      el.classList.remove("scanning", "shake");
-      el.classList.add("shut", "locked", "dim");
+      el.classList.remove("shake");
+      Object.assign(el.lb, { gap: 0, bolt: 1, lamp: 1, eye: 0, line: 0, floor: 1, dim: 1, ok: 1 });
       bar(el, 1);
       text(el, say, sub, true);
+      caption(el, true);
+      labDraw(el, performance.now());
+    },
+    // The leaves roll in and slam, the lock turns and the bolts slide home.
+    async slam(el, s, stop, z) {
+      const from = s.gap;
+      await tween(300, (k) => { s.gap = from * (1 - ease.in(k)); s.floor = Math.max(s.floor, k); }, stop);
+      if (stop()) return;
+      s.gap = 0; s.floor = 1; s.dim = 1;
+      if (z) z.dive.remove();
+      SFX.slam();
+      el.classList.add("shake");
+      for (let i = 0; i < 9; i++) { const y = (i / 8) * s.H; puff(s, s.W / 2 - 2, y, -1.1 - (i % 3) * 0.4, -0.1, 2, "#b9c4ca", 520, 6); puff(s, s.W / 2 + 2, y, 1.1 + (i % 3) * 0.4, -0.1, 2, "#b9c4ca", 520, 6); }
+      SFX.bolts();
+      await tween(320, (k) => { s.bolt = k; s.spin = ease.io(k) * Math.PI * 0.75; s.lamp = k; }, stop);
     },
     // Going in: the dive into the door, the doors, the scan. A skip cuts it short.
     async closeIn(el, o, g, look) {
-      if (o.x != null) { el.style.setProperty("--fx", o.x + "px"); el.style.setProperty("--fy", o.y + "px"); }
-      const z = diveIn(el, o);  // 1. Dive into the door, while the door comes to the middle of the view.
-      if (z) z.dive.style.transition = "transform .8s cubic-bezier(.6,0,.95,.5), filter .8s";
-      reflow(el);
-      el.classList.add("dim");
+      const s = el.lb, z = diveIn(el, o), stop = () => g.skipped;
       SFX.dive();
-      if (z) { z.dive.style.transform = z.toMiddle + "scale(9)"; z.dive.style.filter = "brightness(1.35) saturate(1.2)"; }
-      await wait(z ? 520 : 120);
+      if (z) await tween(620, (k) => { diveAt(z, ease.io(k), 1 + 5 * ease.in(k)); s.dim = 0.7 * k; s.gap = 1 - 0.35 * ease.in(clamp01(k * 2.4 - 1.4)); }, stop); else await tween(160, (k) => { s.dim = k; }, stop);
       if (g.skipped) return;
-      SFX.roll();  // 2. The blast doors roll in and slam.
-      el.classList.add("shut");
-      await wait(420);
+      SFX.roll();
+      await this.slam(el, s, stop, z);
       if (g.skipped) return;
-      SFX.slam();
-      el.classList.add("shake");
-      if (z) z.dive.remove();
-      await wait(160);
-      el.classList.add("locked");
-      SFX.bolts();
-      await wait(260);
-      if (g.skipped) return;
-      el.classList.add("scanning");  // 3. The scan.
+      text(el, look.scan, look.scanSub);
+      caption(el, true);
       SFX.scan();
-      const t0 = performance.now();
-      while (performance.now() - t0 < 1700) {
-        bar(el, (performance.now() - t0) / 1700);
-        text(el, look.scan + ".".repeat(1 + (Math.floor((performance.now() - t0) / 300) % 3)), look.scanSub);
-        await wait(60);
-        if (g.skipped) return;
-      }
+      const top = s.feet - 36;
+      let last = 0;
+      await tween(1500, (k) => {  // the scan
+        s.eye = ease.out(clamp01(k * 5)) * (1 - ease.in(clamp01(k * 6 - 5)));
+        s.line = k > 0.16 && k < 0.86 ? Math.round(top + (s.feet - top) * (0.5 - 0.5 * Math.cos(((k - 0.16) / 0.7) * Math.PI * 4))) : 0;
+        bar(el, k);
+        const dots = 1 + (Math.floor(k * 5) % 3); text(el, look.scan + ".".repeat(dots) + " ".repeat(3 - dots), look.scanSub);
+        if (k - last > 0.045 && k > 0.2 && k < 0.8) { last = k; mist(s, 2, s.W / 2 - 34, s.feet - 2, 0.55, 0.5); mist(s, 2, s.W / 2 + 34, s.feet - 2, -0.55, 0.5); }  // jets of clean mist
+      }, stop);
+      if (g.skipped) return;
+      s.eye = 0; s.line = 0; s.ok = 1;
       bar(el, 1);
       text(el, look.granted, look.welcome, true);
       SFX.granted();
-      await wait(520);
+      await wait(620);
     },
     // Going out: the doors seal. A skip cuts it short.
     async sealIn(el, g, look, back) {
-      reflow(el);
-      el.classList.add("dim");
+      const s = el.lb, stop = () => g.skipped;
+      text(el, look.sealing, look.sealingSub);
+      caption(el, true);
       SFX.roll();
-      el.classList.add("shut");
-      await wait(420);
+      await tween(160, (k) => { s.dim = 0.6 * k; s.gap = 1 - 0.3 * k; }, stop);
       if (g.skipped) return;
-      SFX.slam();
-      el.classList.add("shake", "locked");
-      SFX.bolts();
-      const t0 = performance.now();
-      while (performance.now() - t0 < 900) {
-        bar(el, (performance.now() - t0) / 900);
-        await wait(50);
-        if (g.skipped) return;
-      }
+      await this.slam(el, s, stop, null);
+      if (g.skipped) return;
+      await tween(620, (k) => { bar(el, k); }, stop);
+      if (g.skipped) return;
+      s.ok = 1;
       bar(el, 1);
       text(el, look.cleared, back || "Back to the lot", true);
       SFX.sealed();
       await wait(450);
     },
-    // The doors open on what is under them: a room (it powers up) or the lot (it zooms out of the
-    // room's door, which opts.door() finds on the screen).
+    // The lock turns back and the doors part on what is under them: a room (it powers up) or the lot
+    // (it zooms out of the room's door, which opts.door() finds on the screen).
     async open(el, kind, opts, over) {
+      const s = el.lb;
       await wait(opts.hold || 280);
       if (over()) return;
-      el.classList.remove("locked");
       SFX.bolts();
-      await wait(260);
+      const spin = s.spin;
+      await tween(300, (k) => { s.bolt = 1 - k; s.spin = spin - ease.io(k) * Math.PI; s.lamp = 1 - k * 0.5; }, over);
       if (over()) return;
-      el.classList.add("venting", "opening");
       SFX.vent(); SFX.open();
-      reflow(el);
-      el.classList.remove("shut", "dim");
+      for (let i = 0; i < 26; i++) { const k = hashN(i * 77 + 5), y = (i / 25) * s.H; puff(s, s.W / 2 + (i % 2 ? 2 : -2), y, (i % 2 ? 1 : -1) * (0.5 + (k % 10) / 6), -0.4 - (k % 7) / 9, 3 + (k % 3), ["#eef4f7", "#d5e0e6"][k % 2], 700 + (k % 500), 12); }
+      const d = kind === "lot" && opts.door ? opts.door() : null, z = d ? diveIn(el, d) : null;
+      if (z) diveAt(z, 1, 6);
+      caption(el, false);
+      await tween(190, (k) => { s.gap = 0.035 * ease.out(k); s.glow = k; }, over);  // a crack of light first
+      if (over()) return;
+      await wait(90);
       if (opts.opening) opts.opening();
-      const z = kind === "lot" && opts.door ? diveIn(el, opts.door()) : null;
-      if (z) {
-        z.dive.style.transform = z.toMiddle + "scale(7)";
-        reflow(z.dive);
-        z.dive.style.transition = "transform 1s cubic-bezier(.2,.6,.25,1)";
-        z.dive.style.transform = "translate(0px,0px) scale(1)";
-      }
-      await wait(z ? 1020 : 820);
+      await tween(z ? 1000 : 860, (k) => {
+        const e = ease.io(k); s.gap = 0.035 + 0.965 * e; s.glow = 1 - k; s.dim = 1 - clamp01(k * 2); s.lamp = 0.5 * (1 - clamp01(k * 1.6)); s.floor = 1 - ease.in(clamp01(k * 1.5));
+        if (z) diveAt(z, 1 - ease.io(k), 6 - 5 * ease.out(k));
+      }, over);
       if (over()) return;
       if (kind !== "lot") SFX.power();
     },
@@ -538,10 +611,13 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   function slateArt(look, dir) {
     const no = String(look.no || "?"), big = look.big || "STAGE " + no, bigW = lettersW(big, true, 2);
     const w = Math.max(124, bigW + 20), sh = 11, jaw = 8, h = 84;
-    const [sc, sg] = mk(w, sh);  // the stick, that claps down on the jaw
+    const skin = ["#c98d62", "#8d5a3a", "#e0ac84", "#6b432a"][hashN(no.length * 31 + no.charCodeAt(0)) % 4], [sc, sg] = mk(w + 26, sh + 26);  // the stick, that claps down on the jaw, a hand on its end
+    sg.translate(0, UP);
     stripes(sg, 1, 1, w - 2, sh - 2, look.color, 1);
     sg.fillStyle = SLATE.edge; sg.fillRect(0, 0, w, 1); sg.fillRect(0, sh - 1, w, 1); sg.fillRect(0, 0, 1, sh); sg.fillRect(w - 1, 0, 1, sh);
     sg.fillStyle = "#a7adb2"; sg.fillRect(2, 3, 5, 5); sg.fillStyle = SLATE.edge; sg.fillRect(4, 5, 1, 1);
+    const [face, fg] = mk(30, 26), [hold, hg] = mk(30, 34);
+    handOn(sg, w - 13, -3, skin, 1); assistant(fg, look.color, skin); handOn(hg, 13, 3, skin, -1);
     const [bc, g] = mk(w, h);  // the board, with its jaw
     g.fillStyle = SLATE.edge; g.fillRect(0, 0, w, h);
     stripes(g, 1, 1, w - 2, jaw - 1, look.color, -1);
@@ -565,7 +641,29 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       letters(g, k, x + 4, 64, SLATE.soft);
       letters(g, fitLetters(v, Math.round(cw) - 7, true), x + 4, 71, SLATE.ink, true);
     });
-    return { stick: sc, board: bc, w, sh, h };
+    return { stick: sc, board: bc, face, hold, w, sh, h };
+  }
+  const UP = 8;  // the room over the stick, for the fingers on it
+  function handOn(g, x, y, skin, side) {  // a hand and its black sleeve: side 1 lies on the stick's end, -1 holds the board's edge
+    const box = (dx, dy, w, h, c) => { g.fillStyle = c; g.fillRect(x + dx, y + dy, w, h); }, dark = mixHex(skin, "#000000", 0.28), lit = mixHex(skin, "#ffffff", 0.18);
+    if (side > 0) {
+      for (let i = 0; i < 14; i++) box(12 + i, 6 + i, 12, 9, "#1c1d22");
+      box(10, 4, 5, 11, "#e8e4da"); box(0, 4, 12, 9, skin); box(0, 12, 12, 1, dark);
+      for (let i = 0; i < 4; i++) { box(i * 3, 0, 3, 8, skin); box(i * 3, 0, 3, 1, lit); box(i * 3 + 2, 1, 1, 7, dark); }
+    } else {
+      for (let i = 0; i < 16; i++) box(-13 + Math.round(i * 0.4), 14 + i, 13, 4, "#1c1d22");
+      box(-9, 13, 12, 4, "#e8e4da"); box(-7, 0, 9, 14, skin); box(-7, 0, 1, 14, dark);
+      for (let i = 0; i < 4; i++) { box(0, i * 3 + 1, 8, 3, skin); box(7, i * 3 + 1, 1, 3, lit); box(0, i * 3 + 3, 7, 1, dark); }
+    }
+  }
+  function assistant(g, cap, skin) {  // who claps it: a cap in the stage's colour, a headset, and sunglasses
+    const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); }, dark = mixHex(skin, "#000000", 0.25);
+    box(7, 1, 16, 2, cap); box(5, 3, 20, 6, cap); box(5, 8, 20, 1, mixHex(cap, "#000000", 0.35)); box(8, 2, 6, 2, mixHex(cap, "#ffffff", 0.35)); box(13, 0, 4, 1, mixHex(cap, "#000000", 0.35));
+    box(4, 8, 2, 6, "#2b1d14"); box(24, 8, 2, 6, "#2b1d14"); box(6, 9, 18, 17, skin); box(6, 9, 1, 17, dark); box(23, 9, 1, 17, dark);
+    box(3, 12, 3, 6, "#26282d"); box(24, 12, 3, 6, "#26282d"); box(3, 6, 1, 7, "#26282d"); box(26, 6, 1, 7, "#26282d"); box(4, 18, 1, 4, "#26282d"); box(5, 22, 5, 1, "#26282d"); box(9, 21, 2, 2, "#4a4d55");
+    box(8, 10, 5, 1, "#2b1d14"); box(17, 10, 5, 1, "#2b1d14");
+    box(6, 12, 18, 1, "#0d0d10"); box(7, 12, 7, 6, "#0d0d10"); box(16, 12, 7, 6, "#0d0d10"); box(8, 15, 5, 2, "#24314a"); box(17, 15, 5, 2, "#24314a"); box(8, 13, 2, 1, "#ffffff"); box(17, 13, 2, 1, "#ffffff"); box(10, 14, 1, 1, "#ffffff"); box(19, 14, 1, 1, "#ffffff");
+    box(14, 18, 2, 2, dark); box(12, 22, 7, 1, "#7a3a32"); box(13, 23, 5, 1, "#fff6e8");
   }
   function irisDraw(el, now) {
     const s = el.fl, g = s.g;
@@ -574,11 +672,25 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     g.fillStyle = SLATE.edge; g.fillRect(0, 0, s.W, s.H);
     const X = s.x / s.px, Y = s.y / s.px, R = s.r / s.px;
     if (R > 0.6) { disc(g, X, Y, R + 1.6, "#34302b"); disc(g, X, Y, R, null); return; }
+    for (const x of [2, s.W - 8]) for (let i = -1; i < s.H / 10 + 1; i++) {  // the film's own holes, running by
+      const y = Math.round(i * 10 + (reduced ? 0 : (now / 26) % 10)); g.fillStyle = "#3a352f"; g.fillRect(x, y, 6, 6); g.fillStyle = "#191714"; g.fillRect(x + 1, y + 1, 4, 4);
+    }
     if (reduced) return;
+    beam(g, s.W / 2, -s.H * 0.12, Math.PI / 2, 0.42, s.H * 1.4, "#fff0cf", 0.05 + 0.02 * Math.sin(now / 43) * Math.sin(now / 17));  // the projector's light, dust in it
+    for (let i = 0; i < 16; i++) { const h = hashN(i * 91 + 3), y = ((h % s.H) + now / (60 + (h >>> 8) % 60)) % s.H; g.globalAlpha = 0.35; g.fillStyle = "#fff4dc"; g.fillRect(Math.round(s.W / 2 + (((h >>> 12) % 100) / 50 - 1) * (10 + y * 0.42) + Math.sin(now / 900 + i) * 3), Math.round(y), 1, 1); }
+    g.globalAlpha = 1;
+    drawBits(g, s, now);
     const k = Math.floor(now / 70);  // shut: the specks and the odd scratch of an old film
     g.fillStyle = "rgba(244,236,216,.3)";
     for (let i = 0; i < 7; i++) { const h = hashN(k * 31 + i); g.fillRect(h % s.W, (h >>> 9) % s.H, 1 + ((h >>> 20) % 2), 1); }
     if (k % 9 < 2) { const h = hashN(Math.floor(k / 9) + 7); g.fillStyle = "rgba(244,236,216,.12)"; g.fillRect(h % s.W, 0, 1, s.H); }
+  }
+  // The clap: the stick comes down, the face behind it goes, and the chalk flies.
+  function clapNow(el) {
+    const s = el.fl, r = el.querySelector(".fl-slate").getBoundingClientRect();
+    el.classList.add("clap", "jolt");
+    SFX.clap();
+    for (let i = 0; i < 22; i++) { const k = hashN(i * 53 + 11), side = i % 3; puff(s, (side ? r.left + (r.width * i) / 21 : i % 2 ? r.left - 4 : r.right + 4) / s.px, (r.top + (side ? 0 : r.height * 0.1)) / s.px, (side ? ((k % 9) - 4) / 9 : i % 2 ? -0.7 : 0.7), -0.2 - (k % 7) / 14, 1 + (k % 2), "#e9e4d6", 480 + (k % 300), 4); }
   }
   const FILM = {
     build(el, look, dir) {
@@ -590,11 +702,12 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       const sl = document.createElement("div");
       sl.className = "fl-slate";
       Object.assign(sl.style, { width: art.w * k + "px", height: (art.h + art.sh) * k + "px" });
-      Object.assign(art.stick.style, { width: art.w * k + "px", height: art.sh * k + "px", transformOrigin: 3 * k + "px " + art.sh * k + "px" });
+      const put = (c, cls, x, y) => { Object.assign(c.style, { left: x * k + "px", top: y * k + "px", width: c.width * k + "px", height: c.height * k + "px" }); c.className = cls; c.setAttribute("aria-hidden", "true"); };
+      put(art.stick, "fl-stick", 0, -UP); art.stick.style.transformOrigin = 3 * k + "px " + (UP + art.sh) * k + "px";
+      put(art.face, "fl-face", Math.round(art.w * 0.6), art.sh - 26); put(art.hold, "fl-hold", -13, art.sh + art.h - 26);
       Object.assign(art.board.style, { top: art.sh * k + "px", width: art.w * k + "px", height: art.h * k + "px" });
-      art.stick.className = "fl-stick";
       art.board.setAttribute("aria-hidden", "true");
-      sl.append(art.board, art.stick);
+      sl.append(art.face, art.board, art.hold, art.stick);
       el.appendChild(sl);
       el.insertAdjacentHTML("beforeend", CAP);
     },
@@ -626,10 +739,13 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       caption(el, true);
       el.classList.add("slated");
       SFX.swish();
-      await wait(980);
+      await wait(420);
       if (g.skipped) return;
-      el.classList.add("clap", "jolt");
-      SFX.clap();
+      el.classList.add("peek");  // the assistant looks at you through the open clapper
+      SFX.pop();
+      await wait(620);
+      if (g.skipped) return;
+      clapNow(el);
       text(el, look.granted, look.welcome, true);
       await wait(640);
     },
@@ -644,10 +760,13 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       s.r = 0;
       el.classList.add("slated");
       SFX.swish();
-      await wait(700);
+      await wait(300);
       if (g.skipped) return;
-      el.classList.add("clap", "jolt");
-      SFX.clap();
+      el.classList.add("peek");
+      SFX.pop();
+      await wait(460);
+      if (g.skipped) return;
+      clapNow(el);
       text(el, look.cleared, back || "Back to the lot", true);
       await wait(560);
     },
@@ -697,6 +816,11 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       bgg.fillStyle = f < 0.55 ? mixHex(P.top, P.mid, f / 0.55) : mixHex(P.mid, P.low, (f - 0.55) / 0.45);
       bgg.fillRect(0, y, s.W, 1);
     }
+    const night = P === SKY_PAL.night, sx = Math.round(s.W * 0.82), sy = Math.round(s.H * 0.2);
+    if (night) for (let i = 0; i < 70; i++) { const h = hashN(i * 41 + 9); bgg.globalAlpha = 0.4 + (h % 6) / 10; bgg.fillStyle = "#ffffff"; bgg.fillRect(h % s.W, (h >>> 10) % Math.round(s.H * 0.8), 1, 1); }
+    for (const [r, a] of [[17, 0.12], [12, 0.2]]) { bgg.globalAlpha = a; disc(bgg, sx, sy, r, night ? "#dfe6ff" : "#fff3c4"); }  // the sun, or the moon
+    bgg.globalAlpha = 1; disc(bgg, sx, sy, 7, night ? "#f2efe0" : P === SKY_PAL.dusk ? "#ff9d5c" : "#fff6d0");
+    if (night) for (const [dx, dy, r] of [[-2, -2, 1.5], [3, 1, 1.5], [-1, 3, 1]]) disc(bgg, sx + dx, sy + dy, r, "#d6d2bf");
     s.bg = bg;
     const n = Math.round((s.W * s.H) / 650) + 8;
     s.clouds = [];
@@ -720,7 +844,16 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     if (s.glass < 1) disc(g, X, Y, R, null);
     if (s.glass > 0) {
       g.globalAlpha = s.glass;
-      disc(g, X, Y, R, "#183650");
+      disc(g, X, Y, R, mixHex("#183650", "#7d6a4a", s.lit));
+      if (s.lit > 0.3 && people() && R > 14) {  // the navigator behind the glass, who salutes
+        const n = Math.ceil(2 * R) + 2, [c, q] = s.pane && s.pane[0].width === n ? s.pane : (s.pane = mk(n, n)), on = performance.now();
+        q.globalCompositeOperation = "source-over"; q.clearRect(0, 0, n, n); q.fillStyle = "#5d4b33"; q.fillRect(0, Math.round(n * 0.78), n, n); q.fillStyle = "#8a7350"; q.fillRect(0, Math.round(n * 0.78), n, 1);
+        q.save(); q.scale(2, 2);  // near the glass, from the waist up
+        people().tall(q, Math.round(n / 4), Math.round(n * 0.2) + 22, { shirt: "#2f7f7a", pants: "#2b3440", coat: true, buttons: "#e8c25f", hat: "captain", skin: "#c98d62", hair: "#3a2a1e" }, { act: s.salute ? "salute" : "stand", t: on, shadow: false });
+        q.restore();
+        if (!s.mask || s.mask[0].width !== n) { s.mask = mk(n, n); disc(s.mask[1], n / 2, n / 2, R, "#000"); }
+        q.globalCompositeOperation = "destination-in"; q.drawImage(s.mask[0], 0, 0); g.globalAlpha = s.glass * Math.min(1, (s.lit - 0.3) * 2); g.drawImage(c, Math.round(X - n / 2), Math.round(Y - n / 2)); g.globalAlpha = s.glass;
+      }
       g.fillStyle = "rgba(160,210,238,.55)";
       for (let i = 0; i < Math.round(R * 0.75); i++) g.fillRect(Math.round(X - R * 0.6 + i), Math.round(Y - i), 2, 1);
       for (let i = 0; i < Math.round(R * 0.35); i++) g.fillRect(Math.round(X - R * 0.2 + i), Math.round(Y + R * 0.22 - i), 1, 1);
@@ -732,6 +865,31 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       g.fillStyle = BRASS.dark; g.fillRect(x - q + 1, y - q + 1, 2 * q, 2 * q);
       g.fillStyle = BRASS.rivet; g.fillRect(x - q, y - q, 2 * q, 2 * q);
     }
+  }
+  function bellAt(g, s, X, y, a, now) {  // the bell over the porthole: it swings when it rings
+    const e = s.rang ? (now - s.rang) / 1500 : 2, k = e < 1 ? Math.sin(e * 26) * (1 - e) * 3.2 : 0;
+    g.globalAlpha = a; g.fillStyle = BRASS.dark; g.fillRect(X - 1, y - 3, 3, 3);
+    for (let r = 0; r < 9; r++) { const w = r < 2 ? 2 : r < 6 ? 3 : r < 8 ? 4 : 5, x = Math.round(X + (k * r) / 8); g.fillStyle = BRASS.dark; g.fillRect(x - w - 1, y + r, 2 * w + 3, 1); g.fillStyle = r === 7 ? BRASS.rivet : BRASS.mid; g.fillRect(x - w, y + r, 2 * w + 1, 1); g.fillStyle = BRASS.lit; g.fillRect(x - w + 1, y + r, 2, 1); }
+    g.fillStyle = BRASS.dark; g.fillRect(Math.round(X + k * 1.9) - 1, y + 9, 3, 2); g.globalAlpha = 1;
+  }
+  // What you see through the goggles: the engine's nose and its propeller, that coughs and catches.
+  function lensView(s, R, D) {
+    const n = Math.ceil(2 * (D + R)) + 2, m = Math.ceil(2 * R) + 2, [c, g] = s.pane && s.pane[0].width === n && s.pane[0].height === m ? s.pane : (s.pane = mk(n, m)), X = n / 2, Y = m * 0.6, L = m * 0.62;
+    g.globalCompositeOperation = "source-over"; g.fillStyle = mixHex(s.pal.mid, "#1f4048", 0.35); g.fillRect(0, 0, n, m); g.fillStyle = mixHex(s.pal.low, "#1f4048", 0.3); g.fillRect(0, Math.round(m * 0.55), n, m);
+    for (let i = 0; i < 4; i++) { const h = hashN(i * 17 + 4), x = ((((h % n) - s.prop * 5) % (n + 24)) + n + 24) % (n + 24) - 12; g.fillStyle = mixHex(s.pal.cloud, "#1f4048", 0.2); g.fillRect(Math.round(x), 4 + (h >>> 9) % Math.max(4, Math.round(m * 0.4)), 12, 3); }
+    disc(g, X, m + 6, m * 0.5, "#b9861d"); disc(g, X, m + 7, m * 0.47, "#e8b13a");
+    const fast = clamp01((s.rev - 0.25) * 1.6);
+    if (fast > 0) { g.globalAlpha = 0.3 * fast; disc(g, X, Y, L, "#e8eef2"); g.globalAlpha = 1; }
+    for (let q = 0; q < (fast > 0.4 ? 3 : 1); q++) for (const d of [0, Math.PI]) for (let i = 3; i < L; i++) { const a = s.prop + d - q * 0.3; g.globalAlpha = (1 - fast * 0.55) / (q + 1); g.fillStyle = i > L - 4 ? "#f2c230" : "#4a3218"; g.fillRect(Math.round(X + Math.cos(a) * i) - 1, Math.round(Y + Math.sin(a) * i) - 1, 3, 3); }
+    g.globalAlpha = 1; disc(g, X, Y, 5, "#8e2219"); disc(g, X, Y, 4, "#d6402f"); g.fillStyle = "#ffb3a0"; g.fillRect(Math.round(X) - 2, Math.round(Y) - 2, 2, 1);
+    const [mc, mg] = s.mask && s.mask[0].width === n && s.mask[0].height === m ? s.mask : (s.mask = mk(n, m)); mg.clearRect(0, 0, n, m); for (const x of [R + 1, n - R - 1]) disc(mg, x, m / 2, R, "#000");
+    g.globalCompositeOperation = "destination-in"; g.drawImage(mc, 0, 0);
+    return c;
+  }
+  function gloveOn(g, x, y, side) {  // your own hand on the goggles' frame, in leather, its sleeve going down
+    const L = LEATHER; for (let i = 0; i < 90; i++) { g.fillStyle = "#4a3020"; g.fillRect(Math.round(x + side * (7 + i * 0.32)) - 7, Math.round(y + 9 + i), 14, 1); g.fillStyle = "#6b4a30"; g.fillRect(Math.round(x + side * (7 + i * 0.32)) - 7, Math.round(y + 9 + i), 3, 1); }
+    g.fillStyle = "#e9dcc0"; g.fillRect(Math.round(x + side * 8) - 8, y + 8, 16, 4); g.fillStyle = "#b9a77a"; g.fillRect(Math.round(x + side * 8) - 8, y + 11, 16, 1);
+    g.fillStyle = L.mid; g.fillRect(Math.round(x + side * 6) - 6, y - 4, 12, 13); for (let i = 0; i < 4; i++) { const fx = side > 0 ? x - 5 : x - 3; g.fillStyle = L.lit; g.fillRect(fx, y - 5 + i * 3, 9, 2); g.fillStyle = L.dark; g.fillRect(fx, y - 3 + i * 3, 9, 1); }
   }
   // The biplane's goggles: two lenses on a leather strap, at X - D and X + D. Their frames go first,
   // then their holes, so that the lenses, opened wide, merge into one view.
@@ -770,8 +928,8 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     if (s.glass < 1) for (const x of xs) disc(g, x, Y, R, null);
     if (s.glass > 0) {
       g.globalAlpha = s.glass;
+      if (R > 8) { const v = lensView(s, R, D); g.drawImage(v, Math.round(X - v.width / 2), Math.round(Y - v.height / 2)); } else for (const x of xs) disc(g, x, Y, R, "#1f4048");
       for (const x of xs) {
-        disc(g, x, Y, R, "#1f4048");
         g.fillStyle = "rgba(196,232,226,.55)";
         for (let i = 0; i < Math.round(R * 0.7); i++) g.fillRect(Math.round(x - R * 0.55 + i), Math.round(Y - i * 0.9), 2, 1);
         for (let i = 0; i < Math.round(R * 0.3); i++) g.fillRect(Math.round(x - R * 0.1 + i), Math.round(Y + R * 0.25 - i), 1, 1);
@@ -816,8 +974,23 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       const span = W + 80, x = ((((c.x - drift * c.v) % span) + span) % span) - 40;
       g.drawImage(c.c, Math.round(x - c.ox), Math.round(c.y + off - c.oy));
     }
-    const X = Math.round(W / 2), Y = Math.round(H * 0.42);
-    if (s.hole + s.ring > 0.5) (s.D ? goggles : porthole)(g, s, X, Y, s.hole, s.ring);
+    const X = Math.round(W / 2), Y = Math.round(H * 0.42), t = reduced ? 0 : now - s.t0;
+    s.prop += reduced ? 0 : (now - (s.was || now)) * (0.002 + 0.028 * s.rev) * (s.rev < 0.5 && Math.floor(now / 130) % 3 === 0 ? 0.2 : 1); s.was = now;
+    if (s.sky > 0.6 && !reduced) {
+      if (s.D) for (let i = 0; i < 14; i++) { const h = hashN(i * 29 + 1), len = 8 + (h % 14), x = W + 20 - (((h >>> 5) % 997) + t * (0.18 + (h % 7) / 40)) % (W + 60); g.globalAlpha = 0.45 * (s.sky - 0.6) * 2.5; g.fillStyle = "#ffffff"; g.fillRect(Math.round(x), (h >>> 11) % H, len, 1); }  // the wind
+      g.globalAlpha = clamp01((s.sky - 0.6) * 2.5); g.fillStyle = s.pal === SKY_PAL.night ? "#aab6dc" : "#26303c";
+      for (let i = 0; i < 7; i++) { const q = (i + 1) >> 1, bx = Math.round(-14 + t * 0.055 - q * 7), by = Math.round(H * 0.16 + Math.sin(t / 700) * 4 + (i % 2 ? q : -q) * 4), e = [-1, 0, 1, 0][Math.floor(t / 110 + i * 1.7) % 4]; g.fillRect(bx, by, 1, 1); for (const d of [-1, 1]) { g.fillRect(bx + d, by + (e < 0 ? -1 : 0), 1, 1); g.fillRect(bx + d * 2, by + e, 1, 1); } }  // birds going the same way
+      g.globalAlpha = 1;
+    }
+    if (s.land > 0.01) {  // the ground coming up, the field you land on
+      const top = Math.round(H - H * 0.2 * s.land), dark = s.pal === SKY_PAL.night, c = (d, n) => (dark ? n : d); g.fillStyle = c("#6a9a4d", "#16261c"); g.fillRect(0, top, W, H); g.fillStyle = c("#86b364", "#22382a"); g.fillRect(0, top, W, 2);
+      g.fillStyle = c("#8d8a80", "#2b2d33"); g.fillRect(0, top + 7, W, 12); g.fillStyle = c("#e9e4d2", "#8d8a80"); for (let x = -20; x < W + 20; x += 20) g.fillRect(Math.round(x - (s.run % 20)), top + 12, 9, 2);
+      for (let x = 0; x < W + 30; x += 30) { const q = Math.round(x - (s.run % 30)); g.fillStyle = c("#4a6b38", "#0f1c14"); g.fillRect(q, top + 4, 5, 2); if (dark) { g.fillStyle = "#ffd76a"; g.fillRect(q + 12, top + 5, 1, 1); } }
+    }
+    if (s.hole + s.ring > 0.5) (s.D ? goggles : porthole)(g, s, X, Y + Math.round(s.drop), s.hole, s.ring);
+    if (s.D && s.hands > 0.01) for (const d of [-1, 1]) gloveOn(g, Math.round(X + d * (s.D + s.R0 + s.T - 1)), Math.round(Y + s.drop + (1 - s.hands) * H * 0.8), d);
+    drawBits(g, s, now);
+    if (!s.D && s.plate > 0.01) bellAt(g, s, X, Math.round(Y - s.R0 - s.T - 13), s.plate, now);
     if (s.plate > 0.01) {
       nameplate(g, s, X, Math.round(Y + s.R0 + s.T + 5), s.plate);
       const ax = X + s.D + s.R0 + s.T + 16, bx = X - s.D - s.R0 - s.T - 16, ay = Math.round(Y + s.R0 * 0.3);
@@ -828,7 +1001,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   const SKY = {
     build(el, look, dir) {
       el.classList.add("al-sky");
-      const s = Object.assign(screenCanvas(el), { pal: skyPal(), t0: performance.now(), flash: 0 });
+      const s = Object.assign(screenCanvas(el), { pal: skyPal(), t0: performance.now(), flash: 0, prop: 0.6, rev: 0, drop: 0, hands: 0, land: 0, run: 0, lit: 0, salute: false, rang: 0 });
       s.plateText = String(look.plate || "THE TREND LOOKER").toUpperCase().slice(0, 24);
       if (look.frame === "goggles") {  // two lenses side by side, a little gap between them
         s.R0 = Math.max(6, Math.round(Math.min(s.W * 0.15, s.H * 0.2))); s.T = Math.max(3, Math.round(s.R0 * 0.2)); s.D = s.R0 + s.T + 3;
@@ -846,7 +1019,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     shutNow(el, say, sub) {
       el.querySelectorAll(".al-dive").forEach((d) => d.remove());
       const s = el.sk;
-      Object.assign(s, { sky: 1, rise: 0, lift: 0, hole: s.R0, ring: s.T, glass: 1, plate: 1, alt: el.al.dir === "out" ? 0 : 1, flash: 0 });
+      Object.assign(s, { sky: 1, rise: 0, lift: 0, hole: s.R0, ring: s.T, glass: 1, plate: 1, alt: el.al.dir === "out" ? 0 : 1, flash: 0, drop: 0, hands: 0, rev: el.al.dir === "out" ? 0 : 1, lit: 1, salute: true, land: el.al.dir === "out" ? 1 : 0 });
       text(el, say, sub, true);
       caption(el, true);
       skyDraw(el, performance.now());
@@ -866,12 +1039,21 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       Object.assign(s, { rise: 0, sky: 1 });
       text(el, look.scan, look.scanSub);
       caption(el, true);
-      if (s.D) SFX.prop(); else SFX.engine();
-      await tween(380, (k) => { const e = ease.back(k); s.hole = s.R0 * e; s.ring = s.T * e; s.plate = Math.min(1, k * 1.6); }, () => g.skipped);
+      if (s.D) {  // your own hands pull the goggles down over your eyes
+        SFX.swish();
+        Object.assign(s, { hole: s.R0, ring: s.T, hands: 1 });
+        await tween(400, (k) => { s.drop = -s.H * 0.75 * (1 - ease.back(k)); }, () => g.skipped);
+        if (g.skipped) return;
+        el.classList.add("jolt"); SFX.prop();
+      } else {
+        SFX.engine();
+        await tween(380, (k) => { const e = ease.back(k); s.hole = s.R0 * e; s.ring = s.T * e; s.plate = Math.min(1, k * 1.6); }, () => g.skipped);
+        if (g.skipped) return;
+      }
+      await tween(s.D ? 1050 : 900, (k) => { s.alt = ease.io(k); s.lit = clamp01(k * 2.5); s.rev = ease.in(k); if (s.D) { s.hands = 1 - ease.in(clamp01(k * 3 - 0.4)); s.plate = clamp01(k * 3 - 0.6); } }, () => g.skipped);
       if (g.skipped) return;
-      await tween(900, (k) => { s.alt = ease.io(k); }, () => g.skipped);
-      if (g.skipped) return;
-      if (!s.D) SFX.bell();  // the zeppelin's bell; the biplane's propeller has caught by now
+      s.salute = true;
+      if (!s.D) { s.rang = performance.now(); SFX.bell(); }  // the zeppelin's bell; the biplane's propeller has caught by now
       text(el, look.granted, look.welcome, true);
       await wait(620);
     },
@@ -884,9 +1066,18 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       SFX.wind();
       await tween(700, (k) => { const e = ease.out(k), R = s.far + (s.R0 - s.far) * e; s.hole = R; s.ring = s.T * R / s.R0; }, () => g.skipped);
       if (g.skipped) return;
-      await tween(900, (k) => { s.glass = Math.min(1, k * 4); s.plate = Math.min(1, k * 3); s.alt = 1 - ease.io(k); }, () => g.skipped);
+      let run = 0;
+      await tween(900, (k) => { s.glass = Math.min(1, k * 4); s.plate = Math.min(1, k * 3); s.alt = 1 - ease.io(k); s.lit = clamp01(k * 2); s.rev = 1 - k * 0.8; s.land = ease.out(clamp01(k * 1.6 - 0.6)); s.run += (k - run) * (s.D ? 420 : 90) * (1.2 - k); run = k; }, () => g.skipped);
       if (g.skipped) return;
-      SFX.thud(); if (!s.D) SFX.bell();
+      const dust = (n) => { for (let i = 0; i < n; i++) { const q = hashN(i * 61 + 7); puff(s, s.W * (0.2 + (q % 60) / 100), s.H * 0.9, -0.5 - (q % 9) / 9, -0.15 - (q % 5) / 12, 2 + (q % 3), "#d9cda6", 480 + (q % 300), 6); } };
+      SFX.thud(); el.classList.add("jolt"); dust(14);
+      if (s.D) {  // she bounces once
+        SFX.screech();
+        await tween(260, (k) => { s.land = 1 - 0.45 * Math.sin(k * Math.PI); s.drop = 3 * Math.sin(k * Math.PI); s.run += 3 * (1 - k); }, () => g.skipped);
+        if (g.skipped) return;
+        SFX.thud(); el.classList.remove("jolt"); reflow(el); el.classList.add("jolt"); dust(10);
+      } else { s.rang = performance.now(); SFX.bell(); }
+      s.salute = true;
       text(el, look.cleared, back || "Back to the lot", true);
       await wait(520);
     },
@@ -900,12 +1091,14 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       if (opts.opening) opts.opening();
       if (kind !== "lot") {
         SFX.whoosh();
-        await tween(220, (k) => { s.glass = 1 - k; s.flash = 0.7 * (1 - k); s.plate = 1 - k; }, over);
+        await tween(220, (k) => { s.glass = 1 - k; s.flash = 0.7 * (1 - k); s.plate = 1 - k; s.land = Math.min(s.land, 1 - k); }, over);
         if (over()) return;
         await tween(900, (k) => { const e = ease.in(k), R = s.R0 + (s.far - s.R0) * e; s.hole = R; s.ring = s.T * R / s.R0; }, over);
         return;
       }
-      await tween(240, (k) => { const e = 1 - ease.in(k); s.hole = s.R0 * e; s.ring = s.T * e; s.plate = e; }, over);
+      const up = s.land;
+      await tween(280, (k) => { const e = 1 - ease.in(k); if (s.D) { s.drop = -s.H * 0.8 * (1 - e); s.hands = 1; } else { s.hole = s.R0 * e; s.ring = s.T * e; } s.plate = 1 - clamp01(k * 2); s.land = up * e; }, over);
+      Object.assign(s, { hole: 0, ring: 0, hands: 0, land: 0 });
       if (over()) return;
       const d = opts.door ? opts.door() : null, z = d ? diveIn(el, d) : null;
       if (z) diveAt(z, 1, 6);
@@ -958,6 +1151,21 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     g.fillRect(Math.round(s.W / 2) - 1, y - 6, 3, 1); g.fillRect(Math.round(s.W / 2) - 1, y + 7 * k + 5, 3, 1);
     g.globalAlpha = 1;
   }
+  // The audience, from behind: heads and shoulders in the dark, a dog among them. They clap at the end.
+  const HEADS = ["plain", "bun", "cap", "curls", "dog", "plain", "hat", "tail"];
+  function audience(g, s, now) {
+    const t = reduced ? 0 : now - s.t0;
+    for (const [row, col, lit] of [[0, "#2c0a11", "#4a1520"], [1, "#160407", "#33101a"]]) {
+      const gap = 17, base = s.H + 14 - Math.round(s.crowd * (row ? 20 : 31)), n = Math.ceil(s.W / gap) + 1;
+      for (let i = 0; i < n; i++) {
+        const k = hashN(i * 13 + row * 101), x = Math.round(i * gap + (row ? 8 : 0) + (k % 5) - 2), kind = HEADS[k % HEADS.length], y = base + ((k >>> 6) % 4) + Math.round(Math.sin(t / 420 + k) * (s.clap ? 1.2 : 0.5)), r = kind === "dog" ? 4 : 4.6;
+        const box = (dx, dy, w, h, c) => { g.fillStyle = c || col; g.fillRect(x + dx, y + dy, w, h); };
+        if (s.clap && k % 4) { const up = Math.round(6 + 2 * Math.sin(t / 60 + k)), a = Math.floor(t / 90 + k) % 2; box(-8, -up, 2, up + 6); box(7, -up, 2, up + 6); box(-8 + a * 2, -up - 2, 3, 3, lit); box(6 - a * 2, -up - 2, 3, 3, lit); }
+        box(-7, 6, 15, 30); box(-6, 5, 13, 1); box(-7, 6, 2, 1, lit); disc(g, x + 0.5, y, r + 0.6, lit); disc(g, x + 1, y + 0.6, r, col);
+        if (kind === "bun") disc(g, x + 0.5, y - 6, 2.4, col); else if (kind === "cap") { box(-5, -4, 11, 3); box(-2, -6, 5, 2); } else if (kind === "hat") { box(-7, -3, 15, 1); box(-4, -9, 9, 6); box(-4, -9, 9, 1, lit); } else if (kind === "curls") for (const [dx, dy] of [[-4, -2], [0, -5], [4, -2], [5, 2], [-4, 2]]) disc(g, x + dx + 0.5, y + dy, 2, col); else if (kind === "dog") { box(-6, -6, 3, 7); box(4, -6, 3, 7); } else if (kind === "tail") box(-1, 4, 3, 7);
+      }
+    }
+  }
   function curtainDraw(el, now) {
     const s = el.cu, g = s.g, W = s.W, H = s.H;
     g.clearRect(0, 0, W, H);
@@ -966,14 +1174,26 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       curtainCol(g, H, i, (i / Math.max(1, lw)) * half, lw - i, sway);
       curtainCol(g, H, W - 1 - i, (i / Math.max(1, lw)) * half, lw - i, -sway);
     }
-    if (s.spot > 0.01 && lw > W * 0.4) {
-      g.globalAlpha = 0.22 * s.spot; disc(g, W / 2, H * 0.44, Math.min(W, H) * 0.36, "#ffd9a0");
-      g.globalAlpha = 0.14 * s.spot; disc(g, W / 2, H * 0.44, Math.min(W, H) * 0.24, "#fff0cf");
-      g.globalAlpha = 1;
+    if (s.sweep > 0.01 && lw > W * 0.4) for (const d of [-1, 1]) {  // two spotlights look for the middle, and meet there
+      const off = (1 - s.meet), x = W / 2 + d * off * (W * 0.3 * Math.cos((now - s.t0) / 260 + (d > 0 ? 1.3 : 0))), y = H * (0.44 + off * 0.12 * Math.sin((now - s.t0) / 210 + d)), lx = d < 0 ? 4 : W - 4, a = Math.atan2(y - 6, x - lx), len = Math.hypot(x - lx, y - 6), r = Math.min(W, H) * (0.2 + 0.14 * s.meet);
+      beam(g, lx, 6, a, Math.atan2(r * 0.9, len), len, "#ffe9c0", 0.1 * s.sweep); g.globalAlpha = 0.17 * s.sweep; disc(g, x, y, r, "#ffd9a0"); g.globalAlpha = 0.1 * s.sweep; disc(g, x, y, r * 0.68, "#fff0cf"); g.globalAlpha = 1;
+    }
+    if (s.foot > 0.01) for (let i = 0, n = 9; i < n; i++) {  // the footlights, lit one after the other from the middle
+      const k = clamp01(s.foot * 3 - Math.abs(i - 4) * 0.4), x = Math.round(((i + 0.5) * W) / n), y = H - 4; if (k > 0) beam(g, x, y, -Math.PI / 2, 0.5, H * 0.3, "#ffd9a0", 0.09 * k); g.fillStyle = GILT.dark; g.fillRect(x - 4, y - 1, 9, 4); g.fillStyle = k > 0.5 ? "#fff3cf" : GILT.mid; g.fillRect(x - 3, y - 2, 7, 2);
     }
     if (s.end > 0.01) theEnd(g, s, s.end);
     const vh = Math.max(10, Math.round(H * 0.13));
     if (s.val > 0.01) valance(g, W, Math.round(-vh * (1 - s.val)), vh);
+    if (s.crowd > 0.01) audience(g, s, now);
+    drawBits(g, s, now);
+  }
+  function gloveArt() {  // the usher's white glove, a black sleeve with a gilt cuff behind it
+    const [c, g] = mk(64, 34), box = (x, y, w, h, q) => { g.fillStyle = q; g.fillRect(x, y, w, h); };
+    for (let i = 0; i < 44; i++) { box(22 + i, 8 + Math.round(i * 0.35), 1, 17, i % 9 < 1 ? "#3a1016" : "#5a0f1a"); box(22 + i, 8 + Math.round(i * 0.35), 1, 2, "#86101f"); }
+    box(20, 7, 4, 18, GILT.lit); box(23, 7, 1, 18, GILT.dark); box(9, 8, 12, 15, "#f6f4ee"); box(9, 21, 12, 2, "#c9c4b6");
+    for (let i = 0; i < 4; i++) { box(1, 9 + i * 3, 10, 3, "#ffffff"); box(1, 11 + i * 3, 10, 1, "#d5d0c2"); box(0, 9 + i * 3, 1, 2, "#e9e5d9"); }
+    box(6, 4, 9, 4, "#ffffff"); box(6, 7, 9, 1, "#d5d0c2");
+    return c;
   }
   function ticketArt() {  // the ticket and its stub: ADMIT ONE, the studio's name and a number
     const w = 96, sw = 28, h = 44, paper = "#f3e3b5", band = "#b3262e", ink = "#5a1a14", soft = "#b89a62";
@@ -998,7 +1218,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   const SHOW = {
     build(el, look, dir) {
       el.classList.add("al-show");
-      el.cu = Object.assign(screenCanvas(el), { close: 0, val: 0, spot: 0, end: 0 });
+      el.cu = Object.assign(screenCanvas(el), { t0: performance.now(), close: 0, val: 0, end: 0, sweep: 0, meet: 0, foot: 0, crowd: 0, clap: false });
       if (dir !== "out") {
         const art = ticketArt(), k = Math.max(2, Math.min(7, Math.floor(Math.min((window.innerWidth * 0.72) / (art.w + art.sw), (window.innerHeight * 0.42) / art.h))));
         const tk = document.createElement("div");
@@ -1008,7 +1228,10 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
         art.main.className = "tk-main"; art.stub.className = "tk-stub";
         Object.assign(art.main.style, { left: "0px", width: art.w * k + "px", height: art.h * k + "px" });
         Object.assign(art.stub.style, { left: art.w * k + "px", width: art.sw * k + "px", height: art.h * k + "px" });
-        tk.append(art.main, art.stub);
+        const glove = gloveArt();
+        glove.className = "tk-glove";
+        Object.assign(glove.style, { left: (art.w + art.sw - 9) * k + "px", top: 6 * k + "px", width: glove.width * k + "px", height: glove.height * k + "px" });
+        tk.append(art.main, art.stub, glove);
         el.appendChild(tk);
       }
       el.insertAdjacentHTML("beforeend", CAP);
@@ -1016,7 +1239,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
     loop: curtainDraw,
     shutNow(el, say, sub) {
       el.querySelectorAll(".al-dive").forEach((d) => d.remove());
-      Object.assign(el.cu, { close: 1, val: 1, spot: 1, end: el.al.dir === "out" ? 1 : 0 });
+      Object.assign(el.cu, { close: 1, val: 1, sweep: 1, meet: 1, foot: 1, crowd: 1, clap: el.al.dir === "out", end: el.al.dir === "out" ? 1 : 0 });
       if (el.al.dir !== "out") el.classList.add("ticketed", "torn");
       text(el, say, sub, true);
       caption(el, true);
@@ -1029,18 +1252,22 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       SFX.rustle();
       await tween(z ? 820 : 600, (k) => {
         if (z) diveAt(z, ease.io(k), 1 + 5 * ease.in(k));
-        s.val = Math.min(1, k * 2.2); s.close = ease.io(k);
+        s.val = Math.min(1, k * 2.2); s.close = ease.io(k); s.crowd = ease.out(clamp01(k * 1.6 - 0.6));
       }, () => g.skipped);
       if (g.skipped) return;
       if (z) z.dive.remove();
-      Object.assign(s, { close: 1, val: 1 });
+      Object.assign(s, { close: 1, val: 1, crowd: 1 });
       text(el, look.scan, look.scanSub);
       caption(el, true);
-      await tween(240, (k) => { s.spot = k; }, () => g.skipped);
+      SFX.drum();
+      await tween(700, (k) => { s.sweep = clamp01(k * 4); s.meet = ease.io(clamp01(k * 1.7 - 0.7)); s.foot = k; }, () => g.skipped);
       if (g.skipped) return;
       el.classList.add("ticketed");
       SFX.swish();
-      await wait(900);
+      await wait(520);
+      if (g.skipped) return;
+      el.classList.add("gloved");
+      await wait(400);
       if (g.skipped) return;
       el.classList.add("torn", "jolt");
       SFX.tear();
@@ -1056,14 +1283,16 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       text(el, look.sealing, look.sealingSub);
       caption(el, true);
       SFX.rustle();
-      await tween(760, (k) => { s.val = Math.min(1, k * 2.2); s.close = ease.io(k); }, () => g.skipped);
+      await tween(760, (k) => { s.val = Math.min(1, k * 2.2); s.close = ease.io(k); s.crowd = ease.out(clamp01(k * 1.6 - 0.6)); }, () => g.skipped);
       if (g.skipped) return;
-      Object.assign(s, { close: 1, val: 1 });
-      await tween(420, (k) => { s.spot = k; s.end = k; }, () => g.skipped);
+      Object.assign(s, { close: 1, val: 1, crowd: 1 });
+      await tween(420, (k) => { s.sweep = k; s.meet = ease.out(k); s.end = k; s.foot = k; }, () => g.skipped);
       if (g.skipped) return;
-      SFX.fin();
+      SFX.fin(); SFX.applause();
+      s.clap = true;  // they clap, and throw roses
+      for (let i = 0; i < 26; i++) { const q = hashN(i * 47 + 3), x = (q % 100) / 100 * s.W; puff(s, x, s.H - 18, ((s.W / 2 - x) / s.W) * 0.9 + ((q >>> 8) % 9 - 4) / 14, -1.5 - ((q >>> 12) % 8) / 9, 1.2 + (q % 2) * 0.6, ["#ff5a6e", "#e0304a", "#ffb3c0", "#ffffff"][q % 4], 1100 + (q % 500), 0, 0.013); }
       text(el, look.cleared, back || "Back to the lot", true);
-      await wait(700);
+      await wait(820);
     },
     // The ticket goes and the curtains part: on the lobby to a fanfare, or on the lot, which zooms out
     // of the box office's doors.
@@ -1073,7 +1302,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       if (over()) return;
       caption(el, false);
       el.classList.add("unticket");
-      await tween(220, (k) => { s.spot = 1 - k; s.end = Math.min(s.end, 1 - k); }, over);
+      await tween(220, (k) => { s.sweep = 1 - k; s.foot = 1 - k; s.end = Math.min(s.end, 1 - k); }, over);
       if (over()) return;
       if (opts.opening) opts.opening();
       const d = kind === "lot" && opts.door ? opts.door() : null, z = d ? diveIn(el, d) : null;
@@ -1082,7 +1311,7 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
       if (kind !== "lot") SFX.fanfare();
       await tween(z ? 1050 : 950, (k) => {
         if (z) diveAt(z, 1 - ease.io(k), 6 - 5 * ease.out(k));
-        s.close = 1 - ease.io(k);
+        s.close = 1 - ease.io(k); s.crowd = 1 - ease.in(clamp01(k * 1.7));
         s.val = k < 0.55 ? 1 : 1 - ease.in((k - 0.55) / 0.45);
       }, over);
     },
@@ -1341,13 +1570,14 @@ html.al-in-lab, html.al-in-lab body { overflow: hidden; }
   }
 
   // The second half, on a page of its own: the way in stands closed, then opens.
-  // kind "lab", "stage", "zeppelin" or "boxoffice": opened by lab.html#enter, stage.html?vps=vps2#enter,
-  // zeppelin.html#enter or boxoffice.html#enter. kind "lot": opened by pixel.html#from-lab,
-  // #from-stage-vps2, #from-zeppelin or #from-boxoffice, where door() says where that room's door is
+  // kind "lab", "stage", "zeppelin", "boxoffice" or "biplane": opened by lab.html#enter,
+  // stage.html?vps=vps2#enter, zeppelin.html#enter, boxoffice.html#enter or biplane.html#enter.
+  // kind "lot": opened by pixel.html#from-lab, #from-stage-vps2, #from-zeppelin, #from-boxoffice or
+  // #from-biplane, where door() says where that room's door is
   // on the screen, for the lot to zoom out from it. opts.look: the room's look.
   function arrival() {
     const h = String(window.location.hash || "");
-    const m = /(?:^#|&)(enter|from-lab|from-zeppelin|from-boxoffice|from-stage-[a-z0-9][a-z0-9-]{0,62})(?=&|$)/.exec(h);
+    const m = /(?:^#|&)(enter|from-lab|from-zeppelin|from-boxoffice|from-biplane|from-stage-[a-z0-9][a-z0-9-]{0,62})(?=&|$)/.exec(h);
     return m ? m[1] : null;
   }
   function clearHash(word) {
