@@ -24,6 +24,7 @@ says what protects what, and where the limits are.
 | Claude token or API key, one per VPS | Your PC (`~/.config/fleet/secrets/<vps>/claude.env`) and that VPS (`~/.config/fleet/providers/claude.env`, readable only by `fleet`) | That VPS's Claude account |
 | The director's model provider key | The director's `.env` on your PC | Your account with the provider the director runs on |
 | Telegram bot token | The director's `.env` | Your bot |
+| The token of the lab's own Telegram bot (optional) | Your PC only (`~/.config/fleet/secrets/lab/telegram.json`) | The bot that carries the lab's conversation to your phone |
 | Hostinger API tokens (optional) | The director's `.env` | Everything in that Hostinger account |
 | Tailscale auth key | Your PC (`~/.config/fleet/secrets/tailscale.env`) | Adding machines to your tailnet as `tag:fleet` |
 | The fleet SSH key | Your PC (`~/.ssh/fleet_ed25519`) | The `fleet` and `root` users on every VPS |
@@ -199,6 +200,18 @@ against them. For a hard limit, give the job an exact list of tools with
 the same deny list and approvals. Before a risky command, it asks in a card, and the lab
 offers only **Allow once** and **Deny**: never "always allow". Without an answer, Hermes
 takes a no. In basic mode it cannot ask, so a risky command does not run.
+
+**The lab's conversation on Telegram** is optional. When you connect it, fleet studio on
+your PC reads the messages of a bot you made for it, and sends that bot what is said and
+done in the conversation: your messages, Hermes' answers, its steps with the start of
+their results, and its questions. So that text passes through Telegram, as your chat with
+the director does. The studio only connects out to `api.telegram.org`: nothing on your PC
+is opened. It hears one private chat, the first one that sends the code the lab showed
+(15 minutes, five wrong tries at most), and checks both the chat and the sender on every
+message and button. That chat can do what the lab's key lets a device do at the hologram:
+write to Hermes, stop it, and answer its questions with **Allow once** or **Deny**. The
+token is kept in `secrets/lab/telegram.json`, never goes back to a page, and is not
+written in an error.
 
 **Voice.** What you type goes from the browser only to your PC, where Hermes reads it as
 it reads your Telegram messages. When you talk, your browser turns your voice into words:

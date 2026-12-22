@@ -42,6 +42,19 @@ Two things are not covered by `fleet sync`:
   `fleet bootstrap vps1 --skip-upgrade`. It is safe to repeat, keeps public SSH closed
   on a locked-down VPS, and does not stop running jobs.
 
+### From version 1.18 to 1.19
+
+With version 1.19 the lab's conversation with Hermes shows more and goes further:
+
+- Each answer keeps [what Hermes did for it](lab.md#talk-with-hermes): click a step to see
+  what it ran and what came back.
+- You can send the next message while Hermes still works. It waits for its turn.
+- The conversation can come to [your phone, with Telegram](lab.md#on-your-phone-with-telegram).
+
+`git pull` is all it needs. Then stop `fleet studio` with Ctrl+C and start it again. The
+VPSs' code is the same but for its version number: run `fleet sync` when it suits you, so
+that the numbers match.
+
 ### From version 1.17 to 1.18
 
 With version 1.18 the studio can play [your own sounds](studio.md#your-own-sounds), on the lot, in

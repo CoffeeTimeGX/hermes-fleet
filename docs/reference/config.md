@@ -16,6 +16,7 @@ once and never overwrites them.
 | `~/.config/fleet/boxoffice.json` | The box office's numbers: each channel's YouTube handle, its newest videos on YouTube, TikTok and Instagram with their views, the new views of the last 60 days, the last looks and the day's YouTube quota (`fleet boxoffice`). `boxoffice.lock` beside it keeps two looks from crossing. No key or token is in it. See [Box office](../operations/box-office.md). |
 | `~/.config/fleet/lab/lab.json` | The lab: the skills, subagents, standing orders, MCP servers, switches and harness settings the jobs get, Hermes' proposals and the last 300 changes (`fleet lab`). `lab.lock` beside it keeps two changes from crossing. See [The lab](../operations/lab.md). |
 | `~/.config/fleet/lab/hermes.json` | Which conversation the lab's hologram has with Hermes, so that it goes on after the studio restarts. |
+| `~/.config/fleet/secrets/lab/telegram.json` | The bot that carries the lab's conversation to Telegram, when you connected one: its token, and the one chat it hears. See [The lab](../operations/lab.md#on-your-phone-with-telegram). |
 | `~/.ssh/fleet_ed25519` and `.pub` | The fleet SSH key. |
 | `~/.ssh/config.d/fleet` | SSH settings, so `ssh vps1` works. |
 | The director's folder in Hermes | The director's settings, its `.env` with its own secrets, `SOUL.md`, scripts. |

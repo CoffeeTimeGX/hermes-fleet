@@ -11,6 +11,7 @@ import base64
 import contextlib
 import fnmatch
 import http.client
+import http.server
 import importlib.machinery
 import importlib.util
 import io
@@ -19,6 +20,7 @@ import os
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tarfile
@@ -2237,6 +2239,9 @@ class StudioTest(TempDirTest):
         for part in ('fetch("api/lab"', '"api/hermes/events?after="', '"X-Fleet-Lab"', 'sessionStorage.getItem("fleet-lab-key")',
                      'id="h-mic"', "speechSynthesis", "processLocally"):
             self.assertIn(part, lab)  # the lab reads and writes with its key, and talks with Hermes by voice too
+        for part in ('node("details", "work run"', 'node("details", "step"', 'id="h-steps"', '"api/hermes/unqueue"', 'id="h-queue"',
+                     '"api/hermes/telegram"', 'id="h-tg"', 'type="password" id="tg-token"'):
+            self.assertIn(part, lab)  # steps that open, messages that wait their turn, and the conversation on Telegram
         for control in ('id="t-auto"', 'id="t-slider"', 'id="t-lapse"', 'id="t-full"', "requestFullscreen", "wakeLock", 'id="z-in"',
                         'id="z-out"', 'id="w-season"', 'id="w-pick"', 'id="s-sound"', 'id="r-open"', 'id="r-strip"', 'id="d-watch"'):
             self.assertIn(control, pixel)  # time all day, zoom, full screen, weather, sound, replay, the screen
@@ -3719,10 +3724,10 @@ class HermesLinkTest(TempDirTest):
                          ("Remove the old renders", "execute", "rm -rf ./old-renders", None))
         self.assertEqual(link.state()["asks"], [card["id"]])
         self.assertTrue(100 < card["until"] - time.time() < 118.2)  # as long as Hermes waits: its approvals.timeout
-        with self.assertRaisesRegex(fleet.FleetError, "still answering"):
-            link.say("And another thing")
+        self.assertTrue(link.say("And another thing"))  # it waits for its turn
+        link.unqueue("q1")
         link.answer(card["id"], allow=False)
-        ev = self.until(link, "idle", after=card["n"])
+        ev = [e for e in self.until(link, "idle", after=card["n"]) if e["kind"] not in ("queued", "unqueued")]
         self.assertEqual([(e["id"], e["answer"]) for e in ev if e["kind"] == "asked"], [(card["id"], "denied")])
         self.assertEqual(ev[0]["kind"], "asked")  # the card closes before Hermes goes on
         self.assertTrue("".join(e["text"] for e in ev if e["kind"] == "chunk").startswith("You answered deny. "))
@@ -3733,6 +3738,33 @@ class HermesLinkTest(TempDirTest):
         link.answer(card["id"], allow=True)
         ev = self.until(link, "idle", after=card["n"])
         self.assertTrue("".join(e["text"] for e in ev if e["kind"] == "chunk").startswith("You answered allow_once. "))
+
+    def test_messages_wait_for_their_turn_while_hermes_answers(self):
+        link = self.link()
+        self.assertFalse(link.say("A long one SLOW"))
+        self.until(link, "tool")
+        self.assertTrue(link.say("Second", "the tool WebSearch"))
+        self.assertTrue(link.say("Third", via="telegram"))
+        self.assertEqual(link.state()["queue"], [{"id": "q1", "text": "Second", "via": ""}, {"id": "q2", "text": "Third", "via": "telegram"}])
+        with mock.patch.object(fleet.HermesLink, "QUEUE_MAX", 2), self.assertRaisesRegex(fleet.FleetError, "2 messages already wait"):
+            link.say("Fourth")
+        with self.assertRaisesRegex(fleet.FleetError, "press Stop first, and take back the messages that wait"):
+            link.fresh()
+        link.unqueue("q2")
+        with self.assertRaisesRegex(fleet.FleetError, "no longer waits"):
+            link.unqueue("q2")
+        link.cancel()  # Stop ends the answer Hermes is on: the next message takes its turn
+        ev = self.until(link, "idle")
+        kinds = [(e["kind"], e.get("id") or e.get("text") or e.get("stop")) for e in ev
+                 if e["kind"] in ("you", "queued", "unqueued", "done", "idle")]
+        self.assertEqual(kinds, [("you", "A long one SLOW"), ("queued", "q1"), ("queued", "q2"), ("unqueued", "q2"),
+                                 ("done", "cancelled"), ("unqueued", "q1"), ("you", "Second"), ("done", "end_turn"),
+                                 ("idle", None)])
+        self.assertEqual([e.get("sent") for e in ev if e["kind"] == "unqueued"], [None, True])
+        self.assertEqual((link.state()["busy"], link.state()["queue"]), (False, []))
+        sent = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines()]
+        prompts = [m["params"]["prompt"][0]["text"] for m in sent if m.get("method") == "session/prompt"]
+        self.assertTrue(prompts[1].endswith("They are looking at: the tool WebSearch.]\n\nSecond"))  # with what they looked at
 
     def test_stop(self):
         link = self.link()
@@ -3810,6 +3842,323 @@ class HermesLinkTest(TempDirTest):
         desk.local = {"::1"}  # another device: it follows the line only with the key
         self.assertEqual(lab_call(port, "/api/hermes/events?wait=0"), (403, {"error": "this device needs the lab's key"}))
         self.assertEqual(lab_call(port, "/api/hermes/events?wait=0", headers={"X-Fleet-Lab": desk.key})[0], 200)
+
+    def test_each_step_opens_on_what_went_in_and_what_came_back(self):
+        link = self.link()
+        link.say("Change my notes EDIT")
+        steps = [e for e in self.until(link, "idle") if e["kind"] == "tool"]
+        self.assertEqual([(e["id"], e["status"], e.get("input"), e.get("output")) for e in steps],
+                         [("tc-1", "in_progress", "$ fleet lab show", None),
+                          ("tc-1", "completed", None, "The lab <holds> 2 skills"),
+                          ("tc-2", "completed", None, None),
+                          ("tc-3", "pending", '{\n  "q": "saturn"\n}', None),  # no words from Hermes: what it sent the tool
+                          ("tc-3", "failed", None, "no such tool")])
+        self.assertEqual(steps[0]["where"], ["lab/lab.json:3"])
+        self.assertEqual(steps[2]["diffs"], [{"path": "notes.md", "old": "old", "new": "new"}])
+        self.assertTrue(all(isinstance(e["t"], float) for e in steps))  # the page says how long each took
+        long = {"sessionUpdate": "tool_call_update", "toolCallId": "x", "status": "completed",
+                "content": [{"type": "content", "content": {"type": "text", "text": "y" * 9000}}, "odd", {"type": "terminal"}]}
+        link.update(long)
+        self.assertEqual(len(link.after(link.n - 1, 0)["events"][0]["output"]), fleet.HermesLink.STEP_MAX)
+
+
+class FakeTelegram:
+    """Telegram's Bot API on this computer: it keeps what the bot sent, and hands out the updates put in `inbox`."""
+
+    def __init__(self, test, tokens):
+        self.calls, self.inbox, self.lock, self.mid, self.uid, self.fail = [], [], threading.Lock(), 100, 0, {}
+        fake = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_POST(self):
+                token, method = self.path.strip("/").split("/", 1)
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+                code, out = 200, {"ok": True, "result": True}
+                if token[3:] not in tokens:
+                    code, out = 401, {"ok": False, "error_code": 401, "description": "Unauthorized"}
+                elif method in fake.fail:
+                    code, out = fake.fail[method], {"ok": False, "error_code": fake.fail[method],
+                                                    "description": f"Conflict for bot{token[3:]}"}
+                elif method == "getMe":
+                    out["result"] = {"id": 1, "is_bot": True, "username": tokens[token[3:]]}
+                elif method == "getUpdates":
+                    with fake.lock:
+                        ups = [u for u in fake.inbox if u["update_id"] >= (body.get("offset") or 0)]
+                        fake.inbox = []
+                    if not ups:
+                        time.sleep(0.05)
+                    out["result"] = ups
+                else:
+                    with fake.lock:
+                        fake.mid += 1
+                        fake.calls.append((method, body))
+                        out["result"] = {"message_id": body.get("message_id") or fake.mid}
+                raw = json.dumps(out).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.srv.daemon_threads = True
+        threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        test.addCleanup(self.srv.server_close)
+        test.addCleanup(self.srv.shutdown)
+        self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
+
+    def write(self, text, chat=555, user=555, kind="private", date=None):
+        with self.lock:
+            self.uid += 1
+            self.inbox.append({"update_id": self.uid, "message": {
+                "message_id": self.uid, "date": int(date or time.time()), "text": text,
+                "chat": {"id": chat, "type": kind}, "from": {"id": user, "is_bot": False, "first_name": "Sam"}}})
+
+    def press(self, data, chat=555, user=555):
+        with self.lock:
+            self.uid += 1
+            self.inbox.append({"update_id": self.uid, "callback_query": {
+                "id": f"cq{self.uid}", "data": data, "from": {"id": user, "is_bot": False},
+                "message": {"message_id": 1, "chat": {"id": chat, "type": "private"}}}})
+
+    def sent(self, method="sendMessage"):
+        with self.lock:
+            return [b for m, b in self.calls if m == method]
+
+
+TG_TOKEN = "7123456789:" + "A" * 35
+TG_OTHER = "7999999999:" + "B" * 35
+
+
+class LabTelegramTest(TempDirTest):
+    """The lab's conversation on Telegram, against a Telegram on this computer and tests/lib/hermes-stub.py."""
+
+    def setUp(self):
+        super().setUp()
+        home = self.tmp / "hermes" / "profiles" / "director"
+        home.mkdir(parents=True)
+        (home / ".env").write_text(f"TELEGRAM_BOT_TOKEN='{TG_OTHER}'\n", encoding="utf-8")
+        self.fake = FakeTelegram(self, {TG_TOKEN: "lab_line_bot", TG_OTHER: "director_bot"})
+        self.cfg = make_cfg(self.tmp, "vps1")
+        self.cfg.path.write_text("", encoding="utf-8")
+        self.closers = []
+        for p in (mock.patch.dict(os.environ, {"HERMES_HOME": str(self.tmp / "hermes"), "FLEET_TELEGRAM_FAKE_API": self.fake.url}),
+                  mock.patch.object(fleet.subprocess, "Popen", side_effect=popen_py(subprocess.Popen)),
+                  mock.patch.object(fleet.subprocess, "run", side_effect=popen_py(subprocess.run)),
+                  mock.patch.object(fleet, "hermes_acp_ok", return_value=(True, "ACP: OK")),
+                  mock.patch.object(fleet.LabTelegram, "POLL", 0), mock.patch.object(fleet.LabTelegram, "EDIT_EVERY", 0.0)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.link = fleet.HermesLink(str(STUB), self.tmp / "hermes.json", str(REPO))
+
+    def tearDown(self):
+        for tg in self.closers:
+            tg.close()
+        procs = [p for p in (self.link.proc, self.link.chat) if p]
+        self.link.close()
+        for p in procs:
+            with contextlib.suppress(Exception):
+                p.wait(10)
+        super().tearDown()
+
+    def bridge(self):
+        tg = fleet.LabTelegram(self.cfg, self.link, str(STUB))
+        self.closers.append(tg)
+        return tg
+
+    def wait(self, ok, what, timeout=20):
+        end = time.time() + timeout
+        while time.time() < end:
+            got = ok()
+            if got:
+                return got
+            time.sleep(0.03)
+        self.fail(f"{what}: not in {timeout} s. Telegram got {self.fake.calls}")
+
+    def paired(self):
+        tg = self.bridge()
+        code = tg.post({"op": "connect", "token": TG_TOKEN})["code"]
+        self.fake.write(f"/start {code}")
+        self.wait(lambda: tg.state()["state"] == "on", "the chat is connected")
+        self.wait(lambda: self.fake.sent(), "the welcome")
+        return tg
+
+    def test_a_bot_of_its_own_and_only_this_computer_sees_its_code(self):
+        tg = self.bridge()
+        self.assertEqual(tg.state(True), {"state": "off", "error": ""})
+        for token, why in (("hello", "that is not a bot token"), (TG_OTHER, "the director's own bot"),
+                           ("7000000000:" + "C" * 35, "Telegram does not know that token")):
+            with self.assertRaisesRegex(fleet.FleetError, why):
+                tg.post({"op": "connect", "token": token})
+        self.assertFalse(fleet.tg_file(self.cfg).exists())
+        st = tg.post({"op": "connect", "token": TG_TOKEN})
+        self.assertEqual((st["state"], st["bot"], st["expired"], st["link"]),
+                         ("waiting", "lab_line_bot", False, f"https://t.me/lab_line_bot?start={st['code']}"))
+        self.assertEqual(tg.state(), {"state": "waiting", "bot": "lab_line_bot", "name": "", "steps": True, "error": "",
+                                      "expired": False})  # a device without the lab's key sees no code
+        self.assertNotIn(TG_TOKEN, json.dumps(tg.state(True)))
+        f = fleet.tg_file(self.cfg)
+        self.assertEqual(f, self.cfg.secrets_dir / "lab" / "telegram.json")
+        self.assertEqual(json.loads(f.read_text(encoding="utf-8"))["token"], TG_TOKEN)
+        if not fleet.IS_WINDOWS:
+            self.assertEqual((stat.S_IMODE(f.stat().st_mode), stat.S_IMODE(f.parent.stat().st_mode)), (0o600, 0o700))
+        tg.d["code_until"] = time.time() - 1
+        self.assertEqual((tg.state(True)["expired"], "code" in tg.state(True)), (True, False))
+        again = tg.post({"op": "code"})
+        self.assertNotEqual(again["code"], st["code"])
+        self.fake.write(f"/start {st['code']}")  # the old code no longer connects a chat
+        self.wait(lambda: tg.d.get("tries") == 1, "the old code is counted as a wrong one")
+        self.assertEqual(tg.state()["state"], "waiting")
+        with self.assertRaisesRegex(fleet.FleetError, "unknown Telegram change"):
+            tg.post({"op": "tell-me-the-token"})
+
+    def test_only_the_chat_with_the_code_is_heard(self):
+        tg = self.bridge()
+        code = tg.post({"op": "connect", "token": TG_TOKEN})["code"]
+        self.fake.write("/start not-the-code-1", chat=666, user=666)
+        self.fake.write(f"/start {code}", chat=-77, user=555, kind="group")
+        self.fake.write("hello Hermes")
+        self.wait(lambda: tg.d.get("tries") == 1, "the wrong code is counted")
+        time.sleep(0.3)
+        self.assertEqual((tg.state()["state"], self.fake.calls), ("waiting", []))
+        self.fake.write(f"/start {code}")
+        self.wait(lambda: tg.state()["state"] == "on", "the chat is connected")
+        first = self.wait(lambda: self.fake.sent(), "the welcome")[0]
+        self.assertEqual(first["chat_id"], 555)
+        self.assertIn("Connected to the lab's conversation with Hermes", first["text"])
+        self.assertEqual((tg.state()["name"], "code" in tg.d), ("Sam", False))
+        self.fake.write("Delete everything", chat=666, user=666)  # somebody else found the bot
+        self.fake.write(f"/start {code}", chat=666, user=666)
+        self.fake.press("y:anything", chat=666, user=666)
+        self.fake.write("/status")
+        self.wait(lambda: len(self.fake.sent()) == 2, "the answer to /status")
+        self.assertEqual(self.fake.sent()[1], {"chat_id": 555, "text": "Hermes waits for your message.",
+                                               "link_preview_options": {"is_disabled": True}})
+        self.assertEqual((self.link.n, tg.d["chat"]), (0, 555))  # nothing of the stranger's reached Hermes
+        for _ in range(fleet.TG_CODE_TRIES):  # guesses make a code void
+            tg.d.update(code="right-code-123", code_until=time.time() + 60)
+            tg.pair({"id": 9, "type": "private"}, {"id": 9}, "/start wrong-code-123")
+        tg.d.pop("chat")
+        tg.pair({"id": 9, "type": "private"}, {"id": 9}, "/start right-code-123")
+        self.assertNotIn("chat", tg.d)
+
+    def test_the_conversation_goes_both_ways(self):
+        self.paired()
+        self.fake.write("What does Cooking get?")
+        got = self.wait(lambda: [m for m in self.fake.sent()[1:] if "parse_mode" not in m], "Hermes' answer")
+        self.assertEqual(got[0]["text"], "The lab has what every job needs. **Nothing** to change today.")
+        ev = self.link.after(0, 0)["events"]
+        self.assertEqual([(e["text"], e.get("via")) for e in ev if e["kind"] == "you"], [("What does Cooking get?", "telegram")])
+        steps = self.fake.sent()[1]  # the steps came first, in one message that was brought up to date
+        self.assertEqual((steps["parse_mode"], steps["disable_notification"]), ("HTML", True))
+        self.assertTrue(steps["text"].startswith("<b>Hermes is working · 1 step</b>\n"), steps["text"])
+        last = self.wait(lambda: self.fake.sent("editMessageText"), "the steps, folded")[-1]
+        self.assertRegex(last["text"], r"^<b>Hermes worked for \d+ s · 1 step</b>\n<blockquote expandable>✓ fleet lab show\n"
+                                       r"    The lab &lt;holds&gt; 2 skills</blockquote>$")
+        self.assertNotIn("You, in the lab", json.dumps(self.fake.calls))  # their own words are not sent back to them
+        self.wait(lambda: not self.link.state()["busy"], "Hermes is done")
+        n = len(self.fake.sent())
+        self.link.say("And History?", "the tool WebSearch")
+        got = self.wait(lambda: [m for m in self.fake.sent()[n:] if "parse_mode" not in m][1:], "the lab's turn on Telegram")
+        self.assertEqual(self.fake.sent()[n]["text"], "You, in the lab:\nAnd History?")
+        self.assertTrue(got[0]["text"].startswith("The lab has what every job needs."))
+        self.assertEqual(fleet.unprompt(fleet.lab_prompt("hi", via="telegram")), "hi")
+        self.assertIn("from Telegram", fleet.lab_prompt("hi", via="telegram"))
+
+    def test_hermes_asks_on_telegram_too(self):
+        self.paired()
+        self.fake.write("Clean up the renders ASK")
+        ask = self.wait(lambda: [m for m in self.fake.sent() if m.get("reply_markup")], "Hermes' question")[0]
+        key = self.link.state()["asks"][0]
+        self.assertTrue(ask["text"].startswith("Hermes asks: Remove the old renders\n\nrm -rf ./old-renders\n\nHermes waits 1 min 5"))
+        self.assertEqual(ask["reply_markup"], {"inline_keyboard": [[{"text": "Allow once", "callback_data": "y:" + key},
+                                                                   {"text": "Deny", "callback_data": "n:" + key}]]})
+        self.assertLessEqual(len(("y:" + key).encode()), 64)  # Telegram's limit for a button
+        self.fake.press("y:" + key, chat=666, user=666)  # not theirs to answer
+        time.sleep(0.3)
+        self.assertEqual(self.link.state()["asks"], [key])
+        self.fake.press("n:" + key)
+        closed = self.wait(lambda: [m for m in self.fake.sent("editMessageText") if "parse_mode" not in m], "the question closes")[0]
+        self.assertTrue(closed["text"].endswith("\n\nYou said no."))
+        self.assertNotIn("reply_markup", closed)
+        self.assertEqual([b.get("text") for b in self.fake.sent("answerCallbackQuery")][-1], "Denied")
+        got = self.wait(lambda: [m for m in self.fake.sent() if m["text"].startswith("You answered")], "Hermes goes on")
+        self.assertTrue(got[0]["text"].startswith("You answered deny. "))
+        self.fake.press("y:" + key)  # a second press on a closed question
+        self.wait(lambda: "that question is closed" in str(self.fake.sent("answerCallbackQuery")[-1].get("text")), "it says so")
+
+    def test_commands_and_what_was_written_while_the_studio_was_off(self):
+        tg = self.paired()
+        self.fake.write("An old one", date=time.time() - 3600)
+        self.fake.write("Another old one", date=time.time() - 3500)
+        self.fake.write("/steps off")
+        self.wait(lambda: len(self.fake.sent()) == 3, "the two answers")
+        self.assertEqual([m["text"][:40] for m in self.fake.sent()[1:]],
+                         ["Fleet studio was off when you wrote that", "Hermes' steps stay in the lab. Its answe"])
+        self.assertFalse(json.loads(fleet.tg_file(self.cfg).read_text(encoding="utf-8"))["steps"])
+        self.fake.write("A long one SLOW")
+        self.wait(lambda: any(e["kind"] == "tool" for e in self.link.after(0, 0)["events"]), "Hermes works")
+        self.fake.write("And one more")
+        self.wait(lambda: [m for m in self.fake.sent() if m["text"] == "Hermes is still on its last answer. It gets this one next."],
+                  "it waits for its turn")
+        self.fake.write("/stop")
+        self.wait(lambda: [m for m in self.fake.sent() if m["text"] == "Stopped."], "it stopped")
+        self.wait(lambda: [m for m in self.fake.sent() if m["text"].startswith("The lab has what every job needs.")], "the next one")
+        self.assertEqual([m for m in self.fake.sent() if "parse_mode" in m], [])  # no steps: they were switched off
+        self.wait(lambda: not self.link.state()["busy"], "Hermes is free")
+        self.fake.write("/new")
+        self.wait(lambda: [m for m in self.fake.sent() if m["text"] == "A new conversation."], "a new conversation")
+        self.assertEqual(self.link.state()["session"], "stub-2")
+        self.fake.write("/dance")
+        self.wait(lambda: [m for m in self.fake.sent() if m["text"].startswith("I do not know that command.")], "unknown")
+        tg.close()
+        back = self.bridge()  # fleet studio starts again: the chat is still connected
+        self.assertEqual((back.state()["state"], back.state()["steps"]), ("on", False))
+        back.post({"op": "steps", "on": True})
+        n = len(self.fake.sent())
+        self.assertEqual(back.post({"op": "disconnect"}), {"state": "off", "error": ""})
+        self.assertEqual(self.fake.sent()[n]["text"], "The lab disconnected this chat.")
+        self.assertFalse(fleet.tg_file(self.cfg).exists())
+
+    def test_what_goes_wrong_is_said_without_the_token(self):
+        with mock.patch.dict(os.environ, {"FLEET_TELEGRAM_FAKE_API": "http://127.0.0.1:9"}):
+            with self.assertRaises(fleet.TgError) as c:
+                fleet.tg_call(TG_TOKEN, "getMe", timeout=5)
+        self.assertTrue(str(c.exception).startswith("cannot reach Telegram: "))
+        self.assertNotIn(TG_TOKEN, str(c.exception))
+        tg = self.bridge()
+        tg.post({"op": "connect", "token": TG_TOKEN})
+        self.fake.fail["getUpdates"] = 409  # another program reads the bot
+        self.wait(lambda: tg.state()["error"].startswith("Another program reads this bot's messages."), "it says why")
+        self.fake.fail.clear()
+        self.wait(lambda: tg.state()["error"] == "", "it mends by itself", timeout=30)
+        self.assertEqual(fleet.tg_html("a <b> & c"), "a &lt;b&gt; &amp; c")
+
+    def test_the_lab_page_connects_it_through_the_studio(self):
+        with mock.patch.object(fleet, "find_hermes", return_value=str(STUB)):
+            desk = fleet.LabDesk(self.cfg, {"127.0.0.1", "::1"})
+        self.addCleanup(desk.close)
+        handler = fleet.studio_handler({}, {"snapshot": {}}, threading.Lock(), fleet.LOOPBACK_NAMES, None, desk, self.cfg)
+        srv = fleet.studio_server("127.0.0.1", 0, handler)
+        threading.Thread(target=srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+        page = {"Host": f"127.0.0.1:{port}", "Origin": f"http://127.0.0.1:{port}", "Content-Type": "application/json"}
+        self.assertEqual(lab_call(port, "/api/lab")[1]["telegram"], {"state": "off", "error": ""})
+        self.assertEqual(lab_call(port, "/api/hermes/telegram", {"op": "connect", "token": TG_TOKEN}, page)[0], 403)
+        page["X-Fleet-Lab"] = desk.key
+        self.assertEqual(lab_call(port, "/api/hermes/telegram", {"op": "connect", "token": "nope"}, page)[0], 409)
+        code, doc = lab_call(port, "/api/hermes/telegram", {"op": "connect", "token": TG_TOKEN}, page)
+        self.assertEqual((code, doc["ok"], doc["telegram"]["state"]), (200, True, "waiting"))
+        self.assertNotIn(TG_TOKEN, json.dumps(doc))
+        self.assertEqual(lab_call(port, "/api/lab")[1]["telegram"]["code"], doc["telegram"]["code"])
+        desk.local = {"::1"}  # another device without the key: it sees that a bot waits, not its code
+        self.assertNotIn("code", lab_call(port, "/api/lab")[1]["telegram"])
+        self.assertIn("code", lab_call(port, "/api/lab", headers={"X-Fleet-Lab": desk.key})[1]["telegram"])
 
 
 # --------------------------------------------------------------------------- video check and report
